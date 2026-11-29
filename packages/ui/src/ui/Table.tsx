@@ -348,14 +348,13 @@ export function GroupedTable({
 			},
 		);
 	};
-	const sticky = "sticky left-0 z-[1] bg-bg";
 	// the last, empty column takes the rest of the row, so a table with few columns still spans the page
 	// (up to the right edge of the content: the wrapper reaches 0.5rem past it on both sides)
 	const filler = "border-b border-l border-line p-0";
 	const head = (
 		<TableHeader>
 			<TableRow className="text-left text-xs text-muted-foreground">
-				<TableHead className={cn(sticky, "relative border-b border-line px-2 py-1.5 font-medium")}>
+				<TableHead className="relative border-b border-line px-2 py-1.5 font-medium">
 					{t("field.title")}
 					{look?.onLook && <Resizer onPointerDown={(e) => resize("title", e)} />}
 				</TableHead>
@@ -438,12 +437,7 @@ export function GroupedTable({
 						dropRow(g, at.parent, at.zone, i, e.altKey);
 					}}
 				>
-					<ShadcnTableCell
-						className={cn(
-							sticky,
-							"border-b border-line px-2 py-1 align-middle group-hover/row:bg-hover",
-						)}
-					>
+					<ShadcnTableCell className="border-b border-line px-2 py-1 align-middle">
 						{/* biome-ignore lint/a11y/noStaticElementInteractions: dragging a row to another place; the page's places and its properties do the same by keyboard */}
 						<span
 							className="flex min-w-0 items-center gap-1"
