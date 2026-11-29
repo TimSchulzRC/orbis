@@ -18,7 +18,7 @@ import {
 	type QueryDef,
 	viewTypeIds,
 } from "@orbis/core/query";
-import { firstOfGroup, isAboveProp, isProgressProp, statusProp } from "@orbis/core/traits";
+import { firstOfGroup, isAboveProp, statusProp } from "@orbis/core/traits";
 import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Input } from "../components/ui/input";
@@ -97,7 +97,6 @@ const WIDTH: Record<string, number> = {
 /** A select is as wide as what it holds: one option or several. */
 function widthKey(p: PropDef): string {
 	if (p.kind === "date" && p.range) return "range";
-	if (isAboveProp(p)) return "item";
 	return p.kind === "select" && p.multiple ? "multiselect" : p.kind;
 }
 
@@ -165,7 +164,7 @@ export function TableCell({ item, col, ctx }: { item: Item; col: string; ctx: Ev
 	const hit = fieldOf(item, col, ix);
 	const prop = hit?.prop;
 	const own = prop && !hit.inverse && ix.schemaOf(item)?.properties.some((x) => x.id === prop.id);
-	if (prop && isProgressProp(prop)) {
+	if (prop?.kind === "computed" && prop.computed?.fn !== "count") {
 		const progress = ix.progress(item.id, prop.computed?.of);
 		return <PercentBar done={progress.done} total={progress.total} />;
 	}
@@ -673,11 +672,12 @@ export function groupInit(init: ItemInit, by: string | undefined, g: Group, ix: 
 	else if (g.option) {
 		const prop = propByName(schema, by);
 		if (prop) out.props![prop.id] = prop.multiple ? [g.option.id] : g.option.id;
-	} else if (g.ref && (by === "above" || by === "area" || isAboveProp(propByName(schema, by))))
-		out.parents = [g.ref];
+	} else if (g.ref && (by === "above" || by === "area")) out.parents = [g.ref];
 	else if (g.ref) {
-		const prop = propByName(schema, by, (x) => x.kind === "relation");
-		if (prop) out.rels = { ...out.rels, [prop.id]: [g.ref] };
+		// a relation that follows the place is the place; a mirror's value lives on the other side
+		const prop = propByName(schema, by, (x) => x.kind === "relation" && !x.mirror);
+		if (isAboveProp(prop)) out.parents = [g.ref];
+		else if (prop) out.rels = { ...out.rels, [prop.id]: [g.ref] };
 	}
 	return out;
 }

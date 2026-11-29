@@ -167,11 +167,8 @@ export class Mirror {
 		for (const p of schema?.properties ?? []) {
 			const v = i.props[p.id];
 			if (p.kind === "relation") {
-				const ids = ix.relValues(i, p.id, p.symmetric);
+				const ids = ix.relValues(i, p);
 				if (ids.length) fm[p.name] = ids.map((x) => `[[${ix.get(x)?.title}]]`);
-			} else if (p.computed?.fn === "above") {
-				const above = ix.get(ix.above(i.id, p.computed.of));
-				if (above) fm[p.name] = `[[${above.title}]]`;
 			} else if (p.kind === "computed") {
 				const pr = ix.progress(i.id, p.computed?.of);
 				if (p.computed?.fn === "count") fm[p.name] = ix.countDescendants(i.id, p.computed.of);

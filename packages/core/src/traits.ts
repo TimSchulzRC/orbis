@@ -194,12 +194,12 @@ export function progressProp(schema?: TypeSchema): PropDef | undefined {
 }
 
 export function isProgressProp(p: PropDef): boolean {
-	return p.kind === "computed" && (p.computed?.fn ?? "progress") === "progress";
+	return p.kind === "computed" && p.computed?.fn !== "count";
 }
 
-/** A computed property that names an entry above ("Projekt"): it reads and groups like a place. */
-export function isAboveProp(p: PropDef | undefined): boolean {
-	return p?.kind === "computed" && p.computed?.fn === "above";
+/** A relation that follows the place ("Projekt" of a task): see PropDef.above. */
+export function isAboveProp(p: PropDef | undefined): p is PropDef & { above: string } {
+	return p?.kind === "relation" && !!p.above;
 }
 
 /** What the progress counts: the bar in the page's head, `progress` in queries, a project's next task. */
@@ -228,26 +228,20 @@ export function initialProps(schema?: TypeSchema): Record<string, Value> {
 export function hasValue(
 	item: Item,
 	p: PropDef,
-	ix: Pick<Index, "relValues" | "progress" | "above">,
+	ix: Pick<Index, "relValues" | "progress">,
 ): boolean {
-	if (p.kind === "relation") return ix.relValues(item, p.id, p.symmetric).length > 0;
-	if (isAboveProp(p)) return !!ix.above(item.id, p.computed?.of);
+	if (p.kind === "relation") return ix.relValues(item, p).length > 0;
 	if (p.kind === "computed")
 		return p.computed?.fn === "count" || ix.progress(item.id, p.computed?.of).total > 0;
 	const v = item.props[p.id];
 	return v !== undefined && v !== null && v !== "" && !(Array.isArray(v) && !v.length);
 }
 
-/**
- * What a page can show: every property, a computed one only once it has a value, except "above",
- * which can be set. The page folds the empty ones away.
- */
+/** What a page can show: every property, a computed one only once it has a value. The page folds the empty ones away. */
 export function visibleProps(
 	item: Item,
 	schema: TypeSchema,
-	ix: Pick<Index, "relValues" | "progress" | "above">,
+	ix: Pick<Index, "relValues" | "progress">,
 ): PropDef[] {
-	return schema.properties.filter(
-		(p) => p.kind !== "computed" || isAboveProp(p) || hasValue(item, p, ix),
-	);
+	return schema.properties.filter((p) => p.kind !== "computed" || hasValue(item, p, ix));
 }

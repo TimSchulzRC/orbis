@@ -523,10 +523,7 @@ export function fieldOf(item: Item, name: string, ix: Index): FieldHit | undefin
 	}
 	const p = propByName(schema, name);
 	if (p) {
-		if (p.kind === "relation")
-			return { kind: "relation", value: ix.relValues(item, p.id, p.symmetric), prop: p };
-		if (p.kind === "computed" && p.computed?.fn === "above")
-			return { kind: "item", value: ix.above(item.id, p.computed.of), prop: p };
+		if (p.kind === "relation") return { kind: "relation", value: ix.relValues(item, p), prop: p };
 		if (p.kind === "computed")
 			return { kind: "number", value: computedValue(item, p.computed, ix), prop: p };
 		if (p.kind === "status")

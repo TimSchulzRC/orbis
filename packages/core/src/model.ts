@@ -74,12 +74,8 @@ export interface OptionDef {
 	color?: string;
 }
 
-/**
- * progress: share of done descendants; count: number of descendants; above: the nearest entry
- * above on the home path ("Projekt" of a task). `of` names the type each one looks for.
- */
 export interface ComputedDef {
-	fn: "progress" | "count" | "above";
+	fn: "progress" | "count";
 	of?: string; // type filter
 }
 
@@ -92,6 +88,17 @@ export interface PropDef {
 	multiple?: boolean; // relation: several targets; select: several options
 	default?: string; // select with one value: the option new items get – then it is never empty
 	target?: string; // relation: query in text form (e.g. "type:Person"), only a hint
+	/**
+	 * relation: follows the place. Its value is the nearest entry of this type above (a task's
+	 * project), never stored; setting it places the entry (planAbove).
+	 */
+	above?: string;
+	/**
+	 * relation: the other side of `prop` on `type` ("Tasks" of a project for "Projekt" of a task).
+	 * Holds nothing itself: it shows the entries whose relation points here, and setting it writes
+	 * there. A relation without one goes one way only.
+	 */
+	mirror?: { type: string; prop: string };
 	inverseName?: string;
 	symmetric?: boolean;
 	range?: boolean; // date: start/end

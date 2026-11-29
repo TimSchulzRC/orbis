@@ -1,5 +1,6 @@
 // A task's "Projekt" is set right on its page: picking a project sorts the task in below it. A
-// sub-task gets its project through its task: the field names that task and offers no removal.
+// sub-task gets its project through its task: the field names that task and offers no removal. A
+// project's "Tasks" is the other side: adding a task there sorts it in as well.
 
 import { groupItems, runQuery } from "@orbis/core/query";
 import { SYS } from "@orbis/core/setup";
@@ -38,9 +39,27 @@ test("an empty Projekt waits behind Mehr; a pick sorts the task in, the x takes 
 	await expect.element(dialog.getByRole("button", { name: /Favicon/ })).not.toBeInTheDocument();
 	await dialog.getByRole("button", { name: /Website/ }).click();
 	await expect.poll(() => placesOf(repo, task)).toEqual({ home: website, all: [website] });
-	await expect.element(page.getByRole("link", { name: "Projekt Website" })).toBeVisible();
-	await page.getByRole("button", { name: "Wert entfernen" }).click();
+	await expect.element(page.getByRole("link", { name: "Projekt: Projekt Website" })).toBeVisible();
+	await page.getByRole("button", { name: "Website aus Projekt entfernen" }).click();
 	await expect.poll(() => placesOf(repo, task)).toEqual({ home: undefined, all: [] });
+});
+
+test("a project lists its Tasks; a task added there moves below the project", async () => {
+	const repo = await workspace(false);
+	const relaunch = repo.create({ title: "Relaunch", type: SYS.project });
+	repo.create({ title: "Seiten", type: SYS.task, parents: [relaunch] });
+	const loose = repo.create({ title: "Favicon tauschen", type: SYS.task });
+	await render(<Host id={relaunch} />);
+	await expect.element(page.getByRole("link", { name: "Tasks: Task Seiten" })).toBeVisible();
+	await page.getByRole("button", { name: "Tasks setzen" }).click();
+	const dialog = page.getByRole("dialog");
+	// only tasks: the project itself is no candidate
+	await expect.element(dialog.getByRole("button", { name: /Relaunch/ })).not.toBeInTheDocument();
+	await dialog.getByRole("button", { name: /Favicon/ }).click();
+	await expect.poll(() => placesOf(repo, loose)).toEqual({ home: relaunch, all: [relaunch] });
+	await expect
+		.element(page.getByRole("link", { name: "Tasks: Task Favicon tauschen" }))
+		.toBeVisible();
 });
 
 test("a sub-task names the task its project comes through and offers no x", async () => {
@@ -49,10 +68,10 @@ test("a sub-task names the task its project comes through and offers no x", asyn
 	const pages = repo.create({ title: "Seiten", type: SYS.task, parents: [relaunch] });
 	const home = repo.create({ title: "Startseite", type: SYS.task, parents: [pages] });
 	await render(<Host id={home} />);
-	await expect.element(page.getByRole("link", { name: "Projekt Relaunch" })).toBeVisible();
+	await expect.element(page.getByRole("link", { name: "Projekt: Projekt Relaunch" })).toBeVisible();
 	await expect.element(page.getByText("über Seiten")).toBeVisible();
 	await expect
-		.element(page.getByRole("button", { name: "Wert entfernen" }))
+		.element(page.getByRole("button", { name: /aus Projekt entfernen/ }))
 		.not.toBeInTheDocument();
 });
 

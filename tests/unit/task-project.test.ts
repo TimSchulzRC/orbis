@@ -1,14 +1,15 @@
-// A task's "Projekt" is a computed property: the nearest entry above whose type the property names.
-// It follows the place, so it never disagrees with where the task lives, and setting it places the
-// task. The app gives the project type no role: the type sits in the property, like the one
-// "Fortschritt" counts.
+// A task's "Projekt" is a relation that follows the place: the nearest entry above whose type the
+// property names. It never disagrees with where the task lives, and setting it places the task. A
+// project's "Tasks" is its other side. The app gives the project type no role: the type sits in the
+// property, like the one "Fortschritt" counts.
 import { describe, expect, test } from "bun:test";
 import { addParent, removeParent, setSchemaField, upsertProp } from "@orbis/core/model";
-import { applyAbove, planAbove } from "@orbis/core/placement";
+import { applyAbove, applyRelWrite, planAbove, planRelation } from "@orbis/core/placement";
 import { fieldOf, groupItems, parseQuery, printQuery, runQuery } from "@orbis/core/query";
 import { runSetup, SYS, typeTabs } from "@orbis/core/setup";
 import { hasValue, visibleProps } from "@orbis/core/traits";
 import { deleteType } from "@orbis/core/typeops";
+import { mirrorsOf, setMirror } from "@orbis/core/typerefs";
 import { MemRepo } from "../support/helpers";
 
 const setup = () => {
@@ -18,18 +19,24 @@ const setup = () => {
 };
 const projectOf = (m: MemRepo, id: string) => {
 	const ix = m.index();
-	return ix.get(fieldOf(ix.get(id)!, "Projekt", ix)?.value as string)?.title;
+	return ix.get(((fieldOf(ix.get(id)!, "Projekt", ix)?.value ?? []) as string[])[0] ?? "")?.title;
 };
 
 describe("the template", () => {
-	test("a task has Projekt, the nearest project above; the views group by it", () => {
+	test("a task has Projekt, the nearest project above; a project its Tasks; the views group by it", () => {
 		const m = setup();
 		const task = m.index().types.get(SYS.task)!.schema;
 		expect(task.properties.find((p) => p.name === "Projekt")).toMatchObject({
 			id: "p_project",
 			name: "Projekt",
-			kind: "computed",
-			computed: { fn: "above", of: SYS.project },
+			kind: "relation",
+			above: SYS.project,
+		});
+		const project = m.index().types.get(SYS.project)!.schema;
+		expect(project.properties.find((p) => p.name === "Tasks")).toMatchObject({
+			kind: "relation",
+			multiple: true,
+			mirror: { type: SYS.task, prop: "p_project" },
 		});
 		const tabs = typeTabs(m.index().get(SYS.task)!, "de");
 		expect(tabs.find((t) => t.id === "v_byproject")?.group).toBe("Projekt");
@@ -168,14 +175,12 @@ describe("data, not a role", () => {
 		expect(projectOf(m, task)).toBe("Relaunch");
 		const area = m.add({ title: "Kunden", type: SYS.card });
 		m.change(relaunch, (d) => addParent(d, area));
-		m.change(SYS.task, (d) =>
-			upsertProp(d, "p_project", { name: "Kunde", computed: { fn: "above", of: SYS.card } }),
-		);
+		m.change(SYS.task, (d) => upsertProp(d, "p_project", { name: "Kunde", above: SYS.card }));
 		const ix = m.index();
-		expect(ix.get(fieldOf(ix.get(task)!, "Kunde", ix)?.value as string)?.title).toBe("Kunden");
-		m.change(SYS.task, (d) =>
-			upsertProp(d, "p_project", { name: "Projekt", computed: { fn: "above", of: SYS.project } }),
-		);
+		expect(
+			ix.get(((fieldOf(ix.get(task)!, "Kunde", ix)?.value ?? []) as string[])[0]!)?.title,
+		).toBe("Kunden");
+		m.change(SYS.task, (d) => upsertProp(d, "p_project", { name: "Projekt", above: SYS.project }));
 		deleteType(m.writer, m.index(), SYS.project, { mode: "tag", tag: "projekt" }, "weg");
 		expect(projectOf(m, task)).toBeUndefined();
 	});
@@ -221,5 +226,76 @@ describe("in queries and views", () => {
 			["", ["Lose"]],
 		]);
 		expect(groups[0]!.ref).toBe(relaunch);
+	});
+});
+
+/** Adds or removes a value the way the page, a board and the agent do; returns the writes or the error. */
+const setRel = (m: MemRepo, id: string, type: string, name: string, target: string, on = true) => {
+	const p = m
+		.index()
+		.types.get(type)!
+		.schema.properties.find((x) => x.name === name)!;
+	const writes = planRelation(m.index(), id, p, target, on);
+	if (!("error" in writes)) for (const w of writes) m.change(w.id, (d) => applyRelWrite(d, w));
+	return writes;
+};
+const valuesOf = (m: MemRepo, id: string, name: string) => {
+	const ix = m.index();
+	const hit = fieldOf(ix.get(id)!, name, ix);
+	return ((hit?.value as string[]) ?? []).map((x) => ix.get(x)!.title).sort();
+};
+
+describe("the other side", () => {
+	test("a project's Tasks are the tasks whose project it is, sub-tasks included", () => {
+		const m = setup();
+		const relaunch = m.add({ title: "Relaunch", type: SYS.project });
+		const design = m.add({ title: "Design", type: SYS.project, parents: [relaunch] });
+		const pages = m.add({ title: "Seiten", type: SYS.task, parents: [relaunch] });
+		m.add({ title: "Startseite", type: SYS.task, parents: [pages] });
+		m.add({ title: "Mockups", type: SYS.task, parents: [design] });
+		m.add({ title: "Notiz", parents: [relaunch] });
+		expect(valuesOf(m, relaunch, "Tasks")).toEqual(["Seiten", "Startseite"]);
+		expect(valuesOf(m, design, "Tasks")).toEqual(["Mockups"]);
+	});
+
+	test("adding a task on the project places it there; removing takes it out where the project is its home", () => {
+		const m = setup();
+		const alpha = m.add({ title: "Alpha", type: SYS.project });
+		const beta = m.add({ title: "Beta", type: SYS.project });
+		const task = m.add({ title: "Ticket", type: SYS.task, parents: [alpha] });
+		const sub = m.add({ title: "Unteraufgabe", type: SYS.task, parents: [task] });
+		setRel(m, beta, SYS.project, "Tasks", task);
+		expect(placesOf(m, task)).toEqual({ home: "Beta", all: ["Beta"] });
+		expect(projectOf(m, task)).toBe("Beta");
+		expect(valuesOf(m, alpha, "Tasks")).toEqual([]);
+		expect(valuesOf(m, beta, "Tasks")).toEqual(["Ticket", "Unteraufgabe"]);
+		expect(setRel(m, beta, SYS.project, "Tasks", sub, false)).toEqual({ error: "via", via: task });
+		setRel(m, beta, SYS.project, "Tasks", task, false);
+		expect(placesOf(m, task)).toEqual({ home: undefined, all: [] });
+		expect(setRel(m, beta, SYS.project, "Tasks", alpha)).toEqual({ error: "type" });
+	});
+
+	test("an ordinary relation gets one on request: both sides agree, a single one moves", () => {
+		const m = setup();
+		m.change(SYS.task, (d) =>
+			upsertProp(d, "p_owner", { name: "Verantwortlich", kind: "relation", sort: "z" }),
+		);
+		setMirror(m.writer, m.index(), SYS.task, "p_owner", SYS.card, "de");
+		const [mirror] = mirrorsOf(m.index(), SYS.task, "p_owner");
+		expect(mirror).toMatchObject({ type: SYS.card, prop: { name: "Tasks", multiple: true } });
+		const anna = m.add({ title: "Anna", type: SYS.card });
+		const ben = m.add({ title: "Ben", type: SYS.card });
+		const task = m.add({ title: "Ticket", type: SYS.task });
+		setRel(m, anna, SYS.card, "Tasks", task);
+		expect(valuesOf(m, task, "Verantwortlich")).toEqual(["Anna"]);
+		expect(m.index().get(task)!.rels.p_owner).toEqual([anna]); // stored once, on the task
+		setRel(m, task, SYS.task, "Verantwortlich", ben);
+		expect(valuesOf(m, anna, "Tasks")).toEqual([]);
+		expect(valuesOf(m, ben, "Tasks")).toEqual(["Ticket"]);
+		setRel(m, ben, SYS.card, "Tasks", task, false);
+		expect(valuesOf(m, task, "Verantwortlich")).toEqual([]);
+		// one way only again: the other side goes
+		setMirror(m.writer, m.index(), SYS.task, "p_owner", null, "de");
+		expect(mirrorsOf(m.index(), SYS.task, "p_owner")).toEqual([]);
 	});
 });

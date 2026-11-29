@@ -2,7 +2,7 @@
 // opens a page of its own with a way back; a status option moves to another group from its colour.
 
 import { removeProp, upsertProp } from "@orbis/core/model";
-import { SYS } from "@orbis/core/setup";
+import { BLOCKED_BY, SYS } from "@orbis/core/setup";
 import { afterEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
@@ -113,14 +113,14 @@ test("the badges and the rows below are two cards, each sorted on its own", asyn
 		)!;
 	const names = (title: string) =>
 		[...card(title).querySelectorAll("[draggable] .font-medium")].map((e) => e.textContent);
-	expect(names("Oben als Badges")).toEqual(["Status", "Priorität", "Blockiert durch"]);
+	expect(names("Oben als Badges")).toEqual(["Status", "Priorität", "Tasks", "Blockiert durch"]);
 	expect(names("Darunter als Zeilen")).toEqual(["Zeitraum", "Zusammenfassung", "Fortschritt"]);
 	// the last badge has no step down into the rows
 	const down = card("Oben als Badges").querySelectorAll('button[aria-label="Nach unten"]');
-	expect((down[2] as HTMLButtonElement).disabled).toBe(true);
+	expect((down[3] as HTMLButtonElement).disabled).toBe(true);
 	// a selection made multiple leaves the badges
 	repo.change(SYS.project, (d) => upsertProp(d, "p_priority", { multiple: true }));
-	await expect.poll(() => names("Oben als Badges")).toEqual(["Status", "Blockiert durch"]);
+	await expect.poll(() => names("Oben als Badges")).toEqual(["Status", "Tasks", "Blockiert durch"]);
 	expect(schema().properties.some((p) => p.id === "p_priority")).toBe(true);
 });
 
@@ -152,4 +152,40 @@ test("a type without properties shows one card with the button in it", async () 
 	await expect.element(dialog.getByText("Noch keine Eigenschaften.")).toBeVisible();
 	expect(dialog.getByText("Oben als Badges").query()).toBeNull();
 	expect(dialog.getByRole("button", { name: "Eigenschaft hinzufügen" }).elements()).toHaveLength(1);
+});
+
+test("a relation gets an other side on request, and a mirror names the relation it shows", async () => {
+	const { repo, dialog } = await setupProps();
+	const mirrors = () =>
+		repo.get(SYS.task)!.schema!.properties.filter((p) => p.mirror?.prop === BLOCKED_BY);
+	await dialog
+		.getByRole("button", { name: /^Blockiert durch/ })
+		.first()
+		.click();
+	const side = dialog.getByRole("combobox", { name: "Gegenseite" });
+	await expect.element(side).toHaveValue("");
+	await expect
+		.element(dialog.getByRole("textbox", { name: "Name der Gegenrichtung" }))
+		.toBeVisible();
+	await side.selectOptions("Task");
+	await expect.poll(() => mirrors().map((p) => p.name)).toEqual(["Projekte"]);
+	await expect
+		.element(dialog.getByText("Bei Task heißt sie „Projekte“.", { exact: false }))
+		.toBeVisible();
+	// with an other side the name of the other direction is that property's name
+	await expect
+		.element(dialog.getByRole("textbox", { name: "Name der Gegenrichtung" }))
+		.not.toBeInTheDocument();
+	await side.selectOptions("Keine, nur in eine Richtung");
+	await expect.poll(mirrors).toEqual([]);
+	// the template's Tasks show where they come from
+	await dialog.getByRole("button", { name: "Zurück", exact: true }).click();
+	await dialog
+		.getByRole("button", { name: /^Tasks/ })
+		.first()
+		.click();
+	await expect.element(dialog.getByText("Task › Projekt")).toBeVisible();
+	await expect
+		.element(dialog.getByRole("combobox", { name: "Gegenseite" }))
+		.not.toBeInTheDocument();
 });

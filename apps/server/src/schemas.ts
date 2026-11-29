@@ -47,14 +47,26 @@ export const propInput = z.object({
 		),
 	target: z.string().optional().describe("relation target as a query, e.g. type:Person"),
 	inverse: z.string().optional().describe("name shown on the target, e.g. Books"),
-	symmetric: z.boolean().optional(),
-	range: z.boolean().optional(),
-	computed: z
+	above: z
 		.string()
+		.nullable()
 		.optional()
 		.describe(
-			'"progress", "progress:Type", "count:Type" or "above:Type" (the nearest entry of that type above, following the place)',
+			"relation: a type. The value is the nearest entry of that type above and follows the place; setting it places the entry below it (a task's project). null: an ordinary relation",
 		),
+	other_side: z
+		.object({
+			type: z.string().optional().describe("default: the type in above"),
+			name: z.string().optional().describe("default: this type's plural"),
+		})
+		.nullable()
+		.optional()
+		.describe(
+			"relation: also a property on the other type (Projekt › Tasks for Task › Projekt). Both sides always agree, setting either one writes the link. null: one way only",
+		),
+	symmetric: z.boolean().optional(),
+	range: z.boolean().optional(),
+	computed: z.string().optional().describe('"progress", "progress:Type" or "count:Type"'),
 	blocks: z
 		.boolean()
 		.optional()

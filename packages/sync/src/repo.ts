@@ -18,6 +18,7 @@ import {
 	moveRef,
 	newId,
 	PERSONAL,
+	type PropDef,
 	putBackUpdate,
 	RECORD_VERSION,
 	readItem,
@@ -38,7 +39,7 @@ import {
 	type Value,
 } from "@orbis/core/model";
 import { type Person, personOrigin } from "@orbis/core/origin";
-import { applyAbove, planAbove } from "@orbis/core/placement";
+import { applyRelWrite, planRelation } from "@orbis/core/placement";
 import {
 	type ActivityEvent,
 	type ClientMsg,
@@ -860,11 +861,14 @@ export class Repo {
 	setHome(id: string, parent: string) {
 		this.change(id, (doc) => setHome(doc, parent));
 	}
-	/** Sets a computed "above" property (a task's project) by placing the entry: see planAbove. false if that fails. */
-	setAbove(id: string, of: string | undefined, target: string | null): boolean {
-		const move = planAbove(this.index(), id, of, target);
-		if ("error" in move) return false;
-		if (move.home || move.remove) this.changeAndTouch(id, (doc) => applyAbove(doc, move));
+	/**
+	 * Adds or removes a value of a relation, wherever it is stored: a place, the other side of a
+	 * mirror (see planRelation). false if that fails.
+	 */
+	setRelation(id: string, prop: PropDef, target: string, on: boolean): boolean {
+		const writes = planRelation(this.index(), id, prop, target, on);
+		if ("error" in writes) return false;
+		for (const w of writes) this.changeAndTouch(w.id, (doc) => applyRelWrite(doc, w));
 		return true;
 	}
 	/** parent null: the position among pinned items. */

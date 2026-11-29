@@ -4,7 +4,16 @@
 import type * as Y from "yjs";
 import type { Index } from "./graph";
 import { inboxWhere } from "./inbox";
-import { addParent, type Item, isContent, META_TYPE, removeParent, setHome } from "./model";
+import {
+	addParent,
+	type Item,
+	isContent,
+	META_TYPE,
+	type PropDef,
+	removeParent,
+	setHome,
+	setRel,
+} from "./model";
 import { matches } from "./query";
 import { cmpKey } from "./sortkey";
 import { isDone } from "./traits";
@@ -38,15 +47,15 @@ export function canPlaceIn(item: Item, target: Item, ix: Index): boolean {
 	return target.kind === "note" && !item.parents[target.id] && !ix.wouldCycle(item.id, target.id);
 }
 
-/** What changes when a computed "above" property is set (planAbove): the new home, added if new, and the place that goes. */
+/** What changes when a relation that follows the place is set (planAbove): the new home, added if new, and the place that goes. */
 export interface AboveMove {
 	home?: string;
 	remove?: string;
 }
 
 /**
- * A computed "above" property (a task's project) is set by placing the entry, so it never needs
- * syncing with the place. The new value becomes the home, or the entry's place that already lies
+ * A relation that follows the place (a task's project, PropDef.above) is set by placing the entry,
+ * so it never needs syncing with the place. The new value becomes the home, or the entry's place that already lies
  * below it. If the old value was the home, it goes; otherwise the entry keeps its places. Emptying
  * works only where the value is the home: the entry leaves it. Errors: `target` is not of type
  * `of` (or no note), lies below the entry, or the value comes `via` another entry and cannot be
@@ -76,6 +85,64 @@ export function applyAbove(doc: Y.Doc, move: AboveMove) {
 	if (move.home) addParent(doc, move.home);
 	if (move.remove) removeParent(doc, move.remove);
 	if (move.home) setHome(doc, move.home);
+}
+
+/** One write that sets a relation value: a stored link on entry `id`, or a move of `id` (planAbove). */
+export type RelWrite =
+	| { id: string; prop: string; target: string; on: boolean }
+	| { id: string; move: AboveMove };
+
+export interface RelError {
+	error: "type" | "cycle" | "via" | "gone";
+	via?: string;
+}
+
+/**
+ * What adding (`on`) or removing `target` as a value of relation `p` on entry `id` writes. One
+ * that follows the place moves the entry (planAbove). A mirror writes on the other entry, into the
+ * relation it mirrors, so both sides always agree. A single relation lets its old value go first.
+ */
+export function planRelation(
+	ix: Index,
+	id: string,
+	p: PropDef,
+	target: string,
+	on: boolean,
+): RelWrite[] | RelError {
+	const item = ix.get(id);
+	if (!item) return { error: "gone" };
+	const now = ix.relValues(item, p);
+	if (now.includes(target) === on) return [];
+	if (p.mirror) {
+		const src = ix.mirrored(p);
+		if (!src) return { error: "gone" };
+		if (ix.get(target)?.type !== p.mirror.type) return { error: "type" };
+		const out: RelWrite[] = [];
+		for (const [x, set] of [
+			...(on && !p.multiple ? now.map((x) => [x, false] as const) : []),
+			[target, on] as const,
+		]) {
+			const w = planRelation(ix, x, src, id, set);
+			if ("error" in w) return w;
+			out.push(...w);
+		}
+		return out;
+	}
+	if (p.above) {
+		const move = planAbove(ix, id, p.above, on ? target : null);
+		return "error" in move ? move : [{ id, move }];
+	}
+	const own = item.rels[p.id] ?? [];
+	// a symmetric relation may be stored on the other side
+	if (!on && !own.includes(target)) return [{ id: target, prop: p.id, target: id, on }];
+	const drop = on && !p.multiple ? own.map((x) => ({ id, prop: p.id, target: x, on: false })) : [];
+	return [...drop, { id, prop: p.id, target, on }];
+}
+
+/** Applies a relation write to the document of its entry. */
+export function applyRelWrite(doc: Y.Doc, w: RelWrite) {
+	if ("move" in w) applyAbove(doc, w.move);
+	else setRel(doc, w.prop, w.target, w.on);
 }
 
 export function sidebarRoots(ix: Index): Item[] {
