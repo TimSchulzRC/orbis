@@ -519,6 +519,9 @@ export class Ops {
 			if (p.kind === "relation") {
 				const ids = ix.relValues(i, p.id, p.symmetric);
 				if (ids.length) out[p.name] = ids.map((id) => ix.get(id)?.title);
+			} else if (p.computed?.fn === "above") {
+				const above = ix.get(ix.above(i.id, p.computed.of));
+				if (above) out[p.name] = above.title;
 			} else if (p.kind === "computed") {
 				const pr =
 					p.computed?.fn === "count"
@@ -1322,7 +1325,11 @@ export class Ops {
 				return { rels: ids };
 			}
 			case "computed":
-				throw new OpError(`"${p.name}" is computed and cannot be set.`);
+				throw new OpError(
+					p.computed?.fn === "above"
+						? `"${p.name}" follows the place and cannot be set: use place.`
+						: `"${p.name}" is computed and cannot be set.`,
+				);
 		}
 		return {};
 	}
@@ -1799,7 +1806,11 @@ export class Ops {
 			let computed = cur?.computed;
 			if (p.computed)
 				computed = {
-					fn: p.computed.startsWith("count") ? "count" : "progress",
+					fn: p.computed.startsWith("count")
+						? "count"
+						: p.computed.startsWith("above")
+							? "above"
+							: "progress",
 					of: p.computed.includes(":")
 						? this.resolveType(p.computed.split(":")[1]!.trim()).id
 						: undefined,

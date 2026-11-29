@@ -49,7 +49,12 @@ export const propInput = z.object({
 	inverse: z.string().optional().describe("name shown on the target, e.g. Books"),
 	symmetric: z.boolean().optional(),
 	range: z.boolean().optional(),
-	computed: z.string().optional().describe('"progress", "progress:Type" or "count:Type"'),
+	computed: z
+		.string()
+		.optional()
+		.describe(
+			'"progress", "progress:Type", "count:Type" or "above:Type" (the nearest entry of that type above, following the place)',
+		),
 	blocks: z
 		.boolean()
 		.optional()

@@ -420,6 +420,12 @@ export class Index {
 		return [...new Set([...own, ...back])];
 	}
 
+	/** The nearest entry of type `of` on the home path; without `of`, the home. */
+	above(id: string, of?: string): string | undefined {
+		if (!of) return this.home(id);
+		return this.homePath(id).findLast((p) => this.byId.get(p)?.type === of);
+	}
+
 	/** "Area": the first pinned entry on the home path (Work, Personal …). */
 	area(id: string): string | undefined {
 		return this.homePath(id).find((p) => this.byId.get(p)?.pinned);

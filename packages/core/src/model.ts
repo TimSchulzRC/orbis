@@ -74,8 +74,12 @@ export interface OptionDef {
 	color?: string;
 }
 
+/**
+ * progress: share of done descendants; count: number of descendants; above: the nearest entry
+ * above on the home path ("Projekt" of a task). `of` names the type each one looks for.
+ */
 export interface ComputedDef {
-	fn: "progress" | "count";
+	fn: "progress" | "count" | "above";
 	of?: string; // type filter
 }
 

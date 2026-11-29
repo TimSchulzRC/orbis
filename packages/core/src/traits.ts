@@ -194,7 +194,12 @@ export function progressProp(schema?: TypeSchema): PropDef | undefined {
 }
 
 export function isProgressProp(p: PropDef): boolean {
-	return p.kind === "computed" && p.computed?.fn !== "count";
+	return p.kind === "computed" && (p.computed?.fn ?? "progress") === "progress";
+}
+
+/** A computed property that names an entry above ("Projekt"): it reads and groups like a place. */
+export function isAboveProp(p: PropDef | undefined): boolean {
+	return p?.kind === "computed" && p.computed?.fn === "above";
 }
 
 /** What the progress counts: the bar in the page's head, `progress` in queries, a project's next task. */
@@ -223,9 +228,10 @@ export function initialProps(schema?: TypeSchema): Record<string, Value> {
 export function hasValue(
 	item: Item,
 	p: PropDef,
-	ix: Pick<Index, "relValues" | "progress">,
+	ix: Pick<Index, "relValues" | "progress" | "above">,
 ): boolean {
 	if (p.kind === "relation") return ix.relValues(item, p.id, p.symmetric).length > 0;
+	if (isAboveProp(p)) return !!ix.above(item.id, p.computed?.of);
 	if (p.kind === "computed")
 		return p.computed?.fn === "count" || ix.progress(item.id, p.computed?.of).total > 0;
 	const v = item.props[p.id];
@@ -236,7 +242,7 @@ export function hasValue(
 export function visibleProps(
 	item: Item,
 	schema: TypeSchema,
-	ix: Pick<Index, "relValues" | "progress">,
+	ix: Pick<Index, "relValues" | "progress" | "above">,
 ): PropDef[] {
 	return schema.properties.filter((p) => p.kind !== "computed" || hasValue(item, p, ix));
 }

@@ -3,6 +3,7 @@
 
 import { type PropDef, type PropKind, titleKey } from "@orbis/core/model";
 import { type Cond, parseQuery, typesIn, viewTypeIds } from "@orbis/core/query";
+import { isAboveProp } from "@orbis/core/traits";
 import {
 	Calendar,
 	CheckSquare,
@@ -65,7 +66,7 @@ export function useViewFields(
 	};
 	for (const id of typeIds)
 		for (const p of ix.types.get(id)!.schema.properties)
-			push({ key: p.name, label: p.name, kind: p.kind, prop: p });
+			push({ key: p.name, label: p.name, kind: isAboveProp(p) ? "item" : p.kind, prop: p });
 	// the other side of relations that can point here ("Blockiert diese")
 	for (const type of ix.types.values())
 		for (const p of type.schema.properties) {
@@ -75,7 +76,7 @@ export function useViewFields(
 			if (!typeIds.includes(type.id) && !target.length) continue;
 			push({ key: p.inverseName, label: p.inverseName, kind: "relation" });
 		}
-	push({ key: "project", label: t("field.project"), kind: "item" });
+	push({ key: "above", label: t("field.above"), kind: "item" });
 	push({ key: "area", label: t("field.area"), kind: "item" });
 	push({ key: "tags", label: t("item.tags"), kind: "tags" });
 	push({ key: "created", label: t("field.created"), kind: "builtin-date" });
