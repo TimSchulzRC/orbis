@@ -1,15 +1,7 @@
 import { fmtBytes } from "@orbis/core/i18n";
 import { type Item, propByName, STATUS_GROUPS, type StatusGroup } from "@orbis/core/model";
 import type { Group as QueryGroup } from "@orbis/core/query";
-import {
-	dueOf,
-	firstOfGroup,
-	hasOptions,
-	isAboveProp,
-	isDone,
-	statusOf,
-	statusProp,
-} from "@orbis/core/traits";
+import { dueOf, firstOfGroup, hasOptions, isDone, statusOf, statusProp } from "@orbis/core/traits";
 import type { Repo } from "@orbis/sync";
 import { useItemHref, useRepo } from "../hooks";
 import { titleOf, tr, useT } from "../i18n";
@@ -257,7 +249,7 @@ export function RowStatus({ item, size = 17 }: { item: Item; size?: number }) {
 /**
  * Gives an entry the value of a group it is dragged into (a board column, a group of a table).
  * Undefined where the grouping is nothing to set: a place, a type, a property its type lacks. A
- * computed "above" property (a task's project) is set by placing the entry (planAbove).
+ * single relation takes the group's entry, wherever it is stored (a task's project: its place).
  */
 export function groupSetter(
 	item: Item,
@@ -270,8 +262,12 @@ export function groupSetter(
 		const first = g.key ? firstOfGroup(schema, g.key as StatusGroup) : undefined;
 		return first && (() => void setStatus(item, first.id, repo));
 	}
-	const above = propByName(schema, by, isAboveProp);
-	if (above) return () => void repo.setAbove(item.id, above.computed?.of, g.ref ?? null);
+	const rel = propByName(schema, by, (p) => p.kind === "relation" && !p.multiple);
+	if (rel)
+		return () => {
+			if (g.ref) return void repo.setRelation(item.id, rel, g.ref, true);
+			for (const x of repo.index().relValues(item, rel)) repo.setRelation(item.id, rel, x, false);
+		};
 	const prop = by === "status" ? statusProp(schema) : propByName(schema, by, hasOptions);
 	const opt = prop?.options?.find((o) => o.name === g.label);
 	if (prop && opt && prop.id === statusProp(schema)?.id)

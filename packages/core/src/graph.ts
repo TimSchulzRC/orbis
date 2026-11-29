@@ -7,6 +7,7 @@ import {
 	isContent,
 	looksLikeFileName,
 	META_TYPE,
+	type PropDef,
 	parseWikiLinks,
 	SETTINGS_ID,
 	type TypeItem,
@@ -410,14 +411,43 @@ export class Index {
 		return this.backlinkIndex().get(id) ?? [];
 	}
 
-	/** Targets of a relation property, including the other side of a symmetric relation. */
-	relValues(item: Item, propId: string, symmetric = false): string[] {
-		const own = (item.rels[propId] ?? []).filter((x) => this.byId.has(x));
-		if (!symmetric) return own;
+	/**
+	 * Targets of a relation property, including the other side of a symmetric relation. One that
+	 * follows the place has the nearest entry of its type above; a mirror has the entries whose
+	 * relation points here.
+	 */
+	relValues(item: Item, p: Pick<PropDef, "id" | "symmetric" | "above" | "mirror">): string[] {
+		if (p.above) {
+			const above = this.above(item.id, p.above);
+			return above ? [above] : [];
+		}
+		if (p.mirror) {
+			const { type, prop } = p.mirror;
+			const src = this.mirrored(p);
+			if (!src) return [];
+			if (src.above)
+				return [...this.descendants(item.id)].filter(
+					(d) => this.byId.get(d)?.type === type && this.above(d, src.above) === item.id,
+				);
+			const from = this.backlinks(item.id)
+				.filter((b) => b.kind === "rel" && b.prop === prop && this.byId.get(b.from)?.type === type)
+				.map((b) => b.from);
+			return [...new Set(from)];
+		}
+		const own = (item.rels[p.id] ?? []).filter((x) => this.byId.has(x));
+		if (!p.symmetric) return own;
 		const back = this.backlinks(item.id)
-			.filter((b) => b.kind === "rel" && b.prop === propId)
+			.filter((b) => b.kind === "rel" && b.prop === p.id)
 			.map((b) => b.from);
 		return [...new Set([...own, ...back])];
+	}
+
+	/** The relation a mirror shows from the other side; undefined if it is gone. */
+	mirrored(p: Pick<PropDef, "mirror">): PropDef | undefined {
+		if (!p.mirror) return undefined;
+		const { type, prop } = p.mirror;
+		const src = this.types.get(type)?.schema.properties.find((x) => x.id === prop);
+		return src?.kind === "relation" && !src.mirror ? src : undefined;
 	}
 
 	/** The nearest entry of type `of` on the home path; without `of`, the home. */
@@ -485,7 +515,7 @@ export class Index {
 		const waiting: string[] = [];
 		for (const p of blockingProps(this.schemaOf(item))) {
 			if (p.kind === "relation") {
-				for (const x of this.items(this.relValues(item, p.id)))
+				for (const x of this.items(this.relValues(item, p)))
 					if (!isDone(x, this.schemaOf(x)) && !by.includes(x)) by.push(x);
 			} else {
 				const w = item.props[p.id];

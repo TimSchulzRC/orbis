@@ -18,9 +18,6 @@ import {
 	defaultOption,
 	doneAt,
 	hasValue,
-	isAboveProp,
-	isDone,
-	isProgressProp,
 	isSingle,
 	isStatusProp,
 	optionIds,
@@ -201,7 +198,6 @@ export function PropertyField({
 			return <RelationField autoOpen={autoFocus} item={item} prop={prop} />;
 		case "computed": {
 			const computed = prop.computed;
-			if (isAboveProp(prop)) return <AboveField autoOpen={autoFocus} item={item} prop={prop} />;
 			if (computed?.fn === "count")
 				return (
 					<span className="tabular-nums text-muted-foreground">
@@ -441,7 +437,8 @@ function RangeField({
 
 /**
  * As a `badge` in the head the chips go without the property's name: the tooltip names it, and a
- * relation without values is no badge (it waits among the empty rows).
+ * relation without values is no badge (it waits among the empty rows). A relation that follows the
+ * place or a mirror takes only entries of its type; every change goes through repo.setRelation.
  */
 function RelationField({
 	item,
@@ -457,22 +454,41 @@ function RelationField({
 	const { t } = useT();
 	const ix = useIndex();
 	const [picking, setPicking] = useState(!!autoOpen);
-	const ids = ix.relValues(item, prop.id, prop.symmetric);
-	const target = prop.target ? parseQuery(prop.target, ix).def.where : undefined;
-	const fits = (x: Item) => !target || matches(x, target, { ix, thisId: item.id });
-	const own = item.rels[prop.id] ?? [];
-	const remove = (id: string) => {
-		if (own.includes(id)) repo.setRel(item.id, prop.id, id, false);
-		else repo.setRel(id, prop.id, item.id, false); // a symmetric relation may be stored on the other side
+	const ids = ix.relValues(item, prop);
+	const source = ix.mirrored(prop);
+	// the one type a relation that follows the place or a mirror takes; the target is only a hint
+	const only = prop.above ?? prop.mirror?.type;
+	const target = !only && prop.target ? parseQuery(prop.target, ix).def.where : undefined;
+	const fits = (x: Item) =>
+		only ? x.type === only : !target || matches(x, target, { ix, thisId: item.id });
+	// a place can't go below what is part of it
+	const placeable = (x: Item) =>
+		prop.above
+			? !ix.wouldCycle(item.id, x.id)
+			: source?.above
+				? !ix.wouldCycle(x.id, item.id)
+				: true;
+	// a value from a place further up comes through another entry and can't be removed here
+	const via = (id: string) =>
+		prop.above && ix.home(item.id) !== id
+			? ix.home(item.id)
+			: source?.above && ix.home(id) !== item.id
+				? ix.home(id)
+				: undefined;
+	const set = (id: string, on: boolean) => {
+		repo.setRelation(item.id, prop, id, on);
+		setPicking(false);
 	};
 	return (
 		<>
 			{ids.map((id) => {
 				const related = ix.get(id)!;
+				const through = ix.get(via(id) ?? "");
 				const chip = (
 					<span
 						className={cn(
-							"inline-flex max-w-full items-center gap-1 rounded-md bg-surface-2 py-0.5 pl-1.5 pr-0.5 text-xs",
+							"inline-flex max-w-full items-center gap-1 rounded-md bg-surface-2 py-0.5 pl-1.5 text-xs",
+							through ? "pr-1.5" : "pr-0.5",
 							badge && "h-6",
 						)}
 						key={id}
@@ -483,26 +499,37 @@ function RelationField({
 								<AlertTriangle size={11} />
 							</span>
 						)}
-						<Button
-							aria-label={
-								badge
-									? t("props.removeRel", { name: prop.name, title: titleOf(related, t) })
-									: t("props.removeValue")
-							}
-							className="rounded px-1 text-muted-foreground hover:bg-hover hover:text-fg"
-							onClick={() => remove(id)}
-							variant="plain"
-						>
-							<X size={11} />
-						</Button>
+						{!through && (
+							<Button
+								aria-label={
+									badge
+										? t("props.removeRel", { name: prop.name, title: titleOf(related, t) })
+										: t("props.removeValue")
+								}
+								className="rounded px-1 text-muted-foreground hover:bg-hover hover:text-fg"
+								onClick={() => set(id, false)}
+								variant="plain"
+							>
+								<X size={11} />
+							</Button>
+						)}
 					</span>
 				);
-				return badge ? (
+				const viaText = through && t("props.aboveVia", { title: titleOf(through, t) });
+				const shown = badge ? (
 					<Tip key={id} label={prop.name}>
 						{chip}
 					</Tip>
 				) : (
 					chip
+				);
+				return viaText ? (
+					<span className="inline-flex min-w-0 items-center gap-1.5" key={id}>
+						{shown}
+						<span className="min-w-0 truncate text-xs text-muted-foreground">{viaText}</span>
+					</span>
+				) : (
+					shown
 				);
 			})}
 			{badge ? (
@@ -532,97 +559,29 @@ function RelationField({
 			{picking && (
 				<ItemPicker
 					exclude={(x) => x.id === item.id || ids.includes(x.id)}
+					filter={only ? (x) => x.kind === "note" && fits(x) && placeable(x) : undefined}
 					onClose={() => setPicking(false)}
-					onCreate={(title) => {
-						const id = repo.create({
-							title,
-							type: target && "type" in target ? target.type : null,
-						});
-						repo.setRel(item.id, prop.id, id, true);
-						setPicking(false);
-					}}
-					onPick={(id) => {
-						if (!prop.multiple) for (const old of own) repo.setRel(item.id, prop.id, old, false);
-						repo.setRel(item.id, prop.id, id, true);
-						setPicking(false);
-					}}
+					onCreate={(title) =>
+						set(
+							repo.create({
+								title,
+								type: only ?? (target && "type" in target ? target.type : null),
+							}),
+							true,
+						)
+					}
+					onPick={(id) => set(id, true)}
 					suggestions={ix.live
-						.filter((x) => target && x.id !== item.id && fits(x) && !ids.includes(x.id))
+						.filter(
+							(x) =>
+								(only || target) &&
+								x.id !== item.id &&
+								fits(x) &&
+								placeable(x) &&
+								!ids.includes(x.id),
+						)
 						.slice(0, TARGET_SUGGESTIONS)
 						.map((x) => ({ id: x.id, reason: "target" as const }))}
-					title={prop.name}
-				/>
-			)}
-		</>
-	);
-}
-
-/**
- * A computed "above" property (a task's project) reads like a single relation, but a new value
- * places the entry (planAbove). Only a value that is the home can be removed; one that comes
- * through another entry names it.
- */
-function AboveField({ item, prop, autoOpen }: { item: Item; prop: PropDef; autoOpen?: boolean }) {
-	const { t } = useT();
-	const ix = useIndex();
-	const [picking, setPicking] = useState(!!autoOpen);
-	const of = prop.computed?.of;
-	const value = ix.get(ix.above(item.id, of) ?? "");
-	const home = ix.get(ix.home(item.id) ?? "");
-	const direct = !!value && value.id === home?.id;
-	const fits = (x: Item) =>
-		x.kind === "note" && (!of || x.type === of) && !ix.wouldCycle(item.id, x.id);
-	const set = (id: string | null) => {
-		repo.setAbove(item.id, of, id);
-		setPicking(false);
-	};
-	return (
-		<>
-			{value ? (
-				<span
-					className={cn(
-						"inline-flex max-w-full items-center gap-1 rounded-md bg-surface-2 py-0.5 pl-1.5 text-xs",
-						direct ? "pr-0.5" : "pr-1.5",
-					)}
-				>
-					<ItemLink className="min-w-0" item={value} />
-					{direct && (
-						<Button
-							aria-label={t("props.removeValue")}
-							className="rounded px-1 text-muted-foreground hover:bg-hover hover:text-fg"
-							onClick={() => set(null)}
-							variant="plain"
-						>
-							<X size={11} />
-						</Button>
-					)}
-				</span>
-			) : (
-				<EmptyValueButton
-					aria-label={t("props.set", { name: prop.name })}
-					onClick={() => setPicking(true)}
-					type="button"
-				/>
-			)}
-			{value && !direct && home && (
-				<span className="min-w-0 truncate text-xs text-muted-foreground">
-					{t("props.aboveVia", { title: titleOf(home, t) })}
-				</span>
-			)}
-			{picking && (
-				<ItemPicker
-					filter={fits}
-					onClose={() => setPicking(false)}
-					onCreate={(title) => set(repo.create({ title, type: of ?? null }))}
-					onPick={set}
-					suggestions={
-						of
-							? ix.live
-									.filter((x) => fits(x) && !isDone(x, ix.schemaOf(x)))
-									.slice(0, TARGET_SUGGESTIONS)
-									.map((x) => ({ id: x.id, reason: "target" as const }))
-							: []
-					}
 					title={prop.name}
 				/>
 			)}
@@ -715,7 +674,11 @@ export function PropertyBlock({
 }) {
 	const { t } = useT();
 	const ix = useIndex();
-	const visible = schema ? visibleProps(item, schema, ix).filter((p) => !isProgressProp(p)) : [];
+	const visible = schema
+		? visibleProps(item, schema, ix).filter(
+				(p) => !(p.kind === "computed" && p.computed?.fn !== "count"),
+			)
+		: [];
 	// a select with a default always shows one, stored or not
 	const used = (p: PropDef) => hasValue(item, p, ix) || !!defaultOption(p);
 	const badges = visible.filter((p) => isBadge(p) && used(p));

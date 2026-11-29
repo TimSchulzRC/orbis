@@ -64,7 +64,13 @@ import {
 import { originText, parseOrigin } from "@orbis/core/origin";
 import { findSection, type Heading, outline, page } from "@orbis/core/outline";
 import { freshColor } from "@orbis/core/palette";
-import { type AboveMove, applyAbove, isInInbox, planAbove } from "@orbis/core/placement";
+import {
+	applyRelWrite,
+	isInInbox,
+	planRelation,
+	type RelError,
+	type RelWrite,
+} from "@orbis/core/placement";
 import type { ActivityEvent, FieldChange } from "@orbis/core/protocol";
 import { fromB64 } from "@orbis/core/protocol";
 import {
@@ -106,7 +112,9 @@ import {
 	followKindChange,
 	followPropChange,
 	followTypeRename,
+	mirrorsOf,
 	type PropChange,
+	setMirror,
 } from "@orbis/core/typerefs";
 import type * as Y from "yjs";
 import { type Blobs, sha256 } from "./blobs";
@@ -478,7 +486,7 @@ export class Ops {
 			id: t.id,
 			name: s.name,
 			description: s.description || undefined,
-			properties: s.properties.map((p) => this.propInfo(p)),
+			properties: s.properties.map((p) => this.propInfo(p, t.id)),
 			capabilities: {
 				due_date: name(c.due) ? `"${name(c.due)}" (overdue / this week)` : undefined,
 				updates: c.updates ? "dated progress notes via add_update" : undefined,
@@ -489,7 +497,10 @@ export class Ops {
 		};
 	}
 
-	propInfo(p: PropDef) {
+	propInfo(p: PropDef, type: string) {
+		const ix = this.store.index();
+		const side = (x?: { type: string; prop?: PropDef }) =>
+			x?.prop && `${ix.typeName(x.type)} › ${x.prop.name}`;
 		return {
 			id: p.id,
 			name: p.name,
@@ -503,6 +514,13 @@ export class Ops {
 			target: p.target || undefined,
 			inverse: p.inverseName || undefined,
 			symmetric: p.symmetric || undefined,
+			above: p.above ? ix.typeName(p.above) : undefined,
+			other_side:
+				p.kind !== "relation"
+					? undefined
+					: p.mirror
+						? `${side({ type: p.mirror.type, prop: ix.mirrored(p) }) ?? "gone"} (its other side)`
+						: side(mirrorsOf(ix, type, p.id)[0]),
 			blocks: p.blocks || undefined,
 			range: p.range || undefined,
 			computed: p.computed
@@ -518,11 +536,8 @@ export class Ops {
 		for (const p of s?.properties ?? []) {
 			const v = i.props[p.id];
 			if (p.kind === "relation") {
-				const ids = ix.relValues(i, p.id, p.symmetric);
+				const ids = ix.relValues(i, p);
 				if (ids.length) out[p.name] = ids.map((id) => ix.get(id)?.title);
-			} else if (p.computed?.fn === "above") {
-				const above = ix.get(ix.above(i.id, p.computed.of));
-				if (above) out[p.name] = above.title;
 			} else if (p.kind === "computed") {
 				const pr =
 					p.computed?.fn === "count"
@@ -1275,8 +1290,9 @@ export class Ops {
 		p: PropDef,
 		raw: unknown,
 		ctx: Item | undefined,
-	): { value?: Value | null; rels?: string[]; place?: AboveMove } {
-		if (isAboveProp(p)) return { place: this.aboveMove(p, raw, ctx) };
+	): { value?: Value | null; rels?: string[] } {
+		if (p.kind === "relation" && (p.above || p.mirror) && (raw === null || raw === ""))
+			return { rels: [] };
 		if (raw === null || raw === "") {
 			if (p.kind === "status" || (p.kind === "select" && !p.multiple && p.default))
 				throw new OpError(`"${p.name}" has a default and cannot be empty; set another option.`);
@@ -1332,26 +1348,55 @@ export class Ops {
 		return {};
 	}
 
-	/** An "above" property is set by placing the entry (planAbove); in the inbox agents only suggest. */
-	private aboveMove(p: PropDef, raw: unknown, ctx: Item | undefined): AboveMove {
+	/**
+	 * Sets a relation that follows the place or a mirror, after the entry's own change: either
+	 * writes elsewhere (a place, the other side). A single one takes the first value, a multiple one
+	 * adds; an empty value removes them all. Moving an entry in the inbox is left to the user (see
+	 * guardInbox), except the entry `fresh` that is being created.
+	 */
+	private setRelations(id: string, p: PropDef, ids: string[], origin: string, fresh?: string) {
 		const ix = this.store.index();
-		const target = raw === null || raw === "" ? null : this.resolve(String(raw));
-		if (ctx) this.guardInbox(ctx, "placing it");
-		const move = planAbove(ix, ctx?.id, p.computed?.of, target?.id ?? null);
-		if (!("error" in move)) return move;
-		const title = target?.title ?? "";
-		const of = p.computed?.of ? ix.typeName(p.computed.of) : undefined;
-		if (move.error === "type")
-			throw new OpError(
-				of ? `"${title}" is not a ${of}.` : `"${title}" is a file and cannot hold entries.`,
-			);
-		if (move.error === "cycle")
-			throw new OpError(
-				`"${ctx?.title}" cannot go below "${title}": that is part of it (a cycle).`,
-			);
-		throw new OpError(
-			`"${ctx?.title}" gets its "${p.name}" from "${ix.get(move.via ?? "")?.title}" above it, so it cannot be emptied; set another one or move the entry with place.`,
-		);
+		const item = ix.get(id)!;
+		const plans = ids.length
+			? (p.multiple ? ids : ids.slice(0, 1)).map((x) => [x, true] as const)
+			: ix.relValues(item, p).map((x) => [x, false] as const);
+		const writes: RelWrite[] = [];
+		for (const [x, on] of plans) {
+			const w = planRelation(ix, id, p, x, on);
+			if ("error" in w) throw new OpError(this.relError(p, item, x, w));
+			writes.push(...w);
+		}
+		for (const w of writes)
+			if ("move" in w && w.id !== fresh) this.guardInbox(ix.get(w.id)!, "placing it");
+		for (const w of writes)
+			this.store.change(w.id, origin, (doc) => {
+				applyRelWrite(doc, w);
+				touch(doc);
+			});
+		this.store.flush();
+	}
+
+	private relError(p: PropDef, item: Item, target: string, e: RelError): string {
+		const ix = this.store.index();
+		const title = ix.get(target)?.title ?? target;
+		const type = p.above ?? p.mirror?.type;
+		const source = ix.mirrored(p);
+		switch (e.error) {
+			case "gone":
+				return `"${p.name}" shows the other side of a relation that no longer exists.`;
+			case "type":
+				return `"${title}" is not a ${type ? ix.typeName(type) : "note"}.`;
+			case "cycle":
+				return p.above
+					? `"${item.title}" cannot go below "${title}": that is part of it (a cycle).`
+					: `"${title}" cannot go below "${item.title}": that is part of it (a cycle).`;
+			case "via": {
+				const via = ix.get(e.via ?? "")?.title;
+				return p.above
+					? `"${item.title}" gets its "${p.name}" from "${via}" above it, so it cannot be removed; set another one or move the entry with place.`
+					: `"${title}" gets its "${source?.name}" from "${via}" above it, so it cannot be removed here; move it with place.`;
+			}
+		}
 	}
 
 	private noSelfLink(body: string, id: string, title: string) {
@@ -1374,21 +1419,27 @@ export class Ops {
 		return p;
 	}
 
+	/**
+	 * Writes the values into the entry's document. Relations that follow the place and mirrors write
+	 * elsewhere: they come back, for setRelations once the entry's own change is done.
+	 */
 	private applyProps(
 		doc: Y.Doc,
 		item: Item | undefined,
 		schema: TypeSchema | undefined,
 		props: Record<string, unknown> | undefined,
-	) {
+	): { p: PropDef; ids: string[] }[] {
+		const later: { p: PropDef; ids: string[] }[] = [];
 		for (const [name, raw] of Object.entries(props ?? {})) {
 			const p = this.prop(schema, name);
-			const { value, rels, place } = this.toValue(p, raw, item);
-			if (place) applyAbove(doc, place);
+			const { value, rels } = this.toValue(p, raw, item);
+			if (rels && (p.above || p.mirror)) later.push({ p, ids: rels });
 			else if (rels) {
 				if (!p.multiple) for (const old of item?.rels[p.id] ?? []) setRel(doc, p.id, old, false);
 				for (const r of rels) setRel(doc, p.id, r, true);
 			} else if (value !== undefined) writeProp(doc, schema, p.id, value);
 		}
+		return later;
 	}
 
 	/** Product decision: in the inbox agents only suggest, the user accepts with one click. */
@@ -1410,6 +1461,7 @@ export class Ops {
 		const id = newId();
 		const body = input.body ? normalizeBlocks(input.body, ix) : (template(schema)?.body ?? "");
 		this.noSelfLink(body, id, title);
+		let later: { p: PropDef; ids: string[] }[] = [];
 		this.store.change(id, origin, (doc) => {
 			const pinned = input.pin ? nextPinKey(this.store.live()) : undefined;
 			initItem(doc, {
@@ -1424,9 +1476,10 @@ export class Ops {
 				props: initialProps(schema),
 				createdBy: origin,
 			});
-			this.applyProps(doc, undefined, schema, input.properties);
+			later = this.applyProps(doc, undefined, schema, input.properties);
 		});
 		this.store.flush();
+		for (const { p, ids } of later) this.setRelations(id, p, ids, origin, id);
 		return this.store.records.get(id)!;
 	}
 
@@ -1465,6 +1518,7 @@ export class Ops {
 		const refsRem = (input.refs_remove ?? []).map((r) => this.resolve(r).id);
 		const oldTitle = item.title;
 		const ownsTitle = ix.ownsTitle(item);
+		let later: { p: PropDef; ids: string[] }[] = [];
 		this.store.change(item.id, origin, (doc) => {
 			if (input.title !== undefined) setMeta(doc, { title: input.title.trim() });
 			if (newType !== undefined) {
@@ -1472,7 +1526,7 @@ export class Ops {
 				for (const [k, v] of Object.entries(initialProps(schema)))
 					if (item.props[k] === undefined) setProp(doc, k, v);
 			}
-			this.applyProps(doc, item, schema, input.properties);
+			later = this.applyProps(doc, item, schema, input.properties);
 			for (const k of input.free_properties_remove ?? []) {
 				const name = Object.keys(item.extra).find((n) => titleKey(n) === titleKey(k));
 				if (name) setExtra(doc, name, null);
@@ -1488,6 +1542,7 @@ export class Ops {
 		if (ownsTitle && input.title && input.title.trim() !== oldTitle)
 			this.renameLinks(oldTitle, input.title.trim(), origin);
 		this.store.flush();
+		for (const { p, ids } of later) this.setRelations(item.id, p, ids, origin);
 		return this.store.records.get(item.id)!;
 	}
 
@@ -1679,11 +1734,17 @@ export class Ops {
 			const p = this.prop(schema, name);
 			if (isAboveProp(p)) {
 				// the project and the like are a place: suggested first, so it becomes the home
-				const { home } = this.aboveMove(p, raw, undefined);
-				if (home && !parents.includes(home)) parents.unshift(home);
-				if (home) touched?.add(home);
+				const to = this.resolve(String(raw));
+				if (to.type !== p.above)
+					throw new OpError(`"${to.title}" is not a ${this.store.index().typeName(p.above)}.`);
+				if (!parents.includes(to.id)) parents.unshift(to.id);
+				touched?.add(to.id);
 				continue;
 			}
+			if (p.mirror)
+				throw new OpError(
+					`"${p.name}" lists the entries that point here; set it on those entries instead.`,
+				);
 			const v = this.toValue(p, raw, item).value;
 			if (v !== undefined && v !== null) props[p.id] = v;
 		}
@@ -1834,21 +1895,20 @@ export class Ops {
 			let computed = cur?.computed;
 			if (p.computed)
 				computed = {
-					fn: p.computed.startsWith("count")
-						? "count"
-						: p.computed.startsWith("above")
-							? "above"
-							: "progress",
+					fn: p.computed.startsWith("count") ? "count" : "progress",
 					of: p.computed.includes(":")
 						? this.resolveType(p.computed.split(":")[1]!.trim()).id
 						: undefined,
 				};
+			const above =
+				p.above === undefined ? undefined : p.above ? this.resolveType(p.above).id : null;
 			const out = {
 				name: p.name,
 				kind,
 				description: p.description,
 				options,
-				multiple: p.multiple,
+				multiple: above ? null : p.multiple,
+				above,
 				default: def,
 				target: p.target,
 				inverseName: p.inverse,
@@ -1873,6 +1933,7 @@ export class Ops {
 				return { ...out, multiple: null, default: def === null ? undefined : def };
 			return out;
 		};
+		const sides: { id: string; input: PropInput }[] = [];
 		this.store.change(t.id, origin, (doc) => {
 			if (input.name) {
 				setSchemaField(doc, "name", input.name);
@@ -1889,11 +1950,14 @@ export class Ops {
 				if (s.properties.some((x) => titleKey(x.name) === titleKey(p.name!)))
 					throw new OpError(`Property "${p.name}" exists already; use change_properties.`);
 				last = keyBetween(last, null);
-				upsertProp(doc, shortId("p"), { ...toDef(p), sort: last });
+				const id = shortId("p");
+				upsertProp(doc, id, { ...toDef(p), sort: last });
+				if (p.other_side !== undefined) sides.push({ id, input: p });
 			}
 			for (const p of input.change_properties ?? []) {
 				const cur = find(p.property);
 				upsertProp(doc, cur.id, toDef(p, cur));
+				if (p.other_side !== undefined) sides.push({ id: cur.id, input: p });
 			}
 			for (const r of input.remove_properties ?? []) upsertProp(doc, find(r).id, { removed: true });
 		});
@@ -1914,6 +1978,34 @@ export class Ops {
 			})),
 		];
 		for (const c of follow) followPropChange(this.writer(origin), this.ix, c, this.store.lang());
+		// a relation's other side lives on the other type (setMirror); a removed relation takes it along
+		for (const r of input.remove_properties ?? [])
+			setMirror(this.writer(origin), this.ix, t.id, find(r).id, null, this.store.lang());
+		for (const { id, input: p } of sides) {
+			const now = this.ix.types.get(t.id)!.schema.properties.find((x) => x.id === id)!;
+			if (now.kind !== "relation" || now.mirror)
+				throw new OpError(`"${now.name}" is no relation of its own, so it has no other side.`);
+			const on = p.other_side
+				? p.other_side.type
+					? this.resolveType(p.other_side.type).id
+					: now.above
+				: null;
+			if (p.other_side && !on)
+				throw new OpError(`The other side of "${now.name}" needs a type (other_side.type).`);
+			if (on && now.above && on !== now.above)
+				throw new OpError(
+					`"${now.name}" follows the place to ${this.ix.typeName(now.above)}, so its other side is there.`,
+				);
+			setMirror(
+				this.writer(origin),
+				this.ix,
+				t.id,
+				id,
+				on ?? null,
+				this.store.lang(),
+				p.other_side?.name,
+			);
+		}
 		for (const p of input.change_properties ?? []) {
 			const cur = find(p.property);
 			const now = this.ix.types.get(t.id)!.schema.properties.find((x) => x.id === cur.id);

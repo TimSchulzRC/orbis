@@ -425,7 +425,7 @@ export function ViewSettings({
 		"type",
 		"path",
 		...fields
-			.filter((f) => f.prop && (f.kind === "select" || f.kind === "relation" || f.kind === "item"))
+			.filter((f) => f.prop && (f.kind === "select" || f.kind === "relation"))
 			.map((f) => f.key),
 	];
 	const sortable = [
