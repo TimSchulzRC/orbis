@@ -1007,8 +1007,8 @@ export class Ops {
 		opts: ActivityOpts,
 		me = "",
 	): { entries: ActivityEvent[]; cursor: string; more: boolean } {
-		const now = Date.now();
-		this.ix; // flushed: entries for edits that arrived moments ago are written
+		// after every entry written so far, edits that arrived moments ago included
+		const now = this.store.feedMark();
 		const docs = opts.under
 			? [...this.subtree(this.anyItem(opts.under).id)]
 			: opts.ref

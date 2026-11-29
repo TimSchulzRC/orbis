@@ -123,6 +123,8 @@ export class Store {
 		| { docId: string; data: Uint8Array; origin: string; quiet: boolean; step?: string }[]
 		| null = null;
 	private heldPrev = new Map<string, Item | undefined>();
+	/** The last feed mark handed out: activity written from now on is not older. */
+	private marked = 0;
 	/** Documents deleted for good: updates for them are dropped. */
 	private purged = new Set<string>();
 
@@ -545,7 +547,7 @@ export class Store {
 				this.indexForSearch(next);
 				changed.push(next);
 				const origin = [...p.origins].join(", ");
-				const ts = Date.now();
+				const ts = Math.max(Date.now(), this.marked);
 				const step = p.step;
 				// the settings doc shows only with its rules for agents (the workspace's)
 				const event =
@@ -923,6 +925,16 @@ export class Store {
 
 	lang(): Lang {
 		return this.setupLang() ?? "de";
+	}
+
+	/**
+	 * A time that splits the activity: every entry written so far is older, every later one
+	 * (a new one, or an earlier one a later edit folds into) is not – even in the same millisecond.
+	 */
+	feedMark(): number {
+		this.flush();
+		this.marked = Date.now() + 1;
+		return this.marked;
 	}
 
 	/**
