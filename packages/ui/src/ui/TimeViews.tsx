@@ -13,7 +13,7 @@ import {
 } from "@orbis/core/query";
 import { dueProp } from "@orbis/core/traits";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { itemHref, openItem, useLocalStorage, useNarrow } from "../hooks";
 import { titleOf, useT } from "../i18n";
 import { startPointerDrag } from "../lib/drag";
@@ -21,7 +21,7 @@ import { cn } from "../lib/utils";
 import { repo } from "../repo";
 import { fieldLabel, GroupChip, HiddenGroups, hiddenPatch, splitHidden } from "./groups";
 import { ItemIcon, ItemLink } from "./item-look";
-import { Button, IconButton, Seg } from "./primitives";
+import { Button, IconButton, InCard, Seg } from "./primitives";
 import { KEYS } from "./storage";
 import type { Look } from "./Table";
 
@@ -339,6 +339,7 @@ export function TimelineView({
 	look?: Look;
 }) {
 	const { t, lang } = useT();
+	const inCard = useContext(InCard);
 	const key = dateKey(def, items, ctx, look?.tab?.date);
 	const today = todayISO();
 	const [scale, setScale] = useLocalStorage<Scale>(KEYS.timelineScale, "week");
@@ -433,7 +434,10 @@ export function TimelineView({
 				key={i.id}
 			>
 				<div
-					className="sticky left-0 z-[2] flex h-full shrink-0 items-center gap-2 border-r border-line bg-bg px-2 group-hover/row:bg-hover"
+					className={cn(
+						"sticky left-0 z-[2] flex h-full shrink-0 items-center gap-2 border-r border-line px-2 group-hover/row:bg-hover",
+						inCard ? "bg-surface" : "bg-bg",
+					)}
 					style={{ width: LEFT }}
 				>
 					<ItemIcon className="shrink-0" item={i} size={14} />
