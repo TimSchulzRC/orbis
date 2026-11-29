@@ -63,7 +63,7 @@ test("a type's views: the defaults until one is changed, then each a map of its 
 	expect(tabsOf(SYS.card).map((t) => t.id)).toEqual(["v_all"]);
 });
 
-test('"Reset views": the stored views go, the defaults show again', () => {
+test("an empty view list: the stored views go, the defaults show again", () => {
 	s.change(SYS.card, "web:x", (d) => setTab(d, "v_x", { kind: "board", pos: "W" }));
 	s.flush();
 	expect(s.records.get(SYS.card)!.schema!.views!.map((t) => t.kind)).toEqual(["board"]);

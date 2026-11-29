@@ -1,11 +1,10 @@
 // A type is a note with a schema; changing it is editing, not programming.
 
-import { type Item, setTabs } from "@orbis/core/model";
-import { Pencil, Pin, RotateCcw } from "lucide-react";
+import type { Item } from "@orbis/core/model";
+import { Pencil, Pin } from "lucide-react";
 import { useEffect } from "react";
 import { useDocumentTitle, useIndex, useRepo, useSpaceId } from "../hooks";
 import { useT } from "../i18n";
-import { notify } from "../ui/feedback";
 import { TypeGlyph } from "../ui/item-look";
 import { MenuItem, MoreMenu, PagePlaceholder } from "../ui/primitives";
 import { SpaceScope } from "../ui/Spaces";
@@ -52,16 +51,6 @@ export function TypePage({ item }: { item: Item }) {
 								}}
 							>
 								{item.pinned ? t("item.unpin") : t("item.pin")}
-							</MenuItem>
-							<MenuItem
-								icon={<RotateCcw size={14} />}
-								onClick={() => {
-									close();
-									repo.change(item.id, (d) => setTabs(d, []));
-									notify(t("type.viewsReset"));
-								}}
-							>
-								{t("type.resetViews")}
 							</MenuItem>
 						</>
 					)}
