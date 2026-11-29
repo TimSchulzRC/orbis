@@ -72,6 +72,10 @@ import { SpaceScope } from "./Spaces";
 import { usePickers, useTriageActions } from "./TriageActions";
 import { useViewFields, ViewSettings } from "./Views";
 
+/** "Darüber": where an entry is sorted to. A line shows it unless its tab chose other columns. */
+const PLACE = "project";
+const LINE_COLUMNS = [PLACE];
+
 /**
  * "Inbox" and the inbox's own tabs, each with how many. A click on the shown tab, or a right click
  * on any, opens its menu; "+" adds one. `active`: the shown tab's key, null for "Inbox".
@@ -286,6 +290,7 @@ function TabSettings({ tab, onBack }: { tab: InboxTab; onBack: () => void }) {
 				<ChevronLeft size={13} /> {tab.name}
 			</Button>
 			<ViewSettings
+				columns={LINE_COLUMNS}
 				fields={fields}
 				groups={viewGroups(items, def, { ix })}
 				kinds={["list"]}
@@ -532,9 +537,20 @@ export function TabView({
 		return live(e);
 	};
 	const init = newInit(tab);
-	const columnsOf = (space: string) => parts.find((p) => p.space === space)?.view.columns ?? [];
-	const groupedByPlace = (space: string) =>
-		parts.find((p) => p.space === space)?.view.group === "path";
+	// grouped by place, the place is the heading already
+	const columnsOf = (space: string) => {
+		const view = parts.find((p) => p.space === space)?.view;
+		const cols = view?.columns ?? LINE_COLUMNS;
+		return view?.group === "path" ? cols.filter((c) => c !== PLACE) : cols;
+	};
+	// a column naming an entry (a place, a project) is as wide in every line
+	const wide = new Set(
+		all.flatMap((e) => {
+			const ix = replica(e.space).repo.index();
+			const item = live(e);
+			return columnsOf(e.space).filter((c) => fieldOf(item, c, ix)?.kind === "item");
+		}),
+	);
 	const current = (k: string | null) => (k ? all.find((e) => e.key === k) : undefined);
 	const tick = async (e: InboxEntry) => {
 		const repo = replica(e.space).repo;
@@ -590,8 +606,8 @@ export function TabView({
 			}}
 			onTick={() => void tick(e)}
 			open={open === e.key}
-			placeShown={!groupedByPlace(e.space)}
 			selected={selected === e.key}
+			wide={wide}
 		/>
 	);
 	return (
@@ -675,14 +691,14 @@ function NewEntry({ name, onAdd }: { name: string; onAdd: (title: string) => boo
 type RowActions = Record<"place" | "out" | "later" | "trash", (e: InboxEntry) => void>;
 
 /**
- * One line: the circle to tick it off (types with a done status), its title, where it is sorted to,
- * the properties the tab shows, when it is due and how long it has lain in the inbox. Wide, these
- * stand in columns; narrow, below the title. Clicked, it opens below.
+ * One line: the circle to tick it off (types with a done status), its title, the fields the tab
+ * shows (where it is sorted to, unless the tab says otherwise), when it is due and how long it has
+ * lain in the inbox. Wide, these stand in columns; narrow, below the title. Clicked, it opens below.
  */
 function TabRow({
 	entry,
 	columns,
-	placeShown,
+	wide,
 	open,
 	selected,
 	actions,
@@ -691,7 +707,7 @@ function TabRow({
 }: {
 	entry: InboxEntry;
 	columns: string[];
-	placeShown: boolean;
+	wide: Set<string>;
 	open: boolean;
 	selected: boolean;
 	actions: RowActions;
@@ -706,7 +722,6 @@ function TabRow({
 	const status = statusOf(item, schema);
 	const done = status?.group === "done";
 	const title = titleOf(item, t);
-	const home = ix.get(ix.home(item.id));
 	const due = dueOf(item, schema);
 	const canTick = !!tickTarget(item, ix);
 	const filled = (c: string) => {
@@ -757,30 +772,30 @@ function TabRow({
 						{title}
 					</Button>
 					<span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] text-muted-foreground @[640px]:flex-nowrap">
-						{placeShown && (
-							<span
-								className={cn(
-									cell,
-									"flex items-center gap-1 @[640px]:w-40",
-									!home && "@max-[640px]:hidden",
-								)}
-							>
-								{home && (
-									<>
-										<ItemIcon item={home} ix={ix} size={13} />
-										<span className="truncate">{titleOf(home, t)}</span>
-									</>
-								)}
-							</span>
-						)}
-						{columns.map((c) => (
-							<span
-								className={cn(cell, "@[640px]:w-28", !filled(c) && "@max-[640px]:hidden")}
-								key={c}
-							>
-								{filled(c) && <CellValue ctx={{ ix }} item={item} name={c} />}
-							</span>
-						))}
+						{columns.map((c) => {
+							const hit = fieldOf(item, c, ix);
+							// an entry it names reads like the sidebar: its icon and title, no link
+							const named = hit?.kind === "item" ? ix.get(String(hit.value)) : undefined;
+							return (
+								<span
+									className={cn(
+										cell,
+										wide.has(c) ? "flex items-center gap-1 @[640px]:w-40" : "@[640px]:w-28",
+										!filled(c) && "@max-[640px]:hidden",
+									)}
+									key={c}
+								>
+									{named ? (
+										<>
+											<ItemIcon item={named} ix={ix} size={13} />
+											<span className="truncate">{titleOf(named, t)}</span>
+										</>
+									) : (
+										filled(c) && <CellValue ctx={{ ix }} item={item} name={c} />
+									)}
+								</span>
+							);
+						})}
 						<span className={cn(cell, "@[640px]:w-24", !due && "@max-[640px]:hidden")}>
 							{due && <DueLabel done={done} due={due} />}
 						</span>

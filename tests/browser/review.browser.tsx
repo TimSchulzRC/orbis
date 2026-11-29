@@ -303,6 +303,18 @@ describe("tabs of one's own", () => {
 		expect(document.querySelector('button[aria-label="„Lena“ abhaken"]')).toBeNull();
 	});
 
+	test("a line shows the place unless the tab chose its own columns", async () => {
+		const project = repo.create({ title: "Umbau", type: "sys:project", parents: [] });
+		repo.create({ title: "Maler anrufen", tags: ["anruf"], parents: [project], inbox: Date.now() });
+		repo.change(SETTINGS_ID, (d) =>
+			setTab(d, "v_calls", { kind: "list", name: "Anrufe", pos: "x", where: { tag: "anruf" } }),
+		);
+		await page.getByRole("tab", { name: /^Anrufe/ }).click();
+		await expect.poll(() => lineOf("Maler anrufen")?.textContent).toContain("Umbau");
+		repo.change(SETTINGS_ID, (d) => setTab(d, "v_calls", { columns: ["Priorität"] }));
+		await expect.poll(() => lineOf("Maler anrufen")?.textContent).not.toContain("Umbau");
+	});
+
 	test("renamed and removed from its menu", async () => {
 		await page.getByRole("tab", { name: /^To-dos/ }).click();
 		// the shown tab once more: its menu
