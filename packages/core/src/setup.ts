@@ -302,7 +302,7 @@ export function runSetup(w: Writer, lang: Lang, origin?: string) {
 				name: translate(lang, "setup.view.todos"),
 				pos: keyBetween(null, null),
 				where: { type: SYS.task },
-				columns: [translate(lang, "setup.prop.priority")],
+				columns: ["project", translate(lang, "setup.prop.priority")],
 			});
 		});
 }
