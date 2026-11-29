@@ -64,7 +64,7 @@ import {
 import { originText, parseOrigin } from "@orbis/core/origin";
 import { findSection, type Heading, outline, page } from "@orbis/core/outline";
 import { freshColor } from "@orbis/core/palette";
-import { isInInbox } from "@orbis/core/placement";
+import { type AboveMove, applyAbove, isInInbox, planAbove } from "@orbis/core/placement";
 import type { ActivityEvent, FieldChange } from "@orbis/core/protocol";
 import { fromB64 } from "@orbis/core/protocol";
 import {
@@ -93,6 +93,7 @@ import {
 	firstOfGroup,
 	hasUpdates,
 	initialProps,
+	isAboveProp,
 	kindPatch,
 	statusOf,
 	statusProp,
@@ -1274,7 +1275,8 @@ export class Ops {
 		p: PropDef,
 		raw: unknown,
 		ctx: Item | undefined,
-	): { value?: Value | null; rels?: string[] } {
+	): { value?: Value | null; rels?: string[]; place?: AboveMove } {
+		if (isAboveProp(p)) return { place: this.aboveMove(p, raw, ctx) };
 		if (raw === null || raw === "") {
 			if (p.kind === "status" || (p.kind === "select" && !p.multiple && p.default))
 				throw new OpError(`"${p.name}" has a default and cannot be empty; set another option.`);
@@ -1325,13 +1327,31 @@ export class Ops {
 				return { rels: ids };
 			}
 			case "computed":
-				throw new OpError(
-					p.computed?.fn === "above"
-						? `"${p.name}" follows the place and cannot be set: use place.`
-						: `"${p.name}" is computed and cannot be set.`,
-				);
+				throw new OpError(`"${p.name}" is computed and cannot be set.`);
 		}
 		return {};
+	}
+
+	/** An "above" property is set by placing the entry (planAbove); in the inbox agents only suggest. */
+	private aboveMove(p: PropDef, raw: unknown, ctx: Item | undefined): AboveMove {
+		const ix = this.store.index();
+		const target = raw === null || raw === "" ? null : this.resolve(String(raw));
+		if (ctx) this.guardInbox(ctx, "placing it");
+		const move = planAbove(ix, ctx?.id, p.computed?.of, target?.id ?? null);
+		if (!("error" in move)) return move;
+		const title = target?.title ?? "";
+		const of = p.computed?.of ? ix.typeName(p.computed.of) : undefined;
+		if (move.error === "type")
+			throw new OpError(
+				of ? `"${title}" is not a ${of}.` : `"${title}" is a file and cannot hold entries.`,
+			);
+		if (move.error === "cycle")
+			throw new OpError(
+				`"${ctx?.title}" cannot go below "${title}": that is part of it (a cycle).`,
+			);
+		throw new OpError(
+			`"${ctx?.title}" gets its "${p.name}" from "${ix.get(move.via ?? "")?.title}" above it, so it cannot be emptied; set another one or move the entry with place.`,
+		);
 	}
 
 	private noSelfLink(body: string, id: string, title: string) {
@@ -1362,8 +1382,9 @@ export class Ops {
 	) {
 		for (const [name, raw] of Object.entries(props ?? {})) {
 			const p = this.prop(schema, name);
-			const { value, rels } = this.toValue(p, raw, item);
-			if (rels) {
+			const { value, rels, place } = this.toValue(p, raw, item);
+			if (place) applyAbove(doc, place);
+			else if (rels) {
 				if (!p.multiple) for (const old of item?.rels[p.id] ?? []) setRel(doc, p.id, old, false);
 				for (const r of rels) setRel(doc, p.id, r, true);
 			} else if (value !== undefined) writeProp(doc, schema, p.id, value);
@@ -1656,6 +1677,13 @@ export class Ops {
 		const props: Record<string, Value> = {};
 		for (const [name, raw] of Object.entries(input.properties ?? {})) {
 			const p = this.prop(schema, name);
+			if (isAboveProp(p)) {
+				// the project and the like are a place: suggested first, so it becomes the home
+				const { home } = this.aboveMove(p, raw, undefined);
+				if (home && !parents.includes(home)) parents.unshift(home);
+				if (home) touched?.add(home);
+				continue;
+			}
 			const v = this.toValue(p, raw, item).value;
 			if (v !== undefined && v !== null) props[p.id] = v;
 		}

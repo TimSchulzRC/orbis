@@ -38,6 +38,7 @@ import {
 	type Value,
 } from "@orbis/core/model";
 import { type Person, personOrigin } from "@orbis/core/origin";
+import { applyAbove, planAbove } from "@orbis/core/placement";
 import {
 	type ActivityEvent,
 	type ClientMsg,
@@ -858,6 +859,13 @@ export class Repo {
 	}
 	setHome(id: string, parent: string) {
 		this.change(id, (doc) => setHome(doc, parent));
+	}
+	/** Sets a computed "above" property (a task's project) by placing the entry: see planAbove. false if that fails. */
+	setAbove(id: string, of: string | undefined, target: string | null): boolean {
+		const move = planAbove(this.index(), id, of, target);
+		if ("error" in move) return false;
+		if (move.home || move.remove) this.changeAndTouch(id, (doc) => applyAbove(doc, move));
+		return true;
 	}
 	/** parent null: the position among pinned items. */
 	setSort(id: string, parent: string | null, sort: string) {
