@@ -266,9 +266,10 @@ export function Below({ item }: { item: Item }) {
 			>
 				{t("below.title")}
 			</SectionTitle>
-			<Card className="overflow-hidden">
+			{/* one card per group, so it is clear where one type ends and the next begins */}
+			<div className="flex flex-col gap-3">
 				{keys.map((g) => (
-					<div className="border-line not-first:border-t" key={g}>
+					<Card aria-label={label(g)} className="overflow-hidden" key={g} role="group">
 						<p className="px-3 pb-1.5 pt-3 text-xs font-semibold text-muted-foreground">
 							{label(g)}
 						</p>
@@ -286,9 +287,9 @@ export function Below({ item }: { item: Item }) {
 								placeholder={typeName(g)}
 							/>
 						)}
-					</div>
+					</Card>
 				))}
-			</Card>
+			</div>
 		</section>
 	);
 }
