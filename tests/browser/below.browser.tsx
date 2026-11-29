@@ -1,5 +1,6 @@
 // "Darunter": a new entry is typed into its group's own line, a type without entries yet gets its
-// group from the menu, and the arrow that opens an entry sits at the end of its line.
+// group from the menu, the arrow that opens an entry sits at the end of its line, and each group is
+// a card of its own.
 
 import { EX_TYPES } from "@orbis/core/examples";
 import { SYS } from "@orbis/core/setup";
@@ -122,4 +123,19 @@ test("the plus of the add line stands at the middle of the capitals beside it", 
 	pen.font = `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`;
 	const capitals = pen.measureText("H").actualBoundingBoxAscent;
 	expect(Math.abs(plus.top + plus.height / 2 - (baseline - capitals / 2))).toBeLessThan(0.75);
+});
+
+test("each group is a card of its own, with space between", async () => {
+	await setup("ex-relaunch");
+	const projects = page.getByRole("group", { name: "Projekte" });
+	const notes = page.getByRole("group", { name: "Notizen" });
+	await expect.element(notes).toBeVisible();
+	// each card holds its own add line
+	expect(projects.element().querySelector("[aria-label='Projekt anlegen …']")).toBeTruthy();
+	expect(notes.element().querySelector("[aria-label='Projekt anlegen …']")).toBeNull();
+	// types first, then notes, with a gap between the cards
+	const gap =
+		notes.element().getBoundingClientRect().top - projects.element().getBoundingClientRect().bottom;
+	expect(gap).toBeGreaterThan(0);
+	expect(getComputedStyle(notes.element()).borderTopLeftRadius).not.toBe("0px");
 });
