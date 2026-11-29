@@ -1,6 +1,7 @@
 import { fmtDate, fmtNumber } from "@orbis/core/i18n";
 import type { Item } from "@orbis/core/model";
 import { type EvalCtx, fieldOf } from "@orbis/core/query";
+import { isProgressProp } from "@orbis/core/traits";
 import { itemHref } from "../hooks";
 import { useT } from "../i18n";
 import { StatusPill, Tag } from "./item-look";
@@ -30,7 +31,7 @@ export function CellValue({ item, name, ctx }: { item: Item; name: string; ctx: 
 		);
 	const hit = fieldOf(item, name, ctx.ix);
 	// computed progress reads as "2/7", like in rows and on the page (the query value stays a percentage)
-	if (hit?.prop?.kind === "computed" && hit.prop.computed?.fn !== "count") {
+	if (hit?.prop && isProgressProp(hit.prop)) {
 		const progress = ctx.ix.progress(item.id, hit.prop.computed?.of);
 		return (
 			<ProgressCount

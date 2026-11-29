@@ -850,6 +850,7 @@ function PropPage({ item, prop }: { item: Item; prop: PropDef }) {
 									options={[
 										{ value: "progress", label: t("type.fnProgress") },
 										{ value: "count", label: t("type.fnCount") },
+										{ value: "above", label: t("type.fnAbove") },
 									]}
 									value={prop.computed?.fn ?? "progress"}
 								/>
@@ -861,7 +862,9 @@ function PropPage({ item, prop }: { item: Item; prop: PropDef }) {
 												? "type.progressMain"
 												: "type.progressMore",
 										)
-									: undefined
+									: prop.computed?.fn === "above"
+										? t("type.aboveHint")
+										: undefined
 							}
 							title={t("type.computed")}
 						/>
@@ -880,7 +883,9 @@ function PropPage({ item, prop }: { item: Item; prop: PropDef }) {
 									}
 									value={prop.computed?.of ?? ""}
 								>
-									<option value="">{t("type.anyType")}</option>
+									<option value="">
+										{t(prop.computed?.fn === "above" ? "type.aboveHome" : "type.anyType")}
+									</option>
 									{types.map((x) => (
 										<option key={x.id} value={x.id}>
 											{x.schema.name}

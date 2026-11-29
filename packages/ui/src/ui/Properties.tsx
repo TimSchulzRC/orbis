@@ -18,6 +18,8 @@ import {
 	defaultOption,
 	doneAt,
 	hasValue,
+	isAboveProp,
+	isProgressProp,
 	isSingle,
 	isStatusProp,
 	optionIds,
@@ -198,6 +200,11 @@ export function PropertyField({
 			return <RelationField autoOpen={autoFocus} item={item} prop={prop} />;
 		case "computed": {
 			const computed = prop.computed;
+			if (isAboveProp(prop)) {
+				// set by placing: shown, not edited
+				const above = ix.get(ix.above(item.id, computed?.of));
+				return above ? <ItemLink item={above} /> : <EmptyDash />;
+			}
 			if (computed?.fn === "count")
 				return (
 					<span className="tabular-nums text-muted-foreground">
@@ -638,11 +645,7 @@ export function PropertyBlock({
 }) {
 	const { t } = useT();
 	const ix = useIndex();
-	const visible = schema
-		? visibleProps(item, schema, ix).filter(
-				(p) => !(p.kind === "computed" && p.computed?.fn !== "count"),
-			)
-		: [];
+	const visible = schema ? visibleProps(item, schema, ix).filter((p) => !isProgressProp(p)) : [];
 	// a select with a default always shows one, stored or not
 	const used = (p: PropDef) => hasValue(item, p, ix) || !!defaultOption(p);
 	const badges = visible.filter((p) => isBadge(p) && used(p));

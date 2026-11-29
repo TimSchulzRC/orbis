@@ -420,12 +420,12 @@ export function ViewSettings({
 	const hasStatus = [...ix.types.values()].some((x) => statusProp(x.schema));
 	const groupable = [
 		...(hasStatus ? ["status", "statusGroup"] : []),
-		"project",
+		"above",
 		"area",
 		"type",
 		"path",
 		...fields
-			.filter((f) => f.prop && (f.kind === "select" || f.kind === "relation"))
+			.filter((f) => f.prop && (f.kind === "select" || f.kind === "relation" || f.kind === "item"))
 			.map((f) => f.key),
 	];
 	const sortable = [
@@ -434,11 +434,7 @@ export function ViewSettings({
 		...fields
 			.filter(
 				(f) =>
-					f.kind !== "relation" &&
-					f.kind !== "tags" &&
-					f.kind !== "computed" &&
-					f.key !== "area" &&
-					f.key !== "project",
+					f.kind !== "relation" && f.kind !== "tags" && f.kind !== "computed" && f.kind !== "item",
 			)
 			.map((f) => f.key),
 	];

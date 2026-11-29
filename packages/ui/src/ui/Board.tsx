@@ -7,6 +7,7 @@ import {
 	type QueryDef,
 	viewTypeIds,
 } from "@orbis/core/query";
+import { isProgressProp } from "@orbis/core/traits";
 import { ChevronDown, ChevronRight, EyeOff } from "lucide-react";
 import { useState } from "react";
 import { itemHref, openItem, useRepo } from "../hooks";
@@ -230,7 +231,7 @@ function CardValue({ item, name, ctx }: { item: Item; name: string; ctx: EvalCtx
 	const hit = fieldOf(item, name, ctx.ix);
 	if (name === "subtasks")
 		return <span>{t("card.subtasks", { count: Number(hit?.value ?? 0) })}</span>;
-	if (hit?.prop?.kind === "computed" && hit.prop.computed?.fn !== "count") {
+	if (hit?.prop && isProgressProp(hit.prop)) {
 		const pr = ctx.ix.progress(item.id, hit.prop.computed?.of);
 		return <PercentBar done={pr.done} total={pr.total} />;
 	}
