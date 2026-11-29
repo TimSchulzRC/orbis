@@ -19,6 +19,7 @@ import {
 	doneAt,
 	hasValue,
 	isAboveProp,
+	isDone,
 	isProgressProp,
 	isSingle,
 	isStatusProp,
@@ -200,11 +201,7 @@ export function PropertyField({
 			return <RelationField autoOpen={autoFocus} item={item} prop={prop} />;
 		case "computed": {
 			const computed = prop.computed;
-			if (isAboveProp(prop)) {
-				// set by placing: shown, not edited
-				const above = ix.get(ix.above(item.id, computed?.of));
-				return above ? <ItemLink item={above} /> : <EmptyDash />;
-			}
+			if (isAboveProp(prop)) return <AboveField autoOpen={autoFocus} item={item} prop={prop} />;
 			if (computed?.fn === "count")
 				return (
 					<span className="tabular-nums text-muted-foreground">
@@ -553,6 +550,79 @@ function RelationField({
 						.filter((x) => target && x.id !== item.id && fits(x) && !ids.includes(x.id))
 						.slice(0, TARGET_SUGGESTIONS)
 						.map((x) => ({ id: x.id, reason: "target" as const }))}
+					title={prop.name}
+				/>
+			)}
+		</>
+	);
+}
+
+/**
+ * A computed "above" property (a task's project) reads like a single relation, but a new value
+ * places the entry (planAbove). Only a value that is the home can be removed; one that comes
+ * through another entry names it.
+ */
+function AboveField({ item, prop, autoOpen }: { item: Item; prop: PropDef; autoOpen?: boolean }) {
+	const { t } = useT();
+	const ix = useIndex();
+	const [picking, setPicking] = useState(!!autoOpen);
+	const of = prop.computed?.of;
+	const value = ix.get(ix.above(item.id, of) ?? "");
+	const home = ix.get(ix.home(item.id) ?? "");
+	const direct = !!value && value.id === home?.id;
+	const fits = (x: Item) =>
+		x.kind === "note" && (!of || x.type === of) && !ix.wouldCycle(item.id, x.id);
+	const set = (id: string | null) => {
+		repo.setAbove(item.id, of, id);
+		setPicking(false);
+	};
+	return (
+		<>
+			{value ? (
+				<span
+					className={cn(
+						"inline-flex max-w-full items-center gap-1 rounded-md bg-surface-2 py-0.5 pl-1.5 text-xs",
+						direct ? "pr-0.5" : "pr-1.5",
+					)}
+				>
+					<ItemLink className="min-w-0" item={value} />
+					{direct && (
+						<Button
+							aria-label={t("props.removeValue")}
+							className="rounded px-1 text-muted-foreground hover:bg-hover hover:text-fg"
+							onClick={() => set(null)}
+							variant="plain"
+						>
+							<X size={11} />
+						</Button>
+					)}
+				</span>
+			) : (
+				<EmptyValueButton
+					aria-label={t("props.set", { name: prop.name })}
+					onClick={() => setPicking(true)}
+					type="button"
+				/>
+			)}
+			{value && !direct && home && (
+				<span className="min-w-0 truncate text-xs text-muted-foreground">
+					{t("props.aboveVia", { title: titleOf(home, t) })}
+				</span>
+			)}
+			{picking && (
+				<ItemPicker
+					filter={fits}
+					onClose={() => setPicking(false)}
+					onCreate={(title) => set(repo.create({ title, type: of ?? null }))}
+					onPick={set}
+					suggestions={
+						of
+							? ix.live
+									.filter((x) => fits(x) && !isDone(x, ix.schemaOf(x)))
+									.slice(0, TARGET_SUGGESTIONS)
+									.map((x) => ({ id: x.id, reason: "target" as const }))
+							: []
+					}
 					title={prop.name}
 				/>
 			)}

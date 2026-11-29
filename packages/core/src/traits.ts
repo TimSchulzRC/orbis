@@ -238,11 +238,16 @@ export function hasValue(
 	return v !== undefined && v !== null && v !== "" && !(Array.isArray(v) && !v.length);
 }
 
-/** What a page can show: every property, a computed one only once it has a value. The page folds the empty ones away. */
+/**
+ * What a page can show: every property, a computed one only once it has a value, except "above",
+ * which can be set. The page folds the empty ones away.
+ */
 export function visibleProps(
 	item: Item,
 	schema: TypeSchema,
 	ix: Pick<Index, "relValues" | "progress" | "above">,
 ): PropDef[] {
-	return schema.properties.filter((p) => p.kind !== "computed" || hasValue(item, p, ix));
+	return schema.properties.filter(
+		(p) => p.kind !== "computed" || isAboveProp(p) || hasValue(item, p, ix),
+	);
 }
