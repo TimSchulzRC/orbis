@@ -1,5 +1,6 @@
-// Links of a page, both ways, behind one button in the page head: its number counts all of them,
-// a click lists "Verlinkt von" and "Verweist auf". The page has no section for them at the end.
+// Links of a page, both ways, behind one button in the page head: its number counts all of them and
+// the places the page lies in, a click lists "Teil von", "Verlinkt von" and "Verweist auf". The page
+// has no section for them at the end.
 import { afterEach, expect, test } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
@@ -22,14 +23,15 @@ test("the button counts links both ways and lists them; a ref outside the text c
 	repo.setMember(id, "refs", roadmap, true);
 	await render(<ItemPage id={id} isNew={false} />);
 
-	// one incoming, two outgoing (one in the text, one set by hand)
-	const button = page.getByRole("button", { name: "Links: 3" });
+	// one place, one incoming, two outgoing (one in the text, one set by hand)
+	const button = page.getByRole("button", { name: "Links: 4" });
 	await expect.element(button).toBeVisible();
 	expect(page.getByText("Bezüge").query()).toBeNull();
 	expect(page.getByText("Verlinkt von").query()).toBeNull();
 
 	await button.click();
 	const menu = page.getByRole("dialog");
+	await expect.element(menu.getByText(/^Teil von/)).toBeVisible();
 	await expect.element(menu.getByText(/^Verlinkt von/)).toBeVisible();
 	await expect.element(menu.getByText(/^Verweist auf/)).toBeVisible();
 	expect(
@@ -37,7 +39,7 @@ test("the button counts links both ways and lists them; a ref outside the text c
 			.getByRole("link")
 			.elements()
 			.map((a) => a.textContent),
-	).toEqual(["How Orbis works", "Website relaunch", "Roadmap 2027"]);
+	).toEqual(["Work", "How Orbis works", "Website relaunch", "Roadmap 2027"]);
 	await expect
 		.element(menu.getByRole("link", { name: "Website relaunch" }))
 		.toHaveAttribute("href", expect.stringContaining(relaunch));
@@ -46,14 +48,15 @@ test("the button counts links both ways and lists them; a ref outside the text c
 	expect(menu.getByRole("button", { name: "Ref entfernen" }).elements()).toHaveLength(1);
 	await menu.getByRole("button", { name: "Ref entfernen" }).click();
 	await expect.poll(() => repo.get(id)!.refs).toEqual([]);
-	await expect.element(page.getByRole("button", { name: "Links: 2" })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Links: 3" })).toBeVisible();
 });
 
 test("no links, no link button; + after the chips adds a ref, the page menu no longer does", async () => {
 	const repo = await workspace(false);
 	const home = repo.create({ title: "Work", pinned: "a" });
 	const roadmap = repo.create({ title: "Roadmap 2027", parents: [home] });
-	const id = repo.create({ title: "Alone", parents: [home] });
+	// pinned, not below anything: no place to list either
+	const id = repo.create({ title: "Alone", pinned: "b" });
 	await render(<ItemPage id={id} isNew={false} />);
 	await expect.element(page.getByText("Alone").first()).toBeVisible();
 	expect(page.getByRole("button", { name: /^Links:/ }).query()).toBeNull();
@@ -79,7 +82,7 @@ test("refs show as chips after the link button; a link from the text can be pinn
 	const relaunch = repo.create({ title: "Website relaunch", parents: [home] });
 	const id = repo.create({
 		title: "Marketing",
-		parents: [home],
+		pinned: "b",
 		body: "Status under [[Website relaunch]].",
 	});
 	repo.setMember(id, "refs", roadmap, true);
@@ -114,7 +117,7 @@ test("refs keep their order: a pinned link goes in front, chips can be dragged o
 	const a = repo.create({ title: "Alpha", parents: [home] });
 	const b = repo.create({ title: "Beta", parents: [home] });
 	const g = repo.create({ title: "Gamma", parents: [home] });
-	const id = repo.create({ title: "Page", parents: [home], body: "See [[Gamma]]." });
+	const id = repo.create({ title: "Page", pinned: "b", body: "See [[Gamma]]." });
 	repo.setMember(id, "refs", a, true);
 	repo.setMember(id, "refs", b, true);
 	await render(<ItemPage id={id} isNew={false} />);
