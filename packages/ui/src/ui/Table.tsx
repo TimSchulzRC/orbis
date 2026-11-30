@@ -501,7 +501,7 @@ export function GroupedTable({
 	const addInit = (g: Group) => (look?.add ? groupInit(newInit(look.add), by, g, ix) : undefined);
 	const allKeys = groups.map((g) => g.key);
 	return (
-		<div className="-mx-2 overflow-x-auto pb-2 text-sm">
+		<div className="-mx-2 pb-2 text-sm">
 			{groups.map((g) => {
 				const isFolded = heads ? folded.has(g.key) : false;
 				const init = addInit(g);
