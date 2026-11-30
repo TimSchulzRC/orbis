@@ -17,6 +17,7 @@ import {
 	Bot,
 	FilePlus,
 	FolderInput,
+	FolderMinus,
 	ImagePlus,
 	Pin,
 	PinOff,
@@ -43,6 +44,7 @@ import {
 	LinksRow,
 	PageDates,
 	pinnedRefs,
+	removePlace,
 	TrashBanner,
 } from "../ui/PageParts";
 import { PlacePicker } from "../ui/Picker";
@@ -147,6 +149,19 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 						>
 							{ix.parentsOf(item.id).length ? t("place.addAnother") : t("place.place")}
 						</MenuItem>
+						{!item.deleted &&
+							ix.parentsOf(item.id).map((p) => (
+								<MenuItem
+									icon={<FolderMinus size={14} />}
+									key={p}
+									onClick={() => {
+										close();
+										removePlace(repo, item, p);
+									}}
+								>
+									{t("place.removeFrom", { place: titleOf(ix.get(p) ?? { title: "" }, t) })}
+								</MenuItem>
+							))}
 						<MenuItem
 							icon={<ImagePlus size={14} />}
 							onClick={() => {

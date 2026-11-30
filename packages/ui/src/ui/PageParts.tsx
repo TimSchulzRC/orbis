@@ -9,12 +9,13 @@ import { ChevronRight, Link2, Pin, PinOff, Plus, RotateCcw, Star, X } from "luci
 import { useState } from "react";
 import { Tip } from "../components/ui/tooltip";
 import { itemHref, useIndex, usePhone } from "../hooks";
-import { titleOf, useT } from "../i18n";
+import { titleOf, tr, useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { repo } from "../repo";
 import { ItemIcon, ItemLink } from "./item-look";
 import { ItemPicker } from "./Picker";
 import { Button, IconButton, MenuItem, MoreMenu, Popover, REVEAL } from "./primitives";
+import { notify } from "./toasts";
 
 /**
  * Row tools in a popover: on hover, or focused by keyboard. Not on plain focus: opening the popover
@@ -22,6 +23,24 @@ import { Button, IconButton, MenuItem, MoreMenu, Popover, REVEAL } from "./primi
  */
 const REVEAL_IN_MENU =
 	"opacity-0 group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100";
+
+/**
+ * Takes the entry out of one place; the notice puts it back where it was, the home too. Undo goes to
+ * the workspace the entry is in, even after switching to another one.
+ */
+export function removePlace(store: typeof repo, item: Item, parent: string) {
+	const link = item.parents[parent];
+	const wasHome = store.index().home(item.id) === parent;
+	const place = store.get(parent);
+	store.removeParent(item.id, parent);
+	notify.undo(
+		tr("place.removed", { title: titleOf(item), place: place ? titleOf(place) : parent }),
+		() => {
+			store.addParent(item.id, parent, link?.sort);
+			if (wasHome) store.setHome(item.id, parent);
+		},
+	);
+}
 
 export function Crumbs({
 	item,
@@ -158,7 +177,7 @@ function PlacesMenu({ item, count, onPlace }: { item: Item; count: number; onPla
 												onClick={() => {
 													closeMenu();
 													close();
-													repo.removeParent(item.id, p);
+													removePlace(repo, item, p);
 												}}
 											>
 												{t("place.removeHere")}
@@ -212,6 +231,48 @@ function linkGroups(
 	usedIn: { item: Item; note?: string }[],
 ): LinkGroup[] {
 	const groups: LinkGroup[] = [];
+	// the places it lies in: a file has its own "Change place" and "Used in"
+	const parents = item.kind === "note" ? ix.parentsOf(item.id) : [];
+	const home = ix.home(item.id);
+	if (parents.length)
+		groups.push({
+			key: "parents",
+			label: t("links.partOf"),
+			items: [...parents]
+				.sort((a, b) => (a === home ? -1 : b === home ? 1 : 0))
+				.map((p) => ix.get(p))
+				.filter((x): x is Item => !!x)
+				.map((x) => ({
+					item: x,
+					note: parents.length > 1 && x.id === home && (
+						<span className="flex items-center gap-1">
+							<Star aria-hidden size={11} /> {t("place.home")}
+						</span>
+					),
+					tools: !item.deleted && (
+						<>
+							{parents.length > 1 && x.id !== home && (
+								<IconButton
+									className={cn("text-faint", REVEAL_IN_MENU)}
+									icon={Star}
+									iconSize={12}
+									label={t("place.makeHome")}
+									onClick={() => repo.setHome(item.id, x.id)}
+									size="xs"
+								/>
+							)}
+							<IconButton
+								className={cn("text-faint", REVEAL_IN_MENU)}
+								icon={X}
+								iconSize={12}
+								label={t("place.removeFrom", { place: titleOf(x, t) })}
+								onClick={() => removePlace(repo, item, x.id)}
+								size="xs"
+							/>
+						</>
+					),
+				})),
+		});
 	const linkingIds = new Set(
 		ix
 			.backlinks(item.id)
@@ -308,7 +369,10 @@ function linkGroups(
 	return groups;
 }
 
-/** The link button in the page head: the number of all links, both ways; a click lists them. None, no button. */
+/**
+ * The link button in the page head: the number of all links, both ways, and of the places the page
+ * lies in; a click lists them, the places first. None, no button.
+ */
 export function LinksMenu({
 	item,
 	usedIn = [],
