@@ -65,19 +65,23 @@ export interface Paragraph {
 }
 
 /** A new paragraph (with its time) at least this often, and after a pause this long. */
-const PARAGRAPH_SECONDS = 120;
+const PARAGRAPH_SECONDS = 45;
 const PAUSE_SECONDS = 20;
+
+/** Recognized text can start with the end of the sentence before (". Gut, dann …"). */
+const CLOSING = /^[.,;:!?…]/;
 
 /**
  * Where `line` goes in `body` and what is inserted there: at the end of the last paragraph when
  * it is the same source speaking on and that paragraph still ends the body, else as a new one.
+ * Punctuation it starts with joins the text before it; a new paragraph leaves it out.
  */
 export function appendLine(
 	body: string,
 	line: MeetingLine,
 	last: Paragraph | null,
 	labels: MeetingLabels,
-): { at: number; insert: string; paragraph: Paragraph } {
+): { at: number; insert: string; paragraph: Paragraph | null } {
 	if (
 		last &&
 		last.source === line.source &&
@@ -85,14 +89,16 @@ export function appendLine(
 		line.start - last.start < PARAGRAPH_SECONDS &&
 		body.endsWith(`${last.text}\n`)
 	) {
-		const insert = ` ${line.text}`;
+		const insert = CLOSING.test(line.text) ? line.text : ` ${line.text}`;
 		return {
 			at: body.length - 1,
 			insert,
 			paragraph: { ...last, end: line.end, text: last.text + insert },
 		};
 	}
-	const text = `**${clock(line.start)} ${speaker(line, labels)}:** ${line.text}`;
+	const words = line.text.replace(/^[.,;:!?…\s]+/, "");
+	if (!words) return { at: body.length, insert: "", paragraph: last };
+	const text = `**${clock(line.start)} ${speaker(line, labels)}:** ${words}`;
 	const gap = body === "" || body.endsWith("\n\n") ? "" : body.endsWith("\n") ? "\n" : "\n\n";
 	return {
 		at: body.length,

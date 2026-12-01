@@ -67,7 +67,10 @@ beforeEach(async () => {
 	setMeetingBridge(fake);
 	await render(
 		<>
-			<MeetingRow rowClass="flex items-center gap-2" />
+			{/* as wide as the sidebar */}
+			<div style={{ width: 240 }}>
+				<MeetingRow rowClass="flex items-center gap-2" />
+			</div>
 			<AppToaster />
 		</>,
 	);
@@ -169,4 +172,16 @@ test("nothing said, but the note was pinned meanwhile: it stays", async () => {
 	await page.getByRole("button", { name: "Aufnahme beenden" }).click();
 	await expect.element(page.getByText("In der Aufnahme wurde nichts erkannt.")).toBeInTheDocument();
 	expect(repo.get(id)?.deleted).toBeFalsy();
+});
+
+test("the live line shows the newest words: a long text is cut off at its start", async () => {
+	await page.getByRole("button", { name: "Meeting aufnehmen" }).click();
+	await expect.element(page.getByRole("button", { name: "Aufnahme beenden" })).toBeInTheDocument();
+	const text = "Wir haben zwei Optionen, Anfang Januar oder erst im Februar, ich bin für Januar";
+	emit({ type: "text", source: "me", start: 1, end: 9, text, final: false });
+	await expect.element(page.getByText(text)).toBeInTheDocument();
+	const words = page.getByText(text).element().getBoundingClientRect();
+	const line = page.getByText(text).element().parentElement!.getBoundingClientRect();
+	expect(words.width).toBeGreaterThan(line.width);
+	expect(Math.abs(words.right - (line.right - 10))).toBeLessThan(1);
 });

@@ -101,8 +101,9 @@ export function MeetingRow({ rowClass }: { rowClass: string }) {
 				)}
 			</div>
 			{m.live && (
-				<p className="truncate px-2.5 pb-1.5 pl-9 text-xs text-muted-foreground" title={m.live}>
-					{m.live}
+				// the newest words: the text grows at its end, so it is cut off at its start
+				<p className="flex justify-end overflow-hidden whitespace-nowrap pb-1.5 pl-9 pr-2.5 text-xs text-muted-foreground">
+					<span>{m.live.slice(-200)}</span>
 				</p>
 			)}
 		</div>

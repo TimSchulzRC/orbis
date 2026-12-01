@@ -62,8 +62,8 @@ test("one source speaking on stays one paragraph; another source or a pause star
 	);
 });
 
-test("a long stretch of one speaker gets a new paragraph with its time every two minutes", () => {
-	const lines: MeetingLine[] = Array.from({ length: 30 }, (_, i) => ({
+test("a long stretch of one speaker gets a new paragraph with its time every 45 seconds", () => {
+	const lines: MeetingLine[] = Array.from({ length: 12 }, (_, i) => ({
 		source: "me",
 		start: i * 10,
 		end: i * 10 + 9,
@@ -72,8 +72,8 @@ test("a long stretch of one speaker gets a new paragraph with its time every two
 	const body = write(lines);
 	expect(body.match(/\*\*\d+:\d+ Ich:\*\*/g)).toEqual([
 		"**0:00 Ich:**",
-		"**2:00 Ich:**",
-		"**4:00 Ich:**",
+		"**0:50 Ich:**",
+		"**1:40 Ich:**",
 	]);
 });
 
@@ -138,5 +138,24 @@ test("notes written above the transcript follow the summary under a heading of t
 	// with a heading of their own they keep it
 	expect(apply("## Agenda\n- Budget\n\n## Transkript\n")).toContain(
 		"Freitag\n\n## Agenda\n- Budget",
+	);
+});
+
+test("a sentence's end at the start of the next text joins it; a new paragraph leaves it out", () => {
+	const body = write([
+		{ source: "others", start: 1, end: 4, text: "Das lösen wir bis Mitte nächster Woche" },
+		{ source: "others", start: 5, end: 8, text: ". Gut, dann zur Frage" },
+		{ source: "me", start: 9, end: 10, text: "? Ich bin für Januar." },
+		{ source: "others", start: 30, end: 31, text: "." },
+	]);
+	expect(body).toBe(
+		[
+			"## Transkript",
+			"",
+			"**0:01 Andere:** Das lösen wir bis Mitte nächster Woche. Gut, dann zur Frage",
+			"",
+			"**0:09 Ich:** Ich bin für Januar.",
+			"",
+		].join("\n"),
 	);
 });
