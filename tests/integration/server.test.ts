@@ -199,6 +199,29 @@ test("a workspace is only open to its members – sync, files, activity, MCP", a
 		),
 	).toEqual({ doc, before: "First draft", after: "Second draft", from: 1, to: 2 });
 	expect((await get(bare, `/w/${cw.id}/api/history?event=0`, carla.token)).status).toBe(404);
+	// under: an item and everything below it, nothing beside it
+	const ws = `/w/${cw.id}/mcp`;
+	await mcpTool(
+		bare,
+		token,
+		"create",
+		{ items: [{ title: "Child", parents: ["From the agent"] }] },
+		ws,
+	);
+	await mcpTool(
+		bare,
+		token,
+		"create",
+		{ items: [{ title: "Grandchild", parents: ["Child"] }] },
+		ws,
+	);
+	await mcpTool(bare, token, "create", { items: [{ title: "Beside" }] }, ws);
+	const area = (await get(bare, `/w/${cw.id}/api/activity?under=${doc}`, carla.token).then((r) =>
+		r.json(),
+	)) as { title: string }[];
+	expect(new Set(area.map((e) => e.title))).toEqual(
+		new Set(["From the agent", "Child", "Grandchild"]),
+	);
 });
 
 test("a workspace made through the API gets the default types with setup (else the agent's setup tool); never twice", async () => {

@@ -991,7 +991,7 @@ export class Ops {
 		const now = Date.now();
 		this.ix; // flushed: entries for edits that arrived moments ago are written
 		const docs = opts.under
-			? [...this.subtree(this.anyItem(opts.under).id)]
+			? [...this.store.subtree(this.anyItem(opts.under).id)]
 			: opts.ref
 				? [this.anyItem(opts.ref).id]
 				: undefined;
@@ -1045,22 +1045,6 @@ export class Ops {
 				`since "${since}" is neither a cursor nor a time. Use the cursor of the last call or an ISO time like 2026-11-01T08:00.`,
 			);
 		return { ts: t, id: 0 };
-	}
-
-	/** An item and everything below it over all parents, deleted items included (their removal is a change too). */
-	private subtree(root: string): Set<string> {
-		const kids = new Map<string, string[]>();
-		for (const r of this.store.records.values())
-			for (const p of Object.keys(r.parents)) kids.set(p, [...(kids.get(p) ?? []), r.id]);
-		const out = new Set<string>();
-		const stack = [root];
-		while (stack.length) {
-			const x = stack.pop()!;
-			if (out.has(x)) continue;
-			out.add(x);
-			stack.push(...(kids.get(x) ?? []));
-		}
-		return out;
 	}
 
 	/** The activity as text for agents: one block per entry, changes readable, text changes as diffs. */
