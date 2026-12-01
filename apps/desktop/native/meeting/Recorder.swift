@@ -5,18 +5,27 @@
 import AVFoundation
 import Speech
 
+/** Whether a track got any sound: one that got none never ends its results. */
+private final class Fed {
+	var any = false
+}
+
 final class Track {
 	let source: String
 	let feeder: Feeder
 	private let analyzer: SpeechAnalyzer
 	private let input: AsyncStream<AnalyzerInput>.Continuation
 	private let results: Task<Void, Never>
+	private let fed = Fed()
 
 	init(source: String, transcriber: SpeechTranscriber, format: AVAudioFormat) async throws {
 		self.source = source
 		let (stream, input) = AsyncStream<AnalyzerInput>.makeStream()
 		self.input = input
-		feeder = Feeder(target: format) { input.yield(AnalyzerInput(buffer: $0)) }
+		feeder = Feeder(target: format) { [fed] in
+			fed.any = true
+			input.yield(AnalyzerInput(buffer: $0))
+		}
 		analyzer = SpeechAnalyzer(modules: [transcriber])
 		results = Task {
 			do {
@@ -39,7 +48,7 @@ final class Track {
 		try await analyzer.start(inputSequence: stream)
 	}
 
-	/** Everything fed so far is transcribed and written out. */
+	/** Everything fed so far is transcribed and written out. Its source is stopped. */
 	func finish() async {
 		input.finish()
 		do {
@@ -47,7 +56,8 @@ final class Track {
 		} catch {
 			Out.send(["type": "warning", "code": "transcription", "message": "\(error)"])
 		}
-		await results.value
+		// without any sound (the Mac's sound not recorded) its results never end
+		if fed.any { await results.value } else { results.cancel() }
 	}
 }
 
