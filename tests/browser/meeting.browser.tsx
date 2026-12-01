@@ -149,3 +149,13 @@ test("nothing said: no summary is asked for, the empty note goes", async () => {
 	expect(summarized).toBe("");
 	await expect.poll(() => note()).toBeUndefined();
 });
+
+test("nothing said, but the note was renamed meanwhile: it stays", async () => {
+	await page.getByRole("button", { name: "Meeting aufnehmen" }).click();
+	await expect.element(page.getByRole("button", { name: "Aufnahme beenden" })).toBeInTheDocument();
+	repo.setTitle(note()!.id, "Meeting Budget");
+	emit = () => undefined;
+	await page.getByRole("button", { name: "Aufnahme beenden" }).click();
+	await expect.element(page.getByText("In der Aufnahme wurde nichts erkannt.")).toBeInTheDocument();
+	expect(repo.live().find((i) => i.title === "Meeting Budget")).toBeDefined();
+});

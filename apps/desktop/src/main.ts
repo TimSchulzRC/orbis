@@ -142,10 +142,8 @@ function createWindow() {
 		win = null;
 		meetings.kill();
 	});
-	// a page that starts anew knows of no recording: it ends with the page before
-	win.webContents.on("did-start-navigation", (e) => {
-		if (e.isMainFrame && !e.isSameDocument) meetings.kill();
-	});
+	// a page that starts anew (a reload) knows of no recording: it ends with the page before
+	win.webContents.on("did-navigate", () => meetings.kill());
 	// in full screen a Mac shows no traffic lights: the row needs no room for them
 	const fullScreen = (on: boolean) =>
 		void win?.webContents.executeJavaScript(

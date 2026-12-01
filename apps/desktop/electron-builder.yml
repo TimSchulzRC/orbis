@@ -25,8 +25,8 @@ mac:
     - from: build/native/mac-${arch}
       to: native
   extendInfo:
-    NSMicrophoneUsageDescription: Orbis records meetings you start, to write down what was said. Everything stays on this Mac.
-    NSAudioCaptureUsageDescription: Orbis records the sound of meetings you start (the other people in a call), to write down what was said. Everything stays on this Mac.
+    NSMicrophoneUsageDescription: Orbis listens to meetings you start and writes down what was said. It recognizes the speech on this Mac and keeps no audio.
+    NSAudioCaptureUsageDescription: Orbis listens to the sound of meetings you start (the other people in a call) and writes down what was said. It recognizes the speech on this Mac and keeps no audio.
 win:
   target: [nsis]
 nsis:

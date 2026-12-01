@@ -77,6 +77,8 @@ export class Meetings {
 	async stop(): Promise<void> {
 		const proc = this.recording;
 		if (!proc) return;
+		// it may have ended already (its stdin closed): the close handler settles everything
+		proc.stdin?.on("error", () => undefined);
 		proc.stdin?.end("stop\n");
 		await this.finished;
 	}
@@ -100,6 +102,7 @@ export class Meetings {
 			});
 			proc.on("close", () => resolve(result));
 			proc.on("error", (e) => resolve(failure({ message: e.message })));
+			proc.stdin?.on("error", () => undefined);
 			proc.stdin?.end(transcript);
 		});
 	}

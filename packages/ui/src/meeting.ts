@@ -97,6 +97,7 @@ const errorText = (code: string) =>
 let session: {
 	repo: Repo;
 	id: string;
+	title: string;
 	labels: MeetingLabels;
 	lines: MeetingLine[];
 	last: Paragraph | null;
@@ -150,12 +151,10 @@ export async function startMeeting() {
 	const repo = current;
 	const space = activeSpace()?.id;
 	const l = labels();
-	const id = repo.create({
-		title: tr("meeting.noteTitle", { date: fmtDateTime(lang, Date.now()) }),
-		body: meetingBody(l),
-	});
+	const title = tr("meeting.noteTitle", { date: fmtDateTime(lang, Date.now()) });
+	const id = repo.create({ title, body: meetingBody(l) });
 	openItem(id, { space });
-	session = { repo, id, labels: l, lines: [], last: null, off: bridge.onEvent(onEvent) };
+	session = { repo, id, title, labels: l, lines: [], last: null, off: bridge.onEvent(onEvent) };
 	set({ phase: "starting", id, space });
 	const started = await bridge.start(lang);
 	if (started.ok) {
@@ -166,12 +165,20 @@ export async function startMeeting() {
 	session = null;
 	set({ phase: "idle" });
 	notify(errorText(started.code));
-	dropIfUntouched(repo, id, l);
+	dropIfUntouched(repo, id, title, l);
 }
 
-/** The note made for a meeting that gave no text goes again, unless something was written into it. */
-function dropIfUntouched(repo: Repo, id: string, l: MeetingLabels) {
-	if (repo.get(id)?.body !== meetingBody(l)) return;
+/** The note made for a meeting that gave no text goes again, unless it was changed meanwhile. */
+function dropIfUntouched(repo: Repo, id: string, title: string, l: MeetingLabels) {
+	const item = repo.get(id);
+	const untouched =
+		item?.title === title &&
+		item.body === meetingBody(l) &&
+		!item.type &&
+		!item.tags.length &&
+		!Object.keys(item.parents).length &&
+		!repo.index().childrenOf(id).length;
+	if (!untouched) return;
 	repo.remove(id);
 	if (location.hash.includes(itemPath(id))) leavePage();
 }
@@ -192,7 +199,7 @@ async function finish() {
 	if (!s.lines.length) {
 		set({ phase: "idle" });
 		notify(tr("meeting.nothingSaid"));
-		dropIfUntouched(s.repo, s.id, s.labels);
+		dropIfUntouched(s.repo, s.id, s.title, s.labels);
 		return;
 	}
 	set({ ...state, phase: "summarizing", live: undefined });

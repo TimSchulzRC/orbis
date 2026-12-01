@@ -89,3 +89,11 @@ test("summarize: the transcript goes in on stdin, progress goes to the page", as
 	);
 	expect(await failing.summarize("x", "de")).toMatchObject({ ok: false, code: "model-off" });
 });
+
+test("a helper that ends before reading its input: an answer, no unhandled EPIPE", async () => {
+	const gone = new Meetings(helper("gone", "exit 1"), () => undefined);
+	expect(await gone.summarize("x".repeat(1_000_000), "de")).toMatchObject({
+		ok: false,
+		code: "ended",
+	});
+});
