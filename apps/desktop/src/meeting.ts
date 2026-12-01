@@ -89,6 +89,20 @@ export class Meetings {
 		this.recording = null;
 	}
 
+	/** The languages it can record in, BCP 47 ("de-DE"). */
+	languages(): Promise<MeetingResult<string[]>> {
+		const proc = spawn(this.helper, ["languages"], { stdio: ["ignore", "pipe", "ignore"] });
+		return new Promise((resolve) => {
+			let result: MeetingResult<string[]> = failure({ code: "ended" });
+			lines(proc, (e) => {
+				if (e.type === "languages") result = { ok: true, value: e.languages };
+				else if (e.type === "error") result = failure(e);
+			});
+			proc.on("close", () => resolve(result));
+			proc.on("error", (e) => resolve(failure({ message: e.message })));
+		});
+	}
+
 	summarize(transcript: string, lang: string): Promise<MeetingResult<MeetingSummary>> {
 		const proc = spawn(this.helper, ["summarize", lang], { stdio: ["pipe", "pipe", "ignore"] });
 		return new Promise((resolve) => {

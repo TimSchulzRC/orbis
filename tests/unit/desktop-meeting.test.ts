@@ -17,7 +17,8 @@ function helper(name: string, script: string) {
 	return path;
 }
 
-// records until "stop" on stdin, then the last text and "done"; summarizes what it gets on stdin
+// records until "stop" on stdin, then the last text and "done"; summarizes what it gets on stdin;
+// knows two languages
 const fake = helper(
 	"fake",
 	`case "$1" in
@@ -33,6 +34,8 @@ summarize)
   text=$(cat)
   echo '{"type":"progress","done":0,"total":1}'
   printf '{"type":"summary","overview":"%s","points":["p"],"decisions":[],"tasks":[]}\\n' "$text" ;;
+languages)
+  echo '{"type":"languages","languages":["de-DE","en-GB"]}' ;;
 esac`,
 );
 
@@ -73,6 +76,13 @@ test("the helper's error comes back as the reason", async () => {
 	// a helper that ends without a word
 	const silent = new Meetings(helper("silent", "exit 3"), () => undefined);
 	expect(await silent.start("de")).toMatchObject({ ok: false, code: "ended" });
+});
+
+test("the languages it records in", async () => {
+	const m = new Meetings(fake, () => undefined);
+	expect(await m.languages()).toEqual({ ok: true, value: ["de-DE", "en-GB"] });
+	const silent = new Meetings(helper("no-languages", "exit 1"), () => undefined);
+	expect(await silent.languages()).toMatchObject({ ok: false, code: "ended" });
 });
 
 test("summarize: the transcript goes in on stdin, progress goes to the page", async () => {

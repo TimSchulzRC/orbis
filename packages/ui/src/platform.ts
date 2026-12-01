@@ -32,10 +32,12 @@ export interface DesktopBridge {
 
 /** Records a meeting and summarizes it, all on this device (apps/desktop/src/meeting.ts). */
 export interface MeetingBridge {
-	/** In `lang` ("de", "en"); resolves once it records, or with why it does not. */
+	/** In `lang` ("de", "en-GB"); resolves once it records, or with why it does not. */
 	start(lang: string): Promise<MeetingResult>;
 	/** Ends the recording; resolves once the last text has come (as events). */
 	stop(): Promise<void>;
+	/** The languages it can record in, BCP 47 ("de-DE"). */
+	languages(): Promise<MeetingResult<string[]>>;
 	summarize(transcript: string, lang: string): Promise<MeetingResult<MeetingSummary>>;
 	/** What the recording and the summary report; returns the way to stop listening. */
 	onEvent(listener: (e: MeetingEvent) => void): () => void;
@@ -61,7 +63,8 @@ export type MeetingEvent =
 			final: boolean;
 	  }
 	| { type: "progress"; done: number; total: number }
-	| ({ type: "summary" } & MeetingSummary);
+	| ({ type: "summary" } & MeetingSummary)
+	| { type: "languages"; languages: string[] };
 
 declare global {
 	interface Window {

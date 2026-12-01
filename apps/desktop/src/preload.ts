@@ -17,6 +17,7 @@ const bridge: DesktopBridge = {
 				meeting: {
 					start: (lang) => ipcRenderer.invoke("orbis:meeting-start", lang),
 					stop: () => ipcRenderer.invoke("orbis:meeting-stop"),
+					languages: () => ipcRenderer.invoke("orbis:meeting-languages"),
 					summarize: (transcript, lang) =>
 						ipcRenderer.invoke("orbis:meeting-summarize", transcript, lang),
 					onEvent: (listener) => {

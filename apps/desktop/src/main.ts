@@ -211,6 +211,7 @@ ipcMain.handle("orbis:install", () => {
 ipcMain.on("orbis:meeting-available", (e) => (e.returnValue = meetings.available));
 ipcMain.handle("orbis:meeting-start", (_e, lang: string) => meetings.start(lang));
 ipcMain.handle("orbis:meeting-stop", () => meetings.stop());
+ipcMain.handle("orbis:meeting-languages", () => meetings.languages());
 ipcMain.handle("orbis:meeting-summarize", (_e, transcript: string, lang: string) =>
 	meetings.summarize(transcript, lang),
 );
