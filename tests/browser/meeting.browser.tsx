@@ -140,11 +140,12 @@ test("when it cannot record, it says why, the note it made goes, the row stays",
 	await expect.poll(() => note()).toBeUndefined();
 });
 
-test("nothing said: no summary is asked for", async () => {
+test("nothing said: no summary is asked for, the empty note goes", async () => {
 	await page.getByRole("button", { name: "Meeting aufnehmen" }).click();
 	await expect.element(page.getByRole("button", { name: "Aufnahme beenden" })).toBeInTheDocument();
 	emit = () => undefined;
 	await page.getByRole("button", { name: "Aufnahme beenden" }).click();
 	await expect.element(page.getByText("In der Aufnahme wurde nichts erkannt.")).toBeInTheDocument();
 	expect(summarized).toBe("");
+	await expect.poll(() => note()).toBeUndefined();
 });

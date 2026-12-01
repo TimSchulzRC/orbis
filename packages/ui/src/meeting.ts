@@ -16,7 +16,7 @@ import {
 import type { Repo } from "@orbis/sync";
 import { useSyncExternalStore } from "react";
 import { activeSpace } from "./accounts";
-import { leavePage, openItem } from "./hooks";
+import { itemPath, leavePage, openItem } from "./hooks";
 import { getLang, tr } from "./i18n";
 import { desktop, type MeetingBridge, type MeetingEvent } from "./platform";
 import { repo as current } from "./repo";
@@ -166,11 +166,14 @@ export async function startMeeting() {
 	session = null;
 	set({ phase: "idle" });
 	notify(errorText(started.code));
-	// the note it made goes again, unless something was written into it meanwhile
-	if (repo.get(id)?.body === meetingBody(l)) {
-		repo.remove(id);
-		leavePage();
-	}
+	dropIfUntouched(repo, id, l);
+}
+
+/** The note made for a meeting that gave no text goes again, unless something was written into it. */
+function dropIfUntouched(repo: Repo, id: string, l: MeetingLabels) {
+	if (repo.get(id)?.body !== meetingBody(l)) return;
+	repo.remove(id);
+	if (location.hash.includes(itemPath(id))) leavePage();
 }
 
 /** Ends the recording and writes the summary into the note. */
@@ -189,6 +192,7 @@ async function finish() {
 	if (!s.lines.length) {
 		set({ phase: "idle" });
 		notify(tr("meeting.nothingSaid"));
+		dropIfUntouched(s.repo, s.id, s.labels);
 		return;
 	}
 	set({ ...state, phase: "summarizing", live: undefined });
