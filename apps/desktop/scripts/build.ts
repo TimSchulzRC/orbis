@@ -1,6 +1,7 @@
 // Builds what the desktop app is made of: its pages (the web app, `vite build --mode desktop`, into
 // dist/renderer), main and preload (dist/), and the server as one program per platform and
-// architecture (build/server/<os>-<arch>/, the names electron-builder uses), and the icon.
+// architecture (build/server/<os>-<arch>/, the names electron-builder uses), the icon, and on a Mac
+// the meeting helper (native/meeting, build/native/mac-<arch>/).
 //
 //   bun scripts/build.ts                  for this machine
 //   bun scripts/build.ts mac win linux    for these platforms (each x64 and arm64; win x64 only)
@@ -49,3 +50,20 @@ for (const { os, arch } of targets) {
 }
 for (const name of readdirSync(servers))
 	if (name.endsWith(".bun-build")) rmSync(join(servers, name), { force: true });
+
+// The meeting helper (native/meeting: recording, transcription, summary with Apple's on-device
+// frameworks): Swift, built only on a Mac, for Apple Silicon and macOS 26 or later; Apple
+// Intelligence runs nowhere else. An Intel Mac's app gets an empty folder and no meetings.
+const native = join(here, "build/native");
+rmSync(native, { recursive: true, force: true });
+if (targets.some((t) => t.os === "mac")) {
+	mkdirSync(join(native, "mac-x64"), { recursive: true });
+	mkdirSync(join(native, "mac-arm64"), { recursive: true });
+	if (own === "mac") {
+		const dir = join(here, "native/meeting");
+		const sources = readdirSync(dir)
+			.filter((f) => f.endsWith(".swift"))
+			.map((f) => join(dir, f));
+		await $`xcrun swiftc -O -parse-as-library -swift-version 5 -target arm64-apple-macos26.0 ${sources} -o ${join(native, "mac-arm64/orbis-meeting")}`;
+	} else console.warn("the meeting helper is built on a Mac only: this app has none");
+}

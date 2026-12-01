@@ -48,6 +48,7 @@ import { cn, moveInArray } from "../lib/utils";
 import { DeleteDialog, deleteOrAsk } from "../views/ItemPage";
 import { DownloadFilesItem } from "./DownloadFiles";
 import { ItemIcon, TypeGlyph } from "./item-look";
+import { MeetingRow } from "./Meeting";
 import { Button, IconButton, Kbd, MenuItem, MoreMenu, REVEAL, useContextMenu } from "./primitives";
 import { moveTo, NewSpaceDialog, SpaceScope, SpaceSelector } from "./Spaces";
 import { StatusButton } from "./StatusButton";
@@ -289,6 +290,7 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
 					<a className={navCls(route.path === "/")} href="#/">
 						<House size={16} /> {t("nav.home")}
 					</a>
+					<MeetingRow rowClass={navCls(false)} />
 				</nav>
 				{shown.map((s) => (
 					<SpaceScope id={s.id} key={s.id}>
