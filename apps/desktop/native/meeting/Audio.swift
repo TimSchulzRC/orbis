@@ -97,6 +97,11 @@ final class SystemSound {
 	private var tap = AudioObjectID(kAudioObjectUnknown)
 	private var device = AudioObjectID(kAudioObjectUnknown)
 	private var proc: AudioDeviceIOProcID?
+	private var rateChanged: AudioObjectPropertyListenerBlock?
+	private var rateAddress = AudioObjectPropertyAddress(
+		mSelector: kAudioDevicePropertyNominalSampleRate,
+		mScope: kAudioObjectPropertyScopeGlobal,
+		mElement: kAudioObjectPropertyElementMain)
 	private let queue = DispatchQueue(label: "orbis.meeting.system-sound")
 
 	func start(_ feeder: Feeder) throws {
@@ -114,9 +119,6 @@ final class SystemSound {
 			mScope: kAudioObjectPropertyScopeGlobal,
 			mElement: kAudioObjectPropertyElementMain)
 		try check("tap format", AudioObjectGetPropertyData(tap, &address, 0, nil, &size, &format))
-		guard let avFormat = AVAudioFormat(streamDescription: &format) else {
-			throw AudioError.coreAudio("tap format", -1)
-		}
 
 		let aggregate: [String: Any] = [
 			kAudioAggregateDeviceNameKey: "Orbis Meeting",
@@ -131,13 +133,35 @@ final class SystemSound {
 		]
 		try check(
 			"create device", AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &device))
+
+		// The buffers come at the device's rate, which follows the output device's (Bluetooth
+		// headphones e.g. drop to 24 kHz while their microphone is in use). The tap's format keeps
+		// naming the rate it had at the start: read at that, the speech is too fast to recognize.
+		let tapFormat = format
+		func formatAt(_ rate: Float64) -> AVAudioFormat? {
+			var f = tapFormat
+			if rate > 0 { f.mSampleRate = rate }
+			return AVAudioFormat(streamDescription: &f)
+		}
+		guard var avFormat = formatAt(nominalRate()) else {
+			throw AudioError.coreAudio("tap format", -1)
+		}
+		// on the IO block's queue, so the two never run at once
+		let rateChanged: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+			guard let self, let next = formatAt(self.nominalRate()) else { return }
+			avFormat = next
+		}
+		if AudioObjectAddPropertyListenerBlock(device, &rateAddress, queue, rateChanged) == noErr {
+			self.rateChanged = rateChanged
+		}
 		// the tap's buffers: one for interleaved channels, else one per channel
-		let count = avFormat.isInterleaved ? 1 : Int(avFormat.channelCount)
-		let channels = avFormat.isInterleaved ? avFormat.channelCount : 1
+		let count = tapFormat.mFormatFlags & kAudioFormatFlagIsNonInterleaved == 0
+			? 1 : Int(tapFormat.mChannelsPerFrame)
+		let channels = count == 1 ? tapFormat.mChannelsPerFrame : 1
 		try check(
 			"read device",
 			AudioDeviceCreateIOProcIDWithBlock(&proc, device, queue) { _, input, _, _, _ in
-				// only the tap's sound, in its format; anything else is not the Mac's sound
+				// only the tap's sound, in its layout; anything else is not the Mac's sound
 				let streams = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
 				guard streams.count == count, streams.allSatisfy({ $0.mNumberChannels == channels }),
 					let buffer = AVAudioPCMBuffer(
@@ -150,6 +174,10 @@ final class SystemSound {
 
 	func stop() {
 		if device != kAudioObjectUnknown {
+			if let rateChanged {
+				AudioObjectRemovePropertyListenerBlock(device, &rateAddress, queue, rateChanged)
+				self.rateChanged = nil
+			}
 			if let proc {
 				AudioDeviceStop(device, proc)
 				AudioDeviceDestroyIOProcID(device, proc)
@@ -161,6 +189,15 @@ final class SystemSound {
 			AudioHardwareDestroyProcessTap(tap)
 			tap = AudioObjectID(kAudioObjectUnknown)
 		}
+	}
+
+	/** The aggregate device's sample rate now, 0 if it cannot be read. */
+	private func nominalRate() -> Float64 {
+		var rate: Float64 = 0
+		var size = UInt32(MemoryLayout<Float64>.size)
+		var address = rateAddress
+		AudioObjectGetPropertyData(device, &address, 0, nil, &size, &rate)
+		return rate
 	}
 
 	private func check(_ what: String, _ status: OSStatus) throws {
