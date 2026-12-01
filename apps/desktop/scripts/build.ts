@@ -64,6 +64,10 @@ if (targets.some((t) => t.os === "mac")) {
 		const sources = readdirSync(dir)
 			.filter((f) => f.endsWith(".swift"))
 			.map((f) => join(dir, f));
-		await $`xcrun swiftc -O -parse-as-library -swift-version 5 -target arm64-apple-macos26.0 ${sources} -o ${join(native, "mac-arm64/orbis-meeting")}`;
+		const out = join(native, "mac-arm64/orbis-meeting");
+		await $`xcrun swiftc -O -parse-as-library -swift-version 5 -target arm64-apple-macos26.0 ${sources} -o ${out}`;
+		console.log(
+			`the meeting helper: ${out} (${(await $`xcrun --show-sdk-version`.text()).trim()} SDK)`,
+		);
 	} else console.warn("the meeting helper is built on a Mac only: this app has none");
 }
