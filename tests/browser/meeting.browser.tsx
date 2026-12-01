@@ -159,3 +159,14 @@ test("nothing said, but the note was renamed meanwhile: it stays", async () => {
 	await expect.element(page.getByText("In der Aufnahme wurde nichts erkannt.")).toBeInTheDocument();
 	expect(repo.live().find((i) => i.title === "Meeting Budget")).toBeDefined();
 });
+
+test("nothing said, but the note was pinned meanwhile: it stays", async () => {
+	await page.getByRole("button", { name: "Meeting aufnehmen" }).click();
+	await expect.element(page.getByRole("button", { name: "Aufnahme beenden" })).toBeInTheDocument();
+	const id = note()!.id;
+	repo.pin(id, true);
+	emit = () => undefined;
+	await page.getByRole("button", { name: "Aufnahme beenden" }).click();
+	await expect.element(page.getByText("In der Aufnahme wurde nichts erkannt.")).toBeInTheDocument();
+	expect(repo.get(id)?.deleted).toBeFalsy();
+});

@@ -89,14 +89,14 @@ final class Microphone {
 
 /**
  * Everything the Mac plays: a tap on the sound of all processes, read through a private aggregate
- * device. macOS asks once for permission ("System Audio Recording Only"); without it the tap
- * delivers silence.
+ * device that holds only the tap (no output device, so no microphone of a headset comes along).
+ * macOS asks once for permission ("System Audio Recording Only"); without it the tap delivers
+ * silence.
  */
 final class SystemSound {
 	private var tap = AudioObjectID(kAudioObjectUnknown)
 	private var device = AudioObjectID(kAudioObjectUnknown)
 	private var proc: AudioDeviceIOProcID?
-	private var tapped: UnsafeMutableAudioBufferListPointer?
 	private let queue = DispatchQueue(label: "orbis.meeting.system-sound")
 
 	func start(_ feeder: Feeder) throws {
@@ -118,36 +118,30 @@ final class SystemSound {
 			throw AudioError.coreAudio("tap format", -1)
 		}
 
-		// one buffer for interleaved channels, else one per channel
-		let tapped = AudioBufferList.allocate(
-			maximumBuffers: avFormat.isInterleaved ? 1 : Int(avFormat.channelCount))
-		self.tapped = tapped
-		let output = try defaultOutputUID()
 		let aggregate: [String: Any] = [
 			kAudioAggregateDeviceNameKey: "Orbis Meeting",
 			kAudioAggregateDeviceUIDKey: UUID().uuidString,
-			kAudioAggregateDeviceMainSubDeviceKey: output,
 			kAudioAggregateDeviceIsPrivateKey: true,
 			kAudioAggregateDeviceIsStackedKey: false,
 			kAudioAggregateDeviceTapAutoStartKey: true,
-			kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: output]],
+			kAudioAggregateDeviceSubDeviceListKey: [] as [Any],
 			kAudioAggregateDeviceTapListKey: [
 				[kAudioSubTapDriftCompensationKey: true, kAudioSubTapUIDKey: description.uuid.uuidString]
 			],
 		]
 		try check(
 			"create device", AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &device))
+		// the tap's buffers: one for interleaved channels, else one per channel
+		let count = avFormat.isInterleaved ? 1 : Int(avFormat.channelCount)
+		let channels = avFormat.isInterleaved ? avFormat.channelCount : 1
 		try check(
 			"read device",
 			AudioDeviceCreateIOProcIDWithBlock(&proc, device, queue) { _, input, _, _, _ in
-				// the output device's own inputs (a headset's microphone) come first, the tap's
-				// buffers last: only those are the Mac's sound
+				// only the tap's sound, in its format; anything else is not the Mac's sound
 				let streams = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
-				guard streams.count >= tapped.count else { return }
-				for i in 0..<tapped.count { tapped[i] = streams[streams.count - tapped.count + i] }
-				guard
+				guard streams.count == count, streams.allSatisfy({ $0.mNumberChannels == channels }),
 					let buffer = AVAudioPCMBuffer(
-						pcmFormat: avFormat, bufferListNoCopy: tapped.unsafePointer, deallocator: nil)
+						pcmFormat: avFormat, bufferListNoCopy: input, deallocator: nil)
 				else { return }
 				feeder.feed(buffer)
 			})
@@ -167,34 +161,9 @@ final class SystemSound {
 			AudioHardwareDestroyProcessTap(tap)
 			tap = AudioObjectID(kAudioObjectUnknown)
 		}
-		tapped?.unsafeMutablePointer.deallocate()
-		tapped = nil
 	}
 
 	private func check(_ what: String, _ status: OSStatus) throws {
 		if status != noErr { throw AudioError.coreAudio(what, status) }
-	}
-
-	private func defaultOutputUID() throws -> String {
-		var id = AudioObjectID(kAudioObjectUnknown)
-		var size = UInt32(MemoryLayout<AudioObjectID>.size)
-		var address = AudioObjectPropertyAddress(
-			mSelector: kAudioHardwarePropertyDefaultSystemOutputDevice,
-			mScope: kAudioObjectPropertyScopeGlobal,
-			mElement: kAudioObjectPropertyElementMain)
-		try check(
-			"output device",
-			AudioObjectGetPropertyData(
-				AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &id))
-		address.mSelector = kAudioDevicePropertyDeviceUID
-		var uid: Unmanaged<CFString>?
-		size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
-		try check(
-			"output device uid",
-			withUnsafeMutablePointer(to: &uid) {
-				AudioObjectGetPropertyData(id, &address, 0, nil, &size, $0)
-			})
-		guard let uid else { throw AudioError.coreAudio("output device uid", -1) }
-		return uid.takeRetainedValue() as String
 	}
 }

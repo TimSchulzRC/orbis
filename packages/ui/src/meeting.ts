@@ -176,6 +176,7 @@ function dropIfUntouched(repo: Repo, id: string, title: string, l: MeetingLabels
 		item.body === meetingBody(l) &&
 		!item.type &&
 		!item.tags.length &&
+		!item.pinned &&
 		!Object.keys(item.parents).length &&
 		!repo.index().childrenOf(id).length;
 	if (!untouched) return;
