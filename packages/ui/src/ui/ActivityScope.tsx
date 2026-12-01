@@ -83,17 +83,16 @@ export function ScopeFilter({
 							<X size={13} />
 						</Button>
 					</span>
-					{!!ix?.childrenOf(value.id).length && (
-						<Seg
-							label={t("activity.scope.label")}
-							onChange={(v) => onChange({ ...value, below: v === "below" })}
-							options={(["only", "below"] as const).map((v) => ({
-								value: v,
-								label: t(`activity.scope.${v}`),
-							}))}
-							value={value.below ? "below" : "only"}
-						/>
-					)}
+					{/* also without live children: a deleted one's changes still count below it */}
+					<Seg
+						label={t("activity.scope.label")}
+						onChange={(v) => onChange({ ...value, below: v === "below" })}
+						options={(["only", "below"] as const).map((v) => ({
+							value: v,
+							label: t(`activity.scope.${v}`),
+						}))}
+						value={value.below ? "below" : "only"}
+					/>
 				</div>
 			) : (
 				<Button
