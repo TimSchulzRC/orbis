@@ -132,11 +132,12 @@ test("start, text as it comes, stop: the note has the transcript and the summary
 	await expect.element(page.getByRole("button", { name: "Meeting aufnehmen" })).toBeInTheDocument();
 });
 
-test("when it cannot record, it says why and the row stays", async () => {
+test("when it cannot record, it says why, the note it made goes, the row stays", async () => {
 	startResult = { ok: false, code: "microphone" };
 	await page.getByRole("button", { name: "Meeting aufnehmen" }).click();
 	await expect.element(page.getByText(/Orbis darf das Mikrofon nicht nutzen/)).toBeInTheDocument();
 	await expect.element(page.getByRole("button", { name: "Meeting aufnehmen" })).toBeInTheDocument();
+	await expect.poll(() => note()).toBeUndefined();
 });
 
 test("nothing said: no summary is asked for", async () => {

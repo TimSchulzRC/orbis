@@ -16,7 +16,7 @@ import {
 import type { Repo } from "@orbis/sync";
 import { useSyncExternalStore } from "react";
 import { activeSpace } from "./accounts";
-import { openItem } from "./hooks";
+import { leavePage, openItem } from "./hooks";
 import { getLang, tr } from "./i18n";
 import { desktop, type MeetingBridge, type MeetingEvent } from "./platform";
 import { repo as current } from "./repo";
@@ -166,6 +166,11 @@ export async function startMeeting() {
 	session = null;
 	set({ phase: "idle" });
 	notify(errorText(started.code));
+	// the note it made goes again, unless something was written into it meanwhile
+	if (repo.get(id)?.body === meetingBody(l)) {
+		repo.remove(id);
+		leavePage();
+	}
 }
 
 /** Ends the recording and writes the summary into the note. */
