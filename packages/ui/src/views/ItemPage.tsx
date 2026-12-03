@@ -33,7 +33,7 @@ import { getLang, titleOf, tr, useT } from "../i18n";
 import { cn } from "../lib/utils";
 import type { repo } from "../repo";
 import { AgentRulesDialog } from "../ui/AgentRules";
-import { insertFilesAtCursor } from "../ui/Editor";
+import { acceptFileDrops, insertFilesAtCursor } from "../ui/Editor";
 import { INBOX_ICON, NOTE_ICON } from "../ui/icons";
 import { ItemIcon, TypeChip, TypeGlyph } from "../ui/item-look";
 import { NoteEditor } from "../ui/NoteEditor";
@@ -125,6 +125,12 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 			}, 50);
 		};
 	}, [repo, item.id, isNew]);
+
+	// a file dragged anywhere on the page goes into its text
+	useEffect(() => {
+		const area = view?.dom.closest("main");
+		return view && area ? acceptFileDrops(view, area) : undefined;
+	}, [view]);
 
 	const cycles = ix.cycleEdgesOf(item.id);
 	const progress = progressSpec(schema) ? ix.progressOf(item) : undefined;
