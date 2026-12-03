@@ -262,6 +262,8 @@ function uploadName(f: File): string {
  */
 async function insertFiles(view: EditorView, list: File[], pos: number) {
 	let at = pos;
+	// inserted at the cursor (paste, the file picker): writing goes on below the last card
+	const follow = view.state.selection.main.empty && view.state.selection.main.head === pos;
 	for (const f of list) {
 		const name = uploadName(f);
 		try {
@@ -272,8 +274,13 @@ async function insertFiles(view: EditorView, list: File[], pos: number) {
 			const before = line.from < at ? "\n" : "";
 			const after = at < line.to || line.to === doc.length ? "\n" : "";
 			const link = `![[${res.name}]]`;
-			view.dispatch({ changes: { from: at, insert: before + link + after } });
-			at += before.length + link.length;
+			const end = at + before.length + link.length;
+			view.dispatch({
+				changes: { from: at, insert: before + link + after },
+				// the line after the card: inserted with it, or there already
+				selection: follow ? { anchor: end + 1 } : undefined,
+			});
+			at = end;
 		} catch (e) {
 			console.error(e);
 			notify.error(tr("editor.fileFailed"));

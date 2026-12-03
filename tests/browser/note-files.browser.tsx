@@ -69,7 +69,7 @@ test("a file in a line with text shows below that line, the text stays", async (
 	expect(lineTexts()).toEqual(["Siehe "]);
 });
 
-test("a file dropped on the page beside the text goes in below the text, on a line of its own", async () => {
+function fakeUploads() {
 	setFiles(
 		new Proxy(noFiles, {
 			get: (t, k) =>
@@ -78,13 +78,34 @@ test("a file dropped on the page beside the text goes in below the text, on a li
 					: Reflect.get(t, k),
 		}) as DeviceFiles,
 	);
+}
+
+const pdf = () => {
+	const dataTransfer = new DataTransfer();
+	dataTransfer.items.add(new File(["%PDF"], "Neu.pdf", { type: "application/pdf" }));
+	return dataTransfer;
+};
+
+test("a pasted file goes in at the cursor and writing goes on below its card", async () => {
+	fakeUploads();
+	const { view, doc } = await open("");
+	view.focus();
+	view.contentDOM.dispatchEvent(
+		new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: pdf() }),
+	);
+	await expect.poll(doc).toBe("![[Neu.pdf]]\n");
+	view.dispatch(view.state.replaceSelection("weiter"));
+	expect(doc()).toBe("![[Neu.pdf]]\nweiter");
+});
+
+test("a file dropped on the page beside the text goes in below the text, on a line of its own", async () => {
+	fakeUploads();
 	const { view, doc } = await open("Oben");
 	const main = document.querySelector("main")!;
 	const stop = acceptFileDrops(view, main);
 	const box = main.getBoundingClientRect();
 	const at = { bubbles: true, cancelable: true, clientX: box.left + 20, clientY: box.bottom - 20 };
-	const dataTransfer = new DataTransfer();
-	dataTransfer.items.add(new File(["%PDF"], "Neu.pdf", { type: "application/pdf" }));
+	const dataTransfer = pdf();
 	const over = new DragEvent("dragover", { ...at, dataTransfer });
 	main.dispatchEvent(over);
 	expect(over.defaultPrevented, "the page takes the file instead of the browser").toBe(true);
