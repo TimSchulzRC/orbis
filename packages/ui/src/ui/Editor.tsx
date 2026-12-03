@@ -260,10 +260,8 @@ function uploadName(f: File): string {
  * Each file goes in as an embed on a line of its own at `pos`, the next one below it. A line
  * follows the last one, so writing goes on below the card.
  */
-async function insertFiles(view: EditorView, list: File[], pos: number) {
+async function insertFiles(view: EditorView, list: File[], pos: number, atCursor = false) {
 	let at = pos;
-	// inserted at the cursor (paste, the file picker): writing goes on below the last card
-	const follow = view.state.selection.main.empty && view.state.selection.main.head === pos;
 	for (const f of list) {
 		const name = uploadName(f);
 		try {
@@ -277,8 +275,9 @@ async function insertFiles(view: EditorView, list: File[], pos: number) {
 			const end = at + before.length + link.length;
 			view.dispatch({
 				changes: { from: at, insert: before + link + after },
-				// the line after the card: inserted with it, or there already
-				selection: follow ? { anchor: end + 1 } : undefined,
+				// at the cursor (paste, the file picker) writing goes on below the card, on the line
+				// inserted with it or there already
+				selection: atCursor ? { anchor: end + 1 } : undefined,
 			});
 			at = end;
 		} catch (e) {
@@ -304,7 +303,7 @@ const fileHandlers = EditorView.domEventHandlers({
 		const list = [...(e.clipboardData?.files ?? [])];
 		if (!list.length) return false;
 		e.preventDefault();
-		insertFiles(view, list, view.state.selection.main.head);
+		insertFiles(view, list, view.state.selection.main.head, true);
 		return true;
 	},
 	drop: (e, view) => dropFiles(view, e),
@@ -332,7 +331,7 @@ export function acceptFileDrops(view: EditorView, area: HTMLElement) {
 }
 
 export function insertFilesAtCursor(view: EditorView, list: File[]) {
-	return insertFiles(view, list, view.state.selection.main.head);
+	return insertFiles(view, list, view.state.selection.main.head, true);
 }
 onSlashFiles(insertFilesAtCursor);
 
