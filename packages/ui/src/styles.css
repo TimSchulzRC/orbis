@@ -545,7 +545,7 @@ time,
 	color: var(--muted-foreground);
 }
 :is(.md, .cm-embed) .embed-file {
-	display: inline-flex;
+	display: flex;
 	gap: 0.6em;
 	align-items: center;
 	padding: 0.4em 0.7em;
@@ -566,6 +566,12 @@ time,
 :is(.md, .cm-embed) .embed-file span {
 	display: flex;
 	flex-direction: column;
+	min-width: 0;
+}
+:is(.md, .cm-embed) .embed-file b {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 :is(.md, .cm-embed) .embed-file small,
 .md .file-chip small {

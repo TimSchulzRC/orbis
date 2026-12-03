@@ -30,7 +30,7 @@ import {
 } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import { findDrawings } from "@orbis/core/drawing";
-import { parseWikiLinks, titleKey, touchOnTextEdit } from "@orbis/core/model";
+import { parseWikiLinks, titleKey, touchOnTextEdit, wikiLinkRe } from "@orbis/core/model";
 import { FilePlus } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
@@ -119,26 +119,28 @@ function embeddedImages(state: EditorState): string[] {
 	return out;
 }
 
+/**
+ * Embedded files show as blocks. A line of nothing but embeds becomes them, so no empty line sits
+ * above the card; one with text as well keeps its text and shows them below it.
+ */
 function imageDecos(state: EditorState): DecorationSet {
 	const builder = new RangeSetBuilder<Decoration>();
 	const text = state.doc;
 	for (let i = 1; i <= text.lines; i++) {
 		const line = text.line(i);
 		if (!line.text.includes("![[")) continue;
-		for (const link of parseWikiLinks(line.text)) {
+		const links = parseWikiLinks(line.text);
+		const html: string[] = [];
+		for (const link of links) {
 			const id = link.embed ? repo.resolveTitle(link.target) : undefined;
 			const item = id ? repo.get(id) : undefined;
-			if (!item?.file || item.deleted) continue;
-			builder.add(
-				line.to,
-				line.to,
-				Decoration.widget({
-					widget: new EmbedWidget(embedHTML(item, link.size)),
-					block: true,
-					side: 1,
-				}),
-			);
+			if (item?.file && !item.deleted) html.push(embedHTML(item, link.size));
 		}
+		if (!html.length) continue;
+		const whole = html.length === links.length && !line.text.replace(wikiLinkRe(), "").trim();
+		const widget = new EmbedWidget(html.join(""));
+		if (whole) builder.add(line.from, line.to, Decoration.replace({ widget, block: true }));
+		else builder.add(line.to, line.to, Decoration.widget({ widget, block: true, side: 1 }));
 	}
 	return builder.finish();
 }
@@ -147,7 +149,11 @@ const images = StateField.define<DecorationSet>({
 	create: imageDecos,
 	update: (deco, tr) =>
 		tr.docChanged || tr.effects.some((e) => e.is(refreshEmbeds)) ? imageDecos(tr.state) : deco,
-	provide: (f) => EditorView.decorations.from(f),
+	// a line drawn as its files is one piece, like a drawing
+	provide: (f) => [
+		EditorView.decorations.from(f),
+		EditorView.atomicRanges.of((view) => view.state.field(f)),
+	],
 });
 
 /** The replica of the text's workspace. */
@@ -186,14 +192,19 @@ const drawingBlocks = StateField.define<DecorationSet>({
 	],
 });
 
-/** What the note's drawings show, so drawing on one redraws its block. */
+/**
+ * What the note's drawings and embedded files show, so drawing on one redraws its block and a
+ * file's preview shows once it is made.
+ */
 function embedsKey(state: EditorState): string {
 	const note = state.facet(editorNode);
 	const drawings = note ? repoOf(state).get(note)?.drawings : undefined;
-	if (!drawings) return "";
-	return Object.entries(drawings)
-		.map(([id, d]) => `${id}:${d.version}`)
-		.join("|");
+	const keys = Object.entries(drawings ?? {}).map(([id, d]) => `${id}:${d.version}`);
+	for (const link of parseWikiLinks(state.doc.toString())) {
+		const file = link.embed ? repo.get(repo.resolveTitle(link.target) ?? "")?.file : undefined;
+		if (file) keys.push(`${link.target}:${file.thumb ?? ""}:${file.pages ?? ""}`);
+	}
+	return keys.join("|");
 }
 
 const LINK_HITS = 40;
@@ -245,23 +256,40 @@ function uploadName(f: File): string {
 	return `${tr("editor.pastedImage")} ${localStamp()}.${ext}`;
 }
 
+/**
+ * Each file goes in as an embed on a line of its own at `pos`, the next one below it. A line
+ * follows the last one, so writing goes on below the card.
+ */
 async function insertFiles(view: EditorView, list: File[], pos: number) {
 	let at = pos;
 	for (const f of list) {
 		const name = uploadName(f);
 		try {
 			const res = await files.add(f, name, { parent: undefined });
-			const isImg =
-				f.type.startsWith("image/") || /\.(png|jpe?g|gif|webp|avif|svg)$/i.test(res.name);
-			const isMedia = isImg || /^(audio|video)\//.test(f.type) || /\.pdf$/i.test(res.name);
-			const insert = `${isMedia ? "!" : ""}[[${res.name}]]\n`;
-			view.dispatch({ changes: { from: at, insert } });
-			at += insert.length;
+			const { doc } = view.state;
+			at = Math.min(at, doc.length);
+			const line = doc.lineAt(at);
+			const before = line.from < at ? "\n" : "";
+			const after = at < line.to || line.to === doc.length ? "\n" : "";
+			const link = `![[${res.name}]]`;
+			view.dispatch({ changes: { from: at, insert: before + link + after } });
+			at += before.length + link.length;
 		} catch (e) {
 			console.error(e);
 			notify.error(tr("editor.fileFailed"));
 		}
 	}
+}
+
+/** Where files dropped at the pointer go: below the line there, above all text from higher up. */
+function dropFiles(view: EditorView, e: DragEvent) {
+	const list = [...(e.dataTransfer?.files ?? [])];
+	if (!list.length) return false;
+	e.preventDefault();
+	const above = e.clientY < view.contentDOM.getBoundingClientRect().top;
+	const pos = view.posAtCoords({ x: e.clientX, y: e.clientY }, false);
+	insertFiles(view, list, above ? 0 : view.state.doc.lineAt(pos).to);
+	return true;
 }
 
 const fileHandlers = EditorView.domEventHandlers({
@@ -272,15 +300,29 @@ const fileHandlers = EditorView.domEventHandlers({
 		insertFiles(view, list, view.state.selection.main.head);
 		return true;
 	},
-	drop(e, view) {
-		const list = [...(e.dataTransfer?.files ?? [])];
-		if (!list.length) return false;
-		e.preventDefault();
-		const pos = view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? view.state.selection.main.head;
-		insertFiles(view, list, view.state.doc.lineAt(pos).to);
-		return true;
-	},
+	drop: (e, view) => dropFiles(view, e),
 });
+
+/**
+ * Files dragged anywhere over `area` (the page around the text) drop into the text, at the line
+ * nearest the pointer, instead of the browser opening them.
+ */
+export function acceptFileDrops(view: EditorView, area: HTMLElement) {
+	const files = (e: DragEvent) => !view.state.readOnly && !!e.dataTransfer?.types.includes("Files");
+	const over = (e: DragEvent) => {
+		if (!files(e)) return;
+		e.preventDefault();
+		e.dataTransfer!.dropEffect = "copy";
+	};
+	// the text's own handler has taken a drop on the text
+	const drop = (e: DragEvent) => !e.defaultPrevented && files(e) && dropFiles(view, e);
+	area.addEventListener("dragover", over);
+	area.addEventListener("drop", drop);
+	return () => {
+		area.removeEventListener("dragover", over);
+		area.removeEventListener("drop", drop);
+	};
+}
 
 export function insertFilesAtCursor(view: EditorView, list: File[]) {
 	return insertFiles(view, list, view.state.selection.main.head);
