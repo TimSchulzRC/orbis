@@ -49,7 +49,12 @@ class CheckWidget extends WidgetType {
 		return o.checked === this.checked && o.pos === this.pos;
 	}
 	toDOM(view: EditorView) {
+		// CodeMirror puts the cursor of an empty item at the widget's edge; an inline span that spans the
+		// marker column ends where the text starts and is as tall as text, so the cursor stands there
+		const slot = document.createElement("span");
+		slot.className = "cm-check-slot";
 		const box = document.createElement("span");
+		slot.append(box);
 		box.className = `cm-check${this.checked ? " checked" : ""}`;
 		box.setAttribute("role", "checkbox");
 		box.setAttribute("aria-checked", String(this.checked));
@@ -59,7 +64,7 @@ class CheckWidget extends WidgetType {
 			if (view.state.readOnly) return;
 			// flip the middle character of "[ ]" / "[x]"
 			// the box starts where a nested item's hidden indentation starts
-			const at = view.posAtDOM(box);
+			const at = view.posAtDOM(slot);
 			const text = view.state.doc.sliceString(at, view.state.doc.lineAt(at).to);
 			const i = text.indexOf("[");
 			if (i < 0) return;
@@ -67,7 +72,7 @@ class CheckWidget extends WidgetType {
 				changes: { from: at + i + 1, to: at + i + 2, insert: this.checked ? " " : "x" },
 			});
 		});
-		return box;
+		return slot;
 	}
 	override ignoreEvent() {
 		return true;
