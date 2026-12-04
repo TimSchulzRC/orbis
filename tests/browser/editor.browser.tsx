@@ -149,6 +149,27 @@ describe("lists", () => {
 		expect(doc()).toBe(text.replace("[ ]", "[x]"));
 	});
 
+	test("in an empty box the cursor stands where the text will start", async () => {
+		const { view } = await open();
+		view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: "- [ ] " } });
+		await expect.poll(() => document.querySelector(".cm-check")).not.toBeNull();
+		view.focus();
+		view.dispatch({ selection: { anchor: view.state.doc.length } });
+		// the cursor layer draws in the next frame
+		const cursor = async () => {
+			await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+			return rect(document.querySelector(".cm-cursor")!);
+		};
+		const empty = await cursor();
+		await commands.keys("type", "a");
+		await expect.poll(() => view.state.doc.toString()).toBe("- [ ] a");
+		const letter = view.coordsAtPos(view.state.doc.length - 1, 1)!;
+		expect(Math.abs(empty.left - letter.left), "same x as the first letter").toBeLessThan(1.5);
+		const typed = await cursor();
+		expect(Math.abs(empty.top - typed.top), "same height as with text").toBeLessThan(1.5);
+		expect(Math.abs(empty.height - typed.height), "same size as with text").toBeLessThan(1.5);
+	});
+
 	test("Enter in front of a box's text puts an empty box above, and the cursor in it", async () => {
 		const { view, doc } = await open();
 		const text = ["- a", "  - [x] Angebot prüfen"].join("\n");

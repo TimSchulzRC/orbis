@@ -819,12 +819,15 @@ textarea.page-title.field:focus {
 	font-variant-numeric: tabular-nums;
 	color: var(--text);
 }
+.cm-check-slot {
+	margin-left: calc(-1 * var(--li));
+}
 .cm-check {
 	position: relative;
 	display: inline-block;
 	width: 15px;
 	height: 15px;
-	margin: 0 calc(var(--li) - 15px - 0.15em) 0 calc(0.15em - var(--li));
+	margin: 0 calc(var(--li) - 15px - 0.15em) 0 0.15em;
 	vertical-align: -2px;
 	cursor: pointer;
 	background: var(--card);
