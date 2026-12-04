@@ -1,0 +1,290 @@
+// Settings › Dictation, in the desktop app on a Mac that can (apps/desktop/src/dictation.ts): on
+// and off, the shortcut (pressed, not picked), the language, tidying, the dictionary, starting
+// with the Mac. The menu bar has most of it while dictation is on; both change the one set of
+// settings the desktop app keeps.
+
+import { type DictationWord, readWords, shortcutLabel } from "@orbis/core/dictation";
+import { PlusIcon, XIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Button } from "../components/ui/button";
+import { Checkbox } from "../components/ui/checkbox";
+import { Input } from "../components/ui/input";
+import { NativeSelect } from "../components/ui/native-select";
+import { useT } from "../i18n";
+import { type DictationBridge, type DictationStatus, desktop } from "../platform";
+import { SettingRow, SettingsGroup } from "../ui/SettingRows";
+
+/** A language's name in the app's language ("Deutsch (Deutschland)"). */
+function languageName(code: string, lang: string) {
+	try {
+		return new Intl.DisplayNames([lang], { type: "language" }).of(code) ?? code;
+	} catch {
+		return code;
+	}
+}
+
+function useDictation(bridge: DictationBridge) {
+	const [status, setStatus] = useState<DictationStatus | null>(null);
+	const [languages, setLanguages] = useState<string[]>([]);
+	useEffect(() => {
+		let gone = false;
+		const off = bridge.onStatus(setStatus);
+		void bridge.status().then((s) => !gone && setStatus(s));
+		void bridge.languages().then((l) => !gone && setLanguages(l));
+		return () => {
+			gone = true;
+			off();
+		};
+	}, [bridge]);
+	return { status, setStatus, languages };
+}
+
+export function DictationGroup() {
+	const bridge = desktop?.dictation;
+	return bridge ? <DictationSettings bridge={bridge} /> : null;
+}
+
+/** The group for `bridge`; exported for the tests. */
+export function DictationSettings({ bridge }: { bridge: DictationBridge }) {
+	const { t, lang } = useT();
+	const { status: s, setStatus, languages } = useDictation(bridge);
+	if (!s) return null;
+	const set = (patch: Parameters<DictationBridge["set"]>[0]) =>
+		void bridge.set(patch).then(setStatus);
+	const missing = s.enabled && (s.accessibility === false || s.microphone === false);
+	const names = languages
+		.map((tag) => ({ tag, name: languageName(tag, lang) }))
+		.sort((a, b) => a.name.localeCompare(b.name, lang));
+	const select = "tap-row rounded-md border border-line bg-bg px-2 py-1 text-sm";
+	const shortcut = shortcutLabel(s.shortcut, t);
+	const state = s.error
+		? t(`dictation.error.${s.error}`)
+		: t(`dictation.state.${s.state}`, { key: shortcut });
+
+	return (
+		<SettingsGroup title={t("dictation.title")}>
+			<SettingRow
+				control={
+					<Checkbox
+						aria-label={t("dictation.enable")}
+						checked={s.enabled}
+						className="size-4"
+						onCheckedChange={(on) => set({ enabled: on === true })}
+					/>
+				}
+				hint={
+					<>
+						{t("dictation.hint")}
+						{s.enabled && !missing && (
+							<span className="mt-1 block font-medium text-foreground" role="status">
+								{state}
+							</span>
+						)}
+					</>
+				}
+				title={t("dictation.enable")}
+			/>
+			{missing && (
+				<SettingRow
+					control={
+						<Button onClick={() => bridge.grant()} variant="outline">
+							{t("dictation.grant")}
+						</Button>
+					}
+					hint={s.accessibility === false ? t("dictation.needsAccessibilityHint") : undefined}
+					title={
+						s.accessibility === false
+							? t("dictation.needsAccessibility")
+							: t("dictation.needsMicrophone")
+					}
+				/>
+			)}
+			{s.enabled && (
+				<>
+					<SettingRow
+						control={
+							<>
+								<kbd
+									aria-label={t("dictation.shortcut")}
+									className="rounded-md border border-line bg-bg px-2 py-1 font-sans text-sm"
+								>
+									{s.recording ? t("dictation.pressShortcut") : shortcut}
+								</kbd>
+								<Button
+									disabled={s.recording || s.accessibility !== true}
+									onClick={() => bridge.recordShortcut()}
+									variant="outline"
+								>
+									{t("dictation.change")}
+								</Button>
+							</>
+						}
+						hint={t("dictation.shortcutHint")}
+						title={t("dictation.shortcut")}
+					/>
+					<SettingRow
+						control={
+							<NativeSelect
+								aria-label={t("dictation.language")}
+								className={select}
+								onChange={(e) => set({ lang: e.target.value || null })}
+								value={s.lang ?? ""}
+							>
+								<option value="">
+									{t("dictation.languageApp", { name: languageName(lang, lang) })}
+								</option>
+								{names.map(({ tag, name }) => (
+									<option key={tag} value={tag}>
+										{name}
+									</option>
+								))}
+							</NativeSelect>
+						}
+						hint={t("dictation.languageHint")}
+						title={t("dictation.language")}
+					/>
+					<SettingRow
+						control={
+							<Checkbox
+								aria-label={t("dictation.clean")}
+								checked={s.clean && s.canClean !== false}
+								className="size-4"
+								disabled={s.canClean === false}
+								onCheckedChange={(on) => set({ clean: on === true })}
+							/>
+						}
+						hint={s.canClean === false ? t("dictation.cleanUnavailable") : t("dictation.cleanHint")}
+						title={t("dictation.clean")}
+					/>
+					<SettingRow
+						control={
+							<Checkbox
+								aria-label={t("dictation.learn")}
+								checked={s.learn}
+								className="size-4"
+								onCheckedChange={(on) => set({ learn: on === true })}
+							/>
+						}
+						hint={t("dictation.learnHint")}
+						title={t("dictation.learn")}
+					/>
+					<SettingRow hint={t("dictation.dictionaryHint")} title={t("dictation.dictionary")}>
+						<Dictionary onChange={(words) => set({ words })} words={s.words} />
+					</SettingRow>
+					{s.login !== null && (
+						<SettingRow
+							control={
+								<Checkbox
+									aria-label={t("dictation.login")}
+									checked={s.login}
+									className="size-4"
+									onCheckedChange={(on) => set({ login: on === true })}
+								/>
+							}
+							hint={t("dictation.loginHint")}
+							title={t("dictation.login")}
+						/>
+					)}
+				</>
+			)}
+		</SettingsGroup>
+	);
+}
+
+/** A spelling as typed: "See Burger, Seeburg" becomes two. */
+const splitHeard = (text: string) =>
+	text
+		.split(",")
+		.map((h) => h.trim())
+		.filter(Boolean);
+
+/**
+ * The dictionary: one row per word, with what the recognition writes instead. Edited in a draft;
+ * a row goes to the desktop app when it is left (or with Enter), an empty one goes away.
+ */
+function Dictionary({
+	words,
+	onChange,
+}: {
+	words: DictationWord[];
+	onChange: (words: DictationWord[]) => void;
+}) {
+	const { t } = useT();
+	const asRows = (list: DictationWord[]) =>
+		list.map((w) => ({ word: w.word, heard: w.heard.join(", "), learned: !!w.learned }));
+	const [rows, setRows] = useState(() => asRows(words));
+	// what the desktop app keeps replaces the draft when it comes from elsewhere (a learned word,
+	// the menu bar), not when it is the row just saved: that would undo what is typed meanwhile
+	const key = JSON.stringify(words);
+	const saved = useRef(key);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for `words`
+	useEffect(() => {
+		if (key !== saved.current) setRows(asRows(words));
+		saved.current = key;
+	}, [key]);
+
+	const save = (next = rows) => {
+		const list = readWords(
+			next.map((r) => ({ word: r.word, heard: splitHeard(r.heard), learned: r.learned })),
+		);
+		const json = JSON.stringify(list);
+		if (json === saved.current) return;
+		saved.current = json;
+		onChange(list);
+	};
+	const edit = (i: number, field: "word" | "heard", value: string) =>
+		setRows((all) => all.map((r, j) => (j === i ? { ...r, [field]: value, learned: false } : r)));
+	const remove = (i: number) => {
+		const next = rows.filter((_, j) => j !== i);
+		setRows(next);
+		save(next);
+	};
+	const enter = (e: React.KeyboardEvent) => {
+		if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+	};
+
+	return (
+		<div className="space-y-2">
+			{rows.map((row, i) => (
+				// biome-ignore lint/suspicious/noArrayIndexKey: rows have no id; their word is being typed
+				<div className="flex items-center gap-2" key={i}>
+					<Input
+						aria-label={t("dictation.word")}
+						className="h-8 min-w-0 flex-1"
+						onBlur={() => save()}
+						onChange={(e) => edit(i, "word", e.target.value)}
+						onKeyDown={enter}
+						placeholder={t("dictation.wordPlaceholder")}
+						value={row.word}
+					/>
+					<Input
+						aria-label={t("dictation.heard")}
+						className="h-8 min-w-0 flex-[1.4]"
+						onBlur={() => save()}
+						onChange={(e) => edit(i, "heard", e.target.value)}
+						onKeyDown={enter}
+						placeholder={t("dictation.heardPlaceholder")}
+						value={row.heard}
+					/>
+					{row.learned && (
+						<span className="shrink-0 text-xs text-muted-foreground">{t("dictation.learned")}</span>
+					)}
+					<Button
+						aria-label={t("dictation.removeWord", { word: row.word })}
+						className="w-8 px-0"
+						onClick={() => remove(i)}
+						variant="ghost"
+					>
+						<XIcon size={14} />
+					</Button>
+				</div>
+			))}
+			<Button
+				onClick={() => setRows((all) => [...all, { word: "", heard: "", learned: false }])}
+				variant="outline"
+			>
+				<PlusIcon size={14} /> {t("dictation.addWord")}
+			</Button>
+		</div>
+	);
+}

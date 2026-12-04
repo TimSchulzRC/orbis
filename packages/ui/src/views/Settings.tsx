@@ -112,6 +112,7 @@ import {
 	useSettingsOpen,
 } from "../ui/settings-open";
 import { ConnectServer, SignIn } from "./Account";
+import { DictationGroup } from "./DictationSettings";
 
 /** navigator.clipboard exists only in a secure context; opened as http://<address>, the old way copies. */
 function copyText(text: string) {
@@ -1156,6 +1157,7 @@ function AppSettings() {
 					title={t("settings.theme")}
 				/>
 			</SettingsGroup>
+			<DictationGroup />
 			<DeviceFilesGroup />
 			<AccountGroup />
 			<WorkspacesGroup />
