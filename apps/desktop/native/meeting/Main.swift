@@ -18,6 +18,7 @@
 //   {"type":"text","text":"…"}                      what went into the app in front
 //   {"type":"shortcut","key":n,"mods":[…],"char":"D"} or {"type":"shortcut","cancelled":true}
 //   {"type":"learned","word":"Seeburger","heard":"See Burger"}   a correction in the text
+//   {"type":"lang","lang":"fr-FR"}                  another language, picked in the pill
 
 import Foundation
 import Speech

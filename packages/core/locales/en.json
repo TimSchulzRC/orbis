@@ -192,7 +192,7 @@
 	"dictation.grant": "Allow …",
 	"dictation.heard": "Recognized as",
 	"dictation.heardPlaceholder": "e.g. See Burger, Seeburg",
-	"dictation.hint": "Hold the key and speak: when you let go, the text is in the app in front. A short tap dictates hands free until the next tap or ✓ in the pill (shown under the pointer), Esc or ✕ throws it away. Recognition and tidying run on this Mac.",
+	"dictation.hint": "Hold the key and speak: when you let go, the text is in the app in front. A short tap dictates hands free until the next tap or the stop button in the pill, Esc or ✕ (under the pointer) throws it away. The language can be switched there too. Recognition and tidying run on this Mac.",
 	"dictation.language": "Language",
 	"dictation.languageApp": "Same as the app ({name})",
 	"dictation.languageHint": "Recognition listens for one language. You can also switch it in the menu bar.",

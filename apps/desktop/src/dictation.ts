@@ -72,6 +72,7 @@ type HelperEvent =
 	| { type: "text"; text: string }
 	| { type: "shortcut"; key?: number; mods?: string[]; char?: string; cancelled?: boolean }
 	| { type: "learned"; word: string; heard: string }
+	| { type: "lang"; lang: string }
 	| { type: "warning" | "error"; code: string; message?: string };
 
 /** Started again at most this often within a minute; then it stays off with an error. */
@@ -296,6 +297,10 @@ export class Dictation {
 				this.save({ ...this.settings, words: learnWord(this.settings.words, e.word, e.heard) });
 				this.configure();
 				break;
+			case "lang":
+				// picked in the pill: kept like one picked here
+				this.set({ lang: e.lang });
+				return;
 			case "error":
 				this.live = { ...this.live, error: e.code };
 				// a dictation that failed leaves it ready for the next; a language it cannot load does not

@@ -1,8 +1,10 @@
 // Dictation in any app: hold the shortcut (Keys.swift), speak, let go, and the text goes into the
 // app in front as if it was typed. A short tap instead keeps listening until the next tap (hands
-// free), or until ✓ in the pill (Pill.swift); Esc or ✕ throws the dictation away. The dictionary (Vocabulary.swift) puts names and terms
-// right. Runs for as long as the desktop app wants dictation (`orbis-meeting
-// dictate`), so the speech model is loaded and a transcriber stands ready before the key goes down.
+// free), or until the stop button in the pill (Pill.swift); Esc or ✕ throws the dictation away.
+// Another language picked in the pill counts for the dictation running, from its first word. The
+// dictionary (Vocabulary.swift) puts names and terms right. Runs for as long as the desktop app
+// wants dictation (`orbis-meeting dictate`), so the speech model is loaded and a transcriber
+// stands ready before the key goes down.
 //
 // Reading the key and pasting both need the Accessibility permission (macOS asks for it in the
 // name of Orbis, the app that started this helper).
@@ -16,7 +18,13 @@ import Speech
  * the first word after the key goes down is not lost to loading.
  */
 final class Take {
+	let locale: Locale
+	/** The format the transcriber takes. */
+	let format: AVAudioFormat
+	/** Sound in any format. */
 	let feeder: Feeder
+	/** Sound in `format`, as it comes out of a feeder. Called on the audio thread. */
+	let hear: (AVAudioPCMBuffer) -> Void
 	let meter: Meter
 	private let analyzer: SpeechAnalyzer
 	private let input: AsyncStream<AnalyzerInput>.Continuation
@@ -28,16 +36,20 @@ final class Take {
 			locale: locale, transcriptionOptions: [], reportingOptions: [], attributeOptions: [])
 		let (stream, input) = AsyncStream<AnalyzerInput>.makeStream()
 		self.input = input
+		self.locale = locale
+		self.format = format
 		analyzer = SpeechAnalyzer(modules: [transcriber])
 		let fed = Heard()
 		let meter = Meter()
 		self.fed = fed
 		self.meter = meter
-		feeder = Feeder(target: format) { buffer in
+		let hear = { (buffer: AVAudioPCMBuffer) in
 			fed.any = true
 			input.yield(AnalyzerInput(buffer: buffer))
 			meter.report(loudness(buffer))
 		}
+		self.hear = hear
+		feeder = Feeder(target: format, deliver: hear)
 		results = Task {
 			var finals: [String] = []
 			do {
@@ -87,6 +99,47 @@ final class Take {
 final class Meter: @unchecked Sendable {
 	var onLevel: @Sendable (Float) -> Void = { _ in }
 	func report(_ level: Float) { onLevel(level) }
+}
+
+/**
+ * Between the microphone and the take: keeps what it heard, so that a take in another language
+ * can take over with all of it. Called on the audio thread, the hand-over from anywhere.
+ */
+final class Relay: @unchecked Sendable {
+	private let lock = NSLock()
+	private var take: Take
+	/** What was heard so far, in the first take's format; nil once longer than `keep`. */
+	private var heard: [AVAudioPCMBuffer]? = []
+	private var frames: AVAudioFramePosition = 0
+	/** Ten minutes: a hands-free dictation forgotten for an hour should not fill the memory. */
+	private let keep: TimeInterval = 600
+
+	init(_ take: Take) { self.take = take }
+
+	/** `buffer` is in the first take's format (the microphone's feeder converts to it). */
+	func feed(_ buffer: AVAudioPCMBuffer) {
+		lock.lock()
+		defer { lock.unlock() }
+		if heard != nil {
+			frames += AVAudioFramePosition(buffer.frameLength)
+			if Double(frames) / buffer.format.sampleRate > keep { heard = nil } else { heard?.append(buffer) }
+		}
+		pass(buffer, to: take)
+	}
+
+	/** `next` hears all heard so far, then what comes; false (and nothing changes) once too long. */
+	func hand(to next: Take) -> Bool {
+		lock.lock()
+		defer { lock.unlock() }
+		guard let heard else { return false }
+		for buffer in heard { pass(buffer, to: next) }
+		take = next
+		return true
+	}
+
+	private func pass(_ buffer: AVAudioPCMBuffer, to take: Take) {
+		if buffer.format == take.format { take.hear(buffer) } else { take.feeder.feed(buffer) }
+	}
 }
 
 /** Whether a take got any sound: one that got none never ends its results. */
@@ -194,14 +247,15 @@ final class Dictator {
 				self.pill.show(.message(Pill.text(.needsModifier, ui: self.config.ui)))
 			}
 		}
-		// the buttons are SwiftUI's: their actions run on the main thread
-		pill.onInsert = { [weak self] in
+		// the buttons are SwiftUI's, the menu AppKit's: their actions run on the main thread
+		pill.onStop = { [weak self] in
 			MainActor.assumeIsolated {
 				guard let self, self.phase == .handsFree else { return }
 				Task { await self.finish() }
 			}
 		}
 		pill.onCancel = { [weak self] in MainActor.assumeIsolated { _ = self?.escape() } }
+		pill.onLanguage = { [weak self] tag in MainActor.assumeIsolated { self?.pick(tag) } }
 		learner.learned = { [weak self] word, heard in
 			Out.send(["type": "learned", "word": word, "heard": heard])
 			guard let self else { return }
@@ -309,17 +363,24 @@ final class Dictator {
 
 	// ---------- the speech model ----------
 
-	/** The language's model (downloaded once per Mac) and the first take. */
+	/**
+	 * The language's model (downloaded once per Mac) and the first take. A dictation running
+	 * goes on in this language. Another language asked for meanwhile wins: this one stops.
+	 */
 	private func prepare() async {
+		let lang = config.lang
 		guard SpeechTranscriber.isAvailable else {
 			Out.send(["type": "error", "code": "speech", "message": ""])
 			return
 		}
-		guard let locale = await speechLocale(config.lang) else {
-			Out.send(["type": "error", "code": "language", "message": config.lang])
+		if pill.languages.isEmpty {
+			pill.languages = await SpeechTranscriber.supportedLocales.map { $0.identifier(.bcp47) }
+		}
+		guard let locale = await speechLocale(lang) else {
+			Out.send(["type": "error", "code": "language", "message": lang])
 			return
 		}
-		self.locale = locale
+		guard config.lang == lang else { return }
 		let probe = SpeechTranscriber(
 			locale: locale, transcriptionOptions: [], reportingOptions: [], attributeOptions: [])
 		do {
@@ -331,11 +392,15 @@ final class Dictator {
 			Out.send(["type": "error", "code": "assets", "message": "\(error)"])
 			return
 		}
-		format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [probe])
-		guard format != nil else {
+		let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [probe])
+		guard config.lang == lang else { return }
+		guard let format else {
 			Out.send(["type": "error", "code": "speech", "message": "no audio format"])
 			return
 		}
+		self.locale = locale
+		self.format = format
+		pill.lang = locale.identifier(.bcp47)
 		// a take of the old language may be waiting: the next one is in this language
 		if let old = ready {
 			ready = nil
@@ -343,10 +408,48 @@ final class Dictator {
 		}
 		readyNext()
 		pill.prepare()
+		if phase == .holding || phase == .handsFree { retake() }
 		Out.send([
 			"type": "ready", "lang": locale.identifier(.bcp47),
 			"clean": Cleaner.available(lang: locale.identifier(.bcp47)),
 		])
+	}
+
+	/** Another language from the pill: kept by the app, and the dictation running switches to it. */
+	private func pick(_ tag: String) {
+		guard tag != config.lang else { return }
+		config.lang = tag
+		pill.lang = tag
+		Out.send(["type": "lang", "lang": tag])
+		Task { await prepare() }
+	}
+
+	/**
+	 * The dictation running goes on with the take in the new language (`ready`): it hears
+	 * everything said so far, then the microphone. Longer than the relay keeps, the old take
+	 * stays and the language counts from the next dictation.
+	 */
+	private func retake() {
+		guard let next = ready, let started = running else { return }
+		ready = nil
+		running = Task {
+			guard let run = await started.value else {
+				await next.value?.cancel()
+				return nil
+			}
+			guard let take = await next.value, take.locale != run.take.locale else {
+				await next.value?.cancel()
+				return run
+			}
+			guard run.relay.hand(to: take) else {
+				await take.cancel()
+				return run
+			}
+			take.meter.onLevel = run.take.meter.onLevel
+			await run.take.cancel()
+			return Running(take: take, microphone: run.microphone, relay: run.relay)
+		}
+		readyNext()
 	}
 
 	private func readyNext() {
@@ -424,6 +527,8 @@ final class Dictator {
 	}
 
 	private func escape() -> Bool {
+		// the pill's language menu is open: Esc closes it
+		if pill.menuOpen { return false }
 		switch phase {
 		case .holding, .handsFree:
 			Task { await cancel() }
@@ -474,6 +579,7 @@ final class Dictator {
 	struct Running {
 		let take: Take
 		let microphone: Microphone
+		let relay: Relay
 	}
 
 	private func begin(_ mode: Phase) {
@@ -492,17 +598,19 @@ final class Dictator {
 				DispatchQueue.main.async { MainActor.assumeIsolated { self?.pill.level(level) } }
 			}
 			let microphone = Microphone()
+			let relay = Relay(take)
+			let feeder = Feeder(target: take.format) { relay.feed($0) }
 			do {
 				// starting the input device takes up to half a second; on the main thread it would
 				// hold up the key watcher and with it every key typed meanwhile (a tap came in late
 				// and counted as held)
-				try await Task.detached { try microphone.start(take.feeder) }.value
+				try await Task.detached { try microphone.start(feeder) }.value
 			} catch {
 				Out.send(["type": "error", "code": "microphone", "message": "\(error)"])
 				await take.cancel()
 				return nil
 			}
-			return Running(take: take, microphone: microphone)
+			return Running(take: take, microphone: microphone, relay: relay)
 		}
 		Out.send(["type": "state", "state": "listening"])
 		// the take after this one gets ready while this one listens

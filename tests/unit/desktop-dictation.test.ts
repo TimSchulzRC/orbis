@@ -58,7 +58,8 @@ dictate)
         echo '{"type":"state","state":"listening"}'
         echo '{"type":"text","text":"Hallo Welt."}'
         echo '{"type":"state","state":"idle"}'
-        echo '{"type":"learned","word":"Seeburger","heard":"See Burger"}' ;;
+        echo '{"type":"learned","word":"Seeburger","heard":"See Burger"}'
+        echo '{"type":"lang","lang":"fr-FR"}' ;;
     esac
   done ;;
 esac`,
@@ -182,6 +183,10 @@ test("turned on: the helper runs, is asked for permissions and gets the app's la
 	await until(() => d.last === "Hallo Welt.");
 	await until(() => d.status().words.length === 2);
 	expect(d.status().words[1]).toEqual({ word: "Seeburger", heard: ["See Burger"], learned: true });
+	// another language picked in the pill: kept, and the helper gets it back with the rest
+	await until(() => d.status().lang === "fr-FR");
+	expect(readDictationSettings(file).lang).toBe("fr-FR");
+	await until(() => d.status().active === "fr-FR");
 	await until(() => d.status().state === "ready");
 
 	d.set({ enabled: false });

@@ -192,7 +192,7 @@
 	"dictation.grant": "Erlauben …",
 	"dictation.heard": "Wird erkannt als",
 	"dictation.heardPlaceholder": "z. B. See Burger, Seeburg",
-	"dictation.hint": "Taste halten und sprechen: Beim Loslassen steht der Text in der App, die gerade vorne ist. Kurz tippen diktiert freihändig bis zum nächsten Tippen oder bis ✓ in der Pille (zeigt sich unter dem Mauszeiger), Esc oder ✕ verwirft. Erkennung und Glätten laufen auf diesem Mac.",
+	"dictation.hint": "Taste halten und sprechen: Beim Loslassen steht der Text in der App, die gerade vorne ist. Kurz tippen diktiert freihändig bis zum nächsten Tippen oder bis zum Stopp-Knopf in der Pille, Esc oder ✕ (unter dem Mauszeiger) verwirft. Dort lässt sich auch die Sprache wechseln. Erkennung und Glätten laufen auf diesem Mac.",
 	"dictation.language": "Sprache",
 	"dictation.languageApp": "Wie die App ({name})",
 	"dictation.languageHint": "Die Erkennung hört auf eine Sprache. Wechseln geht auch im Menü in der Menüleiste.",
