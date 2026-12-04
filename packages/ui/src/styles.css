@@ -654,11 +654,6 @@ tr:hover .cell-tools button:not(.tap-y) {
 	padding: 28px 48px 72px;
 	margin-inline: auto;
 }
-/* the page bar stays on top while scrolling */
-.page-read:has(> .page-bar),
-.page-full:has(> .page-bar) {
-	padding-top: 0;
-}
 .page-bar {
 	position: sticky;
 	top: 0;
@@ -692,6 +687,11 @@ tr:hover .cell-tools button:not(.tap-y) {
 .page-full {
 	padding-inline: 24px;
 	padding-bottom: 24px;
+}
+/* the page bar stays on top while scrolling */
+.page-read:has(> .page-bar),
+.page-full:has(> .page-bar) {
+	padding-top: 0;
 }
 @media (max-width: 767px) {
 	.page-read,
@@ -1272,6 +1272,7 @@ html.drawing-open #root aside {
 	border: 1px solid var(--border);
 	border-radius: 8px;
 }
+/* biome-ignore lint/style/noDescendingSpecificity: a drawing's svg is never a toolbar icon (.cm-tb svg), so the order does not matter */
 :is(.md, .cm-embed) .embed-drawing-svg svg {
 	display: block;
 	width: 100%;
