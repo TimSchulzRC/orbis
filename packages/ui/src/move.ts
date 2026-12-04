@@ -84,7 +84,14 @@ export async function moveToSpace(
 	const src = replica(from);
 	const dst = replica(to);
 	await checkTarget(dst.repo);
-	await copyContents(movedItems(src.repo.index(), id), src, dst);
+	// what came below it while the contents were copied (a meeting's recording) needs its own too
+	const copied = new Set<string>();
+	while (true) {
+		const fresh = movedItems(src.repo.index(), id).filter((it) => !copied.has(it.id));
+		if (!fresh.some((it) => it.file || it.drawings)) break;
+		await copyContents(fresh, src, dst);
+		for (const it of fresh) copied.add(it.id);
+	}
 	const ix = dst.repo.index();
 	const keepPinned = !parent && src.repo.get(id)?.pinned;
 	const pinned = keepPinned ? keyBetween(sidebarRoots(ix).at(-1)?.pinned ?? null, null) : undefined;

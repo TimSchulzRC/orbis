@@ -18,8 +18,10 @@ export const KEYS = {
 	/** Excalidraw's library: shapes kept for all drawings */
 	drawingLibrary: "orbis.drawing.library",
 	captureSpace: "orbis.capture.space",
-	/** the language meetings are recorded in (BCP 47), when not the app's */
+	/** the one language meetings are recorded in (BCP 47); without it, found out among meetingLanguages */
 	meetingLang: "orbis.meeting.lang",
+	/** the languages a meeting's is found out among, when not the app's and English */
+	meetingLanguages: "orbis.meeting.languages",
 	/** the workspace a meeting's note goes to, when not the open one */
 	meetingSpace: "orbis.meeting.space",
 	timelineScale: "orbis.timeline.scale",

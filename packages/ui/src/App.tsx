@@ -27,6 +27,7 @@ import {
 } from "./hooks";
 import { useT } from "./i18n";
 import { cn } from "./lib/utils";
+import { takeMeetingCommand } from "./meeting";
 import { globalPage } from "./scope";
 import { AgentNotice } from "./ui/AgentNotice";
 import { BrandLogo } from "./ui/BrandLogo";
@@ -152,6 +153,8 @@ function Main() {
 	useOnChange(route.path, () => setMenu(false));
 	// leaving the page closes the tray's panel, except for "#/inbox" and pages it was open at
 	useOnChange(route.path, syncShelf);
+	// a recording asked for while the app had no window (desktop: a call began)
+	useEffect(() => void takeMeetingCommand(), []);
 	useEffect(() => {
 		const on = (e: KeyboardEvent) => {
 			const mod = e.metaKey || e.ctrlKey;
