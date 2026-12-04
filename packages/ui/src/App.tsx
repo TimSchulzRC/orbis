@@ -160,6 +160,11 @@ function Main() {
 				e.preventDefault();
 				setPalette((p) => (p === null ? "" : null));
 			}
+			// ⌘, opens the settings, as in every Mac app
+			if (mod && e.key === ",") {
+				e.preventDefault();
+				openSettings();
+			}
 		};
 		const showPalette = (e: Event) =>
 			setPalette((e as CustomEvent<string | undefined>).detail ?? "");

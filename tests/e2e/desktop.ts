@@ -108,6 +108,13 @@ try {
 	expect(await visible(page, "So funktioniert Orbis"), "local workspace: not set up");
 	await shot(page, "2-local-workspace");
 
+	// ⌘, (Ctrl+, elsewhere) opens the settings, Esc closes them
+	await page.keyboard.press(process.platform === "darwin" ? "Meta+Comma" : "Control+Comma");
+	expect(await visible(settings(page), "Erscheinungsbild"), "⌘, does not open the settings");
+	await shot(page, "2b-settings-shortcut");
+	await page.keyboard.press("Escape");
+	await settings(page).waitFor({ state: "hidden", timeout: 5000 });
+
 	// 2. a new workspace on a server: connect it first
 	await page.evaluate(() => (location.hash = "#/settings"));
 	await page.getByRole("button", { name: "Neuer Workspace" }).click();
