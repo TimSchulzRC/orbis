@@ -1,0 +1,127 @@
+name: PR build
+
+# Builds "Orbis Dev" for Apple Silicon for every pull request and puts its download link into a
+# comment on the pull request, one comment that each new build updates. The build is a dev version
+# with an identity of its own: bundle id app.orbis.desktop.dev, the dev icon, its own folder
+# (~/Library/Application Support/Orbis Dev) and the port of dev builds (FIRST_PORT in
+# apps/desktop/src/local.ts). It looks for no updates and leaves the Nightly and stable apps alone;
+# what it signed in to stays across builds. desktop.yml checks all platforms when the desktop app
+# itself changes; this one is only for trying a pull request. Details: docs/releasing.md
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+concurrency:
+  group: pr-build-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  APP_ID: app.orbis.desktop.dev
+  APP_NAME: Orbis Dev
+
+jobs:
+  build:
+    name: Orbis Dev for macOS
+    runs-on: macos-latest
+    timeout-minutes: 30
+    outputs:
+      file: ${{ steps.meta.outputs.file }}
+      artifact-url: ${{ steps.upload.outputs.artifact-url }}
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v7
+      # the newest Bun release, like ci.yml and desktop.yml
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - id: meta
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        run: echo "file=Orbis-Dev-pr$PR.$GITHUB_RUN_NUMBER-mac-arm64.zip" >> "$GITHUB_OUTPUT"
+      # without arguments for this machine only: the runner is a Mac with Apple Silicon. No
+      # ORBIS_BUILD_VERSION, so the app is a dev version (dev icon, no updates)
+      - run: bun scripts/build.ts
+      # name and bundle id of its own; extraMetadata gives the packaged app the name too, which sets
+      # its folder, single-instance lock and keychain item apart from the Nightly's
+      - run: >-
+          bunx electron-builder --mac dir --arm64 --publish never
+          -c.appId="$APP_ID" -c.productName="$APP_NAME"
+          -c.extraMetadata.productName="$APP_NAME" -c.extraMetadata.name=orbis-dev
+        env:
+          # the ad-hoc signature (mac.identity "-") uses no secret; without this electron-builder
+          # skips signing in pull requests, and Apple Silicon starts no unsigned app
+          CSC_FOR_PULL_REQUEST: true
+      # ditto keeps the symlinks and the signature of the Electron frameworks
+      - name: Check and pack the app
+        env:
+          FILE: ${{ steps.meta.outputs.file }}
+        run: |
+          set -euo pipefail
+          app="release/mac-arm64/$APP_NAME.app"
+          id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")"
+          [[ "$id" == "$APP_ID" ]] || { echo "::error::Wrong bundle id: $id"; exit 1; }
+          codesign --verify --deep --strict --verbose=2 "$app"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "release/$FILE"
+          ls -la "release/$FILE"
+      # archive: false uploads the ZIP as it is, instead of GitHub packing it into another ZIP
+      - id: upload
+        uses: actions/upload-artifact@v7
+        with:
+          path: apps/desktop/release/${{ steps.meta.outputs.file }}
+          archive: false
+          # like desktop.yml: the account's artifact storage stays free; a new push builds again
+          retention-days: 7
+          if-no-files-found: error
+
+  comment:
+    name: Download link in the pull request
+    needs: build
+    # pull requests from forks and from Dependabot get no token that may write
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+      FILE: ${{ needs.build.outputs.file }}
+      URL: ${{ needs.build.outputs.artifact-url }}
+    steps:
+      - run: |
+          set -euo pipefail
+          marker='<!-- pr-build -->'
+          app="/Applications/$APP_NAME.app"
+          {
+            echo "$marker"
+            echo "### $APP_NAME to try this pull request"
+            echo
+            echo "**[Download $FILE]($URL)** (Apple Silicon, PR head \`${SHA:0:12}\`)"
+            echo
+            echo "It runs as \"$APP_NAME\" with the dev icon, its own bundle id and its own data in \`~/Library/Application Support/$APP_NAME\`. The Nightly and stable apps stay untouched, and what you signed in to stays across builds. It looks for no updates: every push to this pull request replaces the link here."
+            echo
+            echo "1. Quit \"$APP_NAME\" if it is running."
+            echo "2. Unzip the download and drag the app into Applications, replacing the old one."
+            echo "3. The app is signed ad hoc, not notarized. Run this once before starting it:"
+            echo
+            echo '   ```sh'
+            echo "   xattr -dr com.apple.quarantine \"$app\""
+            echo '   ```'
+            echo
+            echo "The link needs a GitHub sign-in and works for 7 days. Each build is signed anew, so macOS asks again for permissions such as Accessibility."
+          } > body.md
+          id="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)"
+          if [[ -n "$id" ]]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@body.md > /dev/null
+            echo "Updated comment $id"
+          else
+            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file body.md
+          fi

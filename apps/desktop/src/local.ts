@@ -24,8 +24,12 @@ export interface Local {
 	user: User;
 }
 
-/** Preferred port of the server on this device: an MCP address that stays the same across starts. */
-const FIRST_PORT = 48480;
+/**
+ * Preferred port of the server on this device: an MCP address that stays the same across starts.
+ * Releases take the first, dev builds the second: a dev app beside the Nightly ("Orbis Dev" from
+ * pr-build.yml) must not take the port the Nightly's MCP address names while that one is closed.
+ */
+export const FIRST_PORT = { release: 48480, dev: 48580 } as const;
 
 function free(port: number): Promise<boolean> {
 	return new Promise((res) => {
@@ -35,10 +39,8 @@ function free(port: number): Promise<boolean> {
 	});
 }
 
-async function choosePort(saved?: number): Promise<number> {
-	for (const p of [saved, FIRST_PORT, FIRST_PORT + 1, FIRST_PORT + 2].filter(
-		(p): p is number => !!p,
-	))
+async function choosePort(first: number, saved?: number): Promise<number> {
+	for (const p of [saved, first, first + 1, first + 2].filter((p): p is number => !!p))
 		if (await free(p)) return p;
 	return new Promise((res) => {
 		const s = createServer();
@@ -81,6 +83,8 @@ export class LocalServer {
 		/** How to run the server: the compiled program, or bun with its source in development. */
 		private command: { cmd: string; args: string[] },
 		private env: Record<string, string>,
+		/** The port to try first when none is saved yet (FIRST_PORT). */
+		private firstPort: number,
 	) {
 		mkdirSync(dir, { recursive: true });
 		this.file = join(dir, "local.json");
@@ -93,7 +97,7 @@ export class LocalServer {
 
 	/** Start the server and sign its account in; resolves once both are done. */
 	async start(lang: string): Promise<Local> {
-		const port = await choosePort(this.saved.port);
+		const port = await choosePort(this.firstPort, this.saved.port);
 		if (port !== this.saved.port) {
 			this.saved.port = port;
 			this.save();

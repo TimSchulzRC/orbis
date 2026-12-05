@@ -23,7 +23,7 @@ import {
 import { iconPath } from "../../server/src/icons";
 import { Dictation, dictationSupported, helperLanguages } from "./dictation";
 import { appBundle, install, replaceableApp } from "./install";
-import { LocalServer } from "./local";
+import { FIRST_PORT, LocalServer } from "./local";
 import { HIDDEN, LaunchAgent } from "./login";
 import { type DictationPatch, trayMenu } from "./tray";
 import { pickUpdate, RELEASES, type Release, type Update } from "./updates";
@@ -64,7 +64,7 @@ const renderer = join(here, "renderer");
 const icon = join(here, "icon.png");
 /**
  * The build version, the way the server takes it (ORBIS_BUILD_VERSION): a release's
- * (release.yml), or "dev" outside a package and in builds of the Desktop workflow
+ * (release.yml), or "dev" outside a package and in builds of the Desktop and PR build workflows
  * (package.json: 0.0.0-dev).
  */
 const version = app.isPackaged && !app.getVersion().endsWith("-dev") ? app.getVersion() : "dev";
@@ -78,6 +78,7 @@ const server = new LocalServer(
 		ORBIS_BUILD_VERSION: version,
 		...(DEV_URL ? { ORBIS_APP_ORIGINS: new URL(DEV_URL).origin } : {}),
 	},
+	version === "dev" ? FIRST_PORT.dev : FIRST_PORT.release,
 );
 
 /** The Mac's helper next to the server (electron-builder.yml), in development from build/native. */
