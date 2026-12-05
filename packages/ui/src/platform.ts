@@ -3,6 +3,9 @@
 // (apps/desktop) it belongs to the server running on this device – its local workspaces work
 // without a network – and can connect to further servers.
 import type { User } from "@orbis/core/api";
+import type { DictationShortcut, DictationWord } from "@orbis/core/dictation";
+
+export type { DictationShortcut, DictationWord };
 
 /** What the desktop app's preload hands the page (apps/desktop/src/preload.ts). */
 export interface DesktopBridge {
@@ -23,6 +26,56 @@ export interface DesktopBridge {
 	canInstall: boolean;
 	/** Installs the update the last checkUpdate found and starts the app again: it quits right after. */
 	installUpdate(): Promise<void>;
+	/** Dictation in any app, on a Mac with Apple Silicon and macOS 26 or later; elsewhere missing. */
+	dictation?: DictationBridge;
+	/** The app's language: the menu bar and the dictation's pill speak it. */
+	language(lang: string): void;
+}
+
+/** What the person chooses for dictation (apps/desktop/src/dictation.ts keeps it). */
+export interface DictationSettings {
+	enabled: boolean;
+	/** A language of the speech recognition ("de-DE"); null: the app's language. */
+	lang: string | null;
+	/** The keys that dictate while held. */
+	shortcut: DictationShortcut;
+	/** Words the recognition writes this way. */
+	words: DictationWord[];
+	/** Words corrected in the text after a dictation join the dictionary. */
+	learn: boolean;
+	/** Tidy the text with Apple Intelligence (filler words, corrections). */
+	clean: boolean;
+}
+
+export interface DictationStatus extends DictationSettings {
+	/** Orbis starts with the Mac, into the menu bar; null where it cannot (not an installed app). */
+	login: boolean | null;
+	/** Whether Orbis may read the key and paste (Accessibility); null until known. */
+	accessibility: boolean | null;
+	microphone: boolean | null;
+	/** off: not enabled; starting: the helper loads; preparing: the speech model downloads. */
+	state: "off" | "starting" | "preparing" | "ready" | "listening" | "processing";
+	/** The language the helper recognizes ("de-DE"), once ready. */
+	active: string | null;
+	/** Whether tidying works for this language on this Mac (Apple Intelligence); null until known. */
+	canClean: boolean | null;
+	/** Why dictation does not work: the helper's error code ("language", "assets", "crashed", …). */
+	error: string | null;
+	/** Waiting for the new shortcut to be pressed (recordShortcut). */
+	recording: boolean;
+}
+
+/** Dictation in any app (apps/desktop/src/dictation.ts). */
+export interface DictationBridge {
+	status(): Promise<DictationStatus>;
+	set(patch: Partial<DictationSettings> & { login?: boolean }): Promise<DictationStatus>;
+	/** The languages the speech recognition knows on this Mac ("de-DE", …). */
+	languages(): Promise<string[]>;
+	/** Asks macOS for the permissions and opens System Settings where the missing one is granted. */
+	grant(): void;
+	/** The next keys pressed become the shortcut (Esc keeps the old one); the status follows. */
+	recordShortcut(): void;
+	onStatus(listener: (status: DictationStatus) => void): () => void;
 }
 
 declare global {
