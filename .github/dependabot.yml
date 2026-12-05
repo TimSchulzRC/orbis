@@ -15,6 +15,11 @@ updates:
     groups:
       dependencies:
         update-types: [minor, patch]
+    ignore:
+      # 6.44.0 to 6.44.2: select all and typing leaves a line break behind (in a bare editor too);
+      # the browser test "select all and typing replaces the whole text" shows when a fix is out
+      - dependency-name: "@codemirror/view"
+        versions: [">= 6.44.0, < 6.44.3"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
