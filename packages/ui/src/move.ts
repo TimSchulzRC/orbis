@@ -57,6 +57,14 @@ async function copyContents(items: ReturnType<typeof movedItems>, src: Replica, 
 	}
 }
 
+/** Told of each move, right as the copy replaces the original (a recording writes on in the copy). */
+type Moved = (from: { space: string; id: string }, to: { space: string; id: string }) => void;
+const watchers = new Set<Moved>();
+export function onMoved(f: Moved) {
+	watchers.add(f);
+	return () => void watchers.delete(f);
+}
+
 export async function planToSpace(id: string, from: string, to: string): Promise<MovePlan> {
 	const dst = replica(to).repo;
 	await checkTarget(dst);
@@ -89,5 +97,7 @@ export async function moveToSpace(
 		(id) => src.repo.getDoc(id),
 	);
 	deleteItem(src.repo.writer, src.repo.index(), id);
-	return moved.ids.get(id)!;
+	const copy = moved.ids.get(id)!;
+	for (const f of watchers) f({ space: from, id }, { space: to, id: copy });
+	return copy;
 }

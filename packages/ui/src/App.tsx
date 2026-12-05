@@ -37,6 +37,7 @@ import { HistoryButtons } from "./ui/HistoryButtons";
 import { ICON } from "./ui/icons";
 import { syncShelf, useInboxItems, useShelf } from "./ui/inbox";
 import { LightboxHost } from "./ui/Lightbox";
+import { MeetingPill, MeetingRow } from "./ui/Meeting";
 import { Button, Dialog, IconButton, PagePlaceholder } from "./ui/primitives";
 import { Sidebar, SpaceTree } from "./ui/Sidebar";
 import { NewSpaceDialog, SpaceScope, SpaceSelector, useReplicas } from "./ui/Spaces";
@@ -253,6 +254,7 @@ function Main() {
 							<BrandLogo alt="" className="size-6" />
 						</a>
 						<StatusButton />
+						<MeetingPill />
 						<Button
 							className="tap-row ml-1 flex flex-1 items-center gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-sm text-muted-foreground"
 							onClick={() => setPalette("")}
@@ -290,6 +292,7 @@ function Main() {
 							onClick={() => setSidebar(!sidebar)}
 						/>
 						<HistoryButtons forward />
+						{!sidebar && <MeetingPill className="ml-auto" />}
 					</div>
 				)}
 				<main
@@ -383,6 +386,7 @@ function MobileMenu({ onSettings }: { onSettings: () => void }) {
 				<span className="flex-1">{t("nav.inbox")}</span>
 				{inbox > 0 && <span className="text-xs tabular-nums text-muted-foreground">{inbox}</span>}
 			</a>
+			<MeetingRow rowClass={row} />
 			{shown.map((s) => (
 				<SpaceScope id={s.id} key={s.id}>
 					<div className="mx-3 mt-3 border-t border-line" />

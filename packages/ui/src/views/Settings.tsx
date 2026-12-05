@@ -93,6 +93,7 @@ import { setTheme, useTheme } from "../theme";
 import { RulesField, WORKSPACE_RULES } from "../ui/AgentRules";
 import { confirmAction, notify } from "../ui/feedback";
 import { ItemIcon, TypeGlyph } from "../ui/item-look";
+import { MeetingSettingsGroup } from "../ui/Meeting";
 import {
 	Button,
 	Dialog,
@@ -1156,6 +1157,7 @@ function AppSettings() {
 					title={t("settings.theme")}
 				/>
 			</SettingsGroup>
+			<MeetingSettingsGroup />
 			<DeviceFilesGroup />
 			<AccountGroup />
 			<WorkspacesGroup />

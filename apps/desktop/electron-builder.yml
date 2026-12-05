@@ -20,6 +20,13 @@ mac:
   # ad-hoc: Apple Silicon starts only signed apps; there is no developer certificate (yet)
   identity: "-"
   hardenedRuntime: false
+  # the meeting helper (scripts/build.ts; empty on Intel) and why it asks for the microphone and the Mac's sound
+  extraResources:
+    - from: build/native/mac-${arch}
+      to: native
+  extendInfo:
+    NSMicrophoneUsageDescription: Orbis listens to meetings you start and writes down what was said. It recognizes the speech on this Mac and keeps no audio.
+    NSAudioCaptureUsageDescription: Orbis listens to the sound of meetings you start (the other people in a call) and writes down what was said. It recognizes the speech on this Mac and keeps no audio.
 win:
   target: [nsis]
 nsis:

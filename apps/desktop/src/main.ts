@@ -9,6 +9,7 @@ import { app, BrowserWindow, ipcMain, nativeTheme, net, protocol, shell } from "
 import { iconPath } from "../../server/src/icons";
 import { install, replaceableApp } from "./install";
 import { LocalServer } from "./local";
+import { Meetings } from "./meeting";
 import { pickUpdate, RELEASES, type Release, type Update } from "./updates";
 
 const SCHEME = "orbis";
@@ -60,6 +61,14 @@ const server = new LocalServer(
 		ORBIS_BUILD_VERSION: version,
 		...(DEV_URL ? { ORBIS_APP_ORIGINS: new URL(DEV_URL).origin } : {}),
 	},
+);
+
+/** Meetings: the helper next to the server (electron-builder.yml), in development from build/native. */
+const meetings = new Meetings(
+	app.isPackaged
+		? join(process.resourcesPath, "native", "orbis-meeting")
+		: join(app.getAppPath(), "build/native", `mac-${process.arch}`, "orbis-meeting"),
+	(e) => win?.webContents.send("orbis:meeting", e),
 );
 
 /**
@@ -129,7 +138,12 @@ function createWindow() {
 			JSON.stringify({ ...win.getNormalBounds(), maximized: win.isMaximized() }),
 		);
 	});
-	win.on("closed", () => (win = null));
+	win.on("closed", () => {
+		win = null;
+		meetings.kill();
+	});
+	// a page that starts anew (a reload) knows of no recording: it ends with the page before
+	win.webContents.on("did-navigate", () => meetings.kill());
 	// in full screen a Mac shows no traffic lights: the row needs no room for them
 	const fullScreen = (on: boolean) =>
 		void win?.webContents.executeJavaScript(
@@ -193,6 +207,14 @@ ipcMain.handle("orbis:install", () => {
 	);
 	return installing;
 });
+// meetings (meeting.ts): only where the helper runs
+ipcMain.on("orbis:meeting-available", (e) => (e.returnValue = meetings.available));
+ipcMain.handle("orbis:meeting-start", (_e, lang: string) => meetings.start(lang));
+ipcMain.handle("orbis:meeting-stop", () => meetings.stop());
+ipcMain.handle("orbis:meeting-languages", () => meetings.languages());
+ipcMain.handle("orbis:meeting-summarize", (_e, transcript: string, lang: string) =>
+	meetings.summarize(transcript, lang),
+);
 // the theme chosen in the app (system, light, dark): the window's buttons and menus follow it
 ipcMain.on("orbis:theme", (_e, choice: unknown) => {
 	if (choice === "system" || choice === "light" || choice === "dark")
@@ -211,7 +233,10 @@ app.on("window-all-closed", () => {
 app.on("activate", () => {
 	if (!win && server.local) createWindow();
 });
-app.on("will-quit", () => server.stop());
+app.on("will-quit", () => {
+	meetings.kill();
+	server.stop();
+});
 
 app.whenReady().then(async () => {
 	if (mac && !app.isPackaged) app.dock?.setIcon(icon);

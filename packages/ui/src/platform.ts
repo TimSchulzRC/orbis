@@ -3,6 +3,9 @@
 // (apps/desktop) it belongs to the server running on this device – its local workspaces work
 // without a network – and can connect to further servers.
 import type { User } from "@orbis/core/api";
+import type { MeetingSummary } from "@orbis/core/meeting";
+
+export type { MeetingSummary };
 
 /** What the desktop app's preload hands the page (apps/desktop/src/preload.ts). */
 export interface DesktopBridge {
@@ -23,7 +26,45 @@ export interface DesktopBridge {
 	canInstall: boolean;
 	/** Installs the update the last checkUpdate found and starts the app again: it quits right after. */
 	installUpdate(): Promise<void>;
+	/** Recording meetings, on a Mac with Apple Silicon and macOS 26 or later; elsewhere missing. */
+	meeting?: MeetingBridge;
 }
+
+/** Records a meeting and summarizes it, all on this device (apps/desktop/src/meeting.ts). */
+export interface MeetingBridge {
+	/** In `lang` ("de", "en-GB"); resolves once it records, or with why it does not. */
+	start(lang: string): Promise<MeetingResult>;
+	/** Ends the recording; resolves once the last text has come (as events). */
+	stop(): Promise<void>;
+	/** The languages it can record in, BCP 47 ("de-DE"). */
+	languages(): Promise<MeetingResult<string[]>>;
+	summarize(transcript: string, lang: string): Promise<MeetingResult<MeetingSummary>>;
+	/** What the recording and the summary report; returns the way to stop listening. */
+	onEvent(listener: (e: MeetingEvent) => void): () => void;
+}
+
+export type MeetingResult<T = void> =
+	| { ok: true; value: T }
+	| { ok: false; code: string; message?: string };
+
+/** One line of the helper (apps/desktop/native/meeting/Main.swift), and "ended" when it is gone. */
+export type MeetingEvent =
+	| { type: "preparing" | "ready" | "done" | "ended" }
+	| { type: "warning" | "error"; code: string; message?: string }
+	| {
+			type: "text";
+			/** "me": the microphone; "others": the Mac's sound (the other people in a call) */
+			source: "me" | "others";
+			/** seconds since the start */
+			start: number;
+			end: number;
+			text: string;
+			/** false: may still change; the next text of the same source replaces it */
+			final: boolean;
+	  }
+	| { type: "progress"; done: number; total: number }
+	| ({ type: "summary" } & MeetingSummary)
+	| { type: "languages"; languages: string[] };
 
 declare global {
 	interface Window {
