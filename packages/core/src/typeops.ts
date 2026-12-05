@@ -57,7 +57,10 @@ export function typeUsage(ix: Index, typeId: string): TypeUsage {
 	for (const t of ix.types.values()) {
 		const s = t.schema;
 		for (const p of s.properties) {
-			if (p.kind === "relation" && p.target && namesType?.test(p.target))
+			if (
+				p.kind === "relation" &&
+				((p.target && namesType?.test(p.target)) || p.above === typeId || p.mirror?.type === typeId)
+			)
 				relations.push({ type: t.id, prop: p.id, name: `${s.name} › ${p.name}` });
 			if (p.kind === "computed" && p.computed?.of === typeId)
 				progress.push({ type: t.id, name: `${s.name} › ${p.name}` });

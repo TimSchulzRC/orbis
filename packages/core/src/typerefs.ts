@@ -7,6 +7,7 @@ import { LANGS, type Lang, words } from "./i18n";
 import {
 	type Item,
 	type PropDef,
+	removeProp,
 	replaceBody,
 	SETTINGS_ID,
 	setCapability,
@@ -14,6 +15,7 @@ import {
 	setSettings,
 	setTab,
 	setTabs,
+	shortId,
 	titleKey,
 	upsertProp,
 	type ViewTab,
@@ -29,6 +31,7 @@ import {
 	typesIn,
 } from "./query";
 import { typeTabs, type Writer } from "./setup";
+import { keyBetween } from "./sortkey";
 import { escapeRe, foldUmlauts as fold } from "./text";
 import { mapValue } from "./typeops";
 
@@ -276,4 +279,54 @@ export function followKindChange(w: Writer, ix: Index, typeId: string, from: Pro
 		if (next !== undefined && !same(next, v))
 			w.change(item.id, (doc) => setProp(doc, from.id, next));
 	}
+}
+
+/** The mirrors that show relation `prop` of `type` from the other side ("Tasks" of a project). */
+export function mirrorsOf(
+	ix: Index,
+	type: string,
+	prop: string,
+): { type: string; prop: PropDef }[] {
+	const out: { type: string; prop: PropDef }[] = [];
+	for (const t of ix.types.values())
+		for (const p of t.schema.properties)
+			if (p.mirror?.type === type && p.mirror.prop === prop) out.push({ type: t.id, prop: p });
+	return out;
+}
+
+/**
+ * Gives relation `prop` of `type` its other side on type `on`, named after the plural of `type`
+ * unless `name` says otherwise. null: back to one direction, the mirror goes. A relation has at
+ * most one.
+ */
+export function setMirror(
+	w: Writer,
+	ix: Index,
+	type: string,
+	prop: string,
+	on: string | null,
+	lang: Lang,
+	name?: string,
+) {
+	const now = mirrorsOf(ix, type, prop);
+	for (const m of now) {
+		if (m.type === on) continue;
+		w.change(m.type, (doc) => removeProp(doc, m.prop.id));
+		followPropChange(w, ix, { type: m.type, prop: m.prop.id, from: m.prop.name, to: null }, lang);
+	}
+	const schema = on ? ix.types.get(on)?.schema : undefined;
+	if (!on || !schema || now.some((m) => m.type === on)) return;
+	const taken = (n: string) => schema.properties.some((p) => titleKey(p.name) === titleKey(n));
+	const base = name?.trim() || ix.typePlural(type);
+	let free = base;
+	for (let i = 2; taken(free); i++) free = `${base} ${i}`;
+	w.change(on, (doc) =>
+		upsertProp(doc, shortId("p"), {
+			name: free,
+			kind: "relation",
+			multiple: true,
+			mirror: { type, prop },
+			sort: keyBetween(schema.properties.at(-1)?.sort ?? null, null),
+		}),
+	);
 }

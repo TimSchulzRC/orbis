@@ -95,6 +95,14 @@ export function defaultTypes(lang: Lang): Record<string, TypeSpec> {
 					],
 				},
 				priority,
+				// the other side of a task's "Projekt": adding a task here places it in the project
+				{
+					id: "p_tasks",
+					name: t("prop.tasks"),
+					kind: "relation",
+					multiple: true,
+					mirror: { type: SYS.task, prop: "p_project" },
+				},
 				{ id: "p_period", name: t("prop.period"), kind: "date", range: true },
 				{ id: "p_summary", name: t("prop.summary"), kind: "text" },
 				{
@@ -128,6 +136,8 @@ export function defaultTypes(lang: Lang): Record<string, TypeSpec> {
 					],
 				},
 				priority,
+				// the nearest project above, also for a sub-task: setting it places the task
+				{ id: "p_project", name: t("prop.project"), kind: "relation", above: SYS.project },
 				{ id: "p_due", name: t("prop.due"), kind: "date" },
 				{
 					id: "p_progress",
@@ -213,7 +223,7 @@ function defaultTabs(lang: Lang): Record<string, Omit<ViewTab, "pos">[]> {
 				name: v("byProject"),
 				kind: "table",
 				where: { status: "open" },
-				group: "project",
+				group: p("project"),
 				hideEmpty: true,
 				sort: [{ key: "due" }],
 				columns: [p("status"), p("priority"), p("blockedBy"), p("blocking"), p("due"), "tags"],
@@ -224,7 +234,7 @@ function defaultTabs(lang: Lang): Record<string, Omit<ViewTab, "pos">[]> {
 				kind: "board",
 				group: "status",
 				hiddenGroups: ["st_dropped", "st_archived"],
-				subgroup: "project",
+				subgroup: p("project"),
 				sort: [{ key: p("priority") }],
 				columns: [p("due")],
 			},
@@ -243,7 +253,7 @@ function defaultTabs(lang: Lang): Record<string, Omit<ViewTab, "pos">[]> {
 				kind: "table",
 				sort: [{ key: "status" }, { key: "due" }],
 				columns: [
-					"project",
+					"above",
 					p("status"),
 					p("priority"),
 					p("due"),

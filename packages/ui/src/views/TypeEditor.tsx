@@ -37,7 +37,13 @@ import {
 	tagToType,
 	typeUsage,
 } from "@orbis/core/typeops";
-import { followKindChange, followPropChange, followTypeRename } from "@orbis/core/typerefs";
+import {
+	followKindChange,
+	followPropChange,
+	followTypeRename,
+	mirrorsOf,
+	setMirror,
+} from "@orbis/core/typerefs";
 import {
 	ArrowDown,
 	ArrowLeft,
@@ -715,7 +721,17 @@ function PropPage({ item, prop }: { item: Item; prop: PropDef }) {
 			lang,
 		);
 	};
+	// a relation's other side: a property on another type that shows it from there (setMirror)
+	const mirror = prop.kind === "relation" ? mirrorsOf(ix, item.id, prop.id)[0] : undefined;
+	const source = ix.mirrored(prop);
+	const otherSide = (on: string | null) => setMirror(repo.writer, ix, item.id, prop.id, on, lang);
+	const follow = (above: string | null) => {
+		set(above ? { above, multiple: null } : { above: null });
+		// the other side can only be the type it follows
+		if (above && mirror && mirror.type !== above) otherSide(null);
+	};
 	const remove = () => {
+		if (mirror) otherSide(null);
 		repo.change(item.id, (d) => removeProp(d, prop.id));
 		followPropChange(
 			repo.writer,
@@ -897,15 +913,12 @@ function PropPage({ item, prop }: { item: Item; prop: PropDef }) {
 					</>
 				)}
 			</SettingsGroup>
-			{prop.kind === "relation" && (
+			{prop.kind === "relation" && prop.mirror && (
 				<SettingsGroup title={t("type.link")}>
-					<SettingRow hint={t("type.targetHint")} title={t("type.target")}>
-						<TargetField
-							hits={relationTargets(prop, ix)}
-							key={`${prop.id}t`}
-							onChange={(target) => set({ target: target || null })}
-							target={prop.target}
-						/>
+					<SettingRow hint={t("type.mirrorHint")} title={t("type.mirrorOf")}>
+						<span className="text-sm">
+							{source ? `${ix.typeName(prop.mirror.type)} › ${source.name}` : t("type.mirrorGone")}
+						</span>
 					</SettingRow>
 					<SettingRow
 						control={seg(
@@ -915,30 +928,107 @@ function PropPage({ item, prop }: { item: Item; prop: PropDef }) {
 						)}
 						title={t("type.count")}
 					/>
+				</SettingsGroup>
+			)}
+			{prop.kind === "relation" && !prop.mirror && (
+				<SettingsGroup title={t("type.link")}>
 					<SettingRow
 						control={
-							<Input
-								aria-label={t("type.inverse")}
-								className={INPUT}
-								defaultValue={prop.inverseName ?? ""}
-								key={`${prop.id}i`}
-								onBlur={(e) => set({ inverseName: e.target.value.trim() || null })}
-								placeholder={t("type.inverseOf", { name: prop.name })}
-								variant="bare"
-							/>
+							<NativeSelect
+								aria-label={t("type.above")}
+								className={SELECT}
+								onChange={(e) => follow(e.target.value || null)}
+								value={prop.above ?? ""}
+							>
+								<option value="">{t("type.aboveNone")}</option>
+								{types.map((x) => (
+									<option key={x.id} value={x.id}>
+										{x.schema.name}
+									</option>
+								))}
+							</NativeSelect>
 						}
-						hint={t("type.inverseHint")}
-						title={t("type.inverse")}
+						hint={t("type.aboveHint")}
+						title={t("type.above")}
 					/>
-					<SettingRow
-						control={check(
-							!!prop.symmetric,
-							(on) => set({ symmetric: on }),
-							t("type.symmetricTitle"),
-						)}
-						hint={t("type.symmetricHint")}
-						title={t("type.symmetricTitle")}
-					/>
+					{!prop.above && (
+						<>
+							<SettingRow hint={t("type.targetHint")} title={t("type.target")}>
+								<TargetField
+									hits={relationTargets(prop, ix)}
+									key={`${prop.id}t`}
+									onChange={(target) => set({ target: target || null })}
+									target={prop.target}
+								/>
+							</SettingRow>
+							<SettingRow
+								control={seg(
+									!!prop.multiple,
+									(many) => set({ multiple: many || null }),
+									t("type.count"),
+								)}
+								title={t("type.count")}
+							/>
+						</>
+					)}
+					{!prop.symmetric && (
+						<SettingRow
+							control={
+								<NativeSelect
+									aria-label={t("type.otherSide")}
+									className={SELECT}
+									onChange={(e) => otherSide(e.target.value || null)}
+									value={mirror?.type ?? ""}
+								>
+									<option value="">{t("type.oneWay")}</option>
+									{types
+										.filter((x) => !prop.above || x.id === prop.above)
+										.map((x) => (
+											<option key={x.id} value={x.id}>
+												{x.schema.name}
+											</option>
+										))}
+								</NativeSelect>
+							}
+							hint={
+								mirror
+									? t("type.otherSideHint", {
+											type: ix.typeName(mirror.type) ?? "",
+											name: mirror.prop.name,
+										})
+									: t("type.oneWayHint")
+							}
+							title={t("type.otherSide")}
+						/>
+					)}
+					{!prop.above && !mirror && (
+						<>
+							<SettingRow
+								control={
+									<Input
+										aria-label={t("type.inverse")}
+										className={INPUT}
+										defaultValue={prop.inverseName ?? ""}
+										key={`${prop.id}i`}
+										onBlur={(e) => set({ inverseName: e.target.value.trim() || null })}
+										placeholder={t("type.inverseOf", { name: prop.name })}
+										variant="bare"
+									/>
+								}
+								hint={t("type.inverseHint")}
+								title={t("type.inverse")}
+							/>
+							<SettingRow
+								control={check(
+									!!prop.symmetric,
+									(on) => set({ symmetric: on }),
+									t("type.symmetricTitle"),
+								)}
+								hint={t("type.symmetricHint")}
+								title={t("type.symmetricTitle")}
+							/>
+						</>
+					)}
 				</SettingsGroup>
 			)}
 			{(prop.kind === "select" || isStatus) && (

@@ -95,7 +95,7 @@ export const FIELDS = [
 	"done",
 	"next",
 	"area",
-	"project",
+	"above",
 	"subtasks",
 	"progress",
 ] as const;
@@ -498,8 +498,8 @@ export function fieldOf(item: Item, name: string, ix: Index): FieldHit | undefin
 			const a = ix.area(item.id);
 			return a ? { kind: "item", value: a } : undefined;
 		}
-		case "project": {
-			const p = ix.home(item.id); // "Above": where the entry lives
+		case "above": {
+			const p = ix.home(item.id); // where the entry lives
 			return p ? { kind: "item", value: p } : undefined;
 		}
 		case "progress": {
@@ -523,8 +523,7 @@ export function fieldOf(item: Item, name: string, ix: Index): FieldHit | undefin
 	}
 	const p = propByName(schema, name);
 	if (p) {
-		if (p.kind === "relation")
-			return { kind: "relation", value: ix.relValues(item, p.id, p.symmetric), prop: p };
+		if (p.kind === "relation") return { kind: "relation", value: ix.relValues(item, p), prop: p };
 		if (p.kind === "computed")
 			return { kind: "number", value: computedValue(item, p.computed, ix), prop: p };
 		if (p.kind === "status")
@@ -679,6 +678,10 @@ function matchField(
 			const titles = ids.map((id) => ctx.ix.get(id)?.title ?? "");
 			const has = titles.some((t) => titleKey(t) === titleKey(want));
 			return membership(has, c.op);
+		}
+		case "item": {
+			const title = ctx.ix.get(String(hit.value))?.title ?? "";
+			return membership(titleKey(title) === titleKey(want), c.op);
 		}
 		default: {
 			const a = String(hit.value).toLowerCase();
