@@ -47,7 +47,7 @@ Without the web app (sync, API and MCP only): `ORBIS_WEB_APP=off`. Apps on anoth
 
 The same interface as the web app (both use `packages/ui`), with a server of its own on the device: workspaces **on this device** work without a network. A new workspace can go **on a server** instead; the first time you enter its address and sign in there.
 
-Installers are attached to each [release](https://github.com/TimSchulzRC/orbis/releases): nightly and stable, like the image. The app looks there for a newer release of its own channel (the cloud button at the bottom of the sidebar, and every half hour); a click downloads its installer. Builds of the workflow [Desktop](.github/workflows/desktop.yml) (a run's artifacts) are dev versions and look for none. The Mac app is signed ad hoc, not notarized: open it once via System Settings › Privacy & Security › _Open anyway_, or run `xattr -dr com.apple.quarantine /Applications/Orbis.app`.
+Installers are attached to each [release](https://github.com/TimSchulzRC/orbis/releases): nightly and stable, like the image. The app looks there for a newer release of its own channel (the cloud button at the bottom of the sidebar, and every half hour); a click downloads its installer. Builds of the workflow [Desktop](.github/workflows/desktop.yml) (a run's artifacts) are dev versions and look for none. Every pull request gets "Orbis Dev" for Apple Silicon to download, a dev version that sits beside the installed app ([details](docs/releasing.md#builds-of-a-pull-request)). The Mac app is signed ad hoc, not notarized: open it once via System Settings › Privacy & Security › _Open anyway_, or run `xattr -dr com.apple.quarantine /Applications/Orbis.app`.
 
 ## Development
 
