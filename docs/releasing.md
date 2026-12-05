@@ -41,6 +41,25 @@ The release is titled `Orbis 0.0.2 (Alpha)`, and the app calls itself `Orbis (Al
 
 The workflow refuses a version that is not newer than the latest stable one, and a nightly that is already stable.
 
+## Builds of a pull request
+
+For every pull request, [PR build](../.github/workflows/pr-build.yml) builds the desktop app for Apple Silicon and writes a comment with its download link into the pull request. Each new push replaces build and link in the same comment. The ZIP is an artifact of the workflow run for 7 days, and the link needs a GitHub sign-in.
+
+A PR build is a dev version, not a release:
+
+- It is called "Orbis Dev", has the dev icon and the bundle id `app.orbis.desktop.dev`. The Nightly and stable apps stay installed beside it.
+- Its data is in `~/Library/Application Support/Orbis Dev`, so what it signed in to stays across PR builds.
+- Its server on this device prefers port 48580 instead of 48480 (`FIRST_PORT` in [`local.ts`](../apps/desktop/src/local.ts)), so it never takes the port of the Nightly's MCP address.
+- It looks for no updates. A newer state only comes with the next build in the pull request.
+
+To install it: download the ZIP, unzip it, drag "Orbis Dev" into Applications and remove the quarantine:
+
+```sh
+xattr -dr com.apple.quarantine "/Applications/Orbis Dev.app"
+```
+
+Pull requests from forks and from Dependabot get the build as an artifact of the run, but no comment, because their token may not write.
+
 ## Going back
 
 Every version keeps its tag, so a server can go back with `ORBIS_VERSION=<version>`. There is no hotfix for stable alone: a fix goes through `main`, a nightly and then stable, with everything merged in between.
