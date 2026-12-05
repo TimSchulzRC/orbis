@@ -18,7 +18,7 @@ import {
 	type QueryDef,
 	viewTypeIds,
 } from "@orbis/core/query";
-import { firstOfGroup, statusProp } from "@orbis/core/traits";
+import { firstOfGroup, isAboveProp, statusProp } from "@orbis/core/traits";
 import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Input } from "../components/ui/input";
@@ -103,7 +103,7 @@ function widthKey(p: PropDef): string {
 function defaultWidth(col: string, items: Item[], ctx: EvalCtx): number {
 	if (col === "title") return 300;
 	if (col === "area") return 130;
-	if (col === "project") return 190;
+	if (col === "above") return 190;
 	if (col === "tags") return WIDTH.tags!;
 	if ((FIELDS as readonly string[]).includes(col)) return 120;
 	for (const i of items.slice(0, 30)) {
@@ -672,10 +672,12 @@ export function groupInit(init: ItemInit, by: string | undefined, g: Group, ix: 
 	else if (g.option) {
 		const prop = propByName(schema, by);
 		if (prop) out.props![prop.id] = prop.multiple ? [g.option.id] : g.option.id;
-	} else if (g.ref && (by === "project" || by === "area")) out.parents = [g.ref];
+	} else if (g.ref && (by === "above" || by === "area")) out.parents = [g.ref];
 	else if (g.ref) {
-		const prop = propByName(schema, by, (x) => x.kind === "relation");
-		if (prop) out.rels = { ...out.rels, [prop.id]: [g.ref] };
+		// a relation that follows the place is the place; a mirror's value lives on the other side
+		const prop = propByName(schema, by, (x) => x.kind === "relation" && !x.mirror);
+		if (isAboveProp(prop)) out.parents = [g.ref];
+		else if (prop) out.rels = { ...out.rels, [prop.id]: [g.ref] };
 	}
 	return out;
 }

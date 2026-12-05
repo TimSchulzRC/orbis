@@ -64,12 +64,16 @@ test("empty properties hide behind a toggle and open in the type's order", async
 	await expect.poll(rows).toEqual([]);
 	await expect.poll(badges).toEqual(["Backlog"]);
 	await more().click();
-	await expect.poll(rows).toEqual(["Priorität", "Zeitraum", "Zusammenfassung", "Blockiert durch"]);
+	await expect
+		.poll(rows)
+		.toEqual(["Priorität", "Tasks", "Zeitraum", "Zusammenfassung", "Blockiert durch"]);
 	await expect
 		.poll(order)
-		.toEqual(["Priorität", "Zeitraum", "Zusammenfassung", "Blockiert durch", "[Weniger]"]);
+		.toEqual(["Priorität", "Tasks", "Zeitraum", "Zusammenfassung", "Blockiert durch", "[Weniger]"]);
 	moveAfter("p_period", props().at(-1)!.id);
-	await expect.poll(rows).toEqual(["Priorität", "Zusammenfassung", "Blockiert durch", "Zeitraum"]);
+	await expect
+		.poll(rows)
+		.toEqual(["Priorität", "Tasks", "Zusammenfassung", "Blockiert durch", "Zeitraum"]);
 	await less().click();
 	await expect.poll(rows).toEqual([]);
 	await expect.poll(order).toEqual(["[Mehr]"]);
@@ -82,14 +86,14 @@ test("a property with a value shows above the toggle, the rest stay below it", a
 	await expect.poll(rows).toEqual(["Zusammenfassung"]);
 	await expect.poll(() => badges().map((b) => b?.includes("Priorität"))).toEqual([false, true]);
 	await more().click();
-	await expect.poll(rows).toEqual(["Zusammenfassung", "Zeitraum", "Blockiert durch"]);
+	await expect.poll(rows).toEqual(["Zusammenfassung", "Tasks", "Zeitraum", "Blockiert durch"]);
 	// filling one in the open list moves it up, in the type's order
 	repo.setProp(id, "p_period", "2026-11-01/2026-11-30");
-	await expect.poll(rows).toEqual(["Zeitraum", "Zusammenfassung", "Blockiert durch"]);
+	await expect.poll(rows).toEqual(["Zeitraum", "Zusammenfassung", "Tasks", "Blockiert durch"]);
 	await expect.element(less()).toBeVisible();
 	// emptied again, it goes back down
 	repo.setProp(id, "p_summary", null);
-	await expect.poll(rows).toEqual(["Zeitraum", "Zusammenfassung", "Blockiert durch"]);
+	await expect.poll(rows).toEqual(["Zeitraum", "Tasks", "Zusammenfassung", "Blockiert durch"]);
 	await less().click();
 	await expect.poll(rows).toEqual(["Zeitraum"]);
 });
@@ -120,7 +124,9 @@ test("a date range filled in below the toggle keeps its editor open for the end"
 	await page.getByRole("textbox", { name: "Ende" }).fill("30.11.2026");
 	await page.getByRole("textbox", { name: "Start" }).click();
 	await expect.poll(() => repo.get(id)!.props.p_period).toBe("2026-11-01/2026-11-30");
-	await expect.poll(rows).toEqual(["Zeitraum", "Zusammenfassung", "Priorität", "Blockiert durch"]);
+	await expect
+		.poll(rows)
+		.toEqual(["Zeitraum", "Zusammenfassung", "Priorität", "Tasks", "Blockiert durch"]);
 });
 
 test("the other side of a relation is no row: what points here stays on the pointing page", async () => {

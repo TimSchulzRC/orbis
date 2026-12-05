@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, expect, test } from "bun:test";
+import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { putBackUpdate, removeUpdate, replaceBody, touch } from "@orbis/core/model";
 import { agentOrigin, personOrigin } from "@orbis/core/origin";
 import type { Ops } from "@orbis/server/ops";
@@ -154,6 +154,26 @@ test("activity since a cursor: only what changed after it, also later edits fold
 		(await tool("activity", { since: new Date(Date.now() + 60_000).toISOString() })).text,
 	).toStartWith("0 change(s)");
 	expect((await tool("activity", { since: "yesterday" })).error).toBe(true);
+});
+
+test("activity since a cursor in the same millisecond: nothing twice, nothing lost", async () => {
+	const now = Date.now();
+	const clock = spyOn(Date, "now").mockImplementation(() => now);
+	try {
+		await tool("create", { items: [{ title: "Note A", body: "a\n" }] });
+		edit(TIM, idOf("Note A"), "a\ntwo\n");
+		const first = (await tool("activity", { since: "2020-01-01T00:00" })).text;
+		expect(first).toStartWith("2 change(s)");
+		const cursor = /cursor: (\d+-\d+)/.exec(first)![1]!;
+		expect((await tool("activity", { since: cursor })).text).toStartWith("0 change(s)");
+		// Tim types on: his entry from before the cursor grows and shows up again
+		edit(TIM, idOf("Note A"), "a\ntwo\nthree\n");
+		const next = (await tool("activity", { since: cursor })).text;
+		expect(next).toStartWith("1 change(s)");
+		expect(next).toContain("+three");
+	} finally {
+		clock.mockRestore();
+	}
 });
 
 test("activity since: in pages with limit, the cursor continues where the page ended", async () => {

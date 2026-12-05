@@ -197,6 +197,11 @@ export function isProgressProp(p: PropDef): boolean {
 	return p.kind === "computed" && p.computed?.fn !== "count";
 }
 
+/** A relation that follows the place ("Projekt" of a task): see PropDef.above. */
+export function isAboveProp(p: PropDef | undefined): p is PropDef & { above: string } {
+	return p?.kind === "relation" && !!p.above;
+}
+
 /** What the progress counts: the bar in the page's head, `progress` in queries, a project's next task. */
 export function progressSpec(schema?: TypeSchema): { of?: string } | undefined {
 	const p = progressProp(schema);
@@ -225,7 +230,7 @@ export function hasValue(
 	p: PropDef,
 	ix: Pick<Index, "relValues" | "progress">,
 ): boolean {
-	if (p.kind === "relation") return ix.relValues(item, p.id, p.symmetric).length > 0;
+	if (p.kind === "relation") return ix.relValues(item, p).length > 0;
 	if (p.kind === "computed")
 		return p.computed?.fn === "count" || ix.progress(item.id, p.computed?.of).total > 0;
 	const v = item.props[p.id];

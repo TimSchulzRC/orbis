@@ -141,13 +141,20 @@ test("grouping: status in the order of the work, with empty options; above, area
 		"Erledigt",
 	]); // "Erledigt" has an entry here
 	// grouped by "Darüber" (above): the entry it lives under, whatever its type; without one: last
-	const byProject = groupItems(items, "project", ctx);
-	expect(byProject.map((g) => [g.label ?? "", g.items.map((i) => i.title)])).toEqual([
+	const byAbove = groupItems(items, "above", ctx);
+	expect(byAbove.map((g) => [g.label ?? "", g.items.map((i) => i.title)])).toEqual([
 		["Login", ["Password"]],
 		["Portal", ["Login"]],
 		["", ["Loose"]],
 	]);
-	expect(byProject[1]!.ref).toBe(p1);
+	expect(byAbove[1]!.ref).toBe(p1);
+	// grouped by the task's "Projekt": the nearest project above, so the sub-task goes with its task
+	const byProject = groupItems(items, "Projekt", ctx);
+	expect(byProject.map((g) => [g.label ?? "", g.items.map((i) => i.title)])).toEqual([
+		["Portal", ["Login", "Password"]],
+		["", ["Loose"]],
+	]);
+	expect(byProject[0]!.ref).toBe(p1);
 	expect(groupItems([ix.get(p1)!], "area", ctx).map((g) => g.label)).toEqual(["Work"]);
 	expect(groupItems(items, "statusGroup", ctx).map((g) => g.key)).toEqual([
 		"todo",
