@@ -7,7 +7,10 @@ import {
 	type MeetingLine,
 	meetingBody,
 	type Paragraph,
+	placeRecording,
 	placeSummary,
+	replaceSummary,
+	replaceTranscript,
 	transcriptText,
 } from "@orbis/core/meeting";
 
@@ -20,6 +23,17 @@ const labels: MeetingLabels = {
 	decisions: "Entscheidungen",
 	tasks: "Aufgaben",
 	notes: "Notizen",
+};
+
+const english: MeetingLabels = {
+	me: "Me",
+	others: "Others",
+	transcript: "Transcript",
+	summary: "Summary",
+	points: "Key points",
+	decisions: "Decisions",
+	tasks: "Tasks",
+	notes: "Notes",
 };
 
 /** The body after writing `lines` one by one, the way the app does. */
@@ -158,4 +172,133 @@ test("a sentence's end at the start of the next text joins it; a new paragraph l
 			"",
 		].join("\n"),
 	);
+});
+
+test("the recording goes to the top of the transcript", () => {
+	const at = (body: string) => {
+		const p = placeRecording(body, "Meeting.m4a", labels);
+		return body.slice(0, p.at) + p.insert + body.slice(p.at);
+	};
+	expect(at("## Transkript\n\n**0:01 Ich:** Hallo.\n")).toBe(
+		"## Transkript\n\n![[Meeting.m4a]]\n\n**0:01 Ich:** Hallo.\n",
+	);
+	expect(at("Notiz\n\n## Transkript\n\n")).toBe("Notiz\n\n## Transkript\n\n![[Meeting.m4a]]\n");
+});
+
+const fresh = { overview: "Neu.", points: [], decisions: [], tasks: [] };
+/** Transcribed again, then summarized again, as the app does. */
+const again = (body: string, lines: MeetingLine[], l = labels, known: MeetingLabels[] = []) =>
+	replaceSummary(replaceTranscript(body, lines, l, known), fresh, l, known);
+
+test("transcribed again: new transcript, new summary in place of the old; notes, recording, own lines stay", () => {
+	const body = [
+		"## Zusammenfassung",
+		"",
+		"Alt.",
+		"",
+		"### Aufgaben",
+		"",
+		"- [ ] Alt",
+		"",
+		"## Notizen",
+		"",
+		"Budget klären",
+		"",
+		"## Transkript",
+		"",
+		"![[Meeting.m4a]]",
+		"",
+		"**0:01 Ich:** Hello together.",
+		"",
+		"Eigene Zeile",
+		"",
+		"**0:09 Andere:** Until Friday.",
+		"",
+	].join("\n");
+	const lines: MeetingLine[] = [
+		{ source: "others", start: 9, end: 11, text: "Bis Freitag." },
+		{ source: "me", start: 1, end: 3, text: "Hallo zusammen." },
+	];
+	// the summary stays until the new one is there
+	expect(replaceTranscript(body, lines, labels)).toStartWith("## Zusammenfassung\n\nAlt.");
+	expect(again(body, lines)).toBe(
+		[
+			"## Zusammenfassung",
+			"",
+			"Neu.",
+			"",
+			"## Notizen",
+			"",
+			"Budget klären",
+			"",
+			"## Transkript",
+			"",
+			"![[Meeting.m4a]]",
+			"",
+			"**0:01 Ich:** Hallo zusammen.",
+			"",
+			"**0:09 Andere:** Bis Freitag.",
+			"",
+			"Eigene Zeile",
+			"",
+		].join("\n"),
+	);
+	// a section after the transcript stays after it
+	expect(
+		replaceTranscript(
+			"## Transkript\n\n**0:01 Ich:** Alt.\n\n## Danach\n\nText\n",
+			[{ source: "me", start: 2, end: 3, text: "Neu." }],
+			labels,
+		),
+	).toBe("## Transkript\n\n**0:02 Ich:** Neu.\n\n## Danach\n\nText\n");
+});
+
+test("transcribed again: a heading of one's own after the summary stays", () => {
+	const body =
+		"## Zusammenfassung\n\nAlt.\n\n# Meine Notizen\n\nBudget\n\n## Transkript\n\n**0:01 Ich:** Alt.\n";
+	expect(again(body, [{ source: "me", start: 1, end: 2, text: "Neu." }])).toBe(
+		"## Zusammenfassung\n\nNeu.\n\n# Meine Notizen\n\nBudget\n\n## Transkript\n\n**0:01 Ich:** Neu.\n",
+	);
+});
+
+test("transcribed again after the app's language changed: the old headings are found, the new ones written", () => {
+	const body =
+		"## Zusammenfassung\n\nAlt.\n\n## Transkript\n\n![[Meeting.m4a]]\n\n**0:01 Ich:** Alt.\n";
+	expect(
+		again(body, [{ source: "me", start: 1, end: 2, text: "New." }], english, [english, labels]),
+	).toBe("## Summary\n\nNeu.\n\n## Transcript\n\n![[Meeting.m4a]]\n\n**0:01 Me:** New.\n");
+});
+
+test("a summary written by hand is not the one replaced", () => {
+	// the first summary failed; one's own came below one's notes
+	const body = "Notiz\n\n## Summary\n\nMeine eigene.\n\n## Transcript\n\n**0:01 Me:** Old.\n";
+	expect(again(body, [{ source: "me", start: 1, end: 2, text: "New." }], english)).toBe(
+		"## Summary\n\nNeu.\n\n## Notes\n\nNotiz\n\n## Summary\n\nMeine eigene.\n\n## Transcript\n\n**0:01 Me:** New.\n",
+	);
+});
+
+test("only the lines said go: a heading right below one, indented code, blank lines stay", () => {
+	const body =
+		"## Transkript\n\n**0:01 Ich:** Alt.\n## Entscheidungen\n\n    code\n        tiefer\n\n\nEnde\n";
+	expect(replaceTranscript(body, [{ source: "me", start: 1, end: 2, text: "Neu." }], labels)).toBe(
+		"## Transkript\n\n**0:01 Ich:** Neu.\n\n## Entscheidungen\n\n    code\n        tiefer\n\n\nEnde\n",
+	);
+});
+
+test("lines said after a heading written during the recording are replaced too", () => {
+	const body = write(
+		[{ source: "me", start: 1, end: 2, text: "Eins." }],
+		"## Transkript\n\n**0:00 Ich:** Null.\n\n# Meine Notizen\n\nBudget\n",
+	);
+	expect(body).toEndWith("Budget\n\n**0:01 Ich:** Eins.\n");
+	expect(
+		replaceTranscript(
+			body,
+			[
+				{ source: "me", start: 0, end: 1, text: "Zero." },
+				{ source: "me", start: 1, end: 2, text: "One." },
+			],
+			labels,
+		),
+	).toBe("## Transkript\n\n**0:00 Ich:** Zero. One.\n\n# Meine Notizen\n\nBudget\n");
 });

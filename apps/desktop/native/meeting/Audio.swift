@@ -70,6 +70,11 @@ final class Microphone {
 
 	private func install() throws {
 		let input = engine.inputNode
+		// for tests: another input device than the default (its Core Audio UID), e.g. a virtual
+		// one that test speech is played into, instead of the room
+		if let uid = ProcessInfo.processInfo.environment["ORBIS_INPUT_DEVICE"] {
+			try use(uid, for: input)
+		}
 		input.removeTap(onBus: 0)
 		let format = input.outputFormat(forBus: 0)
 		guard format.sampleRate > 0, format.channelCount > 0 else { throw AudioError.noMicrophone }
@@ -78,6 +83,28 @@ final class Microphone {
 		}
 		engine.prepare()
 		try engine.start()
+	}
+
+	private func use(_ uid: String, for input: AVAudioInputNode) throws {
+		var device = AudioObjectID(kAudioObjectUnknown)
+		var cfUID = uid as CFString
+		var address = AudioObjectPropertyAddress(
+			mSelector: kAudioHardwarePropertyTranslateUIDToDevice,
+			mScope: kAudioObjectPropertyScopeGlobal,
+			mElement: kAudioObjectPropertyElementMain)
+		var size = UInt32(MemoryLayout<AudioObjectID>.size)
+		let status = withUnsafeMutablePointer(to: &cfUID) { uidPointer in
+			AudioObjectGetPropertyData(
+				AudioObjectID(kAudioObjectSystemObject), &address,
+				UInt32(MemoryLayout<CFString>.size), uidPointer, &size, &device)
+		}
+		guard status == noErr, device != kAudioObjectUnknown, let unit = input.audioUnit else {
+			throw AudioError.coreAudio("input device \(uid)", status)
+		}
+		let set = AudioUnitSetProperty(
+			unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device,
+			UInt32(MemoryLayout<AudioObjectID>.size))
+		if set != noErr { throw AudioError.coreAudio("input device \(uid)", set) }
 	}
 
 	func stop() {

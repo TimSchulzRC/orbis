@@ -28,20 +28,58 @@ export interface DesktopBridge {
 	installUpdate(): Promise<void>;
 	/** Recording meetings, on a Mac with Apple Silicon and macOS 26 or later; elsewhere missing. */
 	meeting?: MeetingBridge;
+	/** The app's language: the meeting's pill and notifications speak it. */
+	language(lang: string): void;
 }
 
 /** Records a meeting and summarizes it, all on this device (apps/desktop/src/meeting.ts). */
 export interface MeetingBridge {
-	/** In `lang` ("de", "en-GB"); resolves once it records, or with why it does not. */
+	/**
+	 * In `lang` ("de", "en-GB"; "auto:de,en" finds out which of them); resolves once it records, or
+	 * with why it does not. The sound comes as an "audio" event before it ends.
+	 */
 	start(lang: string): Promise<MeetingResult>;
 	/** Ends the recording; resolves once the last text has come (as events). */
 	stop(): Promise<void>;
+	/** A recording (as kept in its note) transcribed again; its lines come as events. */
+	transcribe(audio: Uint8Array, lang: string): Promise<MeetingResult>;
 	/** The languages it can record in, BCP 47 ("de-DE"). */
 	languages(): Promise<MeetingResult<string[]>>;
 	summarize(transcript: string, lang: string): Promise<MeetingResult<MeetingSummary>>;
 	/** What the recording and the summary report; returns the way to stop listening. */
 	onEvent(listener: (e: MeetingEvent) => void): () => void;
+	/** How the page is doing: the pill over all apps and the end of a call follow it. */
+	status(status: MeetingStatus): void;
+	/** What was asked while there was no page (the window was closed): a recording, once. */
+	takeCommand(): Promise<MeetingCommand | null>;
+	/** Whether Orbis watches for calls and offers to record them (kept by the desktop app). */
+	detectCalls(): Promise<boolean>;
+	setDetectCalls(on: boolean): Promise<void>;
 }
+
+export type MeetingPhase =
+	| "idle"
+	| "starting"
+	/** the speech model for the language is downloading (once per Mac) */
+	| "preparing"
+	| "recording"
+	| "stopping"
+	/** a recording transcribed again */
+	| "transcribing"
+	| "summarizing";
+
+export interface MeetingStatus {
+	phase: MeetingPhase;
+	/** recording since (ms) */
+	since?: number;
+	/** the language it records in ("de-DE"); null while it is found out */
+	lang?: string | null;
+	/** what goes on follows a recording (not a recording transcribed again) */
+	recorded: boolean;
+}
+
+/** From the desktop app: record (a call began, asked in a notification), stop (the call ended), open the note. */
+export type MeetingCommand = "record" | "stop" | "open";
 
 export type MeetingResult<T = void> =
 	| { ok: true; value: T }
@@ -64,7 +102,13 @@ export type MeetingEvent =
 	  }
 	| { type: "progress"; done: number; total: number }
 	| ({ type: "summary" } & MeetingSummary)
-	| { type: "languages"; languages: string[] };
+	| { type: "languages"; languages: string[] }
+	/** finding out which of `languages` is spoken */
+	| { type: "detecting"; languages: string[] }
+	| { type: "language"; lang: string }
+	/** the recording's sound: stereo, the microphone left, the Mac's sound right (.m4a) */
+	| { type: "audio"; data: Uint8Array; seconds: number }
+	| { type: "command"; command: MeetingCommand };
 
 declare global {
 	interface Window {

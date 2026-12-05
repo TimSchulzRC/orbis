@@ -14,6 +14,7 @@ import { updateFeed } from "@orbis/core/updates";
 import {
 	AlertTriangle,
 	ArrowRightLeft,
+	AudioLines,
 	Bot,
 	FilePlus,
 	FolderInput,
@@ -31,11 +32,13 @@ import { Tip } from "../components/ui/tooltip";
 import { leavePage, setParams, showTitle, useDocumentTitle, useIndex, useRepo } from "../hooks";
 import { getLang, titleOf, tr, useT } from "../i18n";
 import { cn } from "../lib/utils";
+import { canRecordMeetings, recordingOf } from "../meeting";
 import type { repo } from "../repo";
 import { AgentRulesDialog } from "../ui/AgentRules";
 import { acceptFileDrops, insertFilesAtCursor } from "../ui/Editor";
 import { INBOX_ICON, NOTE_ICON } from "../ui/icons";
 import { ItemIcon, TypeChip, TypeGlyph } from "../ui/item-look";
+import { TranscribeDialog } from "../ui/Meeting";
 import { NoteEditor } from "../ui/NoteEditor";
 import {
 	AddRef,
@@ -108,7 +111,11 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 	const [deleting, setDeleting] = useState(false);
 	const [placing, setPlacing] = useState(false);
 	const [moving, setMoving] = useState(false);
-	const others = useAccounts().spaces.length > 1;
+	const [transcribing, setTranscribing] = useState(false);
+	const { spaces, active } = useAccounts();
+	const others = spaces.length > 1;
+	// a meeting's note with its recording (meeting.ts), where it can be transcribed (a Mac)
+	const recorded = canRecordMeetings() && !item.deleted && !!recordingOf(repo, item.id);
 	const [rulesOpen, setRulesOpen] = useState(false);
 	const fileInput = useRef<HTMLInputElement>(null);
 
@@ -195,6 +202,17 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 						>
 							{t("item.newBelow")}
 						</MenuItem>
+						{recorded && active && (
+							<MenuItem
+								icon={<AudioLines size={14} />}
+								onClick={() => {
+									close();
+									setTranscribing(true);
+								}}
+							>
+								{t("meeting.transcribeMenu")}
+							</MenuItem>
+						)}
 						{others && !item.deleted && item.type !== META_TYPE && (
 							<MenuItem
 								icon={<ArrowRightLeft size={14} />}
@@ -323,6 +341,9 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 			{deleting && <DeleteDialog item={item} onClose={() => setDeleting(false)} />}
 			{rulesOpen && <AgentRulesDialog item={item} onClose={() => setRulesOpen(false)} />}
 			{moving && <MoveDialog item={item} onClose={() => setMoving(false)} />}
+			{transcribing && active && (
+				<TranscribeDialog id={item.id} onClose={() => setTranscribing(false)} space={active.id} />
+			)}
 		</div>
 	);
 }

@@ -1,17 +1,35 @@
 // Recording a meeting, with a stand-in for the desktop app's helper: the sidebar's row starts it in
-// a new note, what is said goes into that note as it comes, ending it puts the summary on top. The
-// language and the workspace come from the settings; the note may move while it records.
+// a new note, what is said goes into that note as it comes, ending it puts the recording into the
+// note and the summary on top. The language (found out, or one) and the workspace come from the
+// settings; the note may move while it records; a recording can be transcribed again; the desktop
+// app's commands (a call began or ended, the pill clicked) start and stop it.
 
+import { initItem, newId, setFileMeta } from "@orbis/core/model";
 import type { Repo } from "@orbis/sync";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import * as accounts from "../../packages/ui/src/accounts";
-import { setMeetingBridge, setMeetingSettings } from "../../packages/ui/src/meeting";
+import type { DeviceFiles } from "../../packages/ui/src/files";
+import {
+	setMeetingBridge,
+	setMeetingSettings,
+	takeMeetingCommand,
+} from "../../packages/ui/src/meeting";
 import { moveToSpace } from "../../packages/ui/src/move";
-import type { MeetingBridge, MeetingEvent, MeetingResult } from "../../packages/ui/src/platform";
+import type {
+	MeetingBridge,
+	MeetingCommand,
+	MeetingEvent,
+	MeetingResult,
+	MeetingStatus,
+} from "../../packages/ui/src/platform";
 import * as current from "../../packages/ui/src/repo";
-import { MeetingRow, MeetingSettingsGroup } from "../../packages/ui/src/ui/Meeting";
+import {
+	MeetingRow,
+	MeetingSettingsGroup,
+	TranscribeDialog,
+} from "../../packages/ui/src/ui/Meeting";
 import { AppToaster } from "../../packages/ui/src/ui/toasts";
 import { noFiles, workspace } from "./workspace";
 
@@ -20,12 +38,28 @@ let emit: (e: MeetingEvent) => void;
 let calls: string[];
 let summarized: string;
 let startResult: MeetingResult;
+/** the sound the helper hands over when the recording ends */
+let sound: Uint8Array | undefined;
+let soundSeconds: number;
+/** what a transcription again says, and what it got */
+let again: MeetingEvent[];
+let transcribed: { audio: Uint8Array; lang: string } | undefined;
+let statuses: MeetingStatus[];
+let pending: MeetingCommand | null;
+let detect: boolean;
 
 beforeEach(async () => {
 	repo = await workspace();
 	calls = [];
 	summarized = "";
 	startResult = { ok: true, value: undefined };
+	sound = undefined;
+	soundSeconds = 60;
+	again = [];
+	transcribed = undefined;
+	statuses = [];
+	pending = null;
+	detect = true;
 	const listeners = new Set<(e: MeetingEvent) => void>();
 	emit = (e) => {
 		for (const l of listeners) l(e);
@@ -46,11 +80,28 @@ beforeEach(async () => {
 				text: "Bis Freitag.",
 				final: true,
 			});
+			if (sound) emit({ type: "audio", data: sound, seconds: soundSeconds });
 			emit({ type: "done" });
 			emit({ type: "ended" });
 			return Promise.resolve();
 		},
 		languages: () => Promise.resolve({ ok: true, value: ["de-DE", "en-GB", "fr-FR"] }),
+		transcribe: (audio, lang) => {
+			transcribed = { audio, lang };
+			for (const e of again) emit(e);
+			return Promise.resolve({ ok: true, value: undefined });
+		},
+		status: (s) => statuses.push(s),
+		takeCommand: () => {
+			const c = pending;
+			pending = null;
+			return Promise.resolve(c);
+		},
+		detectCalls: () => Promise.resolve(detect),
+		setDetectCalls: (on) => {
+			detect = on;
+			return Promise.resolve();
+		},
 		summarize: (transcript) => {
 			summarized = transcript;
 			emit({ type: "progress", done: 0, total: 2 });
@@ -82,7 +133,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
 	setMeetingBridge(undefined);
-	setMeetingSettings({ lang: null, space: null });
+	setMeetingSettings({ lang: null, languages: null, space: null });
 	// as setup.ts has them
 	vi.mocked(accounts.replica).mockImplementation(() => ({ repo: current.repo, files: noFiles }));
 	vi.mocked(accounts.spaceById).mockReset();
@@ -108,7 +159,7 @@ const note = () => repo.live().find((i) => i.title.startsWith("Meeting "));
 
 test("start, text as it comes, stop: the note has the transcript and the summary on top", async () => {
 	await page.getByRole("button", { name: "Meeting aufnehmen" }).click();
-	await expect.poll(() => calls).toEqual(["start de"]);
+	await expect.poll(() => calls).toEqual(["start auto:de,en"]);
 	await expect.element(page.getByText(/^Aufnahme · 0:0\d$/)).toBeInTheDocument();
 	expect(note()?.body).toBe("## Transkript\n\n");
 	expect(location.hash).toContain(`/i/${note()!.id}`);
@@ -127,7 +178,7 @@ test("start, text as it comes, stop: the note has the transcript and the summary
 	await expect
 		.element(page.getByText("Die Zusammenfassung steht oben in der Notiz."))
 		.toBeInTheDocument();
-	expect(calls).toEqual(["start de", "stop"]);
+	expect(calls).toEqual(["start auto:de,en", "stop"]);
 	expect(summarized).toBe(
 		"[0:01] Ich: Hallo zusammen.\n[0:04] Ich: Wann ist der Launch?\n[0:09] Andere: Bis Freitag.",
 	);
@@ -210,48 +261,6 @@ test("the live line shows the newest words: a long text is cut off at its start"
 	expect(Math.abs(words.right - (line.right - 10))).toBeLessThan(1);
 });
 
-test("the chip names the language; another one records this meeting in it", async () => {
-	// the app's language as the Mac records it: in this device's region
-	const chip = page.getByRole("button", {
-		name: "Sprache der Aufnahme: Deutsch (Deutschland)",
-	});
-	await expect.element(chip).toHaveTextContent("de");
-	await chip.click();
-	// the one set first, the others by name
-	const items = page.getByRole("button", { name: /^(Deutsch|Englisch|Französisch)/ });
-	await expect.element(items.nth(2)).toBeInTheDocument();
-	expect(items.elements().map((e) => e.textContent)).toEqual([
-		"Deutsch (Deutschland)",
-		"Englisch (Vereinigtes Königreich)",
-		"Französisch (Frankreich)",
-	]);
-	await page.getByRole("button", { name: "Englisch (Vereinigtes Königreich)" }).click();
-	await expect.poll(() => calls).toEqual(["start en-GB"]);
-	await page.getByRole("button", { name: "Aufnahme beenden" }).click();
-	// only for that one: the next starts in the language set
-	await expect.element(chip).toBeInTheDocument();
-	await page.getByRole("button", { name: "Meeting aufnehmen" }).click();
-	await expect.poll(() => calls).toEqual(["start en-GB", "stop", "start de"]);
-});
-
-test("the settings: the language for all meetings, the app's when none is chosen", async () => {
-	await render(<MeetingSettingsGroup />);
-	const language = page.getByRole("combobox", { name: "Sprache der Transkription" });
-	await expect.element(language).toHaveValue("");
-	await expect
-		.element(page.getByRole("option", { name: "Englisch (Vereinigtes Königreich)" }))
-		.toBeInTheDocument();
-	await language.selectOptions("fr-FR");
-	await expect
-		.element(page.getByRole("button", { name: "Sprache der Aufnahme: Französisch (Frankreich)" }))
-		.toHaveTextContent("fr");
-	await page.getByRole("button", { name: "Meeting aufnehmen" }).click();
-	await expect.poll(() => calls).toEqual(["start fr-FR"]);
-	expect(localStorage.getItem("orbis.meeting.lang")).toBe('"fr-FR"');
-	await language.selectOptions("");
-	expect(localStorage.getItem("orbis.meeting.lang")).toBeNull();
-});
-
 test("the workspace set for meetings gets the note; one that is gone, the open one", async () => {
 	const other = await secondWorkspace();
 	setMeetingSettings({ space: "ws2" });
@@ -287,4 +296,175 @@ test("the note moves to another workspace while recording: the rest and the summ
 	expect(body).toContain(
 		"## Transkript\n\n**0:01 Ich:** Hallo zusammen. Wann ist der Launch?\n\n**0:09 Andere:** Bis Freitag.\n",
 	);
+});
+
+/** Files kept in the workspace in memory: what the recording becomes in the note. */
+function keptFiles() {
+	const kept = new Map<string, Blob>();
+	const files = {
+		add: (blob: Blob, name: string, opts?: { parent?: string }) => {
+			const id = newId();
+			const hash = String(kept.size + 1).padStart(64, "0");
+			kept.set(hash, blob);
+			current.repo.change(id, (doc) => {
+				initItem(doc, { kind: "file", title: name, parents: opts?.parent ? [opts.parent] : [] });
+				setFileMeta(doc, { hash, name, mime: blob.type, filetype: "audio", size: blob.size });
+			});
+			return Promise.resolve({ id, name });
+		},
+		content: (hash: string) => Promise.resolve(kept.get(hash)),
+	} as unknown as DeviceFiles;
+	vi.mocked(accounts.replica).mockImplementation(() => ({ repo: current.repo, files }));
+	return kept;
+}
+
+test("the language is found out among the app's and English, unless one is picked for this meeting", async () => {
+	const chip = page.getByRole("button", {
+		name: "Sprache der Aufnahme: Automatisch (Deutsch, Englisch)",
+	});
+	await expect.element(chip).toHaveTextContent("Auto");
+	await chip.click();
+	const items = page.getByRole("button", { name: /^(Automatisch|Deutsch|Englisch|Französisch)/ });
+	await expect.element(items.nth(3)).toBeInTheDocument();
+	expect(items.elements().map((e) => e.textContent)).toEqual([
+		"Automatisch (Deutsch, Englisch)",
+		"Deutsch (Deutschland)",
+		"Englisch (Vereinigtes Königreich)",
+		"Französisch (Frankreich)",
+	]);
+	await page.getByRole("button", { name: "Französisch (Frankreich)" }).click();
+	await expect.poll(() => calls).toEqual(["start fr-FR"]);
+	await expect.element(page.getByTitle("Französisch (Frankreich)")).toHaveTextContent("fr");
+	await page.getByRole("button", { name: "Aufnahme beenden" }).click();
+	await expect.element(chip).toBeInTheDocument();
+
+	// found out: "…" until the helper knows
+	await page.getByRole("button", { name: "Meeting aufnehmen" }).click();
+	await expect.poll(() => calls).toEqual(["start fr-FR", "stop", "start auto:de,en"]);
+	emit({ type: "detecting", languages: ["de-DE", "en-US"] });
+	await expect.element(page.getByTitle("Sprache wird erkannt …")).toHaveTextContent("…");
+	emit({ type: "language", lang: "en-US" });
+	await expect.element(page.getByTitle("Englisch (Vereinigte Staaten)")).toHaveTextContent("en");
+	// the desktop app hears it: its pill shows the language
+	expect(statuses.at(-1)).toMatchObject({ phase: "recording", lang: "en-US", recorded: true });
+});
+
+test("the settings: the languages it is found out among, or one for all; calls noticed", async () => {
+	await render(<MeetingSettingsGroup />);
+	const language = page.getByRole("combobox", { name: "Sprache der Transkription" });
+	await expect.element(language).toHaveValue("");
+	await expect
+		.element(page.getByRole("option", { name: "Automatisch (Deutsch, Englisch)" }))
+		.toBeInTheDocument();
+	await page.getByRole("combobox", { name: "Sprache hinzufügen" }).selectOptions("fr-FR");
+	await page.getByRole("button", { name: "Deutsch entfernen" }).click();
+	await page.getByRole("button", { name: "Meeting aufnehmen" }).click();
+	await expect.poll(() => calls).toEqual(["start auto:en,fr-FR"]);
+	expect(localStorage.getItem("orbis.meeting.languages")).toBe('["en","fr-FR"]');
+	await page.getByRole("button", { name: "Aufnahme beenden" }).click();
+
+	await language.selectOptions("fr-FR");
+	await expect
+		.element(page.getByRole("combobox", { name: "Sprache hinzufügen" }))
+		.not.toBeInTheDocument();
+	await page.getByRole("button", { name: "Meeting aufnehmen" }).click();
+	await expect.poll(() => calls.at(-1)).toBe("start fr-FR");
+
+	const notice = page.getByRole("checkbox", { name: "Meetings erkennen" });
+	await expect.element(notice).toBeChecked();
+	await notice.click();
+	expect(detect).toBe(false);
+});
+
+test("the recording goes into the note; transcribed again in another language, the text is made anew", async () => {
+	const kept = keptFiles();
+	sound = new Uint8Array([1, 2, 3]);
+	await page.getByRole("button", { name: "Meeting aufnehmen" }).click();
+	await expect.element(page.getByRole("button", { name: "Aufnahme beenden" })).toBeInTheDocument();
+	emit({ type: "text", source: "me", start: 1, end: 3, text: "Hallo zusammen.", final: true });
+	await page.getByRole("button", { name: "Aufnahme beenden" }).click();
+	await expect
+		.element(page.getByText("Die Zusammenfassung steht oben in der Notiz."))
+		.toBeInTheDocument();
+	const id = note()!.id;
+	const name = `${note()!.title}.m4a`;
+	expect(note()!.body).toContain(
+		`## Transkript\n\n![[${name}]]\n\n**0:01 Ich:** Hallo zusammen.\n\n**0:09 Andere:** Bis Freitag.\n`,
+	);
+	expect(await [...kept.values()][0]!.arrayBuffer()).toEqual(sound.buffer);
+	// below the note: it goes along when the note moves to another workspace
+	expect(
+		repo
+			.index()
+			.childrenOf(id)
+			.map((c) => repo.get(c)?.title),
+	).toEqual([name]);
+
+	// it was English after all
+	again = [
+		{ type: "language", lang: "en-GB" },
+		{ type: "progress", done: 30, total: 60 },
+		{ type: "text", source: "me", start: 1, end: 3, text: "Hello all.", final: true },
+		{ type: "text", source: "others", start: 9, end: 11, text: "By Friday.", final: true },
+	];
+	await render(<TranscribeDialog id={id} onClose={() => undefined} space="ws" />);
+	await page.getByRole("combobox", { name: "Sprache der Transkription" }).selectOptions("en-GB");
+	await page.getByRole("button", { name: "Neu transkribieren" }).click();
+	await expect.poll(() => transcribed?.lang).toBe("en-GB");
+	expect([...transcribed!.audio]).toEqual([1, 2, 3]);
+	await expect
+		.poll(() => note()?.body)
+		.toBe(
+			[
+				"## Zusammenfassung",
+				"",
+				"Der Launch wurde geplant.",
+				"",
+				"### Entscheidungen",
+				"",
+				"- Launch am Montag",
+				"",
+				"### Aufgaben",
+				"",
+				"- [ ] Lena: Mail bis Freitag",
+				"",
+				"## Transkript",
+				"",
+				`![[${name}]]`,
+				"",
+				"**0:01 Ich:** Hello all.",
+				"",
+				"**0:09 Andere:** By Friday.",
+				"",
+			].join("\n"),
+		);
+	expect(summarized).toBe("[0:01] Ich: Hello all.\n[0:09] Andere: By Friday.");
+	// no pill for it: nothing is being recorded
+	expect(statuses.filter((s) => s.phase === "transcribing").every((s) => !s.recorded)).toBe(true);
+});
+
+test("nothing recognized in a long recording: the note stays with it, to transcribe again", async () => {
+	keptFiles();
+	sound = new Uint8Array([7]);
+	await page.getByRole("button", { name: "Meeting aufnehmen" }).click();
+	await expect.element(page.getByRole("button", { name: "Aufnahme beenden" })).toBeInTheDocument();
+	const stop = emit;
+	emit = (e) => e.type !== "text" && stop(e);
+	await page.getByRole("button", { name: "Aufnahme beenden" }).click();
+	await expect.element(page.getByText(/Mit „Neu transkribieren …“/)).toBeInTheDocument();
+	expect(summarized).toBe("");
+	expect(note()?.body).toMatch(/^## Transkript\n\n!\[\[Meeting .*\.m4a\]\]\n$/);
+});
+
+test("the desktop app's commands: a call began (record), it ended (stop), asked before the page was up", async () => {
+	emit({ type: "command", command: "record" });
+	await expect.poll(() => calls).toEqual(["start auto:de,en"]);
+	await expect.element(page.getByRole("button", { name: "Aufnahme beenden" })).toBeInTheDocument();
+	emit({ type: "command", command: "stop" });
+	await expect.poll(() => calls).toEqual(["start auto:de,en", "stop"]);
+	await expect.element(page.getByRole("button", { name: "Meeting aufnehmen" })).toBeInTheDocument();
+	pending = "record";
+	await takeMeetingCommand();
+	await expect.poll(() => calls.at(-1)).toBe("start auto:de,en");
+	expect(pending).toBeNull();
 });

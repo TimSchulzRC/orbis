@@ -9,6 +9,7 @@ const bridge: DesktopBridge = {
 	local: ipcRenderer.sendSync("orbis:local"),
 	renewLocal: () => ipcRenderer.invoke("orbis:renew"),
 	theme: (choice) => ipcRenderer.send("orbis:theme", choice),
+	language: (lang) => ipcRenderer.send("orbis:language", lang),
 	checkUpdate: () => ipcRenderer.invoke("orbis:update"),
 	canInstall: ipcRenderer.sendSync("orbis:can-install"),
 	installUpdate: () => ipcRenderer.invoke("orbis:install"),
@@ -17,7 +18,12 @@ const bridge: DesktopBridge = {
 				meeting: {
 					start: (lang) => ipcRenderer.invoke("orbis:meeting-start", lang),
 					stop: () => ipcRenderer.invoke("orbis:meeting-stop"),
+					transcribe: (audio, lang) => ipcRenderer.invoke("orbis:meeting-transcribe", audio, lang),
 					languages: () => ipcRenderer.invoke("orbis:meeting-languages"),
+					status: (status) => ipcRenderer.send("orbis:meeting-status", status),
+					takeCommand: () => ipcRenderer.invoke("orbis:meeting-take"),
+					detectCalls: () => ipcRenderer.invoke("orbis:meeting-detect"),
+					setDetectCalls: (on) => ipcRenderer.invoke("orbis:meeting-set-detect", on),
 					summarize: (transcript, lang) =>
 						ipcRenderer.invoke("orbis:meeting-summarize", transcript, lang),
 					onEvent: (listener) => {

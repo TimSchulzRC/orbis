@@ -46,6 +46,10 @@ jobs:
         # the Mac's ad-hoc signature uses no secret: also for pull requests (else the app does not start on Apple Silicon)
         env:
           CSC_FOR_PULL_REQUEST: true
+          # then Orbis's own certificate (scripts/sign-mac.cjs): permissions like Accessibility
+          # stay across updates. Missing for pull requests from forks: those stay ad hoc
+          ORBIS_MAC_CERT: ${{ secrets.ORBIS_MAC_CERT }}
+          ORBIS_MAC_CERT_PASSWORD: ${{ secrets.ORBIS_MAC_CERT_PASSWORD }}
       # the check is the build: a full artifact storage (it counts for the whole account) only
       # leaves this run without installers, as a warning
       - uses: actions/upload-artifact@v7
