@@ -135,16 +135,35 @@ test("language and tidying go to the desktop app; the shortcut is pressed, not p
 	await expect.element(page.getByText(/kein Apple Intelligence/)).toBeVisible();
 });
 
-test("the dictionary: words added, spellings split at commas, a row removed", async () => {
+test("the dictionary: a word added on its own, a wrong spelling only when wanted, a row removed", async () => {
 	push({ ...status, enabled: true, accessibility: true, microphone: true, state: "ready" });
-	await page.getByRole("button", { name: "Wort hinzufügen" }).click();
-	await page.getByRole("textbox", { name: "Wort" }).fill("Seeburger");
+	// one field: the word as it is spelled, then Enter
+	await page.getByRole("textbox", { name: "Wort hinzufügen" }).fill("Seeburger");
+	await userEnter();
+	expect(patches.at(-1)).toEqual({ words: [{ word: "Seeburger", heard: [] }] });
+	await expect.element(page.getByRole("textbox", { name: "Wort hinzufügen" })).toHaveValue("");
+	await expect
+		.element(page.getByRole("textbox", { name: "Wird erkannt als" }))
+		.not.toBeInTheDocument();
+
+	// the same word again stays one row
+	await page.getByRole("textbox", { name: "Wort hinzufügen" }).fill("seeburger");
+	await userEnter();
+	expect(patches).toHaveLength(1);
+	await expect
+		.element(page.getByRole("textbox", { name: "Wort", exact: true }))
+		.toHaveValue("Seeburger");
+
+	// what comes out instead, split at commas, only after asking for the field
+	await page.getByRole("button", { name: "Kommt falsch an?" }).click();
 	await page.getByRole("textbox", { name: "Wird erkannt als" }).fill("See Burger,  Seeburg ,");
-	await page.getByRole("textbox", { name: "Wird erkannt als" }).click();
 	await userEnter();
 	expect(patches.at(-1)).toEqual({
 		words: [{ word: "Seeburger", heard: ["See Burger", "Seeburg"] }],
 	});
+	await expect
+		.element(page.getByRole("button", { name: "Ersetzt: See Burger, Seeburg" }))
+		.toBeVisible();
 
 	// a word learned from a correction shows up, marked
 	push({
