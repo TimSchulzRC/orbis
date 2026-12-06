@@ -3,6 +3,7 @@
 import { detectLang, LANGS, type Lang, makeT, type T, type Values } from "@orbis/core/i18n";
 import { displayTitle, type Item } from "@orbis/core/model";
 import { useSyncExternalStore } from "react";
+import { desktop } from "./platform";
 import { KEYS } from "./ui/storage";
 
 const KEY = KEYS.lang;
@@ -15,6 +16,7 @@ let lang: Lang = stored() ?? detectLang(navigator.language);
 let t: T = makeT(lang);
 const listeners = new Set<() => void>();
 document.documentElement.lang = lang;
+desktop?.language(lang);
 
 export function getLang() {
 	return lang;
@@ -24,6 +26,7 @@ export function setLang(l: Lang) {
 	t = makeT(l);
 	localStorage.setItem(KEY, l);
 	document.documentElement.lang = l;
+	desktop?.language(l);
 	for (const f of listeners) f();
 }
 /** For use outside React (confirm dialogs, editor widgets). */
