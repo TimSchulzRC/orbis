@@ -43,10 +43,9 @@ export function launchAgent(label: string, program: string, bundleId: string): s
 }
 
 /**
- * The app's launch agent in `dir` (~/Library/LaunchAgents) for the program `program`. Every
- * installed Orbis (Orbis, Orbis Dev) has the same bundle id and so the same file: each counts it
- * as its own only while it starts that installation, so one does not turn off or take over the
- * other's.
+ * The app's launch agent in `dir` (~/Library/LaunchAgents) for the program `program`. Two copies
+ * of the same app (same bundle id) share the file: each counts it as its own only while it starts
+ * that copy, so one does not turn off or take over the other's.
  */
 export class LaunchAgent implements LoginItem {
 	private file: string;

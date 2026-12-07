@@ -3,7 +3,13 @@
 // with the Mac. The menu bar has most of it while dictation is on; both change the one set of
 // settings the desktop app keeps.
 
-import { type DictationWord, readWords, shortcutLabel } from "@orbis/core/dictation";
+import {
+	type DictationWord,
+	languageName,
+	languageNames,
+	readWords,
+	shortcutLabel,
+} from "@orbis/core/dictation";
 import { PlusIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../components/ui/button";
@@ -12,17 +18,13 @@ import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
 import { useT } from "../i18n";
 import { cn } from "../lib/utils";
-import { type DictationBridge, type DictationStatus, desktop } from "../platform";
+import {
+	type DictationBridge,
+	type DictationPatch,
+	type DictationStatus,
+	desktop,
+} from "../platform";
 import { SettingRow, SettingsGroup } from "../ui/SettingRows";
-
-/** A language's name in the app's language ("Deutsch (Deutschland)"). */
-function languageName(code: string, lang: string) {
-	try {
-		return new Intl.DisplayNames([lang], { type: "language" }).of(code) ?? code;
-	} catch {
-		return code;
-	}
-}
 
 function useDictation(bridge: DictationBridge) {
 	const [status, setStatus] = useState<DictationStatus | null>(null);
@@ -50,13 +52,8 @@ export function DictationSettings({ bridge }: { bridge: DictationBridge }) {
 	const { t, lang } = useT();
 	const { status: s, setStatus, languages } = useDictation(bridge);
 	if (!s) return null;
-	const set = (patch: Parameters<DictationBridge["set"]>[0]) =>
-		void bridge.set(patch).then(setStatus);
+	const set = (patch: DictationPatch) => void bridge.set(patch).then(setStatus);
 	const missing = s.enabled && (s.accessibility === false || s.microphone === false);
-	const names = languages
-		.map((tag) => ({ tag, name: languageName(tag, lang) }))
-		.sort((a, b) => a.name.localeCompare(b.name, lang));
-	const select = "tap-row rounded-md border border-line bg-bg px-2 py-1 text-sm";
 	const shortcut = shortcutLabel(s.shortcut, t);
 	const state = s.error
 		? t(`dictation.error.${s.error}`)
@@ -127,14 +124,14 @@ export function DictationSettings({ bridge }: { bridge: DictationBridge }) {
 						control={
 							<NativeSelect
 								aria-label={t("dictation.language")}
-								className={select}
+								className="tap-row rounded-md border border-line bg-bg px-2 py-1 text-sm"
 								onChange={(e) => set({ lang: e.target.value || null })}
 								value={s.lang ?? ""}
 							>
 								<option value="">
 									{t("dictation.languageApp", { name: languageName(lang, lang) })}
 								</option>
-								{names.map(({ tag, name }) => (
+								{languageNames(languages, lang).map(({ tag, name }) => (
 									<option key={tag} value={tag}>
 										{name}
 									</option>
@@ -281,64 +278,67 @@ function Dictionary({
 					<PlusIcon size={14} /> {t("dictation.add")}
 				</Button>
 			</div>
-			{rows.map((row, i) => (
-				// biome-ignore lint/suspicious/noArrayIndexKey: rows have no id; their word is being typed
-				<div className="space-y-1" key={i}>
-					<div className="group flex items-center gap-2">
-						<Input
-							aria-label={t("dictation.word")}
-							className="h-8 min-w-0 flex-1"
-							onBlur={() => save()}
-							onChange={(e) => edit(i, "word", e.target.value)}
-							onKeyDown={enter}
-							value={row.word}
-						/>
-						{/* a column of its own, so the words line up */}
-						<div className="flex w-52 shrink-0 items-center justify-end gap-2 text-xs text-muted-foreground">
-							{open !== i && (
-								// what it replaces; without any, only under the pointer (or the keyboard's focus)
-								<button
-									className={cn(
-										"min-w-0 truncate hover:text-foreground",
-										!splitHeard(row.heard).length &&
-											"opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
-									)}
-									onClick={() => setOpen(i)}
-									type="button"
-								>
-									{splitHeard(row.heard).length
-										? t("dictation.heardList", { heard: splitHeard(row.heard).join(", ") })
-										: t("dictation.heardAdd")}
-								</button>
-							)}
-							{row.learned && <span className="shrink-0">{t("dictation.learned")}</span>}
+			{rows.map((row, i) => {
+				const heard = splitHeard(row.heard);
+				return (
+					// biome-ignore lint/suspicious/noArrayIndexKey: rows have no id; their word is being typed
+					<div className="space-y-1" key={i}>
+						<div className="group flex items-center gap-2">
+							<Input
+								aria-label={t("dictation.word")}
+								className="h-8 min-w-0 flex-1"
+								onBlur={() => save()}
+								onChange={(e) => edit(i, "word", e.target.value)}
+								onKeyDown={enter}
+								value={row.word}
+							/>
+							{/* a column of its own, so the words line up */}
+							<div className="flex w-52 shrink-0 items-center justify-end gap-2 text-xs text-muted-foreground">
+								{open !== i && (
+									// what it replaces; without any, only under the pointer (or the keyboard's focus)
+									<button
+										className={cn(
+											"min-w-0 truncate hover:text-foreground",
+											!heard.length &&
+												"opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+										)}
+										onClick={() => setOpen(i)}
+										type="button"
+									>
+										{heard.length
+											? t("dictation.heardList", { heard: heard.join(", ") })
+											: t("dictation.heardAdd")}
+									</button>
+								)}
+								{row.learned && <span className="shrink-0">{t("dictation.learned")}</span>}
+							</div>
+							<Button
+								aria-label={t("dictation.removeWord", { word: row.word })}
+								className="w-8 px-0"
+								onClick={() => remove(i)}
+								variant="ghost"
+							>
+								<XIcon size={14} />
+							</Button>
 						</div>
-						<Button
-							aria-label={t("dictation.removeWord", { word: row.word })}
-							className="w-8 px-0"
-							onClick={() => remove(i)}
-							variant="ghost"
-						>
-							<XIcon size={14} />
-						</Button>
+						{open === i && (
+							<Input
+								aria-label={t("dictation.heard")}
+								autoFocus
+								className="h-8"
+								onBlur={() => {
+									setOpen(null);
+									save();
+								}}
+								onChange={(e) => edit(i, "heard", e.target.value)}
+								onKeyDown={enter}
+								placeholder={t("dictation.heardPlaceholder")}
+								value={row.heard}
+							/>
+						)}
 					</div>
-					{open === i && (
-						<Input
-							aria-label={t("dictation.heard")}
-							autoFocus
-							className="h-8"
-							onBlur={() => {
-								setOpen(null);
-								save();
-							}}
-							onChange={(e) => edit(i, "heard", e.target.value)}
-							onKeyDown={enter}
-							placeholder={t("dictation.heardPlaceholder")}
-							value={row.heard}
-						/>
-					)}
-				</div>
-			))}
+				);
+			})}
 		</div>
 	);
 }

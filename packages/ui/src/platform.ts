@@ -47,6 +47,9 @@ export interface DictationSettings {
 	clean: boolean;
 }
 
+/** A change to the settings, and whether Orbis starts with the Mac. */
+export type DictationPatch = Partial<DictationSettings> & { login?: boolean };
+
 export interface DictationStatus extends DictationSettings {
 	/** Orbis starts with the Mac, into the menu bar; null where it cannot (not an installed app). */
 	login: boolean | null;
@@ -68,7 +71,7 @@ export interface DictationStatus extends DictationSettings {
 /** Dictation in any app (apps/desktop/src/dictation.ts). */
 export interface DictationBridge {
 	status(): Promise<DictationStatus>;
-	set(patch: Partial<DictationSettings> & { login?: boolean }): Promise<DictationStatus>;
+	set(patch: DictationPatch): Promise<DictationStatus>;
 	/** The languages the speech recognition knows on this Mac ("de-DE", …). */
 	languages(): Promise<string[]>;
 	/** Asks macOS for the permissions and opens System Settings where the missing one is granted. */

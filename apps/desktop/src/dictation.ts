@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { createInterface } from "node:readline";
 import { DEFAULT_SHORTCUT, learnWord, readShortcut, readWords } from "@orbis/core/dictation";
-import type { DictationSettings, DictationStatus } from "@orbis/ui/platform";
+import type { DictationPatch, DictationSettings, DictationStatus } from "@orbis/ui/platform";
 
 /** macOS 26 (Darwin 25) brought SpeechAnalyzer and the on-device model. */
 export const dictationSupported = (platform: string, darwin: string) =>
@@ -81,10 +81,8 @@ const RESTARTS = 3;
 export class Dictation {
 	private settings: DictationSettings;
 	private proc: ChildProcess | null = null;
-	private live: Pick<
-		DictationStatus,
-		"accessibility" | "microphone" | "state" | "active" | "canClean" | "error" | "recording"
-	> = {
+	/** What the helper reports, next to the settings. */
+	private live: Omit<DictationStatus, keyof DictationSettings | "login"> = {
 		accessibility: null,
 		microphone: null,
 		state: "off",
@@ -131,7 +129,7 @@ export class Dictation {
 		if (this.available && this.settings.enabled) this.spawn();
 	}
 
-	set(patch: Partial<DictationSettings> & { login?: boolean }): DictationStatus {
+	set(patch: DictationPatch): DictationStatus {
 		const { login, ...rest } = patch;
 		const turnedOn = rest.enabled === true && !this.settings.enabled;
 		const next = { ...this.settings };

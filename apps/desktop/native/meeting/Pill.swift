@@ -59,8 +59,6 @@ final class Pill {
 		}
 	}
 
-	static func text(_ flash: Flash, ui: String) -> String { flash.text(ui: ui) }
-
 	/** The panel's width; the capsule sits in it. */
 	static let width: CGFloat = 380
 

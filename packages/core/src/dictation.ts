@@ -96,7 +96,6 @@ export function shortcutLabel(s: DictationShortcut, t: T): string {
 		.map((m) => SYMBOL[m])
 		.join("");
 	const modifier = MODIFIER_KEYS[s.key];
-	let key: string;
 	if (modifier) {
 		// modifiers together: either side counts, so none is named
 		if (s.mods.length) {
@@ -105,15 +104,31 @@ export function shortcutLabel(s: DictationShortcut, t: T): string {
 				.join("");
 			return modifier.mod === "fn" ? `fn ${all}` : all;
 		}
-		key =
-			modifier.mod === "fn"
-				? "fn"
-				: t(`dictation.side.${modifier.side}`, { key: SYMBOL[modifier.mod] });
-		return key;
+		return modifier.mod === "fn"
+			? "fn"
+			: t(`dictation.side.${modifier.side}`, { key: SYMBOL[modifier.mod] });
 	}
-	if (s.key === 49) key = t("dictation.space");
-	else key = NAMED[s.key] ?? (s.char?.trim() ? s.char.toUpperCase() : `#${s.key}`);
+	const key =
+		s.key === 49
+			? t("dictation.space")
+			: (NAMED[s.key] ?? (s.char?.trim() ? s.char.toUpperCase() : `#${s.key}`));
 	return key.length > 1 && mods ? `${mods} ${key}` : `${mods}${key}`;
+}
+
+/** A language's name in the app's language ("Deutsch (Deutschland)"). */
+export function languageName(tag: string, ui: string): string {
+	try {
+		return new Intl.DisplayNames([ui], { type: "language" }).of(tag) ?? tag;
+	} catch {
+		return tag;
+	}
+}
+
+/** The speech recognition's languages with their names, sorted by name. */
+export function languageNames(tags: string[], ui: string): { tag: string; name: string }[] {
+	return tags
+		.map((tag) => ({ tag, name: languageName(tag, ui) }))
+		.sort((a, b) => a.name.localeCompare(b.name, ui));
 }
 
 /** A shortcut from stored JSON, or null when it is none. */

@@ -118,6 +118,10 @@ enum Cleaner {
 		let content = spoken.filter { !fillers.contains($0) }
 		let corrected = corrections.contains { text.lowercased().contains($0) }
 		if Double(kept.count) < Double(content.count) * (corrected ? 0.5 : 0.85) { return nil }
+		// a "not" that goes turns the text around, however few words it is; a correction is no
+		// exception ("actually" may just be a word)
+		let negated = { (list: [String]) in list.filter { negations.contains($0) }.count }
+		if negated(kept) < negated(spoken) { return nil }
 		return out
 	}
 
@@ -125,6 +129,16 @@ enum Cleaner {
 	private static let fillers: Set<String> = [
 		"äh", "ähm", "öh", "öhm", "hm", "hmm", "mhm", "also", "ja", "halt", "quasi", "sozusagen",
 		"uh", "um", "uhm", "er", "erm", "like", "so", "well",
+	]
+
+	/**
+	 * Words that turn a sentence around: tidying never drops one. Not "nein" and "no": those
+	 * mostly start a correction ("Thursday, no, Friday"), which tidying shortens.
+	 */
+	private static let negations: Set<String> = [
+		"nicht", "kein", "keine", "keinen", "keinem", "keiner", "keines", "nie", "niemals", "nichts",
+		"not", "never", "nothing", "none",
+		"t",  // don't, isn't: `words` splits them at the apostrophe
 	]
 
 	/** What a speaker says to correct themselves: then the words before it may go. */

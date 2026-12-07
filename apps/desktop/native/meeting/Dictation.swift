@@ -244,7 +244,7 @@ final class Dictator {
 		keys.rejected = { [weak self] in
 			MainActor.assumeIsolated {
 				guard let self else { return }
-				self.pill.show(.message(Pill.text(.needsModifier, ui: self.config.ui)))
+				self.pill.show(.message(Pill.Flash.needsModifier.text(ui: self.config.ui)))
 			}
 		}
 		// the buttons are SwiftUI's, the menu AppKit's: their actions run on the main thread
@@ -258,7 +258,8 @@ final class Dictator {
 		pill.onLanguage = { [weak self] tag in MainActor.assumeIsolated { self?.pick(tag) } }
 		learner.learned = { [weak self] word, heard in
 			Out.send(["type": "learned", "word": word, "heard": heard])
-			guard let self else { return }
+			// not over a dictation that started meanwhile: the note would hide its pill
+			guard let self, self.phase == .idle else { return }
 			self.pill.note(word, ui: self.config.ui)
 		}
 		readCommands()
@@ -544,7 +545,7 @@ final class Dictator {
 			Out.send(["type": "shortcut", "cancelled": true])
 			return
 		}
-		pill.show(.message(Pill.text(.pressShortcut, ui: config.ui)))
+		pill.show(.message(Pill.Flash.pressShortcut.text(ui: config.ui)))
 		let end: (Shortcut?) -> Void = { [weak self] shortcut in
 			guard let self else { return }
 			self.recordTimer?.invalidate()
@@ -615,6 +616,14 @@ final class Dictator {
 		Out.send(["type": "state", "state": "listening"])
 		// the take after this one gets ready while this one listens
 		readyNext()
+		// no microphone: the dictation ends here rather than listen to nothing until the next tap
+		let started = running
+		Task {
+			guard await started?.value == nil, running == started else { return }
+			running = nil
+			pill.flash(.failed, ui: config.ui)
+			done()
+		}
 	}
 
 	private func finish() async {

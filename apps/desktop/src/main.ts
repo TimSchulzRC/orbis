@@ -7,6 +7,7 @@ import { release } from "node:os";
 import { join, normalize, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { LANGS, type Lang, makeT } from "@orbis/core/i18n";
+import type { DictationPatch } from "@orbis/ui/platform";
 import {
 	app,
 	BrowserWindow,
@@ -25,7 +26,7 @@ import { Dictation, dictationSupported, helperLanguages } from "./dictation";
 import { appBundle, install, replaceableApp } from "./install";
 import { FIRST_PORT, LocalServer } from "./local";
 import { HIDDEN, LaunchAgent } from "./login";
-import { type DictationPatch, trayMenu } from "./tray";
+import { trayMenu } from "./tray";
 import { pickUpdate, RELEASES, type Release, type Update } from "./updates";
 
 const SCHEME = "orbis";
@@ -99,15 +100,26 @@ let uiLang: Lang = (() => {
 	}
 })();
 
+const APP_ID = "app.orbis.desktop";
+/** The installed app's bundle id: Orbis Dev has one of its own, and so its own launch agent. */
+function bundleId(bundle: string): string {
+	try {
+		const plist = readFileSync(join(bundle, "Contents/Info.plist"), "utf8");
+		return /<key>CFBundleIdentifier<\/key>\s*<string>([^<]+)<\/string>/.exec(plist)?.[1] ?? APP_ID;
+	} catch {
+		return APP_ID;
+	}
+}
+
 /** Starting with the Mac: only an installed app (the launch agent starts its program). */
-const login =
-	mac && app.isPackaged && appBundle(process.execPath)
-		? new LaunchAgent(
-				join(app.getPath("home"), "Library/LaunchAgents"),
-				"app.orbis.desktop",
-				process.execPath,
-			)
-		: undefined;
+const bundle = mac && app.isPackaged ? appBundle(process.execPath) : null;
+const login = bundle
+	? new LaunchAgent(
+			join(app.getPath("home"), "Library/LaunchAgents"),
+			bundleId(bundle),
+			process.execPath,
+		)
+	: undefined;
 
 const dictation = new Dictation(helper, join(userData, "dictation.json"), {
 	available: dictationSupported(process.platform, release()) && existsSync(helper),
@@ -136,6 +148,8 @@ let languages: string[] = [];
 function updateTray() {
 	const s = dictation.status();
 	if (!mac || !dictation.available || !s.enabled) {
+		// turned off without a window: the Dock icon comes back, or nothing would show Orbis runs
+		if (tray) void app.dock?.show();
 		tray?.destroy();
 		tray = null;
 		return;
@@ -153,7 +167,7 @@ function updateTray() {
 	tray.setContextMenu(
 		Menu.buildFromTemplate(
 			trayMenu(s, languages, uiLang, makeT(uiLang), {
-				set: (patch: DictationPatch) => dictation.set(patch),
+				set: (patch) => dictation.set(patch),
 				grant: grantDictation,
 				toggle: () => dictation.toggle(),
 				record: () => dictation.recordShortcut(),
@@ -171,7 +185,8 @@ function updateTray() {
 }
 
 function showWindow() {
-	if (!win) return createWindow();
+	// the window only once the local server is there (the menu bar is there before it)
+	if (!win) return server.local ? createWindow() : undefined;
 	if (win.isMinimized()) win.restore();
 	win.show();
 	win.focus();

@@ -2,12 +2,10 @@
 // language above all, to switch it between two dictations), and the app itself. Built as a
 // template, so the tests can read it without Electron.
 
-import { shortcutLabel } from "@orbis/core/dictation";
+import { languageName, languageNames, shortcutLabel } from "@orbis/core/dictation";
 import type { T } from "@orbis/core/i18n";
-import type { DictationSettings, DictationStatus } from "@orbis/ui/platform";
+import type { DictationPatch, DictationStatus } from "@orbis/ui/platform";
 import type { MenuItemConstructorOptions } from "electron";
-
-export type DictationPatch = Partial<DictationSettings> & { login?: boolean };
 
 export interface TrayActions {
 	set(patch: DictationPatch): void;
@@ -20,15 +18,6 @@ export interface TrayActions {
 	settings(): void;
 	open(): void;
 	quit(): void;
-}
-
-/** A language's name in the app's language ("Deutsch (Deutschland)"). */
-export function languageName(tag: string, ui: string): string {
-	try {
-		return new Intl.DisplayNames([ui], { type: "language" }).of(tag) ?? tag;
-	} catch {
-		return tag;
-	}
 }
 
 /** What the first line says: the state, or what is missing. */
@@ -47,9 +36,6 @@ export function trayMenu(
 	t: T,
 	act: TrayActions,
 ): MenuItemConstructorOptions[] {
-	const names = languages
-		.map((tag) => ({ tag, name: languageName(tag, ui) }))
-		.sort((a, b) => a.name.localeCompare(b.name, ui));
 	const listening = s.state === "listening" || s.state === "processing";
 	const missing = s.accessibility === false || s.microphone === false;
 	return [
@@ -76,7 +62,7 @@ export function trayMenu(
 					click: () => act.set({ lang: null }),
 				},
 				{ type: "separator" },
-				...names.map(
+				...languageNames(languages, ui).map(
 					({ tag, name }): MenuItemConstructorOptions => ({
 						label: name,
 						type: "radio",
