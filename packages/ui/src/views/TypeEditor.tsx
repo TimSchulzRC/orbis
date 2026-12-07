@@ -146,10 +146,8 @@ export function TypeEditor({ item, onClose }: { item: Item; onClose: () => void 
 							<Button
 								aria-current={page === id ? "page" : undefined}
 								className={cn(
-									"tap-y flex min-w-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-hover max-md:flex-auto max-md:justify-center max-md:px-2 md:w-full",
-									page === id
-										? "bg-surface font-medium text-fg shadow-xs"
-										: "text-muted-foreground",
+									"tap-y flex min-w-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-hover hover:text-fg focus-visible:ring-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-focus max-md:flex-auto max-md:justify-center max-md:px-2 md:w-full",
+									page === id ? "bg-hover font-medium text-fg" : "text-muted-foreground",
 								)}
 								key={id}
 								onClick={() => go(id)}
