@@ -3,12 +3,30 @@
 // (local.ts). Further servers are connected in the app itself, like on the web.
 
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { release } from "node:os";
 import { join, normalize, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { app, BrowserWindow, ipcMain, nativeTheme, net, protocol, shell } from "electron";
+import { LANGS, type Lang, makeT } from "@orbis/core/i18n";
+import type { DictationPatch } from "@orbis/ui/platform";
+import {
+	app,
+	BrowserWindow,
+	clipboard,
+	ipcMain,
+	Menu,
+	nativeImage,
+	nativeTheme,
+	net,
+	protocol,
+	shell,
+	Tray,
+} from "electron";
 import { iconPath } from "../../server/src/icons";
-import { install, replaceableApp } from "./install";
+import { Dictation, dictationSupported, helperLanguages } from "./dictation";
+import { appBundle, install, replaceableApp } from "./install";
 import { FIRST_PORT, LocalServer } from "./local";
+import { HIDDEN, LaunchAgent } from "./login";
+import { trayMenu } from "./tray";
 import { pickUpdate, RELEASES, type Release, type Update } from "./updates";
 
 const SCHEME = "orbis";
@@ -34,6 +52,7 @@ protocol.registerSchemesAsPrivileged([
 if (!app.requestSingleInstanceLock()) app.quit();
 
 const userData = app.getPath("userData");
+const mac = process.platform === "darwin";
 /** The language of the first workspace's name (the app's own is chosen in its settings). */
 const lang = () => (app.getLocale().startsWith("de") ? "de" : "en");
 /** dist/ of apps/desktop, inside the packaged app's archive or not. */
@@ -63,6 +82,116 @@ const server = new LocalServer(
 	version === "dev" ? FIRST_PORT.dev : FIRST_PORT.release,
 );
 
+/** The Mac's helper next to the server (electron-builder.yml), in development from build/native. */
+const helper = app.isPackaged
+	? join(process.resourcesPath, "native", "orbis-meeting")
+	: join(app.getAppPath(), "build/native", `mac-${process.arch}`, "orbis-meeting");
+
+// ---------- dictation and the menu bar ----------
+
+/** The app's language as the page last said (orbis:language); the system's until then. */
+const prefsFile = join(userData, "desktop.json");
+let uiLang: Lang = (() => {
+	try {
+		const saved = JSON.parse(readFileSync(prefsFile, "utf8")).lang;
+		return LANGS.find((l) => l === saved) ?? lang();
+	} catch {
+		return lang();
+	}
+})();
+
+const APP_ID = "app.orbis.desktop";
+/** The installed app's bundle id: Orbis Dev has one of its own, and so its own launch agent. */
+function bundleId(bundle: string): string {
+	try {
+		const plist = readFileSync(join(bundle, "Contents/Info.plist"), "utf8");
+		return /<key>CFBundleIdentifier<\/key>\s*<string>([^<]+)<\/string>/.exec(plist)?.[1] ?? APP_ID;
+	} catch {
+		return APP_ID;
+	}
+}
+
+/** Starting with the Mac: only an installed app (the launch agent starts its program). */
+const bundle = mac && app.isPackaged ? appBundle(process.execPath) : null;
+const login = bundle
+	? new LaunchAgent(
+			join(app.getPath("home"), "Library/LaunchAgents"),
+			bundleId(bundle),
+			process.execPath,
+		)
+	: undefined;
+
+const dictation = new Dictation(helper, join(userData, "dictation.json"), {
+	available: dictationSupported(process.platform, release()) && existsSync(helper),
+	ui: () => uiLang,
+	login,
+	languages: () => helperLanguages(helper),
+	onStatus: (status) => {
+		win?.webContents.send("orbis:dictation", status);
+		updateTray();
+	},
+});
+
+/** Where System Settings grants what dictation lacks. */
+const PRIVACY = "x-apple.systempreferences:com.apple.preference.security?Privacy_";
+function grantDictation() {
+	const s = dictation.status();
+	// macOS asks itself for what it was never asked for (the microphone, the first time)
+	dictation.grant();
+	if (s.accessibility === false) void shell.openExternal(`${PRIVACY}Accessibility`);
+	else if (s.microphone === false) void shell.openExternal(`${PRIVACY}Microphone`);
+}
+
+/** The menu bar's icon while dictation is on (tray.ts). */
+let tray: Tray | null = null;
+let languages: string[] = [];
+function updateTray() {
+	const s = dictation.status();
+	if (!mac || !dictation.available || !s.enabled) {
+		// turned off without a window: the Dock icon comes back, or nothing would show Orbis runs
+		if (tray) void app.dock?.show();
+		tray?.destroy();
+		tray = null;
+		return;
+	}
+	if (!tray) {
+		// "Template": black and clear, macOS colours it for the menu bar (and takes the @2x)
+		tray = new Tray(nativeImage.createFromPath(join(here, "trayTemplate.png")));
+		tray.setToolTip("Orbis");
+		void dictation.languages().then((found) => {
+			languages = found;
+			updateTray();
+		});
+	}
+	const last = dictation.last;
+	tray.setContextMenu(
+		Menu.buildFromTemplate(
+			trayMenu(s, languages, uiLang, makeT(uiLang), {
+				set: (patch) => dictation.set(patch),
+				grant: grantDictation,
+				toggle: () => dictation.toggle(),
+				record: () => dictation.recordShortcut(),
+				settings: () => {
+					showWindow();
+					// the settings over Heute (SettingsRedirect in the page)
+					void win?.webContents.executeJavaScript(`location.hash = "#/settings"`);
+				},
+				copyLast: last ? () => clipboard.writeText(last) : undefined,
+				open: showWindow,
+				quit: () => app.quit(),
+			}),
+		),
+	);
+}
+
+function showWindow() {
+	// the window only once the local server is there (the menu bar is there before it)
+	if (!win) return server.local ? createWindow() : undefined;
+	if (win.isMinimized()) win.restore();
+	win.show();
+	win.focus();
+}
+
 /**
  * The app's files for orbis://app/<path>; every other path is the app itself (index.html).
  * /icon.svg & co. in the colour of this version's channel, like the server answers them.
@@ -91,7 +220,6 @@ let win: BrowserWindow | null = null;
 // no title bar: the app's top row is the window's (packages/ui: titlebar in styles.css). On a Mac
 // the traffic lights sit in it; elsewhere the window's buttons are drawn over its right end
 const TOP_ROW = 44;
-const mac = process.platform === "darwin";
 /** The page's background (packages/ui/src/theme.css) under the window's buttons, and their colour. */
 const overlay = () =>
 	nativeTheme.shouldUseDarkColors
@@ -102,6 +230,7 @@ nativeTheme.on("updated", () => {
 });
 
 function createWindow() {
+	if (mac) void app.dock?.show();
 	const bounds = readBounds();
 	win = new BrowserWindow({
 		...bounds,
@@ -194,28 +323,52 @@ ipcMain.handle("orbis:install", () => {
 	);
 	return installing;
 });
+// dictation (dictation.ts): only where the helper runs
+ipcMain.on("orbis:dictation-available", (e) => (e.returnValue = dictation.available));
+ipcMain.handle("orbis:dictation-status", () => dictation.status());
+ipcMain.handle("orbis:dictation-set", (_e, patch: DictationPatch) => dictation.set(patch));
+ipcMain.handle("orbis:dictation-languages", () => dictation.languages());
+ipcMain.on("orbis:dictation-grant", () => grantDictation());
+ipcMain.on("orbis:dictation-record", () => dictation.recordShortcut());
+// the app's language: the menu bar and the dictation's pill speak it
+ipcMain.on("orbis:language", (_e, choice: unknown) => {
+	const next = LANGS.find((l) => l === choice);
+	if (!next || next === uiLang) return;
+	uiLang = next;
+	writeFileSync(prefsFile, JSON.stringify({ lang: uiLang }));
+	dictation.languageChanged();
+	updateTray();
+});
 // the theme chosen in the app (system, light, dark): the window's buttons and menus follow it
 ipcMain.on("orbis:theme", (_e, choice: unknown) => {
 	if (choice === "system" || choice === "light" || choice === "dark")
 		nativeTheme.themeSource = choice;
 });
 
-app.on("second-instance", () => {
-	if (!win) return createWindow();
-	if (win.isMinimized()) win.restore();
-	win.focus();
-});
+app.on("second-instance", () => showWindow());
 
 app.on("window-all-closed", () => {
-	if (process.platform !== "darwin") app.quit();
+	if (!mac) app.quit();
+	// with dictation it lives on in the menu bar: no Dock icon without a window
+	else if (tray) app.dock?.hide();
 });
 app.on("activate", () => {
 	if (!win && server.local) createWindow();
 });
-app.on("will-quit", () => server.stop());
+app.on("will-quit", () => {
+	dictation.kill();
+	server.stop();
+});
+
+/** Started at login (login.ts) with dictation on: into the menu bar, without a window. */
+const hidden = process.argv.includes(HIDDEN) && dictation.available && dictation.status().enabled;
 
 app.whenReady().then(async () => {
 	if (mac && !app.isPackaged) app.dock?.setIcon(icon);
+	if (hidden) app.dock?.hide();
+	login?.refresh();
+	dictation.start();
+	updateTray();
 	// what the last update left (its DMG)
 	rmSync(updateDir, { recursive: true, force: true });
 	protocol.handle(SCHEME, serve);
@@ -227,5 +380,5 @@ app.whenReady().then(async () => {
 		app.exit(1);
 		return;
 	}
-	createWindow();
+	if (!hidden) createWindow();
 });
