@@ -19,7 +19,7 @@ export const WORKSPACE_RULES = "workspace-rules";
 
 /** The settings of the workspace, at its rules (the dialog renders a moment after opening). */
 function openWorkspaceRules(space: string) {
-	openSpaceSettings(space);
+	openSpaceSettings(space, "agents");
 	let tries = 20;
 	const find = () => {
 		const el = document.getElementById(WORKSPACE_RULES);

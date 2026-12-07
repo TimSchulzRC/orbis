@@ -15,19 +15,28 @@ import { appName } from "@orbis/core/release";
 import { resetInbox } from "@orbis/core/setup";
 import {
 	ArrowLeft,
+	Bot,
 	Check,
 	ChevronRight,
 	Copy,
 	Crown,
 	Eye,
 	EyeOff,
+	HardDrive,
 	KeyRound,
+	Layers,
 	Link2,
+	ListPlus,
+	type LucideIcon,
+	Mic,
 	Plus,
+	RefreshCw,
 	RotateCcw,
+	SlidersHorizontal,
 	Trash2,
 	UserMinus,
 	UserRound,
+	Users,
 	X,
 } from "lucide-react";
 import {
@@ -77,12 +86,7 @@ import {
 	useAccounts,
 } from "../accounts";
 import { Checkbox } from "../components/ui/checkbox";
-import {
-	DialogContent,
-	DialogHeader,
-	Dialog as DialogRoot,
-	DialogTitle,
-} from "../components/ui/dialog";
+import { DialogContent, Dialog as DialogRoot, DialogTitle } from "../components/ui/dialog";
 import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
 import { navigate, useOnChange, useRepo } from "../hooks";
@@ -106,9 +110,15 @@ import {
 import { SettingRow, SettingsGroup } from "../ui/SettingRows";
 import { NewSpaceDialog, SpaceScope, useServers } from "../ui/Spaces";
 import {
+	APP_SECTIONS,
+	type AppSection,
 	closeSettings,
-	openSettings,
+	openSettingsAt,
 	openSpaceSettings,
+	type Section,
+	SPACE_SECTIONS,
+	type SpaceSection,
+	showSection,
 	useSettingsOpen,
 } from "../ui/settings-open";
 import { ConnectServer, SignIn } from "./Account";
@@ -442,10 +452,13 @@ function InviteLinksGroup({ space, version }: { space: Space; version: number })
  * providers. The desktop app's own server has no account to show (the app made it); further
  * servers are connected here.
  */
+/** The servers with an account to show: the desktop app's own server has none (the app made it). */
+const useAccountServers = () => useServers().filter((g) => g.server || !desktop);
+
 function AccountGroup() {
 	const { t } = useT();
 	useAccounts();
-	const servers = useServers().filter((g) => g.server || !desktop);
+	const servers = useAccountServers();
 	const [deleting, setDeleting] = useState<{ server?: string } | null>(null);
 	const [changing, setChanging] = useState<{ server?: string } | null>(null);
 	const [connecting, setConnecting] = useState(false);
@@ -1069,15 +1082,80 @@ function Version() {
 /** Mounted once in the app. */
 export function SettingsHost() {
 	const open = useSettingsOpen();
-	return open ? <SettingsDialog onClose={closeSettings} space={open.space} /> : null;
+	return open ? (
+		<SettingsDialog onClose={closeSettings} section={open.section} space={open.space} />
+	) : null;
 }
 
-/** With `space`, that workspace's settings; a workspace that is gone (left, deleted) shows the app's. */
-function SettingsDialog({ space: id, onClose }: { space: string | null; onClose: () => void }) {
+const APP_ICONS: Record<AppSection, LucideIcon> = {
+	general: SlidersHorizontal,
+	dictation: Mic,
+	files: HardDrive,
+	account: UserRound,
+	workspaces: Layers,
+};
+const SPACE_ICONS: Record<SpaceSection, LucideIcon> = {
+	general: SlidersHorizontal,
+	members: Users,
+	capture: ListPlus,
+	agents: Bot,
+	sync: RefreshCw,
+};
+
+/** The app's sections this device has: dictation only in the desktop app on a Mac that can. */
+function useAppSections(): AppSection[] {
+	const account = useAccountServers().length > 0 || canConnect;
+	return APP_SECTIONS.filter(
+		(section) =>
+			(section !== "dictation" || !!desktop?.dictation) && (section !== "account" || account),
+	);
+}
+
+/** A workspace on this device alone has no members and no invites. */
+const spaceSections = (space: Space): SpaceSection[] =>
+	SPACE_SECTIONS.filter((section) => section !== "members" || !isLocal(space));
+
+/**
+ * Narrow, the row of sections scrolls sideways: the current one goes to the middle. By offsets, as
+ * the dialog still zooms in while it opens.
+ */
+const centre = (tab: HTMLElement | null) => {
+	const row = tab?.parentElement;
+	if (tab && row) row.scrollLeft = tab.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2;
+};
+
+/**
+ * Laid out like "Edit type": the sections on the left under the name of what they set (the app or
+ * a workspace, with the way back to the app's), the section's rows on the right. Narrow: the
+ * sections in a row above.
+ */
+function SettingsDialog({
+	space: id,
+	section: wanted,
+	onClose,
+}: {
+	space: string | null;
+	section?: Section;
+	onClose: () => void;
+}) {
 	const { t } = useT();
 	useAccounts(); // a workspace renamed or gone shows at once
 	const space = id ? spaceById(id) : undefined;
 	const previous = useRef<HTMLElement | null>(document.activeElement as HTMLElement);
+	const nav = useRef<HTMLElement>(null);
+	const appSections = useAppSections();
+	const sections: Section[] = space ? spaceSections(space) : appSections;
+	// a section this device or workspace lacks (dictation off the Mac, members alone): the first
+	const section = wanted && sections.includes(wanted) ? wanted : sections[0]!;
+	// each section starts scrolled to the top; the workspace's view stays (a new MCP token shows
+	// until the dialog closes)
+	const page = useRef<HTMLDivElement>(null);
+	useOnChange(section, () => {
+		if (page.current) page.current.scrollTop = 0;
+	});
+	const icons: Partial<Record<Section, LucideIcon>> = space ? SPACE_ICONS : APP_ICONS;
+	const label = (s: Section) => t(space ? `space.section.${s}` : `settings.section.${s}`);
+	const name = space ? space.name : t("nav.settings");
 	return (
 		<DialogRoot
 			onOpenChange={(open) => {
@@ -1087,45 +1165,92 @@ function SettingsDialog({ space: id, onClose }: { space: string | null; onClose:
 		>
 			<DialogContent
 				aria-describedby={undefined}
-				className="flex h-[min(46rem,88vh)] flex-col gap-0 overflow-hidden rounded-2xl bg-bg p-0 sm:max-w-2xl"
+				className="flex h-[min(46rem,88vh)] flex-col gap-0 overflow-hidden rounded-2xl bg-bg p-0 sm:max-w-4xl md:flex-row"
 				onCloseAutoFocus={(e) => {
 					e.preventDefault();
 					if (previous.current?.isConnected) previous.current.focus({ preventScroll: true });
 				}}
+				// the focus on the current section, not the first
+				onOpenAutoFocus={(e) => {
+					e.preventDefault();
+					nav.current?.querySelector<HTMLElement>("[aria-current=page]")?.focus();
+				}}
 				showCloseButton={false}
 			>
-				<DialogHeader className="flex-row items-center gap-2 border-b border-line px-5 py-3 text-left">
-					{space && (
-						<IconButton
-							className="-ml-2"
-							icon={ArrowLeft}
-							label={t("nav.settings")}
-							onClick={openSettings}
-						/>
-					)}
-					<DialogTitle className="min-w-0 flex-1 truncate text-base">
-						{space ? `${t("space.settings")} · ${space.name}` : t("nav.settings")}
-					</DialogTitle>
-					<IconButton icon={X} label={t("close")} onClick={onClose} />
-				</DialogHeader>
-				{/* a new key for each view, so it starts scrolled to the top */}
-				<div className="min-h-0 flex-1 overflow-y-auto px-5 py-5" key={space?.id ?? ""}>
-					{space ? (
-						<SpaceScope id={space.id}>
-							<SpaceSettings space={space} />
-						</SpaceScope>
-					) : (
-						<AppSettings />
-					)}
+				<nav
+					aria-label={t("settings.sections")}
+					className="flex shrink-0 flex-col border-b border-line bg-surface-2/50 md:w-56 md:border-b-0 md:border-r"
+					ref={nav}
+				>
+					<div className="flex h-12 shrink-0 items-center gap-2 px-4">
+						{space && (
+							<IconButton
+								className="-ml-2"
+								icon={ArrowLeft}
+								label={t("nav.settings")}
+								onClick={() => openSettingsAt("workspaces")}
+							/>
+						)}
+						<span className="min-w-0 flex-1 truncate font-semibold">{name}</span>
+					</div>
+					<div className="relative flex gap-0.5 overflow-x-auto px-2 pb-2 md:flex-col">
+						{sections.map((s) => {
+							const Icon = icons[s]!;
+							return (
+								<Button
+									aria-current={s === section ? "page" : undefined}
+									className={cn(
+										"tap-y flex min-w-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-hover max-md:flex-auto max-md:shrink-0 max-md:justify-center max-md:px-2 md:w-full",
+										s === section
+											? "bg-surface font-medium text-fg shadow-xs"
+											: "text-muted-foreground",
+									)}
+									key={s}
+									onClick={() => showSection(s)}
+									ref={s === section ? centre : undefined}
+									variant="plain"
+								>
+									<Icon className="shrink-0 max-sm:hidden" size={15} />
+									<span className="min-w-0 truncate md:flex-1">{label(s)}</span>
+								</Button>
+							);
+						})}
+					</div>
+				</nav>
+				<div className="flex min-h-0 min-w-0 flex-1 flex-col">
+					<div className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-5">
+						<DialogTitle className="flex min-w-0 flex-1 items-center gap-2 text-sm font-normal">
+							<span className="truncate text-muted-foreground">{name}</span>
+							<span className="text-faint">/</span>
+							<span className="truncate font-medium text-fg">{label(section)}</span>
+						</DialogTitle>
+						<IconButton icon={X} label={t("close")} onClick={onClose} />
+					</div>
+					{/* a new key for each workspace, so it starts scrolled to the top */}
+					<div className="min-h-0 flex-1 overflow-y-auto" key={space?.id ?? ""} ref={page}>
+						<div className="mx-auto max-w-2xl px-4 py-6 sm:px-6">
+							{space ? (
+								<SpaceScope id={space.id}>
+									<SpaceSettings section={section as SpaceSection} space={space} />
+								</SpaceScope>
+							) : (
+								<AppSettings section={section as AppSection} />
+							)}
+						</div>
+					</div>
 				</div>
 			</DialogContent>
 		</DialogRoot>
 	);
 }
 
-function AppSettings() {
+function AppSettings({ section }: { section: AppSection }) {
 	const { t, lang } = useT();
 	const theme = useTheme();
+	if (section === "dictation") return <DictationGroup />;
+	if (section === "files") return <DeviceFilesGroup />;
+	if (section === "account") return <AccountGroup />;
+	if (section === "workspaces") return <WorkspacesGroup />;
 	return (
 		<div className="space-y-7">
 			<SettingsGroup title={t("settings.general")}>
@@ -1157,34 +1282,34 @@ function AppSettings() {
 					title={t("settings.theme")}
 				/>
 			</SettingsGroup>
-			<DictationGroup />
-			<DeviceFilesGroup />
-			<AccountGroup />
-			<WorkspacesGroup />
 			<Version />
 		</div>
 	);
 }
 
-/** "#/settings": Heute with the settings open over it. */
-export function SettingsRedirect() {
+/** A section named in the address, if it is one of `sections`. */
+const sectionOf = <S extends Section>(sections: readonly S[], name?: string) =>
+	sections.find((section) => section === name);
+
+/** "#/settings" (or "#/settings/<section>"): Heute with the settings open over it. */
+export function SettingsRedirect({ section }: { section?: string }) {
 	useEffect(() => {
 		navigate("/", { replace: true });
-		openSettings();
-	}, []);
+		openSettingsAt(sectionOf(APP_SECTIONS, section));
+	}, [section]);
 	return null;
 }
 
-/** "#/w/<id>/settings": that workspace with its settings open over it. */
-export function SpaceSettingsRedirect({ space }: { space: string }) {
+/** "#/w/<id>/settings" (or ".../settings/<section>"): that workspace with its settings open over it. */
+export function SpaceSettingsRedirect({ space, section }: { space: string; section?: string }) {
 	useEffect(() => {
 		navigate("/", { space, replace: true });
-		openSpaceSettings(space);
-	}, [space]);
+		openSpaceSettings(space, sectionOf(SPACE_SECTIONS, section));
+	}, [space, section]);
 	return null;
 }
 
-function SpaceSettings({ space }: { space: Space }) {
+function SpaceSettings({ space, section }: { space: Space; section: SpaceSection }) {
 	const repo = useRepo();
 	const { t, lang } = useT();
 	// an MCP token is made on request (each is a new one, shown once)
@@ -1242,16 +1367,15 @@ function SpaceSettings({ space }: { space: Space }) {
 		repo.change(SETTINGS_ID, (doc) => setSettings(doc, { captureTypes: [id, ...without(id)] }));
 	const chosen = capture.filter((id) => ix.types.has(id));
 
-	return (
-		<div className="space-y-7">
-			<SpaceGroup space={space} />
-			{/* a workspace on this device alone has no members and no invites */}
-			{!isLocal(space) && <MembersGroup onRemoved={() => setRemoved((n) => n + 1)} space={space} />}
-			{space.role === "owner" && !isLocal(space) && (
-				<InviteLinksGroup space={space} version={removed} />
-			)}
-			<ExamplesGroup />
-
+	if (section === "members")
+		return (
+			<div className="space-y-7">
+				<MembersGroup onRemoved={() => setRemoved((n) => n + 1)} space={space} />
+				{space.role === "owner" && <InviteLinksGroup space={space} version={removed} />}
+			</div>
+		);
+	if (section === "capture")
+		return (
 			<SettingsGroup title={t("settings.capture")}>
 				<SettingRow hint={t("settings.captureHint")} title={t("settings.captureTypes")}>
 					<div className="flex flex-wrap gap-1.5">
@@ -1294,7 +1418,9 @@ function SpaceSettings({ space }: { space: Space }) {
 					/>
 				)}
 			</SettingsGroup>
-
+		);
+	if (section === "agents")
+		return (
 			<SettingsGroup title={t("settings.agent")}>
 				<SettingRow
 					control={
@@ -1357,7 +1483,9 @@ function SpaceSettings({ space }: { space: Space }) {
 					</SettingRow>
 				</div>
 			</SettingsGroup>
-
+		);
+	if (section === "sync")
+		return (
 			<SettingsGroup title={t("settings.sync")}>
 				<SettingRow
 					control={
@@ -1397,6 +1525,11 @@ function SpaceSettings({ space }: { space: Space }) {
 					</div>
 				</SettingRow>
 			</SettingsGroup>
+		);
+	return (
+		<div className="space-y-7">
+			<SpaceGroup space={space} />
+			<ExamplesGroup />
 		</div>
 	);
 }
