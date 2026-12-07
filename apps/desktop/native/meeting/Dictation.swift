@@ -608,12 +608,13 @@ final class Dictator {
 		phase = mode
 		pill.show(mode == .handsFree ? .handsFree : .listening)
 		if config.clean { Cleaner.prewarm(lang: config.lang) }
+		let uid = config.microphone
 		running = Task { [weak self] in
 			guard let take = await next.value else { return nil }
 			take.meter.onLevel = { [weak self] level in
 				DispatchQueue.main.async { MainActor.assumeIsolated { self?.pill.level(level) } }
 			}
-			let microphone = Microphone(uid: config.microphone)
+			let microphone = Microphone(uid: uid)
 			let relay = Relay(take)
 			let feeder = Feeder(target: take.format) { relay.feed($0) }
 			do {
