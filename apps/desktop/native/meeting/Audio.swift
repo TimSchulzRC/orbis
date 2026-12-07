@@ -1,5 +1,6 @@
-// Where the sound comes from: the microphone (AVAudioEngine). It hands its buffers to a Feeder,
-// which converts them into the format of its transcriber.
+// Where the sound comes from: a microphone (AVAudioEngine), the one picked or the Mac's own. It
+// hands its buffers to a Feeder, which converts them into the format of its transcriber. Which
+// microphones there are comes from Core Audio (InputDevices).
 
 import AVFoundation
 import CoreAudio
@@ -49,11 +50,98 @@ enum AudioError: Error {
 	case coreAudio(String, OSStatus)
 }
 
-/** The default microphone. Starts again on its own when the input changes (headphones plugged in). */
+/** The microphones connected to this Mac, by their Core Audio UID (stays the same across starts). */
+enum InputDevices {
+	struct Device {
+		let uid: String
+		let name: String
+		let isDefault: Bool
+	}
+
+	static func list() -> [Device] {
+		let fallback = defaultDevice()
+		return devices().compactMap { id in
+			guard hasInput(id), !isHidden(id), let uid = string(id, kAudioDevicePropertyDeviceUID)
+			else { return nil }
+			let name = string(id, kAudioObjectPropertyName) ?? uid
+			return Device(uid: uid, name: name, isDefault: id == fallback)
+		}
+	}
+
+	/** Calls `changed` on the main queue when a microphone comes or goes, or macOS takes another. */
+	static func watch(_ changed: @escaping () -> Void) {
+		for selector in [kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultInputDevice] {
+			var address = globalAddress(selector)
+			AudioObjectAddPropertyListenerBlock(
+				AudioObjectID(kAudioObjectSystemObject), &address, DispatchQueue.main
+			) { _, _ in changed() }
+		}
+	}
+
+	private static func globalAddress(
+		_ selector: AudioObjectPropertySelector,
+		scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal
+	) -> AudioObjectPropertyAddress {
+		AudioObjectPropertyAddress(
+			mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+	}
+
+	private static func devices() -> [AudioObjectID] {
+		let system = AudioObjectID(kAudioObjectSystemObject)
+		var address = globalAddress(kAudioHardwarePropertyDevices)
+		var size: UInt32 = 0
+		guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return [] }
+		var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+		guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &ids) == noErr else { return [] }
+		return ids
+	}
+
+	private static func defaultDevice() -> AudioObjectID? {
+		var address = globalAddress(kAudioHardwarePropertyDefaultInputDevice)
+		var id = AudioObjectID(kAudioObjectUnknown)
+		var size = UInt32(MemoryLayout<AudioObjectID>.size)
+		let status = AudioObjectGetPropertyData(
+			AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &id)
+		return status == noErr && id != kAudioObjectUnknown ? id : nil
+	}
+
+	/** It has an input stream: a microphone, not only speakers. */
+	private static func hasInput(_ id: AudioObjectID) -> Bool {
+		var address = globalAddress(kAudioDevicePropertyStreams, scope: kAudioObjectPropertyScopeInput)
+		var size: UInt32 = 0
+		return AudioObjectGetPropertyDataSize(id, &address, 0, nil, &size) == noErr && size > 0
+	}
+
+	private static func isHidden(_ id: AudioObjectID) -> Bool {
+		var address = globalAddress(kAudioDevicePropertyIsHidden)
+		var hidden: UInt32 = 0
+		var size = UInt32(MemoryLayout<UInt32>.size)
+		return AudioObjectGetPropertyData(id, &address, 0, nil, &size, &hidden) == noErr && hidden != 0
+	}
+
+	private static func string(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String? {
+		var address = globalAddress(selector)
+		var value: Unmanaged<CFString>?
+		var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+		guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value) == noErr, let value
+		else { return nil }
+		return value.takeRetainedValue() as String
+	}
+}
+
+/**
+ * A microphone: the one with `uid` while it is connected, otherwise the Mac's own. Starts again on
+ * its own when the input changes (headphones plugged in).
+ */
 final class Microphone {
 	private let engine = AVAudioEngine()
+	private let uid: String?
 	private var feeder: Feeder?
 	private var observer: NSObjectProtocol?
+
+	init(uid: String? = nil) {
+		self.uid = uid
+	}
 
 	func start(_ feeder: Feeder) throws {
 		self.feeder = feeder
@@ -73,6 +161,9 @@ final class Microphone {
 		// one that test speech is played into, instead of the room
 		if let uid = ProcessInfo.processInfo.environment["ORBIS_INPUT_DEVICE"] {
 			try use(uid, for: input)
+		} else if let uid {
+			// not connected (or gone since): the Mac's own
+			try? use(uid, for: input)
 		}
 		input.removeTap(onBus: 0)
 		let format = input.outputFormat(forBus: 0)

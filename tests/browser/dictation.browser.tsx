@@ -26,6 +26,8 @@ beforeEach(async () => {
 	status = {
 		enabled: false,
 		lang: null,
+		microphone: null,
+		microphones: [],
 		shortcut: { key: 63, mods: [] },
 		clean: true,
 		words: [],
@@ -33,7 +35,7 @@ beforeEach(async () => {
 		recording: false,
 		login: false,
 		accessibility: null,
-		microphone: null,
+		microphoneAllowed: null,
 		state: "off",
 		active: null,
 		canClean: null,
@@ -80,7 +82,13 @@ test("off: only the switch; on: the permission it lacks, then the settings", asy
 	await page.getByRole("switch", { name: "Diktieren in jeder App" }).click();
 	expect(patches).toEqual([{ enabled: true }]);
 	// what the helper reports: no Accessibility yet
-	push({ ...status, accessibility: false, microphone: true, state: "ready", active: "de-DE" });
+	push({
+		...status,
+		accessibility: false,
+		microphoneAllowed: true,
+		state: "ready",
+		active: "de-DE",
+	});
 	await expect
 		.element(page.getByText("Orbis braucht die Erlaubnis für Bedienungshilfen"))
 		.toBeVisible();
@@ -100,7 +108,7 @@ test("language and tidying go to the desktop app; the shortcut is pressed, not p
 		...status,
 		enabled: true,
 		accessibility: true,
-		microphone: true,
+		microphoneAllowed: true,
 		state: "ready",
 		canClean: true,
 	});
@@ -133,8 +141,34 @@ test("language and tidying go to the desktop app; the shortcut is pressed, not p
 	await expect.element(page.getByText(/kein Apple Intelligence/)).toBeVisible();
 });
 
+test("the microphone: the Mac's own or one connected; a picked one stays while unplugged", async () => {
+	push({
+		...status,
+		enabled: true,
+		accessibility: true,
+		microphoneAllowed: true,
+		state: "ready",
+		microphones: [
+			{ id: "BuiltIn", name: "MacBook Pro-Mikrofon", default: true },
+			{ id: "USB-1", name: "Yeti" },
+		],
+	});
+	const microphone = page.getByRole("combobox", { name: "Mikrofon" });
+	await expect.element(microphone).toHaveValue("");
+	const options = () => [...(microphone.element() as HTMLSelectElement).options].map((o) => o.text);
+	expect(options()).toEqual(["Wie der Mac (MacBook Pro-Mikrofon)", "MacBook Pro-Mikrofon", "Yeti"]);
+	await microphone.selectOptions("USB-1");
+	await microphone.selectOptions("");
+	expect(patches).toEqual([{ microphone: { id: "USB-1", name: "Yeti" } }, { microphone: null }]);
+
+	// the picked one unplugged: still picked, marked; the Mac's own without a name until known
+	push({ ...status, microphone: { id: "USB-1", name: "Yeti" }, microphones: [] });
+	await expect.element(microphone).toHaveValue("USB-1");
+	expect(options()).toEqual(["Wie der Mac", "Yeti (nicht verbunden)"]);
+});
+
 test("the dictionary: a word added on its own, a wrong spelling only when wanted, a row removed", async () => {
-	push({ ...status, enabled: true, accessibility: true, microphone: true, state: "ready" });
+	push({ ...status, enabled: true, accessibility: true, microphoneAllowed: true, state: "ready" });
 	// one field: the word as it is spelled, then Enter
 	await page.getByRole("textbox", { name: "Wort hinzufügen" }).fill("Seeburger");
 	await userEnter();

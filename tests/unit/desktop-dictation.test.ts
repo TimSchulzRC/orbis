@@ -44,6 +44,7 @@ languages)
   echo '{"type":"languages","languages":["de-DE","en-US",3]}' ;;
 dictate)
   echo '{"type":"permission","accessibility":false}'
+  echo '{"type":"microphones","microphones":[{"id":"BuiltIn","name":"MacBook Pro-Mikrofon","default":true},{"id":"USB-1","name":"Yeti"},{"name":"no id"}]}'
   while read line; do
     echo "$line" >> "${log}"
     case "$line" in
@@ -102,6 +103,7 @@ test("settings: defaults, and what is wrong in the file falls back to them", () 
 	expect(readDictationSettings(join(dir, "missing.json"))).toEqual({
 		enabled: false,
 		lang: null,
+		microphone: null,
 		shortcut: { key: 63, mods: [] },
 		clean: true,
 		words: [],
@@ -114,6 +116,7 @@ test("settings: defaults, and what is wrong in the file falls back to them", () 
 			enabled: true,
 			shortcut: "capsLock",
 			lang: "",
+			microphone: { id: "USB-1" },
 			clean: "yes",
 			words: [{ word: " Seeburger ", heard: ["See Burger", "seeburger", 3] }, { word: "" }, "x"],
 		}),
@@ -121,6 +124,8 @@ test("settings: defaults, and what is wrong in the file falls back to them", () 
 	expect(readDictationSettings(file)).toEqual({
 		enabled: true,
 		lang: null,
+		// without its name, the UID stands in for it
+		microphone: { id: "USB-1", name: "USB-1" },
 		shortcut: { key: 63, mods: [] },
 		clean: true,
 		words: [{ word: "Seeburger", heard: ["See Burger"] }],
@@ -151,6 +156,7 @@ test("turned on: the helper runs, is asked for permissions and gets the app's la
 	expect(sent[0]).toEqual({
 		type: "config",
 		lang: "de",
+		microphone: null,
 		shortcut: { key: 63, mods: [] },
 		clean: true,
 		words: [],
@@ -161,6 +167,17 @@ test("turned on: the helper runs, is asked for permissions and gets the app's la
 	// kept for the next start of the app
 	expect(readDictationSettings(file).enabled).toBe(true);
 	await until(() => d.status().accessibility === true);
+
+	// the microphones the helper reports; the one picked goes to it, and is kept with its name
+	expect(d.status().microphones).toEqual([
+		{ id: "BuiltIn", name: "MacBook Pro-Mikrofon", default: true },
+		{ id: "USB-1", name: "Yeti" },
+	]);
+	d.set({ microphone: { id: "USB-1", name: "Yeti" } });
+	expect(readDictationSettings(file).microphone).toEqual({ id: "USB-1", name: "Yeti" });
+	await until(() => readFileSync(log, "utf8").includes('"microphone":"USB-1"'));
+	d.set({ microphone: null });
+	expect(d.status().microphone).toBeNull();
 
 	// another language goes to the running helper
 	d.set({ lang: "en-US", words: [{ word: "Orbis", heard: ["Orbit"] }] });
@@ -255,11 +272,16 @@ test("the launch agent starts the app hidden; each installation keeps to its own
 	expect(existsSync(file)).toBe(false);
 });
 
-test("the menu bar: state, the missing permission, languages by name", () => {
+test("the menu bar: state, the missing permission, languages by name, microphones", () => {
 	const t = makeT("de");
 	const status: DictationStatus = {
 		enabled: true,
 		lang: "en-US",
+		microphone: { id: "AirPods", name: "AirPods Pro" },
+		microphones: [
+			{ id: "BuiltIn", name: "MacBook Pro-Mikrofon", default: true },
+			{ id: "USB-1", name: "Yeti" },
+		],
 		shortcut: { key: 63, mods: [] },
 		clean: true,
 		words: [],
@@ -267,7 +289,7 @@ test("the menu bar: state, the missing permission, languages by name", () => {
 		recording: false,
 		login: true,
 		accessibility: false,
-		microphone: true,
+		microphoneAllowed: true,
 		state: "ready",
 		active: "en-US",
 		canClean: true,
@@ -306,6 +328,25 @@ test("the menu bar: state, the missing permission, languages by name", () => {
 	expect(languages[3]?.checked).toBe(true);
 	languages[0]?.click?.();
 	expect(calls).toEqual([{ lang: null }]);
+
+	// the Mac's own (by its name), each one connected, the picked one while it is not
+	const microphones = (menu.find((m) => m.label === "Mikrofon")?.submenu ?? []) as Item[];
+	expect(microphones.map((m) => m.label)).toEqual([
+		"Wie der Mac (MacBook Pro-Mikrofon)",
+		undefined,
+		"MacBook Pro-Mikrofon",
+		"Yeti",
+		"AirPods Pro (nicht verbunden)",
+	]);
+	expect(microphones.filter((m) => m.checked).map((m) => m.label)).toEqual([
+		"AirPods Pro (nicht verbunden)",
+	]);
+	microphones[3]?.click?.();
+	microphones[0]?.click?.();
+	expect(calls.slice(1)).toEqual([
+		{ microphone: { id: "USB-1", name: "Yeti" } },
+		{ microphone: null },
+	]);
 });
 
 test("the helper's languages, and where dictation runs at all", async () => {

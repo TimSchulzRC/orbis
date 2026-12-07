@@ -3,9 +3,14 @@
 // (apps/desktop) it belongs to the server running on this device – its local workspaces work
 // without a network – and can connect to further servers.
 import type { User } from "@orbis/core/api";
-import type { DictationShortcut, DictationWord } from "@orbis/core/dictation";
+import type {
+	DictationMicrophone,
+	DictationShortcut,
+	DictationWord,
+	InputDevice,
+} from "@orbis/core/dictation";
 
-export type { DictationShortcut, DictationWord };
+export type { DictationMicrophone, DictationShortcut, DictationWord, InputDevice };
 
 /** What the desktop app's preload hands the page (apps/desktop/src/preload.ts). */
 export interface DesktopBridge {
@@ -37,6 +42,8 @@ export interface DictationSettings {
 	enabled: boolean;
 	/** A language of the speech recognition ("de-DE"); null: the app's language. */
 	lang: string | null;
+	/** The microphone it listens to while connected; null: the one macOS uses. */
+	microphone: DictationMicrophone | null;
 	/** The keys that dictate while held. */
 	shortcut: DictationShortcut;
 	/** Words the recognition writes this way. */
@@ -55,7 +62,10 @@ export interface DictationStatus extends DictationSettings {
 	login: boolean | null;
 	/** Whether Orbis may read the key and paste (Accessibility); null until known. */
 	accessibility: boolean | null;
-	microphone: boolean | null;
+	/** Whether Orbis may use the microphone; null until known. */
+	microphoneAllowed: boolean | null;
+	/** The microphones connected to the Mac now, as the helper last reported them. */
+	microphones: InputDevice[];
 	/** off: not enabled; starting: the helper loads; preparing: the speech model downloads. */
 	state: "off" | "starting" | "preparing" | "ready" | "listening" | "processing";
 	/** The language the helper recognizes ("de-DE"), once ready. */

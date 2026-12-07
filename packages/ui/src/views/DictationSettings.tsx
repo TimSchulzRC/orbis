@@ -1,5 +1,5 @@
 // Settings › Dictation, in the desktop app on a Mac that can (apps/desktop/src/dictation.ts): on
-// and off, the shortcut (pressed, not picked), the language, tidying, the dictionary, starting
+// and off, the shortcut (pressed, not picked), the language, the microphone, tidying, the dictionary, starting
 // with the Mac. The menu bar has most of it while dictation is on; both change the one set of
 // settings the desktop app keeps.
 
@@ -7,6 +7,7 @@ import {
 	type DictationWord,
 	languageName,
 	languageNames,
+	microphoneChoices,
 	readWords,
 	shortcutLabel,
 } from "@orbis/core/dictation";
@@ -53,8 +54,9 @@ export function DictationSettings({ bridge }: { bridge: DictationBridge }) {
 	const { status: s, setStatus, languages } = useDictation(bridge);
 	if (!s) return null;
 	const set = (patch: DictationPatch) => void bridge.set(patch).then(setStatus);
-	const missing = s.enabled && (s.accessibility === false || s.microphone === false);
+	const missing = s.enabled && (s.accessibility === false || s.microphoneAllowed === false);
 	const shortcut = shortcutLabel(s.shortcut, t);
+	const microphones = microphoneChoices(s.microphone, s.microphones, t);
 	const state = s.error
 		? t(`dictation.error.${s.error}`)
 		: t(`dictation.state.${s.state}`, { key: shortcut });
@@ -139,6 +141,30 @@ export function DictationSettings({ bridge }: { bridge: DictationBridge }) {
 						}
 						hint={t("dictation.languageHint")}
 						title={t("dictation.language")}
+					/>
+					<SettingRow
+						control={
+							<NativeSelect
+								aria-label={t("dictation.microphone")}
+								className="tap-row max-w-64 rounded-md border border-line bg-bg px-2 py-1 text-sm"
+								onChange={(e) =>
+									set({
+										microphone:
+											microphones.find((c) => c.microphone?.id === e.target.value)?.microphone ??
+											null,
+									})
+								}
+								value={s.microphone?.id ?? ""}
+							>
+								{microphones.map(({ microphone, label }) => (
+									<option key={microphone?.id ?? ""} value={microphone?.id ?? ""}>
+										{label}
+									</option>
+								))}
+							</NativeSelect>
+						}
+						hint={t("dictation.microphoneHint")}
+						title={t("dictation.microphone")}
 					/>
 					<SettingRow
 						control={

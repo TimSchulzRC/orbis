@@ -184,6 +184,8 @@ func loudness(_ buffer: AVAudioPCMBuffer) -> Float {
 /** What the desktop app sets (apps/desktop/src/dictation.ts). */
 struct DictationConfig {
 	var lang = "en"
+	/** The microphone's Core Audio UID; nil: the one macOS uses. */
+	var microphone: String?
 	var shortcut = Shortcut()
 	var clean = true
 	var vocabulary = Vocabulary()
@@ -256,6 +258,9 @@ final class Dictator {
 		}
 		pill.onCancel = { [weak self] in MainActor.assumeIsolated { _ = self?.escape() } }
 		pill.onLanguage = { [weak self] tag in MainActor.assumeIsolated { self?.pick(tag) } }
+		// the microphones to pick from, now and whenever one comes or goes
+		Self.reportMicrophones()
+		InputDevices.watch { Self.reportMicrophones() }
 		learner.learned = { [weak self] word, heard in
 			Out.send(["type": "learned", "word": word, "heard": heard])
 			// not over a dictation that started meanwhile: the note would hide its pill
@@ -263,6 +268,15 @@ final class Dictator {
 			self.pill.note(word, ui: self.config.ui)
 		}
 		readCommands()
+	}
+
+	private nonisolated static func reportMicrophones() {
+		let list = InputDevices.list().map { d -> [String: Any] in
+			var entry: [String: Any] = ["id": d.uid, "name": d.name]
+			if d.isDefault { entry["default"] = true }
+			return entry
+		}
+		Out.send(["type": "microphones", "microphones": list])
 	}
 
 	// ---------- what the app says (stdin, one JSON object per line) ----------
@@ -287,6 +301,7 @@ final class Dictator {
 		case "config":
 			var next = config
 			if let lang = c["lang"] as? String { next.lang = lang }
+			if c["microphone"] != nil { next.microphone = c["microphone"] as? String }
 			if let shortcut = Shortcut(json: c["shortcut"]) { next.shortcut = shortcut }
 			if let clean = c["clean"] as? Bool { next.clean = clean }
 			if c["words"] != nil { next.vocabulary = Vocabulary(json: c["words"]) }
@@ -593,12 +608,13 @@ final class Dictator {
 		phase = mode
 		pill.show(mode == .handsFree ? .handsFree : .listening)
 		if config.clean { Cleaner.prewarm(lang: config.lang) }
+		let uid = config.microphone
 		running = Task { [weak self] in
 			guard let take = await next.value else { return nil }
 			take.meter.onLevel = { [weak self] level in
 				DispatchQueue.main.async { MainActor.assumeIsolated { self?.pill.level(level) } }
 			}
-			let microphone = Microphone()
+			let microphone = Microphone(uid: uid)
 			let relay = Relay(take)
 			let feeder = Feeder(target: take.format) { relay.feed($0) }
 			do {
