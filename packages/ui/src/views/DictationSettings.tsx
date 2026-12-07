@@ -13,9 +13,9 @@ import {
 import { PlusIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../components/ui/button";
-import { Checkbox } from "../components/ui/checkbox";
 import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
+import { Switch } from "../components/ui/switch";
 import { useT } from "../i18n";
 import { cn } from "../lib/utils";
 import {
@@ -63,10 +63,9 @@ export function DictationSettings({ bridge }: { bridge: DictationBridge }) {
 		<SettingsGroup title={t("dictation.title")}>
 			<SettingRow
 				control={
-					<Checkbox
+					<Switch
 						aria-label={t("dictation.enable")}
 						checked={s.enabled}
-						className="size-4"
 						onCheckedChange={(on) => set({ enabled: on === true })}
 					/>
 				}
@@ -143,10 +142,9 @@ export function DictationSettings({ bridge }: { bridge: DictationBridge }) {
 					/>
 					<SettingRow
 						control={
-							<Checkbox
+							<Switch
 								aria-label={t("dictation.clean")}
 								checked={s.clean && s.canClean !== false}
-								className="size-4"
 								disabled={s.canClean === false}
 								onCheckedChange={(on) => set({ clean: on === true })}
 							/>
@@ -156,10 +154,9 @@ export function DictationSettings({ bridge }: { bridge: DictationBridge }) {
 					/>
 					<SettingRow
 						control={
-							<Checkbox
+							<Switch
 								aria-label={t("dictation.learn")}
 								checked={s.learn}
-								className="size-4"
 								onCheckedChange={(on) => set({ learn: on === true })}
 							/>
 						}
@@ -172,10 +169,9 @@ export function DictationSettings({ bridge }: { bridge: DictationBridge }) {
 					{s.login !== null && (
 						<SettingRow
 							control={
-								<Checkbox
+								<Switch
 									aria-label={t("dictation.login")}
 									checked={s.login}
-									className="size-4"
 									onCheckedChange={(on) => set({ login: on === true })}
 								/>
 							}

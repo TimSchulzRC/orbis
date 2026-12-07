@@ -74,12 +74,10 @@ beforeEach(async () => {
 afterEach(() => cleanup());
 
 test("off: only the switch; on: the permission it lacks, then the settings", async () => {
-	await expect
-		.element(page.getByRole("checkbox", { name: "Diktieren in jeder App" }))
-		.toBeVisible();
+	await expect.element(page.getByRole("switch", { name: "Diktieren in jeder App" })).toBeVisible();
 	expect(page.getByRole("button", { name: "Ändern …" }).query()).toBeNull();
 
-	await page.getByRole("checkbox", { name: "Diktieren in jeder App" }).click();
+	await page.getByRole("switch", { name: "Diktieren in jeder App" }).click();
 	expect(patches).toEqual([{ enabled: true }]);
 	// what the helper reports: no Accessibility yet
 	push({ ...status, accessibility: false, microphone: true, state: "ready", active: "de-DE" });
@@ -94,7 +92,7 @@ test("off: only the switch; on: the permission it lacks, then the settings", asy
 	await expect.element(page.getByRole("status")).toHaveTextContent("Bereit: fn halten");
 	expect(page.getByRole("button", { name: "Erlauben …" }).query()).toBeNull();
 	// it starts with the Mac (turned on with it)
-	await expect.element(page.getByRole("checkbox", { name: "Beim Anmelden starten" })).toBeChecked();
+	await expect.element(page.getByRole("switch", { name: "Beim Anmelden starten" })).toBeChecked();
 });
 
 test("language and tidying go to the desktop app; the shortcut is pressed, not picked", async () => {
@@ -117,7 +115,7 @@ test("language and tidying go to the desktop app; the shortcut is pressed, not p
 		"Französisch (Frankreich)",
 	]);
 	await language.selectOptions("en-US");
-	await page.getByRole("checkbox", { name: "Text glätten" }).click();
+	await page.getByRole("switch", { name: "Text glätten" }).click();
 	expect(patches).toEqual([{ lang: "en-US" }, { clean: false }]);
 
 	// "Change": the desktop app waits for the keys, then reports the new shortcut
@@ -131,7 +129,7 @@ test("language and tidying go to the desktop app; the shortcut is pressed, not p
 
 	// without Apple Intelligence for the language: tidying is off and says why
 	push({ ...status, canClean: false });
-	await expect.element(page.getByRole("checkbox", { name: "Text glätten" })).toBeDisabled();
+	await expect.element(page.getByRole("switch", { name: "Text glätten" })).toBeDisabled();
 	await expect.element(page.getByText(/kein Apple Intelligence/)).toBeVisible();
 });
 

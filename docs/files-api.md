@@ -12,7 +12,7 @@ The MCP `get` tool prints the exact URL for a file, and the MCP instructions nam
 
 `Authorization: Bearer <token>`, one of:
 
-- the workspace's MCP token (settings › "Connect an agent (MCP)", or `POST /api/workspaces/<id>/mcp-token`). It opens these file routes and `/mcp` of its own workspace, nothing else. Each member has one per workspace: a new one ends the previous one at once, `DELETE /api/workspaces/<id>/mcp-token` ends it without a new one.
+- the workspace's MCP token (workspace settings › Agents, or `POST /api/workspaces/<id>/mcp-token`). It opens these file routes and `/mcp` of its own workspace, nothing else. Each member has one per workspace: a new one ends the previous one at once, `DELETE /api/workspaces/<id>/mcp-token` ends it without a new one.
 - an app session token.
 
 The token's owner must still be a member of the workspace. A token never goes into the query string, and the server ignores one there. Requests without the header get no CORS headers, and cookies count for nothing. Without a valid token the answer is `401`; a session of someone who isn't a member gets `403`.

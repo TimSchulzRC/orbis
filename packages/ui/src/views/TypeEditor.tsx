@@ -57,6 +57,7 @@ import { Checkbox } from "../components/ui/checkbox";
 import { DialogContent, Dialog as DialogRoot, DialogTitle } from "../components/ui/dialog";
 import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
+import { Switch } from "../components/ui/switch";
 import { Textarea } from "../components/ui/textarea";
 import { navigate, useIndex, useRepo } from "../hooks";
 import { useT } from "../i18n";
@@ -406,10 +407,9 @@ function CapsPage({ item }: { item: Item }) {
 				/>
 				<SettingRow
 					control={
-						<Checkbox
+						<Switch
 							aria-label={t("caps.updates")}
 							checked={!!caps.updates}
-							className="size-4"
 							onCheckedChange={(c) => set("updates", c === true || null)}
 						/>
 					}
@@ -420,10 +420,9 @@ function CapsPage({ item }: { item: Item }) {
 			<SettingsGroup title={t("caps.newItems")}>
 				<SettingRow
 					control={
-						<Checkbox
+						<Switch
 							aria-label={t("caps.template")}
 							checked={!!caps.template}
-							className="size-4"
 							onCheckedChange={(c) => set("template", c === true ? { body: "" } : null)}
 						/>
 					}
@@ -745,10 +744,9 @@ function PropPage({ item, prop }: { item: Item; prop: PropDef }) {
 		/>
 	);
 	const check = (checked: boolean, onChange: (on: true | null) => void, label: string) => (
-		<Checkbox
+		<Switch
 			aria-label={label}
 			checked={checked}
-			className="size-4"
 			onCheckedChange={(c) => onChange(c === true || null)}
 		/>
 	);

@@ -116,7 +116,7 @@ try {
 	await settings(page).waitFor({ state: "hidden", timeout: 5000 });
 
 	// 2. a new workspace on a server: connect it first
-	await page.evaluate(() => (location.hash = "#/settings"));
+	await page.evaluate(() => (location.hash = "#/settings/workspaces"));
 	await page.getByRole("button", { name: "Neuer Workspace" }).click();
 	const dialog = page.getByRole("dialog");
 	const card = (name: RegExp) => dialog.getByRole("button", { name });
@@ -224,7 +224,7 @@ try {
 	expect(synced, "server workspace: the setup did not reach the server");
 
 	// a second one on the same server: no sign-in again
-	await page.evaluate(() => (location.hash = "#/settings"));
+	await page.evaluate(() => (location.hash = "#/settings/workspaces"));
 	await page.getByRole("button", { name: "Neuer Workspace" }).click();
 	await card(/^Auf einem Server/).click();
 	expect(
@@ -234,12 +234,13 @@ try {
 	await dialog.getByLabel("Name", { exact: true }).fill("Projekte");
 	await dialog.getByRole("button", { name: "Workspace anlegen" }).click();
 	expect(await opened(page, "Projekte"), "second server workspace: not opened");
-	await page.evaluate(() => (location.hash = "#/settings"));
+	await page.evaluate(() => (location.hash = "#/settings/workspaces"));
 	expect(
 		await visible(settings(page), "Projekte"),
 		"settings: the second server workspace is missing",
 	);
 	await shot(page, "5-settings-with-server");
+	await page.evaluate(() => (location.hash = "#/settings/account"));
 
 	// the password changed on the server, from here: the server takes the new one, this device stays signed in
 	await page.getByRole("button", { name: "Passwort ändern" }).click();
@@ -257,9 +258,11 @@ try {
 	});
 	expect(fresh.ok, `password: the server does not take the new one (${fresh.status})`);
 	await page.reload();
-	await page.evaluate(() => (location.hash = "#/settings"));
+	await page.evaluate(() => (location.hash = "#/settings/workspaces"));
+	expect(await visible(settings(page), "Projekte"), "password: the workspace is gone");
+	await page.evaluate(() => (location.hash = "#/settings/account"));
 	expect(
-		(await visible(settings(page), "Projekte")) &&
+		(await visible(settings(page), "tim@example.org")) &&
 			!(await visible(settings(page), /· abgemeldet/, 2000)),
 		"password: this device was signed out",
 	);
@@ -284,7 +287,7 @@ try {
 
 	// 4. a restart: the same account on this device, the same workspaces
 	({ app, page } = await launch());
-	await page.evaluate(() => (location.hash = "#/settings"));
+	await page.evaluate(() => (location.hash = "#/settings/workspaces"));
 	expect(await visible(settings(page), "Persönlich"), "restart: the local workspace is missing");
 	expect(await visible(settings(page), "Team"), "restart: the server workspace is missing");
 	await shot(page, "7-after-restart");
@@ -305,7 +308,7 @@ try {
 			remoteIds,
 		);
 	for (const id of remoteIds) await page.evaluate((id) => (location.hash = `#/w/${id}/`), id);
-	await page.evaluate(() => (location.hash = "#/settings"));
+	await page.evaluate(() => (location.hash = "#/settings/account"));
 	expect(
 		(await copies()).length > 0,
 		"sign-out: no copies of the server's workspaces to begin with",
@@ -314,7 +317,7 @@ try {
 		page.waitForEvent("load"),
 		page.getByRole("button", { name: "Abmelden" }).click(),
 	]);
-	await page.evaluate(() => (location.hash = "#/settings"));
+	await page.evaluate(() => (location.hash = "#/settings/workspaces"));
 	expect(
 		!(await visible(settings(page), "Team", 3000)),
 		"sign-out: the server workspace is still listed",
@@ -347,7 +350,7 @@ try {
 	)
 		await Bun.sleep(50);
 	const connect = async (email: string, password = "geheim12345") => {
-		await page.evaluate(() => (location.hash = "#/settings"));
+		await page.evaluate(() => (location.hash = "#/settings/account"));
 		await page.getByRole("button", { name: "Mit Server verbinden" }).click();
 		const box = page.getByRole("dialog");
 		await box.getByLabel("Adresse des Servers").fill(remoteUrl);
@@ -357,6 +360,7 @@ try {
 		await box.getByRole("button", { name: "Anmelden" }).click();
 	};
 	await connect("tim@example.org", "anders12345");
+	await page.evaluate(() => (location.hash = "#/settings/workspaces"));
 	expect(
 		await visible(settings(page), "Projekte"),
 		"connect again: the server's workspaces are missing",
@@ -366,8 +370,9 @@ try {
 	).find((w: { name: string }) => w.name === "Projekte")?.id;
 	await page.evaluate((id) => (location.hash = `#/w/${id}/`), projekte);
 	await Promise.all([page.waitForEvent("load"), connect("ada@example.org")]);
-	await page.evaluate(() => (location.hash = "#/settings"));
+	await page.evaluate(() => (location.hash = "#/settings/account"));
 	expect(await visible(settings(page), "ada@example.org"), "switch: the new account is not shown");
+	await page.evaluate(() => (location.hash = "#/settings/workspaces"));
 	expect(await visible(settings(page), "Team"), "switch: the new account's workspace is missing");
 	expect(
 		!(await visible(settings(page), "Projekte", 3000)),
@@ -390,7 +395,7 @@ try {
 	await page.getByLabel("Passwort").fill("geheim12345");
 	await shot(page, "9-first-start-existing");
 	await page.getByRole("button", { name: "Anmelden" }).click();
-	await page.evaluate(() => (location.hash = "#/settings"));
+	await page.evaluate(() => (location.hash = "#/settings/workspaces"));
 	expect(
 		await visible(page, "Team"),
 		"first start with an existing account: its workspace is missing",

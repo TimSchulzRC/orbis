@@ -566,7 +566,7 @@ async function firstWorkspace(browser: import("playwright").Browser, server: Ser
 		if (!shown) failures.push(`${label}: the diagram does not show`);
 	});
 	// the global settings list the workspaces; the examples are a workspace's own
-	await check(page, label, "/#/settings", errors, async (p) => {
+	await check(page, label, "/#/settings/workspaces", errors, async (p) => {
 		if (await p.getByRole("button", { name: "Beispiele entfernen …" }).count())
 			failures.push(`${label}: workspace settings in the global settings`);
 		// a workspace's settings open in the same dialog, with the way back
@@ -574,7 +574,7 @@ async function firstWorkspace(browser: import("playwright").Browser, server: Ser
 			.getByRole("dialog", { name: "Einstellungen" })
 			.getByRole("button", { name: /Persönlich/ })
 			.click();
-		const own = p.getByRole("dialog", { name: "Workspace-Einstellungen · Persönlich" });
+		const own = p.getByRole("dialog", { name: /^Persönlich/ });
 		if (
 			!(await own.waitFor({ timeout: 3000 }).then(
 				() => true,
@@ -879,7 +879,7 @@ async function membersOnSettings(browser: import("playwright").Browser, server: 
 	const errors: string[] = [];
 	watch(page, errors);
 	const label = "members";
-	await check(page, label, `/#/w/${ws}/settings`, errors, async (p) => {
+	await check(page, label, `/#/w/${ws}/settings/members`, errors, async (p) => {
 		const links = p.getByRole("list", { name: "Einladungslinks" }).getByRole("listitem");
 		await links.first().waitFor({ timeout: 5000 });
 		if ((await links.count()) !== 2)
@@ -979,7 +979,7 @@ async function deleteAccountOnSettings(browser: import("playwright").Browser, se
 	page.on("pageerror", (e) => errors.push(e.message));
 	await page.goto("/", { waitUntil: "load" });
 	await settle(page);
-	await check(page, "delete account", "/#/settings", errors, async (p) => {
+	await check(page, "delete account", "/#/settings/account", errors, async (p) => {
 		await p.getByRole("button", { name: "Konto endgültig löschen", exact: true }).click();
 		const dialog = p.getByRole("dialog", { name: "Konto endgültig löschen" });
 		await dialog.getByLabel("Passwort").fill("wrong");

@@ -214,10 +214,11 @@ function Main() {
 			case "trash":
 				return <TrashView />;
 			case "settings":
+				// "#/settings/<section>": at that section
 				return global || !route.space ? (
-					<SettingsRedirect />
+					<SettingsRedirect section={route.parts[1]} />
 				) : (
-					<SpaceSettingsRedirect space={route.space} />
+					<SpaceSettingsRedirect section={route.parts[1]} space={route.space} />
 				);
 			case "i":
 				return <ItemPage id={route.parts[1]!} isNew={route.query.get("new") === "1"} />;
