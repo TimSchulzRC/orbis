@@ -8,7 +8,14 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { createInterface } from "node:readline";
-import { DEFAULT_SHORTCUT, learnWord, readShortcut, readWords } from "@orbis/core/dictation";
+import {
+	DEFAULT_SHORTCUT,
+	learnWord,
+	readInputDevices,
+	readMicrophone,
+	readShortcut,
+	readWords,
+} from "@orbis/core/dictation";
 import type { DictationPatch, DictationSettings, DictationStatus } from "@orbis/ui/platform";
 
 /** macOS 26 (Darwin 25) brought SpeechAnalyzer and the on-device model. */
@@ -33,6 +40,7 @@ export function helperLanguages(helper: string): Promise<string[]> {
 export const DICTATION_DEFAULTS: DictationSettings = {
 	enabled: false,
 	lang: null,
+	microphone: null,
 	shortcut: DEFAULT_SHORTCUT,
 	clean: true,
 	words: [],
@@ -51,6 +59,7 @@ export function readDictationSettings(file: string): DictationSettings {
 	return {
 		enabled: typeof saved.enabled === "boolean" ? saved.enabled : d.enabled,
 		lang: typeof saved.lang === "string" && saved.lang ? saved.lang : d.lang,
+		microphone: readMicrophone(saved.microphone),
 		shortcut: readShortcut(saved.shortcut) ?? d.shortcut,
 		clean: typeof saved.clean === "boolean" ? saved.clean : d.clean,
 		words: readWords(saved.words),
@@ -73,6 +82,7 @@ type HelperEvent =
 	| { type: "shortcut"; key?: number; mods?: string[]; char?: string; cancelled?: boolean }
 	| { type: "learned"; word: string; heard: string }
 	| { type: "lang"; lang: string }
+	| { type: "microphones"; microphones: unknown }
 	| { type: "warning" | "error"; code: string; message?: string };
 
 /** Started again at most this often within a minute; then it stays off with an error. */
@@ -84,7 +94,8 @@ export class Dictation {
 	/** What the helper reports, next to the settings. */
 	private live: Omit<DictationStatus, keyof DictationSettings | "login"> = {
 		accessibility: null,
-		microphone: null,
+		microphoneAllowed: null,
+		microphones: [],
 		state: "off",
 		active: null,
 		canClean: null,
@@ -135,6 +146,7 @@ export class Dictation {
 		const next = { ...this.settings };
 		if (typeof rest.enabled === "boolean") next.enabled = rest.enabled;
 		if (rest.lang !== undefined) next.lang = rest.lang || null;
+		if (rest.microphone !== undefined) next.microphone = readMicrophone(rest.microphone);
 		if (rest.shortcut) next.shortcut = readShortcut(rest.shortcut) ?? next.shortcut;
 		if (typeof rest.clean === "boolean") next.clean = rest.clean;
 		if (rest.words) next.words = readWords(rest.words);
@@ -242,6 +254,7 @@ export class Dictation {
 		this.send({
 			type: "config",
 			lang: this.settings.lang ?? this.opts.ui(),
+			microphone: this.settings.microphone?.id ?? null,
 			shortcut: this.settings.shortcut,
 			clean: this.settings.clean,
 			words: this.settings.words,
@@ -260,7 +273,7 @@ export class Dictation {
 				this.live = {
 					...this.live,
 					accessibility: e.accessibility,
-					microphone: e.microphone ?? this.live.microphone,
+					microphoneAllowed: e.microphone ?? this.live.microphoneAllowed,
 				};
 				break;
 			case "preparing":
@@ -294,6 +307,9 @@ export class Dictation {
 				if (!this.settings.learn) return;
 				this.save({ ...this.settings, words: learnWord(this.settings.words, e.word, e.heard) });
 				this.configure();
+				break;
+			case "microphones":
+				this.live = { ...this.live, microphones: readInputDevices(e.microphones) };
 				break;
 			case "lang":
 				// picked in the pill: kept like one picked here

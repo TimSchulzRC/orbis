@@ -1,5 +1,6 @@
 // Dictation in any app (apps/desktop: the settings, native/meeting: the helper): the shortcut that
-// dictates while held, and the dictionary of words the speech recognition gets wrong otherwise.
+// dictates while held, the microphone, and the dictionary of words the speech recognition gets
+// wrong otherwise.
 // Here what both sides and the page share: the shapes, reading them tolerantly, and a shortcut as
 // the keys on the keyboard show it.
 
@@ -32,6 +33,59 @@ export interface DictationWord {
 	heard: string[];
 	/** Taken from a correction in the text (not typed into the dictionary). */
 	learned?: boolean;
+}
+
+/** A microphone the dictation listens to: its Core Audio UID, and its name when it was picked. */
+export interface DictationMicrophone {
+	id: string;
+	name: string;
+}
+
+/** A microphone connected now, as the helper reports it; `default`: the one macOS uses. */
+export interface InputDevice extends DictationMicrophone {
+	default?: boolean;
+}
+
+/** A picked microphone from stored JSON or the page; null: the one macOS uses. */
+export function readMicrophone(value: unknown): DictationMicrophone | null {
+	if (!value || typeof value !== "object") return null;
+	const { id, name } = value as Record<string, unknown>;
+	if (typeof id !== "string" || !id) return null;
+	return { id, name: typeof name === "string" && name ? name : id };
+}
+
+/** The microphones connected now, from what the helper reports; what is odd is left out. */
+export function readInputDevices(value: unknown): InputDevice[] {
+	if (!Array.isArray(value)) return [];
+	return value.flatMap((entry) => {
+		const mic = readMicrophone(entry);
+		if (!mic) return [];
+		return (entry as { default?: unknown }).default === true ? [{ ...mic, default: true }] : [mic];
+	});
+}
+
+/**
+ * What to pick from: the one macOS uses (null, with its name once known), every microphone
+ * connected, and the picked one also while it is not (unplugged headphones).
+ */
+export function microphoneChoices(
+	picked: DictationMicrophone | null,
+	connected: InputDevice[],
+	t: T,
+): { microphone: DictationMicrophone | null; label: string }[] {
+	const mac = connected.find((d) => d.default);
+	return [
+		{
+			microphone: null,
+			label: mac
+				? t("dictation.microphoneMac", { name: mac.name })
+				: t("dictation.microphoneMacPlain"),
+		},
+		...connected.map(({ id, name }) => ({ microphone: { id, name }, label: name })),
+		...(picked && !connected.some((d) => d.id === picked.id)
+			? [{ microphone: picked, label: t("dictation.microphoneGone", { name: picked.name }) }]
+			: []),
+	];
 }
 
 /** The modifier keys by key code: which one, and on which side. */

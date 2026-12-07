@@ -139,7 +139,7 @@ function grantDictation() {
 	// macOS asks itself for what it was never asked for (the microphone, the first time)
 	dictation.grant();
 	if (s.accessibility === false) void shell.openExternal(`${PRIVACY}Accessibility`);
-	else if (s.microphone === false) void shell.openExternal(`${PRIVACY}Microphone`);
+	else if (s.microphoneAllowed === false) void shell.openExternal(`${PRIVACY}Microphone`);
 }
 
 /** The menu bar's icon while dictation is on (tray.ts). */
