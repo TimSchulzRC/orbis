@@ -58,12 +58,14 @@ export function trayMenu(
 			? [{ label: t("dictation.copyLast"), click: act.copyLast } as MenuItemConstructorOptions]
 			: []),
 		{ type: "separator" },
+		// the picks are checkboxes, not radio items: a separator would split them into two radio
+		// groups, and Electron checks the first item of a group with none checked
 		{
 			label: t("dictation.language"),
 			submenu: [
 				{
 					label: t("dictation.languageApp", { name: languageName(ui, ui) }),
-					type: "radio",
+					type: "checkbox",
 					checked: s.lang === null,
 					click: () => act.set({ lang: null }),
 				},
@@ -71,7 +73,7 @@ export function trayMenu(
 				...languageNames(languages, ui).map(
 					({ tag, name }): MenuItemConstructorOptions => ({
 						label: name,
-						type: "radio",
+						type: "checkbox",
 						checked: s.lang === tag,
 						click: () => act.set({ lang: tag }),
 					}),
@@ -84,7 +86,7 @@ export function trayMenu(
 				({ microphone, label }): MenuItemConstructorOptions[] => {
 					const item: MenuItemConstructorOptions = {
 						label,
-						type: "radio",
+						type: "checkbox",
 						checked: s.microphone?.id === microphone?.id,
 						click: () => act.set({ microphone }),
 					};

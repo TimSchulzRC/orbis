@@ -68,11 +68,6 @@ enum InputDevices {
 		}
 	}
 
-	/** The device with `uid`, while it is connected. */
-	static func device(_ uid: String) -> AudioObjectID? {
-		devices().first { hasInput($0) && string($0, kAudioDevicePropertyDeviceUID) == uid }
-	}
-
 	/** Calls `changed` on the main queue when a microphone comes or goes, or macOS takes another. */
 	static func watch(_ changed: @escaping () -> Void) {
 		for selector in [kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultInputDevice] {
@@ -166,8 +161,9 @@ final class Microphone {
 		// one that test speech is played into, instead of the room
 		if let uid = ProcessInfo.processInfo.environment["ORBIS_INPUT_DEVICE"] {
 			try use(uid, for: input)
-		} else if let uid, InputDevices.device(uid) != nil {
-			try use(uid, for: input)
+		} else if let uid {
+			// not connected (or gone since): the Mac's own
+			try? use(uid, for: input)
 		}
 		input.removeTap(onBus: 0)
 		let format = input.outputFormat(forBus: 0)
