@@ -589,8 +589,8 @@ export const linkedProviders = () =>
 	call<{ providerId: string }[]>("/api/auth/list-accounts").then((l) => l.map((a) => a.providerId));
 
 export async function linkOAuth(provider: string) {
-	// the settings are a dialog: "#/settings" opens them again
-	sessionStorage.setItem(OAUTH_RETURN, "#/settings");
+	// the settings are a dialog: "#/settings/account" opens them again where the link shows
+	sessionStorage.setItem(OAUTH_RETURN, "#/settings/account");
 	const res = await call<{ url: string }>("/api/auth/link-social", {
 		body: { provider, callbackURL: "/?signin=linked", errorCallbackURL: "/?signin=linkFailed" },
 	});

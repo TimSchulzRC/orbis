@@ -1147,6 +1147,12 @@ function SettingsDialog({
 	const sections: Section[] = space ? spaceSections(space) : appSections;
 	// a section this device or workspace lacks (dictation off the Mac, members alone): the first
 	const section = wanted && sections.includes(wanted) ? wanted : sections[0]!;
+	// each section starts scrolled to the top; the workspace's view stays (a new MCP token shows
+	// until the dialog closes)
+	const page = useRef<HTMLDivElement>(null);
+	useOnChange(section, () => {
+		if (page.current) page.current.scrollTop = 0;
+	});
 	const icons: Partial<Record<Section, LucideIcon>> = space ? SPACE_ICONS : APP_ICONS;
 	const label = (s: Section) => t(space ? `space.section.${s}` : `settings.section.${s}`);
 	const name = space ? space.name : t("nav.settings");
@@ -1220,8 +1226,8 @@ function SettingsDialog({
 						</DialogTitle>
 						<IconButton icon={X} label={t("close")} onClick={onClose} />
 					</div>
-					{/* a new key for each section, so it starts scrolled to the top */}
-					<div className="min-h-0 flex-1 overflow-y-auto" key={`${space?.id ?? ""} ${section}`}>
+					{/* a new key for each workspace, so it starts scrolled to the top */}
+					<div className="min-h-0 flex-1 overflow-y-auto" key={space?.id ?? ""} ref={page}>
 						<div className="mx-auto max-w-2xl px-4 py-6 sm:px-6">
 							{space ? (
 								<SpaceScope id={space.id}>
