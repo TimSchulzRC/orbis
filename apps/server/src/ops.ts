@@ -1364,8 +1364,9 @@ export class Ops {
 		const writes: RelWrite[] = [];
 		for (const [x, on] of plans) {
 			const w = planRelation(ix, id, p, x, on);
-			// a sub-task goes along with its task, which is a value being removed too
-			if ("error" in w && w.error === "via" && !on && values.includes(w.via ?? "")) continue;
+			// a sub-task goes along with a task above it that is being removed too
+			if ("error" in w && w.error === "via" && ix.homePath(x).some((h) => values.includes(h)))
+				continue;
 			if ("error" in w) throw new OpError(this.relError(p, item, x, w));
 			writes.push(...w);
 		}

@@ -69,11 +69,12 @@ test("Tasks of a project: adding a task places it there, get lists them", () => 
 	expect(() => ops.update("Relaunch", { properties: { Tasks: "Website" } }, A)).toThrow(
 		'"Website" is not a Task.',
 	);
-	// emptying takes the tasks out; a sub-task goes along with its task
-	ops.create({ title: "Unterseite", type: "Task", parents: ["Seiten"] }, A);
+	// emptying takes the tasks out; a sub-task goes along with its task, also below a note in it
+	ops.create({ title: "Entwürfe", parents: ["Seiten"] }, A);
+	ops.create({ title: "Unterseite", type: "Task", parents: ["Entwürfe"] }, A);
 	ops.update("Relaunch", { properties: { Tasks: [] } }, A);
 	expect(placesOf("Seiten")).toEqual([]);
-	expect(placesOf("Unterseite")).toEqual(["Seiten"]);
+	expect(placesOf("Unterseite")).toEqual(["Entwürfe"]);
 });
 
 test("for an inbox entry the agent suggests the project as its place", () => {
