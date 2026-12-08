@@ -21,7 +21,6 @@ test("hovering the update button lists what the update brings", async () => {
 	Object.assign(repo.status, { online: true, synced: true });
 	let applied = 0;
 	setUpdate("ready", () => applied++, {
-		version: "0.0.1-nightly.20261208.1",
 		page: "https://example.org/releases/v0.0.1-nightly.20261208.1",
 		changes: [
 			{

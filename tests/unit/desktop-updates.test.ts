@@ -113,7 +113,7 @@ test("an update shows the changes of every release it skips, newest first, each 
 		withNotes("0.0.2-nightly.20261101.1", "installed already"),
 		withNotes("0.0.2-nightly.20261102.1", "first", "again"),
 		{ ...withNotes("0.0.2-nightly.20261102.2", "draft"), draft: true },
-		withNotes("0.0.2-nightly.20261103.1", "second", "again"),
+		withNotes("0.0.2-nightly.20261103.1", "second", "again", "second"),
 		withNotes("0.0.2-nightly.20261104.1", "beyond the update"),
 		withNotes("0.0.2", "stable"),
 	];

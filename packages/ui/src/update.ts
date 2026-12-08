@@ -14,7 +14,6 @@ const listeners = new Set<() => void>();
 
 /** What the update brings: known in the desktop app, from the release notes on GitHub. */
 export interface UpdateNotes {
-	version: string;
 	/** the release page */
 	page?: string;
 	/** newest release first */

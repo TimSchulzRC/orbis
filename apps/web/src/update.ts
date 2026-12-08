@@ -95,7 +95,6 @@ function initDesktopUpdates(app: DesktopBridge) {
 		// a check during the installation leaves it be
 		if (found && !installing)
 			setUpdate("ready", app.canInstall ? () => void install() : () => window.open(found.url), {
-				version: found.version,
 				page: found.page,
 				changes: found.changes,
 			});

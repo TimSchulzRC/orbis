@@ -161,8 +161,12 @@ export function changesSince(
 		)
 		.sort((a, b) => compareVersions(b.version, a.version));
 	for (const { r, version } of picked) {
-		const items = changeItems(r.body).filter((item) => !seen.has(item));
-		for (const item of items) seen.add(item);
+		const items: string[] = [];
+		for (const item of changeItems(r.body)) {
+			if (seen.has(item)) continue;
+			seen.add(item);
+			items.push(item);
+		}
 		if (items.length) out.push({ version, items });
 	}
 	return out;
