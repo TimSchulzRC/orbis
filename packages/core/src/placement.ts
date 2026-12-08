@@ -71,11 +71,16 @@ export function planAbove(
 	if ((target ?? undefined) === now) return {};
 	const home = id ? ix.home(id) : undefined;
 	const remove = now !== undefined && now === home ? now : undefined;
-	if (!target) return remove ? { remove } : { error: "via", via: home };
-	const to = ix.get(target);
-	if (!to || to.deleted || to.kind !== "note" || (of && to.type !== of)) return { error: "type" };
 	// what a place gives: itself if it fits, else the nearest fitting entry above it
 	const gives = (p: string) => (!of || ix.get(p)?.type === of ? p : ix.above(p, of));
+	if (!target) {
+		if (!remove) return { error: "via", via: home };
+		// another place of the entry in the same one would keep the value
+		const keeps = ix.parentsOf(id!).find((p) => p !== remove && gives(p) === now);
+		return keeps ? { error: "via", via: keeps } : { remove };
+	}
+	const to = ix.get(target);
+	if (!to || to.deleted || to.kind !== "note" || (of && to.type !== of)) return { error: "type" };
 	const placed = id ? ix.parentsOf(id).find((p) => gives(p) === target) : undefined;
 	if (!placed && id && ix.wouldCycle(id, target)) return { error: "cycle" };
 	return { home: placed ?? target, remove };

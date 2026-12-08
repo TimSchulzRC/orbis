@@ -141,6 +141,12 @@ describe("set by placing", () => {
 		setProject(m, parent, null);
 		expect(placesOf(m, parent)).toEqual({ home: undefined, all: [] });
 		expect(projectOf(m, sub)).toBeUndefined();
+		// a second place in the same project would keep it there
+		const notes = m.add({ title: "Notizen", parents: [alpha] });
+		const call = m.add({ title: "Anrufen", type: SYS.task, parents: [alpha] });
+		m.change(call, (d) => addParent(d, notes));
+		expect(setProject(m, call, null)).toEqual({ error: "via", via: notes });
+		expect(projectOf(m, call)).toBe("Alpha");
 	});
 
 	test("only an entry of the property's type, and none below the task", () => {

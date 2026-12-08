@@ -1365,7 +1365,12 @@ export class Ops {
 		for (const [x, on] of plans) {
 			const w = planRelation(ix, id, p, x, on);
 			// a sub-task goes along with a task above it that is being removed too
-			if ("error" in w && w.error === "via" && ix.homePath(x).some((h) => values.includes(h)))
+			if (
+				"error" in w &&
+				w.error === "via" &&
+				!on &&
+				ix.homePath(x).some((h) => values.includes(h))
+			)
 				continue;
 			if ("error" in w) throw new OpError(this.relError(p, item, x, w));
 			writes.push(...w);
