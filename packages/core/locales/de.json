@@ -183,7 +183,6 @@
 	"dictation.clearHistory": "Verlauf leeren",
 	"dictation.clearHistoryConfirm": "Verlauf leeren?",
 	"dictation.clearHistoryHint": "Alle Diktate im Verlauf werden von diesem Mac gelöscht.",
-	"dictation.copy": "Kopieren",
 	"dictation.copyLast": "Letztes Diktat kopieren",
 	"dictation.dictionary": "Wörterbuch",
 	"dictation.dictionaryHint": "Namen und Fachwörter, die sonst falsch ankommen. Schreib sie so, wie sie richtig geschrieben werden, die Erkennung hört dann auf sie. Kommt ein Wort trotzdem falsch an, trag beim Wort ein, was stattdessen dasteht. Orbis ersetzt es dann.",

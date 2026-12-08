@@ -183,7 +183,6 @@
 	"dictation.clearHistory": "Clear history",
 	"dictation.clearHistoryConfirm": "Clear the history?",
 	"dictation.clearHistoryHint": "Every dictation in the history is deleted from this Mac.",
-	"dictation.copy": "Copy",
 	"dictation.copyLast": "Copy last dictation",
 	"dictation.dictionary": "Dictionary",
 	"dictation.dictionaryHint": "Names and terms that otherwise come out wrong. Type them the way they are spelled, and recognition listens for them. If a word still comes out wrong, add what shows up instead next to it. Orbis then replaces it.",

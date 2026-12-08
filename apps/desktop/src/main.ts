@@ -172,27 +172,31 @@ function updateTray() {
 				grant: grantDictation,
 				toggle: () => dictation.toggle(),
 				record: () => dictation.recordShortcut(),
-				settings: (section) => {
-					showWindow();
-					// the settings over Heute (SettingsRedirect in the page)
-					void win?.webContents.executeJavaScript(
-						`location.hash = ${JSON.stringify(`#/settings/${section}`)}`,
-					);
-				},
+				// the settings over Heute (SettingsRedirect in the page)
+				settings: (section) => showWindow(`#/settings/${section}`),
 				copyLast: last ? () => clipboard.writeText(last) : undefined,
-				open: showWindow,
+				open: () => showWindow(),
 				quit: () => app.quit(),
 			}),
 		),
 	);
 }
 
-function showWindow() {
+/** A window asked for from the menu bar before the local server was there: opened once it is. */
+let wanted: string | null = null;
+
+/** The window, at `hash` ("#/settings/history") if given. */
+function showWindow(hash = "") {
 	// the window only once the local server is there (the menu bar is there before it)
-	if (!win) return server.local ? createWindow() : undefined;
+	if (!win) {
+		if (server.local) createWindow(hash);
+		else wanted = hash;
+		return;
+	}
 	if (win.isMinimized()) win.restore();
 	win.show();
 	win.focus();
+	if (hash) void win.webContents.executeJavaScript(`location.hash = ${JSON.stringify(hash)}`);
 }
 
 /**
@@ -232,7 +236,7 @@ nativeTheme.on("updated", () => {
 	if (win && !mac) win.setTitleBarOverlay(overlay());
 });
 
-function createWindow() {
+function createWindow(hash = "") {
 	if (mac) void app.dock?.show();
 	const bounds = readBounds();
 	win = new BrowserWindow({
@@ -281,7 +285,7 @@ function createWindow() {
 		e.preventDefault();
 		if (/^(https?|mailto):/.test(url)) void shell.openExternal(url);
 	});
-	void win.loadURL(DEV_URL ?? APP_URL);
+	void win.loadURL((DEV_URL ?? APP_URL) + hash);
 }
 
 // what the page asks for (preload.ts)
@@ -387,5 +391,5 @@ app.whenReady().then(async () => {
 		app.exit(1);
 		return;
 	}
-	if (!hidden) createWindow();
+	if (!hidden || wanted !== null) createWindow(wanted ?? "");
 });

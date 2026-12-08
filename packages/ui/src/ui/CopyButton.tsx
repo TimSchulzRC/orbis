@@ -5,7 +5,7 @@ import { useT } from "../i18n";
 import { IconButton } from "./primitives";
 
 /** navigator.clipboard exists only in a secure context; opened as http://<address>, the old way copies. */
-export function copyText(text: string) {
+function copyText(text: string) {
 	if (navigator.clipboard) return void navigator.clipboard.writeText(text);
 	const area = document.createElement("textarea");
 	area.value = text;
@@ -19,14 +19,14 @@ export function copyText(text: string) {
 
 const COPIED_MS = 1500;
 
-export function CopyButton({ text, label }: { text: string; label?: string }) {
+export function CopyButton({ text }: { text: string }) {
 	const { t } = useT();
 	const [copied, setCopied] = useState(false);
 	return (
 		<IconButton
 			icon={copied ? Check : Copy}
 			iconSize={14}
-			label={label ?? t("settings.copy")}
+			label={t("settings.copy")}
 			onClick={() => {
 				copyText(text);
 				setCopied(true);

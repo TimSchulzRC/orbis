@@ -301,7 +301,7 @@ export function DictationHistory({ bridge }: { bridge: DictationBridge }) {
 								</time>
 							</div>
 							<div className="flex shrink-0 items-center">
-								<CopyButton label={t("dictation.copy")} text={entry.text} />
+								<CopyButton text={entry.text} />
 								<IconButton
 									icon={XIcon}
 									iconSize={14}
