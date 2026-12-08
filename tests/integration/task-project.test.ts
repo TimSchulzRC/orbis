@@ -69,6 +69,11 @@ test("Tasks of a project: adding a task places it there, get lists them", () => 
 	expect(() => ops.update("Relaunch", { properties: { Tasks: "Website" } }, A)).toThrow(
 		'"Website" is not a Task.',
 	);
+	// emptying takes the tasks out; a sub-task goes along with its task
+	ops.create({ title: "Unterseite", type: "Task", parents: ["Seiten"] }, A);
+	ops.update("Relaunch", { properties: { Tasks: [] } }, A);
+	expect(placesOf("Seiten")).toEqual([]);
+	expect(placesOf("Unterseite")).toEqual(["Seiten"]);
 });
 
 test("for an inbox entry the agent suggests the project as its place", () => {
@@ -104,4 +109,19 @@ test("define a relation that follows the place, with and without an other side",
 	ops.updateType("Ticket", { change_properties: [{ property: "Kunde", other_side: null }] }, A);
 	expect(propOf("Projekt", "Tickets")).toBeUndefined();
 	ops.updateType("Ticket", { remove_properties: ["Kunde"] }, A);
+});
+
+test("a relation that follows another type loses its other side on the old one", () => {
+	ops.defineType(
+		{
+			name: "Ticket",
+			properties: [
+				{ name: "Kunde", kind: "relation", above: "Projekt", other_side: { name: "Tickets" } },
+			],
+		},
+		A,
+	);
+	ops.updateType("Ticket", { change_properties: [{ property: "Kunde", above: "Karte" }] }, A);
+	expect(propOf("Ticket", "Kunde")).toMatchObject({ above: "Karte" });
+	expect(propOf("Projekt", "Tickets")).toBeUndefined();
 });

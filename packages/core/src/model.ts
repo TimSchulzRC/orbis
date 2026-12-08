@@ -211,8 +211,11 @@ export const PERSONAL = "personal";
  *    keep their former names; an older app would drop times and lists on edit.
  * 4: stored names in English: kinds note, file, drawing; file types image, document, other;
  *    query fences ```query. An older app would write the old names, which this one no longer reads.
+ * 5: relations may follow the place (`above`) or be another relation's other side (`mirror`);
+ *    the built-in field "Above" is stored as `above`, no longer `project`. An older app would store
+ *    links in such relations that this one does not read, and write the old field key.
  */
-export const FORMAT = 4;
+export const FORMAT = 5;
 
 export interface SettingsRecord {
 	setupLang?: string;

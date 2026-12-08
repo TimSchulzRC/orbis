@@ -933,7 +933,8 @@ export class Store {
 	 */
 	feedMark(): number {
 		this.flush();
-		this.marked = Date.now() + 1;
+		// entries so far may carry the last mark itself (written in the same millisecond)
+		this.marked = Math.max(Date.now(), this.marked) + 1;
 		return this.marked;
 	}
 

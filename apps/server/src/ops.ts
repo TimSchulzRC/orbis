@@ -1357,12 +1357,15 @@ export class Ops {
 	private setRelations(id: string, p: PropDef, ids: string[], origin: string, fresh?: string) {
 		const ix = this.store.index();
 		const item = ix.get(id)!;
+		const values = ix.relValues(item, p);
 		const plans = ids.length
 			? (p.multiple ? ids : ids.slice(0, 1)).map((x) => [x, true] as const)
-			: ix.relValues(item, p).map((x) => [x, false] as const);
+			: values.map((x) => [x, false] as const);
 		const writes: RelWrite[] = [];
 		for (const [x, on] of plans) {
 			const w = planRelation(ix, id, p, x, on);
+			// a sub-task goes along with its task, which is a value being removed too
+			if ("error" in w && w.error === "via" && !on && values.includes(w.via ?? "")) continue;
 			if ("error" in w) throw new OpError(this.relError(p, item, x, w));
 			writes.push(...w);
 		}
@@ -2010,6 +2013,9 @@ export class Ops {
 			const cur = find(p.property);
 			const now = this.ix.types.get(t.id)!.schema.properties.find((x) => x.id === cur.id);
 			if (now) followKindChange(this.writer(origin), this.ix, t.id, cur, now);
+			// following another type takes the other side away from the old one, as in the editor
+			if (now?.above && mirrorsOf(this.ix, t.id, cur.id).some((m) => m.type !== now.above))
+				setMirror(this.writer(origin), this.ix, t.id, cur.id, null, this.store.lang());
 		}
 		if (input.name && input.name !== s.name)
 			followTypeRename(this.writer(origin), this.ix, s.name, input.name);

@@ -171,6 +171,8 @@ test("activity since a cursor in the same millisecond: nothing twice, nothing lo
 		const next = (await tool("activity", { since: cursor })).text;
 		expect(next).toStartWith("1 change(s)");
 		expect(next).toContain("+three");
+		const after = /cursor: (\d+-\d+)/.exec(next)![1]!;
+		expect((await tool("activity", { since: after })).text).toStartWith("0 change(s)");
 	} finally {
 		clock.mockRestore();
 	}

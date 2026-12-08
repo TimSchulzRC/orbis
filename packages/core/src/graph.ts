@@ -515,7 +515,8 @@ export class Index {
 		const waiting: string[] = [];
 		for (const p of blockingProps(this.schemaOf(item))) {
 			if (p.kind === "relation") {
-				for (const x of this.items(this.relValues(item, p)))
+				// a symmetric one blocks only the entry that holds the link
+				for (const x of this.items(this.relValues(item, { ...p, symmetric: false })))
 					if (!isDone(x, this.schemaOf(x)) && !by.includes(x)) by.push(x);
 			} else {
 				const w = item.props[p.id];
