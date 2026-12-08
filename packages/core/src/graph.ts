@@ -267,9 +267,9 @@ export class Index {
 		return this._cycleEdges!.filter((e) => e.child === id).map((e) => e.parent);
 	}
 
-	/** Effective home: the stored one if still a parent, else the oldest remaining parent. */
-	home(id: string): string | undefined {
-		const parents = this.parentsOf(id);
+	/** Effective home: the stored one if still a parent, else the oldest remaining parent; `without` that one. */
+	home(id: string, without?: string): string | undefined {
+		const parents = this.parentsOf(id).filter((p) => p !== without);
 		if (!parents.length) return undefined;
 		const item = this.byId.get(id)!;
 		if (item.home && parents.includes(item.home)) return item.home;

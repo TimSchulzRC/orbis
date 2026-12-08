@@ -75,9 +75,9 @@ export function planAbove(
 	const gives = (p: string) => (!of || ix.get(p)?.type === of ? p : ix.above(p, of));
 	if (!target) {
 		if (!remove) return { error: "via", via: home };
-		// another place of the entry in the same one would keep the value
-		const keeps = ix.parentsOf(id!).find((p) => p !== remove && gives(p) === now);
-		return keeps ? { error: "via", via: keeps } : { remove };
+		// the place that becomes the home may lie in the same one: then the value stays
+		const next = id ? ix.home(id, remove) : undefined;
+		return next && gives(next) === now ? { error: "via", via: next } : { remove };
 	}
 	const to = ix.get(target);
 	if (!to || to.deleted || to.kind !== "note" || (of && to.type !== of)) return { error: "type" };

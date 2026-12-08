@@ -13,6 +13,7 @@ import {
 	type TypeSchema,
 	type Value,
 } from "@orbis/core/model";
+import { planAbove } from "@orbis/core/placement";
 import { matches, parseQuery } from "@orbis/core/query";
 import {
 	defaultOption,
@@ -468,13 +469,15 @@ function RelationField({
 			: source?.above
 				? !ix.wouldCycle(x.id, item.id)
 				: true;
-	// a value from a place further up comes through another entry and can't be removed here
-	const via = (id: string) =>
-		prop.above && ix.home(item.id) !== id
-			? ix.home(item.id)
-			: source?.above && ix.home(id) !== item.id
-				? ix.home(id)
-				: undefined;
+	// a value that comes through another place can't be removed here (planAbove names that place)
+	const via = (id: string) => {
+		const plan = prop.above
+			? planAbove(ix, item.id, prop.above, null)
+			: source?.above
+				? planAbove(ix, id, source.above, null)
+				: {};
+		return "error" in plan ? plan.via : undefined;
+	};
 	const set = (id: string, on: boolean) => {
 		repo.setRelation(item.id, prop, id, on);
 		setPicking(false);

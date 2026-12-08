@@ -147,6 +147,15 @@ describe("set by placing", () => {
 		m.change(call, (d) => addParent(d, notes));
 		expect(setProject(m, call, null)).toEqual({ error: "via", via: notes });
 		expect(projectOf(m, call)).toBe("Alpha");
+		// what counts is the place that becomes the home, here the older one outside
+		const outside = m.add({ title: "Woanders" });
+		const mail = m.add({ title: "Mail", type: SYS.task, parents: [alpha] });
+		m.change(mail, (d) => {
+			addParent(d, outside, undefined, 1);
+			addParent(d, notes, undefined, 2);
+		});
+		expect("error" in setProject(m, mail, null)).toBe(false);
+		expect(projectOf(m, mail)).toBeUndefined();
 	});
 
 	test("only an entry of the property's type, and none below the task", () => {

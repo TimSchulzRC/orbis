@@ -75,6 +75,19 @@ test("a sub-task names the task its project comes through and offers no x", asyn
 		.not.toBeInTheDocument();
 });
 
+test("a task also placed in a note of its project names that note and offers no x", async () => {
+	const repo = await workspace(false);
+	const relaunch = repo.create({ title: "Relaunch", type: SYS.project });
+	const notes = repo.create({ title: "Notizen", parents: [relaunch] });
+	const task = repo.create({ title: "Anrufen", type: SYS.task, parents: [relaunch, notes] });
+	await expect.poll(() => repo.index().home(task)).toBe(relaunch);
+	await render(<Host id={task} />);
+	await expect.element(page.getByText("über Notizen")).toBeVisible();
+	await expect
+		.element(page.getByRole("button", { name: /aus Projekt entfernen/ }))
+		.not.toBeInTheDocument();
+});
+
 test("dragged into another Projekt group, a task moves to that project", async () => {
 	const repo = await workspace(false);
 	const relaunch = repo.create({ title: "Relaunch", type: SYS.project });
