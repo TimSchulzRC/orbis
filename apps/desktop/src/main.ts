@@ -27,7 +27,7 @@ import { appBundle, install, replaceableApp } from "./install";
 import { FIRST_PORT, LocalServer } from "./local";
 import { HIDDEN, LaunchAgent } from "./login";
 import { trayMenu } from "./tray";
-import { pickUpdate, RELEASES, type Release, type Update } from "./updates";
+import { changesSince, pickUpdate, RELEASES, type Release, type Update } from "./updates";
 
 const SCHEME = "orbis";
 /** The app's pages: their origin is orbis://app, which every Orbis server lets call its API. */
@@ -297,12 +297,14 @@ ipcMain.handle("orbis:update", async () => {
 	if (version === "dev") return null;
 	const res = await net.fetch(RELEASES, { headers: { accept: "application/vnd.github+json" } });
 	if (!res.ok) throw new Error(`GitHub: ${res.status}`);
-	found = pickUpdate((await res.json()) as Release[], version, {
+	const releases = (await res.json()) as Release[];
+	found = pickUpdate(releases, version, {
 		platform: process.platform,
 		arch: process.arch,
 		appImage: !!process.env.APPIMAGE,
 	});
-	return found;
+	// what it brings, shown on hovering the update button
+	return found && { ...found, changes: changesSince(releases, version, found.version) };
 });
 // the app installs the update itself, then starts again (install.ts): on a Mac, when it may
 // replace its .app; elsewhere the page opens the installer in the browser

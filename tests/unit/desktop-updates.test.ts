@@ -1,6 +1,8 @@
 // The desktop app's updates: the newest release of its own channel with an installer for this system.
 import { expect, test } from "bun:test";
 import {
+	changeItems,
+	changesSince,
 	compareVersions,
 	isInstallerFor,
 	pickUpdate,
@@ -70,4 +72,57 @@ test("a nightly looks for the newest nightly, a stable build for the newest stab
 	expect(pickUpdate(releases, "0.0.1", mac)?.version).toBe("0.0.2");
 	expect(pickUpdate(releases, "0.0.2", mac)).toBeNull();
 	expect(pickUpdate(releases, "dev", mac)).toBeNull();
+});
+
+// the notes GitHub generates for a release (release.yml: --generate-notes)
+const notes = (...points: string[]) =>
+	[
+		"## What's Changed",
+		...points.map((p, i) => `* ${p} in https://github.com/o/r/pull/${i + 1}`),
+		"",
+		"## New Contributors",
+		"* @someone made their first contribution in https://github.com/o/r/pull/9",
+		"",
+		"",
+		"**Full Changelog**: https://github.com/o/r/compare/a...b",
+	].join("\n");
+
+test("the changes of a release: one point per pull request, without Dependabot", () => {
+	expect(
+		changeItems(
+			notes(
+				"Bump the dependencies group with 21 updates by @dependabot[bot]",
+				"Graph opens again, select all and type replaces everything by @TimSchulzRC",
+				"⌘, opens the settings by @someone",
+			).replace("\n", "\r\n"),
+		),
+	).toEqual([
+		"Graph opens again, select all and type replaces everything",
+		"⌘, opens the settings",
+	]);
+	expect(changeItems("Built by hand.")).toEqual([]);
+	expect(changeItems(null)).toEqual([]);
+});
+
+test("an update shows the changes of every release it skips, newest first, each once", () => {
+	const withNotes = (v: string, ...points: string[]): Release => ({
+		...release(v),
+		body: notes(...points.map((p) => `${p} by @me`)),
+	});
+	const releases = [
+		withNotes("0.0.2-nightly.20261101.1", "installed already"),
+		withNotes("0.0.2-nightly.20261102.1", "first", "again"),
+		{ ...withNotes("0.0.2-nightly.20261102.2", "draft"), draft: true },
+		withNotes("0.0.2-nightly.20261103.1", "second", "again"),
+		withNotes("0.0.2-nightly.20261104.1", "beyond the update"),
+		withNotes("0.0.2", "stable"),
+	];
+	expect(changesSince(releases, "0.0.2-nightly.20261101.1", "0.0.2-nightly.20261103.1")).toEqual([
+		{ version: "0.0.2-nightly.20261103.1", items: ["second", "again"] },
+		{ version: "0.0.2-nightly.20261102.1", items: ["first"] },
+	]);
+	// a stable build sees stable releases only
+	expect(changesSince(releases, "0.0.1", "0.0.2")).toEqual([
+		{ version: "0.0.2", items: ["stable"] },
+	]);
 });
