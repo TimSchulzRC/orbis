@@ -75,7 +75,7 @@ export function useViewFields(
 			if (!typeIds.includes(type.id) && !target.length) continue;
 			push({ key: p.inverseName, label: p.inverseName, kind: "relation" });
 		}
-	push({ key: "project", label: t("field.project"), kind: "item" });
+	push({ key: "above", label: t("field.above"), kind: "item" });
 	push({ key: "area", label: t("field.area"), kind: "item" });
 	push({ key: "tags", label: t("item.tags"), kind: "tags" });
 	push({ key: "created", label: t("field.created"), kind: "builtin-date" });

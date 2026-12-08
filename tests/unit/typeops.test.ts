@@ -127,8 +127,21 @@ test("relations: inverse side via backlinks, symmetric relations stored once", (
 	// the German translation of the article
 	const de = m.add({ title: "Warum ich wieder blogge", type: "t_art", rels: { p_tr: [en] } });
 	const ix2 = m.index();
-	expect(ix2.relValues(ix2.get(en)!, "p_tr", true)).toEqual([de]);
-	expect(ix2.relValues(ix2.get(de)!, "p_tr", true)).toEqual([en]);
+	expect(ix2.relValues(ix2.get(en)!, { id: "p_tr", symmetric: true })).toEqual([de]);
+	expect(ix2.relValues(ix2.get(de)!, { id: "p_tr", symmetric: true })).toEqual([en]);
+});
+
+test("a symmetric blocking relation blocks only the entry that holds the link", () => {
+	const m = new MemRepo();
+	m.addType("t_step", {
+		name: "Step",
+		properties: [{ id: "p_dep", name: "Depends", kind: "relation", symmetric: true, blocks: true }],
+	});
+	const a = m.add({ title: "A", type: "t_step" });
+	const b = m.add({ title: "B", type: "t_step", rels: { p_dep: [a] } });
+	const ix = m.index();
+	expect(ix.isBlocked(ix.get(b)!)).toBe(true);
+	expect(ix.isBlocked(ix.get(a)!)).toBe(false);
 });
 
 test("delete preview: kept children without type land in the inbox, typed ones and those with another place do not", () => {

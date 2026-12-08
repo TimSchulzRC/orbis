@@ -88,6 +88,17 @@ export interface PropDef {
 	multiple?: boolean; // relation: several targets; select: several options
 	default?: string; // select with one value: the option new items get – then it is never empty
 	target?: string; // relation: query in text form (e.g. "type:Person"), only a hint
+	/**
+	 * relation: follows the place. Its value is the nearest entry of this type above (a task's
+	 * project), never stored; setting it places the entry (planAbove).
+	 */
+	above?: string;
+	/**
+	 * relation: the other side of `prop` on `type` ("Tasks" of a project for "Projekt" of a task).
+	 * Holds nothing itself: it shows the entries whose relation points here, and setting it writes
+	 * there. A relation without one goes one way only.
+	 */
+	mirror?: { type: string; prop: string };
 	inverseName?: string;
 	symmetric?: boolean;
 	range?: boolean; // date: start/end
@@ -200,8 +211,11 @@ export const PERSONAL = "personal";
  *    keep their former names; an older app would drop times and lists on edit.
  * 4: stored names in English: kinds note, file, drawing; file types image, document, other;
  *    query fences ```query. An older app would write the old names, which this one no longer reads.
+ * 5: relations may follow the place (`above`) or be another relation's other side (`mirror`);
+ *    the built-in field "Above" is stored as `above`, no longer `project`. An older app would store
+ *    links in such relations that this one does not read, and write the old field key.
  */
-export const FORMAT = 4;
+export const FORMAT = 5;
 
 export interface SettingsRecord {
 	setupLang?: string;
