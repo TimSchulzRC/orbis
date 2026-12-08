@@ -41,6 +41,7 @@ import { files } from "../files";
 import { tr } from "../i18n";
 import { repo } from "../repo";
 import { moveBy } from "./editor/blocks";
+import { imageMenu, oneEmbedPerLine } from "./editor/embeds";
 import { blockHandles } from "./editor/handles";
 import { links, refreshEmbeds } from "./editor/links";
 import { livePreview } from "./editor/livePreview";
@@ -101,6 +102,13 @@ class EmbedWidget extends WidgetType {
 			e.preventDefault();
 			const ids = embeddedImages(view.state);
 			openLightbox(ids, ids.indexOf(img.dataset.id!));
+		});
+		// the desktop app has no menu of its own on a right click, and the browser's copies the small copy shown
+		wrap.addEventListener("contextmenu", (e) => {
+			const img = (e.target as HTMLElement).closest<HTMLImageElement>(".embed-img img");
+			if (!img?.dataset.id) return;
+			e.preventDefault();
+			imageMenu(img.dataset.id, { left: e.clientX, top: e.clientY + 4 }).focusFirst();
 		});
 		return wrap;
 	}
@@ -432,6 +440,7 @@ export function Editor({
 			livePreview,
 			tables,
 			images,
+			oneEmbedPerLine,
 			drawingBlocks,
 			autocompletion({
 				override: [linkCompletion(nodeId), slashCompletion, mentionCompletion(nodeId)],
