@@ -20,8 +20,8 @@ export interface TrayActions {
 	/** The next keys pressed become the shortcut. */
 	record(): void;
 	copyLast?: () => void;
-	/** The app's settings (the dictionary is there). */
-	settings(): void;
+	/** The app's settings at one of dictation's sections. */
+	settings(section: "dictionary" | "history"): void;
 	open(): void;
 	quit(): void;
 }
@@ -57,6 +57,7 @@ export function trayMenu(
 		...(act.copyLast
 			? [{ label: t("dictation.copyLast"), click: act.copyLast } as MenuItemConstructorOptions]
 			: []),
+		{ label: t("dictation.historyMenu"), click: () => act.settings("history") },
 		{ type: "separator" },
 		// the picks are checkboxes, not radio items: a separator would split them into two radio
 		// groups, and Electron checks the first item of a group with none checked
@@ -100,7 +101,7 @@ export function trayMenu(
 			enabled: s.accessibility === true && !s.recording,
 			click: () => act.record(),
 		},
-		{ label: t("dictation.dictionaryMenu"), click: () => act.settings() },
+		{ label: t("dictation.dictionaryMenu"), click: () => act.settings("dictionary") },
 		{
 			label: t("dictation.clean"),
 			type: "checkbox",

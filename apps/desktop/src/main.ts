@@ -130,6 +130,7 @@ const dictation = new Dictation(helper, join(userData, "dictation.json"), {
 		win?.webContents.send("orbis:dictation", status);
 		updateTray();
 	},
+	onHistory: (history) => win?.webContents.send("orbis:dictation-history", history),
 });
 
 /** Where System Settings grants what dictation lacks. */
@@ -171,10 +172,12 @@ function updateTray() {
 				grant: grantDictation,
 				toggle: () => dictation.toggle(),
 				record: () => dictation.recordShortcut(),
-				settings: () => {
+				settings: (section) => {
 					showWindow();
 					// the settings over Heute (SettingsRedirect in the page)
-					void win?.webContents.executeJavaScript(`location.hash = "#/settings"`);
+					void win?.webContents.executeJavaScript(
+						`location.hash = ${JSON.stringify(`#/settings/${section}`)}`,
+					);
 				},
 				copyLast: last ? () => clipboard.writeText(last) : undefined,
 				open: showWindow,
@@ -330,6 +333,10 @@ ipcMain.handle("orbis:dictation-set", (_e, patch: DictationPatch) => dictation.s
 ipcMain.handle("orbis:dictation-languages", () => dictation.languages());
 ipcMain.on("orbis:dictation-grant", () => grantDictation());
 ipcMain.on("orbis:dictation-record", () => dictation.recordShortcut());
+ipcMain.handle("orbis:dictation-history", () => dictation.history());
+ipcMain.handle("orbis:dictation-forget", (_e, at?: number) =>
+	dictation.forget(typeof at === "number" ? at : undefined),
+);
 // the app's language: the menu bar and the dictation's pill speak it
 ipcMain.on("orbis:language", (_e, choice: unknown) => {
 	const next = LANGS.find((l) => l === choice);

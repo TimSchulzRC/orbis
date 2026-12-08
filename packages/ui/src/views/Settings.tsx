@@ -15,14 +15,14 @@ import { appName } from "@orbis/core/release";
 import { resetInbox } from "@orbis/core/setup";
 import {
 	ArrowLeft,
+	BookA,
 	Bot,
-	Check,
 	ChevronRight,
-	Copy,
 	Crown,
 	Eye,
 	EyeOff,
 	HardDrive,
+	History as HistoryIcon,
 	KeyRound,
 	Layers,
 	Link2,
@@ -95,6 +95,7 @@ import { cn, toggled } from "../lib/utils";
 import { canConnect, desktop } from "../platform";
 import { setTheme, useTheme } from "../theme";
 import { RulesField, WORKSPACE_RULES } from "../ui/AgentRules";
+import { CopyButton } from "../ui/CopyButton";
 import { confirmAction, notify } from "../ui/feedback";
 import { ItemIcon, TypeGlyph } from "../ui/item-look";
 import {
@@ -110,7 +111,9 @@ import {
 import { SettingRow, SettingsGroup } from "../ui/SettingRows";
 import { NewSpaceDialog, SpaceScope, useServers } from "../ui/Spaces";
 import {
+	APP_GROUPS,
 	APP_SECTIONS,
+	type AppGroup,
 	type AppSection,
 	closeSettings,
 	openSettingsAt,
@@ -122,40 +125,7 @@ import {
 	useSettingsOpen,
 } from "../ui/settings-open";
 import { ConnectServer, SignIn } from "./Account";
-import { DictationGroup } from "./DictationSettings";
-
-/** navigator.clipboard exists only in a secure context; opened as http://<address>, the old way copies. */
-function copyText(text: string) {
-	if (navigator.clipboard) return void navigator.clipboard.writeText(text);
-	const area = document.createElement("textarea");
-	area.value = text;
-	area.style.position = "fixed";
-	area.style.opacity = "0";
-	document.body.append(area);
-	area.select();
-	document.execCommand("copy");
-	area.remove();
-}
-
-const COPIED_MS = 1500;
-
-function CopyButton({ text }: { text: string }) {
-	const { t } = useT();
-	const [copied, setCopied] = useState(false);
-	return (
-		<IconButton
-			icon={copied ? Check : Copy}
-			iconSize={14}
-			label={t("settings.copy")}
-			onClick={() => {
-				copyText(text);
-				setCopied(true);
-				setTimeout(() => setCopied(false), COPIED_MS);
-			}}
-			size="sm"
-		/>
-	);
-}
+import { DictationGroup, DictationHistoryGroup, DictionaryGroup } from "./DictationSettings";
 
 function CopyBox({ text, secret, label }: { text: string; secret?: string; label: string }) {
 	const { t } = useT();
@@ -1089,10 +1059,12 @@ export function SettingsHost() {
 
 const APP_ICONS: Record<AppSection, LucideIcon> = {
 	general: SlidersHorizontal,
-	dictation: Mic,
 	files: HardDrive,
 	account: UserRound,
 	workspaces: Layers,
+	dictation: Mic,
+	dictionary: BookA,
+	history: HistoryIcon,
 };
 const SPACE_ICONS: Record<SpaceSection, LucideIcon> = {
 	general: SlidersHorizontal,
@@ -1102,13 +1074,22 @@ const SPACE_ICONS: Record<SpaceSection, LucideIcon> = {
 	sync: RefreshCw,
 };
 
-/** The app's sections this device has: dictation only in the desktop app on a Mac that can. */
-function useAppSections(): AppSection[] {
+/** Sections under the name of their group; without one when it is the only group. */
+type Group = { name?: AppGroup; sections: Section[] };
+
+/**
+ * The app's groups this device has: dictation only in the desktop app on a Mac that can. Named
+ * only when there is more than one.
+ */
+function useAppGroups(): Group[] {
 	const account = useAccountServers().length > 0 || canConnect;
-	return APP_SECTIONS.filter(
-		(section) =>
-			(section !== "dictation" || !!desktop?.dictation) && (section !== "account" || account),
-	);
+	const groups = (Object.keys(APP_GROUPS) as AppGroup[])
+		.filter((name) => name !== "dictation" || !!desktop?.dictation)
+		.map((name) => ({
+			name,
+			sections: APP_GROUPS[name].filter((section) => section !== "account" || account),
+		}));
+	return groups.length > 1 ? groups : groups.map(({ sections }) => ({ sections }));
 }
 
 /** A workspace on this device alone has no members and no invites. */
@@ -1120,7 +1101,7 @@ const spaceSections = (space: Space): SpaceSection[] =>
  * the dialog still zooms in while it opens.
  */
 const centre = (tab: HTMLElement | null) => {
-	const row = tab?.parentElement;
+	const row = tab?.closest<HTMLElement>("[data-sections]");
 	if (tab && row) row.scrollLeft = tab.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2;
 };
 
@@ -1143,10 +1124,12 @@ function SettingsDialog({
 	const space = id ? spaceById(id) : undefined;
 	const previous = useRef<HTMLElement | null>(document.activeElement as HTMLElement);
 	const nav = useRef<HTMLElement>(null);
-	const appSections = useAppSections();
-	const sections: Section[] = space ? spaceSections(space) : appSections;
+	const appGroups = useAppGroups();
+	const groups: Group[] = space ? [{ sections: spaceSections(space) }] : appGroups;
+	const sections = groups.flatMap((g) => g.sections);
 	// a section this device or workspace lacks (dictation off the Mac, members alone): the first
 	const section = wanted && sections.includes(wanted) ? wanted : sections[0]!;
+	const group = groups.find((g) => g.sections.includes(section))?.name;
 	// each section starts scrolled to the top; the workspace's view stays (a new MCP token shows
 	// until the dialog closes)
 	const page = useRef<HTMLDivElement>(null);
@@ -1155,6 +1138,25 @@ function SettingsDialog({
 	});
 	const icons: Partial<Record<Section, LucideIcon>> = space ? SPACE_ICONS : APP_ICONS;
 	const label = (s: Section) => t(space ? `space.section.${s}` : `settings.section.${s}`);
+	const tab = (s: Section) => {
+		const Icon = icons[s]!;
+		return (
+			<Button
+				aria-current={s === section ? "page" : undefined}
+				className={cn(
+					"tap-y flex min-w-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-hover hover:text-fg focus-visible:ring-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-focus max-md:flex-auto max-md:shrink-0 max-md:justify-center max-md:px-2 md:w-full",
+					s === section ? "bg-hover font-medium text-fg" : "text-muted-foreground",
+				)}
+				key={s}
+				onClick={() => showSection(s)}
+				ref={s === section ? centre : undefined}
+				variant="plain"
+			>
+				<Icon className="shrink-0 max-sm:hidden" size={15} />
+				<span className="min-w-0 truncate md:flex-1">{label(s)}</span>
+			</Button>
+		);
+	};
 	const name = space ? space.name : t("nav.settings");
 	return (
 		<DialogRoot
@@ -1195,26 +1197,26 @@ function SettingsDialog({
 						)}
 						<span className="min-w-0 flex-1 truncate font-semibold">{name}</span>
 					</div>
-					<div className="relative flex gap-0.5 overflow-x-auto px-2 pb-2 md:flex-col">
-						{sections.map((s) => {
-							const Icon = icons[s]!;
-							return (
-								<Button
-									aria-current={s === section ? "page" : undefined}
-									className={cn(
-										"tap-y flex min-w-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-hover hover:text-fg focus-visible:ring-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-focus max-md:flex-auto max-md:shrink-0 max-md:justify-center max-md:px-2 md:w-full",
-										s === section ? "bg-hover font-medium text-fg" : "text-muted-foreground",
-									)}
-									key={s}
-									onClick={() => showSection(s)}
-									ref={s === section ? centre : undefined}
-									variant="plain"
+					<div
+						className="relative flex gap-0.5 overflow-x-auto px-2 pb-2 md:flex-col"
+						data-sections
+					>
+						{groups.map((g) =>
+							g.name ? (
+								// a group: its name above its sections; narrow, before them in the row
+								<div
+									className="flex shrink-0 gap-0.5 max-md:flex-auto md:flex-col md:not-first:mt-4"
+									key={g.name}
 								>
-									<Icon className="shrink-0 max-sm:hidden" size={15} />
-									<span className="min-w-0 truncate md:flex-1">{label(s)}</span>
-								</Button>
-							);
-						})}
+									<h3 className="shrink-0 px-2.5 text-xs font-medium text-faint max-md:self-center max-md:pl-2 md:pt-1 md:pb-1">
+										{t(`settings.group.${g.name}`)}
+									</h3>
+									{g.sections.map(tab)}
+								</div>
+							) : (
+								<Fragment key="">{g.sections.map(tab)}</Fragment>
+							),
+						)}
 					</div>
 				</nav>
 				<div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -1222,6 +1224,14 @@ function SettingsDialog({
 						<DialogTitle className="flex min-w-0 flex-1 items-center gap-2 text-sm font-normal">
 							<span className="truncate text-muted-foreground">{name}</span>
 							<span className="text-faint">/</span>
+							{group && (
+								<>
+									<span className="truncate text-muted-foreground">
+										{t(`settings.group.${group}`)}
+									</span>
+									<span className="text-faint">/</span>
+								</>
+							)}
 							<span className="truncate font-medium text-fg">{label(section)}</span>
 						</DialogTitle>
 						<IconButton icon={X} label={t("close")} onClick={onClose} />
@@ -1248,6 +1258,8 @@ function AppSettings({ section }: { section: AppSection }) {
 	const { t, lang } = useT();
 	const theme = useTheme();
 	if (section === "dictation") return <DictationGroup />;
+	if (section === "dictionary") return <DictionaryGroup />;
+	if (section === "history") return <DictationHistoryGroup />;
 	if (section === "files") return <DeviceFilesGroup />;
 	if (section === "account") return <AccountGroup />;
 	if (section === "workspaces") return <WorkspacesGroup />;

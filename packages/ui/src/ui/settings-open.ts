@@ -3,10 +3,19 @@
 // (e.g. Back).
 import { useSyncExternalStore } from "react";
 
-/** The sections of the app's settings and of a workspace's, in the order the dialog lists them. */
-export const APP_SECTIONS = ["general", "dictation", "files", "account", "workspaces"] as const;
+/**
+ * The groups of the app's settings, each with its sections, in the order the dialog lists them:
+ * "general" (what is not dictation), "dictation" (its settings, the dictionary, the history).
+ */
+export const APP_GROUPS = {
+	general: ["general", "files", "account", "workspaces"],
+	dictation: ["dictation", "dictionary", "history"],
+} as const;
+export type AppGroup = keyof typeof APP_GROUPS;
+export type AppSection = (typeof APP_GROUPS)[AppGroup][number];
+/** The sections of the app's settings and of a workspace's (one group without a name). */
+export const APP_SECTIONS: readonly AppSection[] = Object.values(APP_GROUPS).flat();
 export const SPACE_SECTIONS = ["general", "members", "capture", "agents", "sync"] as const;
-export type AppSection = (typeof APP_SECTIONS)[number];
 export type SpaceSection = (typeof SPACE_SECTIONS)[number];
 export type Section = AppSection | SpaceSection;
 

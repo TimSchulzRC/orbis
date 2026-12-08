@@ -1,17 +1,21 @@
-// Settings › Dictation, in the desktop app on a Mac that can (apps/desktop/src/dictation.ts): on
-// and off, the shortcut (pressed, not picked), the language, the microphone, tidying, the dictionary, starting
-// with the Mac. The menu bar has most of it while dictation is on; both change the one set of
-// settings the desktop app keeps.
+// Settings › Dictation, in the desktop app on a Mac that can (apps/desktop/src/dictation.ts), in
+// three sections: "General" (on and off, the shortcut – pressed, not picked –, the language, the
+// microphone, tidying, starting with the Mac), "Dictionary" (the words, and learning them from
+// corrections) and "History" (what was dictated, to copy again). The menu bar has most of it while
+// dictation is on; both change the one set of settings the desktop app keeps.
 
 import {
+	type DictationEntry,
 	type DictationWord,
+	HISTORY_SIZE,
 	languageName,
 	languageNames,
 	microphoneChoices,
 	readWords,
 	shortcutLabel,
 } from "@orbis/core/dictation";
-import { PlusIcon, XIcon } from "lucide-react";
+import { fmtDateTime, fmtRelative } from "@orbis/core/i18n";
+import { PlusIcon, Trash2, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -25,6 +29,9 @@ import {
 	type DictationStatus,
 	desktop,
 } from "../platform";
+import { CopyButton } from "../ui/CopyButton";
+import { confirmAction } from "../ui/feedback";
+import { IconButton, SectionAction } from "../ui/primitives";
 import { SettingRow, SettingsGroup } from "../ui/SettingRows";
 
 function useDictation(bridge: DictationBridge) {
@@ -46,6 +53,16 @@ function useDictation(bridge: DictationBridge) {
 export function DictationGroup() {
 	const bridge = desktop?.dictation;
 	return bridge ? <DictationSettings bridge={bridge} /> : null;
+}
+
+export function DictionaryGroup() {
+	const bridge = desktop?.dictation;
+	return bridge ? <DictionarySettings bridge={bridge} /> : null;
+}
+
+export function DictationHistoryGroup() {
+	const bridge = desktop?.dictation;
+	return bridge ? <DictationHistory bridge={bridge} /> : null;
 }
 
 /** The group for `bridge`; exported for the tests. */
@@ -178,20 +195,6 @@ export function DictationSettings({ bridge }: { bridge: DictationBridge }) {
 						hint={s.canClean === false ? t("dictation.cleanUnavailable") : t("dictation.cleanHint")}
 						title={t("dictation.clean")}
 					/>
-					<SettingRow
-						control={
-							<Switch
-								aria-label={t("dictation.learn")}
-								checked={s.learn}
-								onCheckedChange={(on) => set({ learn: on === true })}
-							/>
-						}
-						hint={t("dictation.learnHint")}
-						title={t("dictation.learn")}
-					/>
-					<SettingRow hint={t("dictation.dictionaryHint")} title={t("dictation.dictionary")}>
-						<Dictionary onChange={(words) => set({ words })} words={s.words} />
-					</SettingRow>
 					{s.login !== null && (
 						<SettingRow
 							control={
@@ -206,6 +209,110 @@ export function DictationSettings({ bridge }: { bridge: DictationBridge }) {
 						/>
 					)}
 				</>
+			)}
+		</SettingsGroup>
+	);
+}
+
+/**
+ * The dictionary and learning from corrections: they count whether dictation is on or not (the
+ * words are kept for when it is). Exported for the tests.
+ */
+export function DictionarySettings({ bridge }: { bridge: DictationBridge }) {
+	const { t } = useT();
+	const { status: s, setStatus } = useDictation(bridge);
+	if (!s) return null;
+	const set = (patch: DictationPatch) => void bridge.set(patch).then(setStatus);
+	return (
+		<SettingsGroup title={t("dictation.dictionary")}>
+			<SettingRow
+				control={
+					<Switch
+						aria-label={t("dictation.learn")}
+						checked={s.learn}
+						onCheckedChange={(on) => set({ learn: on === true })}
+					/>
+				}
+				hint={t("dictation.learnHint")}
+				title={t("dictation.learn")}
+			/>
+			<SettingRow hint={t("dictation.dictionaryHint")} title={t("dictation.words")}>
+				<Dictionary onChange={(words) => set({ words })} words={s.words} />
+			</SettingRow>
+		</SettingsGroup>
+	);
+}
+
+/**
+ * What was dictated, newest first, each with a button that copies it: for a text that went
+ * nowhere (no text field in front). Kept on this Mac by the desktop app. Exported for the tests.
+ */
+export function DictationHistory({ bridge }: { bridge: DictationBridge }) {
+	const { t, lang } = useT();
+	const [history, setHistory] = useState<DictationEntry[] | null>(null);
+	useEffect(() => {
+		let gone = false;
+		const off = bridge.onHistory(setHistory);
+		void bridge.history().then((h) => !gone && setHistory(h));
+		return () => {
+			gone = true;
+			off();
+		};
+	}, [bridge]);
+	if (!history) return null;
+	const forget = (at?: number) => void bridge.forget(at).then(setHistory);
+	const clear = async () => {
+		const yes = await confirmAction({
+			title: t("dictation.clearHistoryConfirm"),
+			body: t("dictation.clearHistoryHint"),
+			yes: t("dictation.clearHistory"),
+			danger: true,
+		});
+		if (yes) forget();
+	};
+	return (
+		<SettingsGroup
+			action={
+				history.length > 0 && (
+					<SectionAction icon={Trash2} onClick={clear}>
+						{t("dictation.clearHistory")}
+					</SectionAction>
+				)
+			}
+			hint={t("dictation.historyHint", { count: HISTORY_SIZE })}
+			title={t("dictation.history")}
+		>
+			{history.length === 0 ? (
+				<p className="px-4 py-6 text-center text-sm text-muted-foreground">
+					{t("dictation.historyEmpty")}
+				</p>
+			) : (
+				<ul aria-label={t("dictation.history")} className="divide-y divide-line">
+					{history.map((entry) => (
+						<li className="group flex items-start gap-2 py-2.5 pr-2 pl-4" key={entry.at}>
+							<div className="min-w-0 flex-1 py-1">
+								<p className="whitespace-pre-wrap break-words text-sm select-text">{entry.text}</p>
+								<time
+									className="mt-1 block text-xs text-muted-foreground"
+									dateTime={new Date(entry.at).toISOString()}
+									title={fmtDateTime(lang, entry.at)}
+								>
+									{fmtRelative(lang, entry.at)}
+								</time>
+							</div>
+							<div className="flex shrink-0 items-center">
+								<CopyButton label={t("dictation.copy")} text={entry.text} />
+								<IconButton
+									icon={XIcon}
+									iconSize={14}
+									label={t("dictation.forget")}
+									onClick={() => forget(entry.at)}
+									size="sm"
+								/>
+							</div>
+						</li>
+					))}
+				</ul>
 			)}
 		</SettingsGroup>
 	);

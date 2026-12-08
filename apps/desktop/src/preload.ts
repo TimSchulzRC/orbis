@@ -1,7 +1,7 @@
 // What the app's pages get from the desktop app: window.orbisDesktop (see
 // packages/ui/src/platform.ts). Asked synchronously, so it is there before the app's first line.
 
-import type { DesktopBridge, DictationStatus } from "@orbis/ui/platform";
+import type { DesktopBridge, DictationEntry, DictationStatus } from "@orbis/ui/platform";
 import { contextBridge, ipcRenderer } from "electron";
 
 const bridge: DesktopBridge = {
@@ -25,6 +25,13 @@ const bridge: DesktopBridge = {
 						const on = (_e: unknown, status: DictationStatus) => listener(status);
 						ipcRenderer.on("orbis:dictation", on);
 						return () => ipcRenderer.off("orbis:dictation", on);
+					},
+					history: () => ipcRenderer.invoke("orbis:dictation-history"),
+					forget: (at) => ipcRenderer.invoke("orbis:dictation-forget", at),
+					onHistory: (listener) => {
+						const on = (_e: unknown, history: DictationEntry[]) => listener(history);
+						ipcRenderer.on("orbis:dictation-history", on);
+						return () => ipcRenderer.off("orbis:dictation-history", on);
 					},
 				},
 			}

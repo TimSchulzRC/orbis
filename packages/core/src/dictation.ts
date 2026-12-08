@@ -240,3 +240,26 @@ export function learnWord(words: DictationWord[], word: string, heard: string): 
 		);
 	return readWords([...words, { word, heard: [heard], learned: true }]);
 }
+
+/** A text dictated before, newest first in the history: copied again from the settings. */
+export interface DictationEntry {
+	text: string;
+	/** When it went into the app in front (ms since 1970). */
+	at: number;
+}
+
+/** The history keeps this many texts; older ones drop out. */
+export const HISTORY_SIZE = 50;
+
+/** The history from stored JSON: what is odd is left out, at most HISTORY_SIZE. */
+export function readHistory(value: unknown): DictationEntry[] {
+	if (!Array.isArray(value)) return [];
+	return value
+		.flatMap((entry) => {
+			const { text, at } = (entry ?? {}) as Record<string, unknown>;
+			return typeof text === "string" && text && typeof at === "number" && Number.isFinite(at)
+				? [{ text, at }]
+				: [];
+		})
+		.slice(0, HISTORY_SIZE);
+}
