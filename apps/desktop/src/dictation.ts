@@ -1,8 +1,9 @@
 // Dictation in any app on a Mac: the Mac's helper (native/meeting, `orbis-meeting dictate`) runs
 // for as long as dictation is on. It watches the shortcut, listens, and pastes the text into the
 // app in front by itself; this side keeps the settings (with the dictionary, and the words the
-// helper learned from corrections), starts it again when it ends, and tells the menu bar and the
-// page how it is doing. Without electron, so the tests can load it.
+// helper learned from corrections) and the history of what was dictated, starts it again when it
+// ends, and tells the menu bar and the page how it is doing. Without electron, so the tests can
+// load it.
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -10,7 +11,10 @@ import { dirname } from "node:path";
 import { createInterface } from "node:readline";
 import {
 	DEFAULT_SHORTCUT,
+	type DictationEntry,
+	HISTORY_SIZE,
 	learnWord,
+	readHistory,
 	readInputDevices,
 	readMicrophone,
 	readShortcut,
@@ -67,6 +71,18 @@ export function readDictationSettings(file: string): DictationSettings {
 	};
 }
 
+/** The history kept next to the settings: "dictation.json" has "dictation-history.json". */
+export const historyFile = (settings: string) => settings.replace(/(\.json)?$/, "-history.json");
+
+/** The history in `file`, newest first; none when it is missing or wrong. */
+export function readDictationHistory(file: string): DictationEntry[] {
+	try {
+		return readHistory(JSON.parse(readFileSync(file, "utf8")));
+	} catch {
+		return [];
+	}
+}
+
 /** Starting with the Mac (login.ts), where the app can. */
 export interface LoginItem {
 	readonly enabled: boolean;
@@ -104,8 +120,8 @@ export class Dictation {
 	};
 	private restarts: number[] = [];
 	private languageList: Promise<string[]> | null = null;
-	/** The last dictated text: the menu bar copies it again. */
-	last: string | null = null;
+	/** What was dictated, newest first (also across restarts of the app). */
+	private entries: DictationEntry[];
 
 	constructor(
 		/** The helper's program; when it is missing (Intel, not built) there is no dictation. */
@@ -120,11 +136,32 @@ export class Dictation {
 			/** The helper's languages (helperLanguages). */
 			languages: () => Promise<string[]>;
 			onStatus: (status: DictationStatus) => void;
+			/** The history changed: a text was dictated, or one was removed. */
+			onHistory?: (history: DictationEntry[]) => void;
 			/** Before it is started again after it ended on its own. */
 			restartDelay?: number;
 		},
 	) {
 		this.settings = readDictationSettings(file);
+		this.entries = readDictationHistory(historyFile(file));
+	}
+
+	/** The last dictated text: the menu bar copies it again. */
+	get last(): string | null {
+		return this.entries[0]?.text ?? null;
+	}
+
+	/** What was dictated, newest first. */
+	history(): DictationEntry[] {
+		return this.entries;
+	}
+
+	/** Removes the text dictated `at`, or (without) all of them. */
+	forget(at?: number): DictationEntry[] {
+		this.saveHistory(at === undefined ? [] : this.entries.filter((e) => e.at !== at));
+		// the menu bar's "copy last" follows
+		this.changed();
+		return this.entries;
 	}
 
 	get available() {
@@ -222,6 +259,14 @@ export class Dictation {
 		writeFileSync(this.file, JSON.stringify(this.settings, null, "\t"));
 	}
 
+	private saveHistory(next: DictationEntry[]) {
+		this.entries = next.slice(0, HISTORY_SIZE);
+		const file = historyFile(this.file);
+		mkdirSync(dirname(file), { recursive: true });
+		writeFileSync(file, JSON.stringify(this.entries, null, "\t"));
+		this.opts.onHistory?.(this.entries);
+	}
+
 	private spawn() {
 		const proc = spawn(this.helper, ["dictate"], { stdio: ["pipe", "pipe", "ignore"] });
 		this.proc = proc;
@@ -292,7 +337,12 @@ export class Dictation {
 				this.live = { ...this.live, state: e.state === "idle" ? "ready" : e.state };
 				break;
 			case "text":
-				this.last = e.text;
+				if (!e.text) return;
+				// two in the same millisecond would share their key: the later one a little later
+				this.saveHistory([
+					{ text: e.text, at: Math.max(Date.now(), (this.entries[0]?.at ?? 0) + 1) },
+					...this.entries,
+				]);
 				break;
 			case "shortcut": {
 				this.live = { ...this.live, recording: false };

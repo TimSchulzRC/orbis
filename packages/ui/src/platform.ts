@@ -4,13 +4,14 @@
 // without a network – and can connect to further servers.
 import type { User } from "@orbis/core/api";
 import type {
+	DictationEntry,
 	DictationMicrophone,
 	DictationShortcut,
 	DictationWord,
 	InputDevice,
 } from "@orbis/core/dictation";
 
-export type { DictationMicrophone, DictationShortcut, DictationWord, InputDevice };
+export type { DictationEntry, DictationMicrophone, DictationShortcut, DictationWord, InputDevice };
 
 /** What the desktop app's preload hands the page (apps/desktop/src/preload.ts). */
 export interface DesktopBridge {
@@ -89,6 +90,11 @@ export interface DictationBridge {
 	/** The next keys pressed become the shortcut (Esc keeps the old one); the status follows. */
 	recordShortcut(): void;
 	onStatus(listener: (status: DictationStatus) => void): () => void;
+	/** What was dictated, newest first: kept on this Mac, to copy again. */
+	history(): Promise<DictationEntry[]>;
+	/** Removes the text dictated `at`, or (without) the whole history; the history follows. */
+	forget(at?: number): Promise<DictationEntry[]>;
+	onHistory(listener: (history: DictationEntry[]) => void): () => void;
 }
 
 declare global {

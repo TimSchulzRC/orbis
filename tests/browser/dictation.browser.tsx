@@ -1,5 +1,6 @@
 // Settings › Dictation with a stand-in for the desktop app: turning it on, the missing permission,
-// the shortcut, the language and the dictionary go to the desktop app, and what it reports shows.
+// the shortcut, the language and the dictionary go to the desktop app, and what it reports shows;
+// the history copies a text and removes it.
 
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
@@ -7,18 +8,27 @@ import { cleanup, render } from "vitest-browser-react";
 import { setLang } from "../../packages/ui/src/i18n";
 import type {
 	DictationBridge,
+	DictationEntry,
 	DictationStatus,
 	DictationSettings as Settings,
 } from "../../packages/ui/src/platform";
-import { DictationSettings } from "../../packages/ui/src/views/DictationSettings";
+import { ConfirmHost } from "../../packages/ui/src/ui/feedback";
+import {
+	DictationHistory,
+	DictationSettings,
+	DictionarySettings,
+} from "../../packages/ui/src/views/DictationSettings";
 
 let status: DictationStatus;
 let patches: unknown[];
 let granted: number;
 let recorded: number;
 let push: (s: DictationStatus) => void;
+let history: DictationEntry[];
+let pushHistory: (h: DictationEntry[]) => void;
+let fake: DictationBridge;
 
-beforeEach(async () => {
+beforeEach(() => {
 	setLang("de");
 	patches = [];
 	granted = 0;
@@ -46,7 +56,13 @@ beforeEach(async () => {
 		status = s;
 		for (const l of listeners) l(s);
 	};
-	const fake: DictationBridge = {
+	history = [];
+	const historyListeners = new Set<(h: DictationEntry[]) => void>();
+	pushHistory = (h) => {
+		history = h;
+		for (const l of historyListeners) l(h);
+	};
+	fake = {
 		status: () => Promise.resolve(status),
 		set: (patch: Partial<Settings> & { login?: boolean }) => {
 			patches.push(patch);
@@ -70,12 +86,21 @@ beforeEach(async () => {
 			listeners.add(l);
 			return () => listeners.delete(l);
 		},
+		history: () => Promise.resolve(history),
+		forget: (at) => {
+			history = at === undefined ? [] : history.filter((e) => e.at !== at);
+			return Promise.resolve(history);
+		},
+		onHistory: (l) => {
+			historyListeners.add(l);
+			return () => historyListeners.delete(l);
+		},
 	};
-	await render(<DictationSettings bridge={fake} />);
 });
 afterEach(() => cleanup());
 
 test("off: only the switch; on: the permission it lacks, then the settings", async () => {
+	await render(<DictationSettings bridge={fake} />);
 	await expect.element(page.getByRole("switch", { name: "Diktieren in jeder App" })).toBeVisible();
 	expect(page.getByRole("button", { name: "Ändern …" }).query()).toBeNull();
 
@@ -104,6 +129,7 @@ test("off: only the switch; on: the permission it lacks, then the settings", asy
 });
 
 test("language and tidying go to the desktop app; the shortcut is pressed, not picked", async () => {
+	await render(<DictationSettings bridge={fake} />);
 	push({
 		...status,
 		enabled: true,
@@ -142,6 +168,7 @@ test("language and tidying go to the desktop app; the shortcut is pressed, not p
 });
 
 test("the microphone: the Mac's own or one connected; a picked one stays while unplugged", async () => {
+	await render(<DictationSettings bridge={fake} />);
 	push({
 		...status,
 		enabled: true,
@@ -168,7 +195,11 @@ test("the microphone: the Mac's own or one connected; a picked one stays while u
 });
 
 test("the dictionary: a word added on its own, a wrong spelling only when wanted, a row removed", async () => {
-	push({ ...status, enabled: true, accessibility: true, microphoneAllowed: true, state: "ready" });
+	await render(<DictionarySettings bridge={fake} />);
+	// a section of its own, there while dictation is off too; learning from corrections with it
+	await page.getByRole("switch", { name: "Korrekturen lernen" }).click();
+	expect(patches).toEqual([{ learn: false }]);
+	patches = [];
 	// one field: the word as it is spelled, then Enter
 	await page.getByRole("textbox", { name: "Wort hinzufügen" }).fill("Seeburger");
 	await userEnter();
@@ -210,6 +241,48 @@ test("the dictionary: a word added on its own, a wrong spelling only when wanted
 	expect(patches.at(-1)).toEqual({
 		words: [{ word: "Seeburger", heard: ["See Burger", "Seeburg"] }],
 	});
+});
+
+test("the history: newest first, a text copied with one click, one removed, all cleared", async () => {
+	const copied: string[] = [];
+	Object.defineProperty(navigator, "clipboard", {
+		configurable: true,
+		value: { writeText: (text: string) => Promise.resolve(void copied.push(text)) },
+	});
+	const now = Date.now();
+	history = [
+		{ text: "Bis morgen, Tim", at: now - 60_000 },
+		{ text: "Der Termin ist am Freitag.", at: now - 3 * 3600_000 },
+	];
+	await render(
+		<>
+			<DictationHistory bridge={fake} />
+			<ConfirmHost />
+		</>,
+	);
+	const items = page.getByRole("listitem");
+	const texts = () => items.elements().map((e) => e.querySelector("p")?.textContent);
+	await expect.poll(texts).toEqual(["Bis morgen, Tim", "Der Termin ist am Freitag."]);
+
+	await items.nth(1).getByRole("button", { name: "Kopieren" }).click();
+	expect(copied).toEqual(["Der Termin ist am Freitag."]);
+
+	// a new dictation comes in on top
+	pushHistory([{ text: "Neu diktiert", at: now }, ...history]);
+	await expect
+		.poll(texts)
+		.toEqual(["Neu diktiert", "Bis morgen, Tim", "Der Termin ist am Freitag."]);
+
+	await items.first().getByRole("button", { name: "Aus dem Verlauf entfernen" }).click();
+	await expect.poll(texts).toEqual(["Bis morgen, Tim", "Der Termin ist am Freitag."]);
+	expect(history.map((e) => e.text)).toEqual(texts());
+
+	// clearing asks first
+	await page.getByRole("button", { name: "Verlauf leeren" }).click();
+	await page.getByRole("dialog").getByRole("button", { name: "Verlauf leeren" }).click();
+	await expect.element(page.getByText("Noch nichts diktiert.")).toBeVisible();
+	expect(history).toEqual([]);
+	expect(page.getByRole("button", { name: "Verlauf leeren" }).query()).toBeNull();
 });
 
 /** Enter in the focused field: it saves the row. */
