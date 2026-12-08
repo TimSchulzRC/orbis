@@ -16,3 +16,9 @@ export function appStage(version: string): string {
 
 /** "Orbis (Alpha)" */
 export const appName = (version: string) => `Orbis (${appStage(version)})`;
+
+/** What a release changes, by its notes on GitHub: one point per pull request. */
+export interface ReleaseChanges {
+	version: string;
+	items: string[];
+}

@@ -10,6 +10,7 @@ import type {
 	DictationWord,
 	InputDevice,
 } from "@orbis/core/dictation";
+import type { ReleaseChanges } from "@orbis/core/release";
 
 export type { DictationEntry, DictationMicrophone, DictationShortcut, DictationWord, InputDevice };
 
@@ -25,9 +26,15 @@ export interface DesktopBridge {
 	theme(choice: "system" | "light" | "dark"): void;
 	/**
 	 * A newer release of the app's channel (nightly, stable) with an installer for this system,
-	 * from GitHub; null when there is none, and always for a dev build.
+	 * from GitHub, its release page and what it and the releases before it change; null when there
+	 * is none, and always for a dev build.
 	 */
-	checkUpdate(): Promise<{ version: string; url: string } | null>;
+	checkUpdate(): Promise<{
+		version: string;
+		url: string;
+		page?: string;
+		changes: ReleaseChanges[];
+	} | null>;
 	/** Whether the app installs an update itself (installUpdate); otherwise the page opens its installer. */
 	canInstall: boolean;
 	/** Installs the update the last checkUpdate found and starts the app again: it quits right after. */

@@ -1,0 +1,50 @@
+// The status button with a new version of the desktop app: hovering it shows what the update
+// changes, release by release; a click still updates.
+
+import { afterEach, expect, test } from "vitest";
+import { page } from "vitest/browser";
+import { cleanup, render } from "vitest-browser-react";
+import { setLang } from "../../packages/ui/src/i18n";
+import { repo } from "../../packages/ui/src/repo";
+import { StatusButton } from "../../packages/ui/src/ui/StatusButton";
+import { setUpdate } from "../../packages/ui/src/update";
+
+afterEach(() => {
+	cleanup();
+	setUpdate("none");
+	Object.assign(repo.status, { online: false, synced: false });
+});
+
+test("hovering the update button lists what the update brings", async () => {
+	setLang("de");
+	// online and caught up: otherwise the button shows that first
+	Object.assign(repo.status, { online: true, synced: true });
+	let applied = 0;
+	setUpdate("ready", () => applied++, {
+		page: "https://example.org/releases/v0.0.1-nightly.20261208.1",
+		changes: [
+			{
+				version: "0.0.1-nightly.20261208.1",
+				items: ["Dictation gets its own group in the settings"],
+			},
+			{
+				version: "0.0.1-nightly.20261207.2",
+				items: ["Settings get sections, and on/off settings use switches"],
+			},
+		],
+	});
+	render(<StatusButton />);
+	const button = page.getByRole("button", { name: "Neue Version verfügbar" });
+	await button.hover();
+	const card = page.getByRole("tooltip");
+	await expect.element(card.getByText("Neu in 0.0.1-nightly.20261208.1")).toBeVisible();
+	await expect
+		.element(card.getByText("Dictation gets its own group in the settings"))
+		.toBeVisible();
+	await expect.element(card.getByText("Neu in 0.0.1-nightly.20261207.2")).toBeVisible();
+	await expect
+		.element(card.getByRole("link", { name: "Release-Notes auf GitHub" }))
+		.toHaveAttribute("href", "https://example.org/releases/v0.0.1-nightly.20261208.1");
+	await button.click();
+	expect(applied).toBe(1);
+});

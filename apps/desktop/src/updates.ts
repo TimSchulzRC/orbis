@@ -2,6 +2,7 @@
 // for this system (release.yml attaches them). A nightly looks for nightlies, a stable build for
 // stable releases, a dev build (unpackaged, or from the Desktop workflow) for none. Without
 // electron, so the tests can load it.
+import type { ReleaseChanges } from "@orbis/core/release";
 import { channelOf } from "../../server/src/icons";
 
 export const RELEASES = "https://api.github.com/repos/TimSchulzRC/orbis/releases?per_page=50";
@@ -9,7 +10,10 @@ export const RELEASES = "https://api.github.com/repos/TimSchulzRC/orbis/releases
 /** What the GitHub API says about a release (only what is used here). */
 export interface Release {
 	tag_name: string;
+	html_url?: string;
 	draft: boolean;
+	/** the release notes: GitHub writes them (release.yml, --generate-notes) */
+	body?: string | null;
 	/** `digest`: "sha256:<hex>", which GitHub computes for every upload */
 	assets: { name: string; browser_download_url: string; digest?: string | null }[];
 }
@@ -20,6 +24,8 @@ export interface Update {
 	url: string;
 	/** the installer's SHA-256 in hex, when GitHub gives one */
 	sha256?: string;
+	/** its release page on GitHub */
+	page?: string;
 }
 
 /** This system, the way release.yml names the installers (electron-builder: artifactName). */
@@ -97,8 +103,71 @@ export function pickUpdate(releases: Release[], current: string, sys: System): U
 		const installer = r.assets.find((a) => isInstallerFor(a.name, sys));
 		if (installer && (!best || compareVersions(version, best.version) > 0)) {
 			const sha256 = installer.digest?.match(/^sha256:([0-9a-f]{64})$/)?.[1];
-			best = { version, url: installer.browser_download_url, ...(sha256 ? { sha256 } : {}) };
+			best = {
+				version,
+				url: installer.browser_download_url,
+				...(sha256 ? { sha256 } : {}),
+				...(r.html_url ? { page: r.html_url } : {}),
+			};
 		}
 	}
 	return best;
+}
+
+/**
+ * The points under "## What's Changed" in notes GitHub generated: one per pull request, its title
+ * without " by @… in <link>". Dependabot's bumps stay out: they say nothing to someone updating.
+ */
+export function changeItems(body: string | null | undefined): string[] {
+	const items: string[] = [];
+	let inside = false;
+	for (const raw of (body ?? "").split(/\r?\n/)) {
+		const line = raw.trim();
+		if (line.startsWith("#")) {
+			inside = /^##\s+What's Changed/i.test(line);
+			continue;
+		}
+		const point = inside && /^[-*]\s+(.+)$/.exec(line)?.[1];
+		if (!point) continue;
+		const by = /^(.*?) by @(\S+) in \S+$/.exec(point);
+		if (by && /^dependabot/i.test(by[2]!)) continue;
+		const text = (by ? by[1]! : point).trim();
+		if (text) items.push(text);
+	}
+	return items;
+}
+
+/**
+ * What every release of the channel of `current` after it, up to `target`, changes; newest first,
+ * so who skipped a few nightlies sees all that comes. A point a newer release names again (a
+ * stable release lists all since the last stable one) shows only there.
+ */
+export function changesSince(
+	releases: Release[],
+	current: string,
+	target: string,
+): ReleaseChanges[] {
+	const channel = channelOf(current);
+	const seen = new Set<string>();
+	const out: ReleaseChanges[] = [];
+	const picked = releases
+		.map((r) => ({ r, version: r.tag_name.replace(/^v/, "") }))
+		.filter(
+			({ r, version }) =>
+				!r.draft &&
+				channelOf(version) === channel &&
+				compareVersions(version, current) > 0 &&
+				compareVersions(version, target) <= 0,
+		)
+		.sort((a, b) => compareVersions(b.version, a.version));
+	for (const { r, version } of picked) {
+		const items: string[] = [];
+		for (const item of changeItems(r.body)) {
+			if (seen.has(item)) continue;
+			seen.add(item);
+			items.push(item);
+		}
+		if (items.length) out.push({ version, items });
+	}
+	return out;
 }

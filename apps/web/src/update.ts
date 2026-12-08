@@ -94,7 +94,10 @@ function initDesktopUpdates(app: DesktopBridge) {
 		const found = await app.checkUpdate();
 		// a check during the installation leaves it be
 		if (found && !installing)
-			setUpdate("ready", app.canInstall ? () => void install() : () => window.open(found.url));
+			setUpdate("ready", app.canInstall ? () => void install() : () => window.open(found.url), {
+				page: found.page,
+				changes: found.changes,
+			});
 		return !!found;
 	};
 	setUpdateCheck(check);
