@@ -17,6 +17,7 @@ import {
 	moveBy,
 	setKind,
 } from "./blocks";
+import { copyImageEntry, imageOnLine } from "./embeds";
 import { iconButton } from "./icons";
 import { showMenu } from "./menu";
 import { menuCell, tableAt, tableEntries } from "./tables";
@@ -44,6 +45,7 @@ function blockMenu(view: EditorView, pos: number, at: { left: number; top: numbe
 	const diagram = line.text.trim() === `\`\`\`${DRAWING_INFO}`;
 	const table = tableAt(view.state, pos);
 	const cell = table && menuCell(view.state, table);
+	const image = imageOnLine(view, pos);
 	return showMenu(at, [
 		...(fenced || diagram
 			? []
@@ -63,6 +65,7 @@ function blockMenu(view: EditorView, pos: number, at: { left: number; top: numbe
 			: []),
 		{
 			entries: [
+				...(image ? [copyImageEntry(image)] : []),
 				...(diagram
 					? []
 					: [{ label: tr("editor.duplicate"), icon: Copy, run: () => duplicateBlock(view, pos) }]),
