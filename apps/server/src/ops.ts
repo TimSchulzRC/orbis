@@ -1383,6 +1383,8 @@ export class Ops {
 			if ("move" in w && w.id !== fresh) this.guardInbox(ix.get(w.id)!, "placing it");
 		for (const w of writes)
 			this.store.change(w.id, origin, (doc) => {
+				// placing never takes an entry out of the inbox, as in the app
+				if ("move" in w && w.move.home) keepInInbox(doc, ix.get(w.id), ix);
 				applyRelWrite(doc, w);
 				touch(doc);
 			});

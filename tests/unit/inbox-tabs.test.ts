@@ -20,7 +20,7 @@ const shown = (m: MemRepo, n = 0) =>
 		.sort();
 
 describe("setup", () => {
-	test('brings "To-dos" as an ordinary tab: the tasks in the inbox, their place and priority beside', () => {
+	test('brings "To-dos" as an ordinary tab: the tasks in the inbox, their project and priority beside', () => {
 		const m = setup();
 		expect(tabs(m)).toMatchObject([
 			{
@@ -28,7 +28,7 @@ describe("setup", () => {
 				kind: "list",
 				name: "To-dos",
 				where: { type: SYS.task },
-				columns: ["project", "Priorität"],
+				columns: ["Projekt", "Priorität"],
 			},
 		]);
 		runSetup(m.writer, "de");

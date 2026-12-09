@@ -130,6 +130,11 @@ test("a task the inbox rule took stays there when the agent sorts it", () => {
 	ops.place(t.id, { add: [p.id] }, A);
 	expect(ops.query("eingang").items.map((i) => i.title)).toEqual(["Call Lena"]);
 	expect(s.records.get(t.id)!.inbox).toBeGreaterThan(0);
+	// setting its project places it the same way
+	const u = ops.create({ title: "Write Ben", type: "Task" }, A);
+	ops.update(u.id, { properties: { Projekt: "Relaunch" } }, A);
+	expect(s.index().home(u.id)).toBe(p.id);
+	expect(ops.query("eingang").items.map((i) => i.title)).toEqual(["Call Lena", "Write Ben"]);
 });
 
 test("files never get a type, neither directly nor as a suggestion", () => {

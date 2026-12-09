@@ -871,12 +871,17 @@ export class Repo {
 	}
 	/**
 	 * Adds or removes a value of a relation, wherever it is stored: a place, the other side of a
-	 * mirror (see planRelation). false if that fails.
+	 * mirror (see planRelation). false if that fails. An entry placed that way stays in the inbox.
 	 */
 	setRelation(id: string, prop: PropDef, target: string, on: boolean): boolean {
-		const writes = planRelation(this.index(), id, prop, target, on);
+		const ix = this.index();
+		const writes = planRelation(ix, id, prop, target, on);
 		if ("error" in writes) return false;
-		for (const w of writes) this.changeAndTouch(w.id, (doc) => applyRelWrite(doc, w));
+		for (const w of writes)
+			this.changeAndTouch(w.id, (doc) => {
+				if ("move" in w && w.move.home) keepInInbox(doc, this.records.get(w.id), ix);
+				applyRelWrite(doc, w);
+			});
 		return true;
 	}
 	/** parent null: the position among pinned items. */

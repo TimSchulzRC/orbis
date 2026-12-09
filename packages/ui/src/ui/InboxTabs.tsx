@@ -73,7 +73,7 @@ import { usePickers, useTriageActions } from "./TriageActions";
 import { useViewFields, ViewSettings } from "./Views";
 
 /** "Darüber": where an entry is sorted to. A line shows it unless its tab chose other columns. */
-const PLACE = "project";
+const PLACE = "above";
 const LINE_COLUMNS = [PLACE];
 
 /**
@@ -537,11 +537,12 @@ export function TabView({
 		return live(e);
 	};
 	const init = newInit(tab);
-	// grouped by place, the place is the heading already
+	// grouped by place or by a column, the group's heading names it already
 	const columnsOf = (space: string) => {
 		const view = parts.find((p) => p.space === space)?.view;
 		const cols = view?.columns ?? LINE_COLUMNS;
-		return view?.group === "path" ? cols.filter((c) => c !== PLACE) : cols;
+		const heading = view?.group === "path" ? PLACE : view?.group;
+		return heading ? cols.filter((c) => c !== heading) : cols;
 	};
 	// a column naming an entry (a place, a project) is as wide in every line
 	const wide = new Set(
