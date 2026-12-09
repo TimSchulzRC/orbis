@@ -65,6 +65,26 @@ test("a version the check finds is installed right away", async () => {
 	expect(checks).toBe(1);
 });
 
+test("a second click during the check installs nothing twice", async () => {
+	let answer: (found: boolean) => void = () => {
+		// set by the check
+	};
+	setUpdateCheck(() => {
+		checks++;
+		return new Promise<boolean>((r) => {
+			answer = (found) => {
+				setUpdate("ready", () => applied++);
+				r(found);
+			};
+		});
+	});
+	await button().click();
+	await button().click();
+	answer(true);
+	await expect.poll(() => applied).toBe(1);
+	expect(checks).toBe(1);
+});
+
 test("an update found before is installed without looking again", async () => {
 	checkWith(() => true);
 	setUpdate("ready", () => applied++);

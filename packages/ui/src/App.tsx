@@ -11,7 +11,7 @@ import {
 	Trash2,
 	X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { serverName, signOut, useAccounts } from "./accounts";
 import { Backdrop, ModalSurface } from "./components/ui/dialog";
 import { DrawingHost } from "./drawing/Drawing";
@@ -125,10 +125,14 @@ function TooNew() {
 export function TooNewDesktop() {
 	const { t } = useT();
 	const update = useUpdate();
+	// one check at a time: a second click must not install, or download, twice
+	const busy = useRef(false);
 	const run = async () => {
-		if (update === "applying") return;
+		if (busy.current || update === "applying") return;
+		busy.current = true;
 		// a failed check (offline, GitHub refuses) is no "nothing newer"
 		const found = update === "ready" || (await checkForUpdate().catch(() => null));
+		busy.current = false;
 		if (found === null) notify.error(t("app.checkFailed"));
 		else if (!found) notify(t("format.noUpdateYet"));
 		else applyUpdate();
