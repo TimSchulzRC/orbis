@@ -155,7 +155,8 @@ jobs:
           gh release create "v$VERSION" "${args[@]}"
 
   # the desktop app of this release, built like in desktop.yml but with its version: the installers
-  # go onto the release, where the apps of this channel find them
+  # go onto the release, where the apps of this channel find them. A job GitHub found no runner for
+  # starts again (release-retry.yml)
   desktop:
     needs: [resolve, release]
     strategy:
