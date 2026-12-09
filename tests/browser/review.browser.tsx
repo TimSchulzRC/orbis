@@ -4,7 +4,7 @@
 // tabs (data in the settings; setup brings "To-dos") list their part as lines across the panel, a
 // new one typed in at the top, each ticked off right there or opened in place.
 
-import { SETTINGS_ID, setMeta, setTab, upsertProp } from "@orbis/core/model";
+import { addDaysISO, SETTINGS_ID, setMeta, setTab, upsertProp } from "@orbis/core/model";
 import { queryFence } from "@orbis/core/query";
 import { deleteType } from "@orbis/core/typeops";
 import type { Repo } from "@orbis/sync";
@@ -267,6 +267,53 @@ describe("to-dos", () => {
 		await expect
 			.element(page.getByRole("button", { name: "„Rechnung prüfen“ abhaken" }))
 			.toBeVisible();
+	});
+
+	test("a line names its project and due date: shown before Enter, the task lies there, due then, in the inbox", async () => {
+		const garden = repo.create({ title: "Garten", type: "sys:project", parents: [] });
+		await page.getByRole("tab", { name: /^To-dos/ }).click();
+		await newTodo().fill("Garten: Hecke schneiden morgen");
+		await expect
+			.element(page.getByRole("button", { name: /^Nicht in „Garten“ einsortieren/ }))
+			.toBeVisible();
+		await expect
+			.element(page.getByRole("button", { name: /^Fällig .* nicht setzen/ }))
+			.toBeVisible();
+		await commands.keys("press", "Enter");
+		await expect.poll(() => repo.live().find((i) => i.title === "Hecke schneiden")).toBeTruthy();
+		const made = repo.live().find((i) => i.title === "Hecke schneiden")!;
+		expect(made.type).toBe("sys:task");
+		expect(repo.index().home(made.id)).toBe(garden);
+		expect(made.props.p_due).toBe(addDaysISO(1));
+		expect(made.inbox).toBeGreaterThan(0);
+		await expect.poll(() => lineOf("Hecke schneiden")?.textContent).toContain("Garten");
+		await expect.element(newTodo()).toHaveValue("");
+		expect(document.querySelector('button[aria-label^="Nicht in"]')).toBeNull();
+	});
+
+	test("a chip taken back, by a click or Backspace at the start, leaves its words in the title", async () => {
+		repo.create({ title: "Garten", type: "sys:project", parents: [] });
+		await page.getByRole("tab", { name: /^To-dos/ }).click();
+		await newTodo().fill("Garten: Rasen mähen Fr");
+		await page.getByRole("button", { name: /^Fällig .* nicht setzen/ }).click();
+		await expect.element(page.getByRole("button", { name: /^Fällig/ })).not.toBeInTheDocument();
+		await newTodo().click();
+		await commands.keys("press", "Home");
+		await commands.keys("press", "Backspace");
+		await expect
+			.element(page.getByRole("button", { name: /^Nicht in „Garten“/ }))
+			.not.toBeInTheDocument();
+		await expect.element(newTodo()).toHaveValue("Garten: Rasen mähen Fr");
+		await commands.keys("press", "Enter");
+		await expect
+			.poll(() => repo.live().find((i) => i.title === "Garten: Rasen mähen Fr"))
+			.toBeTruthy();
+		const made = repo.live().find((i) => i.title === "Garten: Rasen mähen Fr")!;
+		expect(made.parents).toEqual({});
+		expect(made.props.p_due).toBeUndefined();
+		// no such place: the line is a title as typed
+		await newTodo().fill("Frage: wie geht das");
+		expect(document.querySelector('button[aria-label^="Nicht in"]')).toBeNull();
 	});
 
 	test("its type deleted, the tab says so and makes nothing new", async () => {

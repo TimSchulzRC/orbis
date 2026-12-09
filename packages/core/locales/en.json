@@ -490,6 +490,8 @@
 	"inbox.addTab": "Add view",
 	"inbox.addTabOf": "For a type",
 	"inbox.all": "All",
+	"inbox.capture.dropDue": "Don't set due {date}, the date stays in the title",
+	"inbox.capture.dropPlace": "Don't sort into “{name}”, the name stays in the title",
 	"inbox.checkOff": "Out of the inbox",
 	"inbox.empty": "All done.",
 	"inbox.emptyShort": "Inbox empty – all done.",

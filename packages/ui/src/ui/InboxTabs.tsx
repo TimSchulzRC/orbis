@@ -7,6 +7,7 @@
 
 import { sameValue } from "@orbis/core/equal";
 import type { Index } from "@orbis/core/graph";
+import { fmtDate, type Lang } from "@orbis/core/i18n";
 import { inboxSince } from "@orbis/core/inbox";
 import { type Item, setMeta, type TypeItem, titleKey } from "@orbis/core/model";
 import { canCheckOff } from "@orbis/core/placement";
@@ -29,6 +30,7 @@ import {
 } from "@orbis/core/traits";
 import {
 	AlertTriangle,
+	CalendarDays,
 	Check,
 	ChevronLeft,
 	ChevronRight,
@@ -41,6 +43,7 @@ import {
 	SlidersHorizontal,
 	Trash2,
 	Undo2,
+	X,
 } from "lucide-react";
 import { useRef, useState } from "react";
 import { replica, useAccounts } from "../accounts";
@@ -54,6 +57,8 @@ import { InlineText } from "./fields";
 import { fieldLabel, viewGroups } from "./groups";
 import {
 	addTab,
+	type CaptureKeep,
+	captureInTab,
 	editTab,
 	type InboxEntry,
 	type InboxTab,
@@ -623,12 +628,12 @@ export function TabView({
 			)}
 			{init && (
 				<NewEntry
-					name={tab.name}
-					onAdd={(title) => {
-						const k = newInTab(tab, title);
+					onAdd={(text, keep) => {
+						const k = newInTab(tab, text, keep);
 						if (k) setFresh((list) => [k, ...list]);
 						return !!k;
 					}}
+					tab={tab}
 				/>
 			)}
 			{!all.length ? (
@@ -664,30 +669,97 @@ export function TabView({
 	);
 }
 
-/** Types a new entry into the tab: Enter adds it, the field stays for the next. */
-function NewEntry({ name, onAdd }: { name: string; onAdd: (title: string) => boolean }) {
-	const { t } = useT();
-	const [title, setTitle] = useState("");
+/**
+ * Types a new entry into the tab: Enter adds it, the field stays for the next. A place the line
+ * names ("Garten: …" or "@Garten") and a due date at its end show as chips before Enter. A click
+ * on one, or Backspace at the start of the field, takes it back: its words stay in the title.
+ */
+function NewEntry({
+	tab,
+	onAdd,
+}: {
+	tab: InboxTab;
+	onAdd: (text: string, keep: CaptureKeep) => boolean;
+}) {
+	const { t, lang } = useT();
+	const [text, setText] = useState("");
+	const [keep, setKeep] = useState<CaptureKeep>({});
+	const got = text.trim() ? captureInTab(tab, text, keep) : undefined;
+	const { place, due } = got?.captured ?? {};
+	const placeItem = place && got && replica(got.space).repo.index().get(place.id);
+	const drop = (what: "place" | "due") => {
+		const token = got?.captured[what]?.token;
+		if (token) setKeep((k) => ({ ...k, [what]: token }));
+	};
+	const chip =
+		"tap-y inline-flex max-w-48 items-center gap-1 rounded-full bg-surface-2 py-0.5 pl-2 pr-1.5 text-xs font-medium text-fg hover:bg-hover";
 	return (
 		<form
-			className="mx-1 mb-2 flex items-center gap-2 rounded-xl border border-line px-3 py-2 focus-within:border-focus"
+			className="mx-1 mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-line px-3 py-2 focus-within:border-focus"
 			onSubmit={(e) => {
 				e.preventDefault();
-				if (onAdd(title)) setTitle("");
+				if (onAdd(text, keep)) {
+					setText("");
+					setKeep({});
+				}
 			}}
 		>
 			<Plus aria-hidden className="shrink-0 text-muted-foreground" size={16} />
 			<Input
-				aria-label={t("inbox.newIn", { name })}
-				className="text-[15px]"
-				onChange={(e) => setTitle(e.target.value)}
-				placeholder={t("inbox.newIn", { name })}
-				value={title}
+				aria-label={t("inbox.newIn", { name: tab.name })}
+				className="min-w-0 flex-1 basis-56 text-[15px]"
+				onChange={(e) => {
+					setText(e.target.value);
+					if (!e.target.value.trim()) setKeep({});
+				}}
+				onKeyDown={(e) => {
+					const at = e.currentTarget;
+					if (e.key !== "Backspace" || at.selectionStart !== 0 || at.selectionEnd !== 0) return;
+					if (!due && !place) return;
+					e.preventDefault();
+					drop(due ? "due" : "place");
+				}}
+				placeholder={t("inbox.newIn", { name: tab.name })}
+				value={text}
 				variant="bare"
 			/>
+			{(placeItem || due) && (
+				<span className="flex min-w-0 shrink-0 items-center gap-1">
+					{placeItem && place && (
+						<button
+							aria-label={t("inbox.capture.dropPlace", { name: place.title })}
+							className={chip}
+							onClick={() => drop("place")}
+							title={t("inbox.capture.dropPlace", { name: place.title })}
+							type="button"
+						>
+							<ItemIcon item={placeItem} ix={replica(got!.space).repo.index()} size={12} />
+							<span className="truncate">{titleOf(placeItem, t)}</span>
+							<X aria-hidden className="shrink-0 text-muted-foreground" size={12} />
+						</button>
+					)}
+					{due && (
+						<button
+							aria-label={t("inbox.capture.dropDue", { date: dueText(lang, due.date) })}
+							className={chip}
+							onClick={() => drop("due")}
+							title={t("inbox.capture.dropDue", { date: dueText(lang, due.date) })}
+							type="button"
+						>
+							<CalendarDays aria-hidden className="shrink-0 text-muted-foreground" size={12} />
+							<span className="whitespace-nowrap">{dueText(lang, due.date)}</span>
+							<X aria-hidden className="shrink-0 text-muted-foreground" size={12} />
+						</button>
+					)}
+				</span>
+			)}
 		</form>
 	);
 }
+
+/** "Fr., 11. Dez." */
+const dueText = (lang: Lang, date: string) =>
+	fmtDate(lang, date, { weekday: "short", day: "numeric", month: "short" });
 
 type RowActions = Record<"place" | "out" | "later" | "trash", (e: InboxEntry) => void>;
 

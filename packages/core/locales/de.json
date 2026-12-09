@@ -490,6 +490,8 @@
 	"inbox.addTab": "Ansicht hinzufügen",
 	"inbox.addTabOf": "Für einen Typ",
 	"inbox.all": "Alle",
+	"inbox.capture.dropDue": "Fällig {date} nicht setzen, das Datum bleibt im Titel",
+	"inbox.capture.dropPlace": "Nicht in „{name}“ einsortieren, der Name bleibt im Titel",
 	"inbox.checkOff": "Aus dem Eingang",
 	"inbox.empty": "Alles erledigt.",
 	"inbox.emptyShort": "Eingang leer – alles erledigt.",

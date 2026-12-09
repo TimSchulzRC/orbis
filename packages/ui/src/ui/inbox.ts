@@ -1,5 +1,6 @@
 // Ids are unique within a workspace only, so an inbox entry is keyed "<workspace>/<id>".
 
+import { type CaptureOptions, captureInit } from "@orbis/core/capture";
 import type { Index } from "@orbis/core/graph";
 import type { Lang, T } from "@orbis/core/i18n";
 import {
@@ -27,6 +28,8 @@ import { useT } from "../i18n";
 import { createStore } from "../lib/store";
 import { useReplicas } from "./Spaces";
 import { KEYS, readJSON } from "./storage";
+
+export type CaptureKeep = CaptureOptions["keep"];
 
 export interface InboxEntry {
 	key: string;
@@ -113,15 +116,24 @@ export function newInit(tab: InboxTab) {
 }
 
 /**
- * A new entry in the tab, in the inbox until ticked off or checked off: what the tab's filter asks
- * for (a type, tags, a place), with this title. Returns its key.
+ * What a line typed into the tab makes (captureInit): what its filter asks for, the place the line
+ * names and its due date, in the workspace it goes to. `keep`: tokens taken back, they stay text.
  */
-export function newInTab(tab: InboxTab, title: string): string | undefined {
-	const init = newInit(tab);
-	if (!init || !title.trim()) return;
-	const { space } = partForNew(tab);
-	const id = replica(space).repo.create({ ...init, title: title.trim(), inbox: Date.now() });
-	return entryKey(space, id);
+export function captureInTab(tab: InboxTab, text: string, keep?: CaptureKeep) {
+	const { space, tab: view } = partForNew(tab);
+	const got = captureInit(replica(space).repo.index(), view.where, text, keep);
+	return got && { ...got, space };
+}
+
+/**
+ * A new entry in the tab, in the inbox until ticked off or checked off: what the tab's filter asks
+ * for (a type, tags, a place), with the place and due date the line names. Returns its key.
+ */
+export function newInTab(tab: InboxTab, text: string, keep?: CaptureKeep): string | undefined {
+	const got = captureInTab(tab, text, keep);
+	if (!got?.init.title) return;
+	const id = replica(got.space).repo.create({ ...got.init, inbox: Date.now() });
+	return entryKey(got.space, id);
 }
 
 /**
