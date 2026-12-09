@@ -9,8 +9,8 @@ import { setLang } from "../../packages/ui/src/i18n";
 import { AppToaster } from "../../packages/ui/src/ui/toasts";
 import { setUpdate, setUpdateCheck } from "../../packages/ui/src/update";
 
-let applied: number;
-let checks: number;
+let applied = 0;
+let checks = 0;
 
 beforeEach(() => {
 	setLang("de");
