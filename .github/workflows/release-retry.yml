@@ -1,0 +1,46 @@
+name: Release retry
+
+# Sometimes GitHub finds no runner for a desktop job of release.yml, most often the Mac's ("The job
+# was not acquired by Runner of type hosted even after multiple attempts"), and cancels it after a
+# quarter of an hour. The release then lacks that system's installer, so its apps see no update.
+# This starts such jobs again, in the same run, so they attach to the same release. A job that ran
+# and failed is left alone: the next try would fail too.
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    # at most until the third try: a lasting shortage waits for the next nightly
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Start jobs again that never got a runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          jobs=$(gh api "repos/$GH_REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs" --jq '.jobs')
+          # cancelled without a single step: it never ran
+          stranded=$(jq -r '.[] | select(.conclusion == "cancelled" and (.steps | length) == 0) | "\(.id)\t\(.name)"' <<< "$jobs")
+          others=$(jq '[.[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | select((.steps | length) > 0)] | length' <<< "$jobs")
+          if [[ -z $stranded ]]; then
+            echo "Every job got a runner: nothing to start again"
+            exit 0
+          fi
+          echo "::notice::Without a runner: $(cut -f2 <<< "$stranded" | paste -sd, -)"
+          if ((others == 0)); then
+            gh run rerun "$RUN" --failed
+          elif (($(wc -l <<< "$stranded") == 1)); then
+            # one job alone: a run accepts no second rerun while the first is going
+            gh run rerun --job "$(cut -f1 <<< "$stranded")"
+          else
+            echo "::warning::Other jobs failed as well: start the ones without a runner by hand"
+          fi
