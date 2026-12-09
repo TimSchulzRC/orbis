@@ -27,12 +27,20 @@ jobs:
           RUN: ${{ github.event.workflow_run.id }}
           ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
         run: |
+          jobs=$(gh api "repos/$GH_REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs" --jq '.jobs')
           # cancelled without a single step: it never ran
-          stranded=$(gh api "repos/$GH_REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs" \
-            --jq '[.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0) | .name] | join(", ")')
+          stranded=$(jq -r '.[] | select(.conclusion == "cancelled" and (.steps | length) == 0) | "\(.id)\t\(.name)"' <<< "$jobs")
+          others=$(jq '[.[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | select((.steps | length) > 0)] | length' <<< "$jobs")
           if [[ -z $stranded ]]; then
             echo "Every job got a runner: nothing to start again"
             exit 0
           fi
-          echo "::notice::Without a runner, started again: $stranded"
-          gh run rerun "$RUN" --failed
+          echo "::notice::Without a runner: $(cut -f2 <<< "$stranded" | paste -sd, -)"
+          if ((others == 0)); then
+            gh run rerun "$RUN" --failed
+          elif (($(wc -l <<< "$stranded") == 1)); then
+            # one job alone: a run accepts no second rerun while the first is going
+            gh run rerun "$RUN" --job "$(cut -f1 <<< "$stranded")"
+          else
+            echo "::warning::Other jobs failed as well: start the ones without a runner by hand"
+          fi
