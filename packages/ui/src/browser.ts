@@ -5,6 +5,7 @@ import type { Person } from "@orbis/core/origin";
 import type { OutItem, ReplicaStorage, RepoHost, StoredRow, SyncSocket, TabMsg } from "@orbis/sync";
 import { type IDBPDatabase, openDB } from "idb";
 import { tr } from "./i18n";
+import { desktop } from "./platform";
 import { KEYS, readJSON, writeJSON } from "./ui/storage";
 
 export interface SpaceLink {
@@ -167,7 +168,9 @@ export function browserHost(link: SpaceLink): RepoHost {
 			);
 		},
 		tooNew() {
-			void import("./ui/feedback").then(({ notify }) => notify(tr("format.tooNew")));
+			void import("./ui/feedback").then(({ notify }) =>
+				notify(tr(desktop ? "format.tooNewDesktop" : "format.tooNew")),
+			);
 		},
 		reload: () => location.reload(),
 	};

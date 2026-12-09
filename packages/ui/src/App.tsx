@@ -27,6 +27,7 @@ import {
 } from "./hooks";
 import { useT } from "./i18n";
 import { cn } from "./lib/utils";
+import { desktop } from "./platform";
 import { globalPage } from "./scope";
 import { AgentNotice } from "./ui/AgentNotice";
 import { BrandLogo } from "./ui/BrandLogo";
@@ -45,7 +46,8 @@ import { openSettings } from "./ui/settings-open";
 import { KEYS } from "./ui/storage";
 import { TitleTips } from "./ui/TitleTips";
 import { Tray } from "./ui/Tray";
-import { AppToaster } from "./ui/toasts";
+import { AppToaster, notify } from "./ui/toasts";
+import { applyUpdate, checkForUpdate, useUpdate } from "./update";
 import { ConnectServer } from "./views/Account";
 import { Activity } from "./views/Activity";
 import { Gate } from "./views/Gate";
@@ -108,9 +110,32 @@ function TooNew() {
 	const { t } = useT();
 	const { spaces } = useAccounts();
 	if (!useReplicas(spaces.map((s) => s.id)).some((r) => r.readOnly)) return null;
+	if (desktop) return <TooNewDesktop />;
 	return (
 		<StatusBanner action={{ label: t("format.reload"), run: () => location.reload() }}>
 			{t("format.tooNew")}
+		</StatusBanner>
+	);
+}
+
+/**
+ * The desktop app brings its pages along, so a reload shows the same version: only its update
+ * helps. The button installs the one found, or looks for one first.
+ */
+export function TooNewDesktop() {
+	const { t } = useT();
+	const update = useUpdate();
+	const run = async () => {
+		if (update === "applying") return;
+		// a failed check (offline, GitHub refuses) is no "nothing newer"
+		const found = update === "ready" || (await checkForUpdate().catch(() => null));
+		if (found === null) notify.error(t("app.checkFailed"));
+		else if (!found) notify(t("format.noUpdateYet"));
+		else applyUpdate();
+	};
+	return (
+		<StatusBanner action={{ label: t("app.update"), run: () => void run() }}>
+			{t("format.tooNewDesktop")}
 		</StatusBanner>
 	);
 }
