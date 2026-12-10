@@ -263,21 +263,42 @@ describe("to-dos", () => {
 		await expect.poll(() => rows()).toContain("Fertig 6");
 	});
 
-	test("the quick filter narrows by status and is reset", async () => {
+	test("a column's head sorts by it, again the other way round, a third time no more", async () => {
+		const garden = repo.create({ title: "Aaa Garten", type: "sys:project", parents: [] });
+		const move = repo.create({ title: "Zzz Umzug", type: "sys:project", parents: [] });
+		repo.create({ title: "Hecke schneiden", type: "sys:task", parents: [garden] });
+		repo.create({ title: "Kartons packen", type: "sys:task", parents: [move] });
+		await page.getByRole("tab", { name: /^To-dos/ }).click();
+		const order = () => {
+			const rows = [...document.querySelectorAll("main li[data-row]")].map((li) => li.textContent);
+			return [
+				rows.findIndex((r) => r?.includes("Hecke schneiden")),
+				rows.findIndex((r) => r?.includes("Kartons packen")),
+			];
+		};
+		const head = page.getByRole("button", { name: "Nach „Projekt“ sortieren" });
+		await head.click();
+		await expect.poll(() => tabsNow()[0]!.sort).toEqual([{ key: "Projekt", desc: false }]);
+		await expect.poll(() => order()[0]! < order()[1]!).toBe(true);
+		await head.click();
+		await expect.poll(() => tabsNow()[0]!.sort).toEqual([{ key: "Projekt", desc: true }]);
+		await expect.poll(() => order()[0]! > order()[1]!).toBe(true);
+		await head.click();
+		await expect.poll(() => tabsNow()[0]!.sort).toBeUndefined();
+	});
+
+	test("a column's menu filters by its values and is reset", async () => {
 		const id = repo.create({ title: "Läuft schon", type: "sys:task", parents: [] });
 		repo.setProp(id, "p_status", "st_active");
 		repo.create({ title: "Noch nicht", type: "sys:task", parents: [] });
 		await page.getByRole("tab", { name: /^To-dos/ }).click();
 		await expect.poll(() => lineOf("Noch nicht")).toBeTruthy();
-		await page.getByRole("button", { name: "Status", exact: true }).click();
+		await page.getByRole("button", { name: "Sortieren und filtern: Status" }).click();
 		await page.getByRole("button", { name: "In Bearbeitung" }).click();
 		await commands.keys("press", "Escape");
 		await expect.poll(() => lineOf("Noch nicht")).toBeFalsy();
 		expect(lineOf("Läuft schon")).toBeTruthy();
-		await expect
-			.element(page.getByRole("button", { name: "Status: In Bearbeitung" }))
-			.toBeVisible();
-		await page.getByRole("button", { name: "Filter zurücksetzen" }).click();
+		await page.getByRole("button", { name: "Filter zurücksetzen" }).first().click();
 		await expect.poll(() => lineOf("Noch nicht")).toBeTruthy();
 	});
 

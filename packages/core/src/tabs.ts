@@ -1,15 +1,16 @@
 // The inbox panel's own views ("To-dos"): everything a view's filter matches, whether it lies in
 // the inbox or not. Its entries fall in three parts: the open ones on top, then, folded, the ones set
 // aside (the status options the view names, such as "Paused") and the done ones, the last done
-// first. A quick filter on top narrows all three by the options of a status or select property; it
-// names properties and options by name, so one filter fits the same view in several workspaces.
+// first. A column's filter narrows all three by its values: the options of a status or select
+// property, the entries a relation names (a task's project). It names columns and values by name,
+// so one filter fits the same view in several workspaces.
 
 import type { Index } from "./graph";
-import { type Item, type PropDef, type TypeSchema, titleKey, type ViewTab } from "./model";
-import { initFromWhere, runQuery, tabDef } from "./query";
-import { defaultOption, isDone, statusOf } from "./traits";
+import { type Item, titleKey, type ViewTab } from "./model";
+import { fieldOf, runQuery, tabDef } from "./query";
+import { isDone, statusOf } from "./traits";
 
-/** Property name → the option names it may have (both as titleKey); an empty list: any. */
+/** Column → the values it may have (both as titleKey); an empty list: any. */
 export type QuickFilter = Record<string, string[]>;
 
 export interface TabSplit {
@@ -19,26 +20,35 @@ export interface TabSplit {
 	missingTypes: string[];
 }
 
-const filterable = (p: PropDef) =>
-	(p.kind === "status" || p.kind === "select") && !!p.options?.length;
+const ids = (v: unknown): string[] =>
+	Array.isArray(v) ? v.map(String) : v == null || v === "" ? [] : [String(v)];
 
-/** The names of the options an entry has in a status or select property (unset: its default). */
-function chosen(item: Item, p: PropDef): string[] {
-	const raw = item.props[p.id];
-	const ids = Array.isArray(raw) ? raw.map(String) : raw == null ? [] : [String(raw)];
-	const known = ids.filter((id) => p.options?.some((o) => o.id === id));
-	const use = known.length ? known : [defaultOption(p)].flatMap((d) => (d ? [d] : []));
-	return use.flatMap((id) => {
-		const o = p.options?.find((x) => x.id === id);
-		return o ? [titleKey(o.name)] : [];
-	});
+/**
+ * What an entry has in a column, by name: the options of a status or select property, the titles
+ * of the entries a relation or the place names. undefined: the column has no such values.
+ */
+export function columnValues(item: Item, column: string, ix: Index): string[] | undefined {
+	const hit = fieldOf(item, column, ix);
+	if (!hit) return [];
+	const options = hit.prop?.options;
+	if (options?.length)
+		return ids(hit.value).flatMap((id) => {
+			const o = options.find((x) => x.id === id);
+			return o ? [o.name] : [];
+		});
+	if (hit.kind === "relation" || hit.kind === "item")
+		return ids(hit.value).flatMap((id) => {
+			const e = ix.get(id);
+			return e ? [e.title] : [];
+		});
+	return undefined;
 }
 
-export function matchesQuick(item: Item, schema: TypeSchema | undefined, filter: QuickFilter) {
-	for (const [name, options] of Object.entries(filter)) {
-		if (!options.length) continue;
-		const p = schema?.properties.find((x) => filterable(x) && titleKey(x.name) === name);
-		if (!p || !chosen(item, p).some((o) => options.includes(o))) return false;
+export function matchesQuick(item: Item, ix: Index, filter: QuickFilter) {
+	for (const [column, wanted] of Object.entries(filter)) {
+		if (!wanted.length) continue;
+		const has = columnValues(item, column, ix) ?? [];
+		if (!has.some((v) => wanted.includes(titleKey(v)))) return false;
 	}
 	return true;
 }
@@ -48,8 +58,8 @@ export function splitTab(view: ViewTab, ix: Index, filter: QuickFilter = {}): Ta
 	const aside = new Set(view.aside ?? []);
 	const out: TabSplit = { open: [], aside: [], done: [], missingTypes: res.missingTypes };
 	for (const item of res.items) {
+		if (!matchesQuick(item, ix, filter)) continue;
 		const schema = ix.schemaOf(item);
-		if (!matchesQuick(item, schema, filter)) continue;
 		if (isDone(item, schema)) out.done.push(item);
 		else if (aside.has(statusOf(item, schema)?.option.id ?? "")) out.aside.push(item);
 		else out.open.push(item);
@@ -60,24 +70,26 @@ export function splitTab(view: ViewTab, ix: Index, filter: QuickFilter = {}): Ta
 }
 
 /**
- * The properties a view's quick filter offers: the status and select ones of the types its entries
- * have, and of the type its filter names, by name, with their options.
+ * The values a column's filter offers: a status or select property's options in their order, the
+ * entries a relation or the place names among the view's entries by title. Empty: the column has
+ * nothing to filter by (a date, a text).
  */
-export function quickProps(view: ViewTab, ix: Index): { name: string; options: string[] }[] {
-	const out = new Map<string, { name: string; options: string[] }>();
-	const items = runQuery(tabDef(undefined, view), { ix }).items;
-	const named = initFromWhere(view.where, ix)?.type;
-	const schemas = new Set([
-		...(named ? [ix.types.get(named)?.schema] : []),
-		...items.map((i) => ix.schemaOf(i)),
-	]);
-	for (const schema of schemas)
-		for (const p of schema?.properties.filter(filterable) ?? []) {
-			const found = out.get(titleKey(p.name)) ?? { name: p.name, options: [] };
-			for (const o of p.options ?? [])
-				if (!found.options.some((x) => titleKey(x) === titleKey(o.name)))
-					found.options.push(o.name);
-			out.set(titleKey(p.name), found);
+export function columnChoices(view: ViewTab, column: string, ix: Index): string[] {
+	const out: string[] = [];
+	const add = (v: string) => {
+		if (!out.some((x) => titleKey(x) === titleKey(v))) out.push(v);
+	};
+	let named = false;
+	for (const item of runQuery(tabDef(undefined, view), { ix }).items) {
+		const hit = fieldOf(item, column, ix);
+		if (hit?.prop?.options?.length) for (const o of hit.prop.options) add(o.name);
+		else {
+			const vs = columnValues(item, column, ix);
+			if (vs === undefined) continue;
+			named = true;
+			for (const v of vs) add(v);
 		}
-	return [...out.values()];
+	}
+	if (named) out.sort((a, b) => a.localeCompare(b));
+	return out;
 }

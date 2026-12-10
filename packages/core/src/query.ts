@@ -931,6 +931,13 @@ function sortKeys(
 		if (!hit || isEmpty(hit.value)) return { v: undefined };
 		if (hit.prop?.options && typeof hit.value === "string")
 			return { v: hit.prop.options.findIndex((o) => o.id === hit.value) };
+		// entries named (a project, the place): by their titles, not their ids
+		if (hit.kind === "relation" || hit.kind === "item") {
+			const named = (Array.isArray(hit.value) ? hit.value : [hit.value]).map(
+				(id) => ix.get(String(id))?.title.toLowerCase() ?? "",
+			);
+			return { v: named.join(",") || undefined };
+		}
 		if (Array.isArray(hit.value)) return { v: hit.value.join(",") };
 		if (typeof hit.value === "number") return { v: hit.value };
 		if (typeof hit.value === "boolean") return { v: hit.value ? 1 : 0 };

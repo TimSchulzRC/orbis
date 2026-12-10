@@ -20,10 +20,12 @@ import {
 	runQuery,
 	tabDef,
 } from "@orbis/core/query";
-import { quickProps } from "@orbis/core/tabs";
+import { columnChoices } from "@orbis/core/tabs";
 import { defaultOption, dueOf, firstOfGroup, statusOf, statusProp } from "@orbis/core/traits";
 import {
 	AlertTriangle,
+	ArrowDown,
+	ArrowUp,
 	CalendarDays,
 	Check,
 	ChevronDown,
@@ -703,7 +705,7 @@ export function TabView({
 					tab={tab}
 				/>
 			)}
-			<QuickFilterBar tab={tab} />
+			<HeaderRow columns={columnsOf(tab.parts[0]!.space)} tab={tab} wide={wide} />
 			{!entries.length ? (
 				<p className="px-4 py-8 text-center text-[15px] text-muted-foreground">
 					{t("inbox.tabEmpty")}
@@ -758,77 +760,161 @@ export function TabView({
 }
 
 /**
- * Above the list: one button per status or select property of the tab's entries ("Status",
- * "Priority"), each a menu of its options to tick. Kept on this device; it narrows all three parts.
+ * Above the list, over its columns: the status, the title, the columns the tab shows and the due
+ * date. A click on one sorts by it, again the other way round, a third time no longer (the tab's
+ * sort, kept in the workspace). Its arrow opens a menu with the same and, where the column has
+ * options or names entries (a project), a filter by them, kept on this device. Narrow, the heads
+ * wrap in a row of their own.
  */
-function QuickFilterBar({ tab }: { tab: InboxTab }) {
-	const { t } = useT();
+function HeaderRow({
+	tab,
+	columns,
+	wide,
+}: {
+	tab: InboxTab;
+	columns: string[];
+	wide: Set<string>;
+}) {
+	const { t, lang } = useT();
 	const filter = useQuickFilters()[tab.key] ?? {};
 	const { space, tab: view } = tab.parts[0]!;
-	const props = quickProps(view, replica(space).repo.index());
-	if (!props.length) return null;
-	const set = (name: string, options: string[]) =>
-		setQuickFilter(tab.key, { ...filter, [titleKey(name)]: options });
+	const ix = replica(space).repo.index();
+	const sort = view.sort?.[0];
+	const setSort = (key: string, desc: boolean | null) =>
+		editTab(tab, { sort: desc === null ? undefined : [{ key, desc }] }, lang);
+	const cycle = (key: string) => setSort(key, sort?.key !== key ? false : sort.desc ? null : true);
 	const any = Object.values(filter).some((o) => o.length);
-	return (
-		<div className="mb-1 flex flex-wrap items-center gap-1.5 px-1">
-			{props.map((p) => {
-				const on = filter[titleKey(p.name)] ?? [];
-				const picked = p.options.filter((o) => on.includes(titleKey(o)));
-				const label = !picked.length
-					? p.name
-					: picked.length === 1
-						? `${p.name}: ${picked[0]}`
-						: `${p.name}: ${picked.length}`;
-				return (
-					<Popover
-						key={p.name}
-						trigger={(tp) => (
-							<Button
-								{...tp}
-								className={cn(
-									"inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-[13px]",
-									picked.length
-										? "border-fg/30 bg-selected text-fg"
-										: "border-line text-muted-foreground hover:bg-hover hover:text-fg",
-								)}
-								variant="plain"
+	const head = (key: string, label: string, width: string, iconOnly = false) => {
+		const sorted = sort?.key === key ? sort : undefined;
+		const on = filter[titleKey(key)] ?? [];
+		const choices = columnChoices(view, key, ix);
+		return (
+			<div className={cn("group/head flex min-w-0 shrink-0 items-center", width)} key={key}>
+				<Button
+					aria-label={t("inbox.sortBy", { name: label })}
+					className={cn(
+						"flex min-w-0 items-center gap-1 rounded-md px-1 py-0.5 text-left text-xs font-medium hover:bg-hover hover:text-fg",
+						sorted || on.length ? "text-fg" : "text-muted-foreground",
+					)}
+					onClick={() => cycle(key)}
+					title={t("inbox.sortBy", { name: label })}
+					variant="plain"
+				>
+					<span className={cn("truncate", iconOnly && "@[640px]:sr-only")}>{label}</span>
+					{sorted &&
+						(sorted.desc ? (
+							<ArrowDown className="shrink-0" size={12} />
+						) : (
+							<ArrowUp className="shrink-0" size={12} />
+						))}
+				</Button>
+				<Popover
+					trigger={(p) => (
+						<Button
+							{...p}
+							aria-label={t("inbox.columnMenu", { name: label })}
+							className={cn(
+								"flex shrink-0 items-center gap-0.5 rounded-md px-0.5 py-0.5 text-xs hover:bg-hover hover:text-fg",
+								on.length
+									? "text-fg"
+									: "text-muted-foreground/60 group-hover/head:text-muted-foreground",
+							)}
+							title={t("inbox.columnMenu", { name: label })}
+							variant="plain"
+						>
+							{on.length > 0 && <ListFilter size={12} />}
+							{on.length > 1 && <span className="tabular-nums">{on.length}</span>}
+							<ChevronDown size={12} />
+						</Button>
+					)}
+				>
+					{(close) => (
+						<div className="max-h-[min(24rem,60dvh)] w-56 overflow-y-auto">
+							<MenuItem
+								icon={<ArrowUp size={14} />}
+								onClick={() => {
+									close();
+									setSort(key, false);
+								}}
 							>
-								{label} <ChevronDown size={13} />
-							</Button>
-						)}
-					>
-						{() => (
-							<div className="w-52">
-								{p.options.map((o) => {
-									const has = on.includes(titleKey(o));
-									return (
+								{t("inbox.sortAsc")}
+							</MenuItem>
+							<MenuItem
+								icon={<ArrowDown size={14} />}
+								onClick={() => {
+									close();
+									setSort(key, true);
+								}}
+							>
+								{t("inbox.sortDesc")}
+							</MenuItem>
+							{sorted && (
+								<MenuItem
+									icon={<X size={14} />}
+									onClick={() => {
+										close();
+										setSort(key, null);
+									}}
+								>
+									{t("inbox.sortOff")}
+								</MenuItem>
+							)}
+							{choices.length > 0 && (
+								<>
+									<p className="mt-1 border-t border-line px-2.5 pb-1 pt-2 text-xs font-medium text-muted-foreground">
+										{t("inbox.filterBy")}
+									</p>
+									{choices.map((c) => {
+										const has = on.includes(titleKey(c));
+										return (
+											<MenuItem
+												icon={has ? <Check size={14} /> : <span className="w-3.5" />}
+												key={c}
+												onClick={() =>
+													setQuickFilter(tab.key, {
+														...filter,
+														[titleKey(key)]: has
+															? on.filter((x) => x !== titleKey(c))
+															: [...on, titleKey(c)],
+													})
+												}
+											>
+												{c}
+											</MenuItem>
+										);
+									})}
+									{on.length > 0 && (
 										<MenuItem
-											icon={has ? <Check size={14} /> : <span className="w-3.5" />}
-											key={o}
-											onClick={() =>
-												set(
-													p.name,
-													has ? on.filter((x) => x !== titleKey(o)) : [...on, titleKey(o)],
-												)
-											}
+											icon={<X size={14} />}
+											onClick={() => setQuickFilter(tab.key, { ...filter, [titleKey(key)]: [] })}
 										>
-											{o}
+											{t("inbox.filterReset")}
 										</MenuItem>
-									);
-								})}
-							</div>
-						)}
-					</Popover>
-				);
-			})}
+									)}
+								</>
+							)}
+						</div>
+					)}
+				</Popover>
+			</div>
+		);
+	};
+	const label = (key: string) => fieldLabel(key, t);
+	return (
+		<div className="mb-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-1 pb-1 @[640px]:flex-nowrap @[640px]:gap-1.5">
+			{head("status", label("status"), "@[640px]:w-[25px] @[640px]:justify-center", true)}
+			<div className="contents @[640px]:flex @[640px]:min-w-0 @[640px]:flex-1 @[640px]:items-center @[640px]:gap-3">
+				{head("title", label("title"), "@[640px]:min-w-40 @[640px]:flex-1")}
+				{columns.map((c) => head(c, label(c), wide.has(c) ? "@[640px]:w-40" : "@[640px]:w-28"))}
+				{head("due", label("due"), "@[640px]:w-24")}
+			</div>
 			{any && (
 				<Button
-					className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[13px] text-muted-foreground hover:bg-hover hover:text-fg"
+					className="ml-auto flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-hover hover:text-fg"
 					onClick={() => setQuickFilter(tab.key, {})}
 					variant="plain"
 				>
-					<X size={13} /> {t("inbox.filterReset")}
+					<X size={12} /> {t("inbox.filterReset")}
 				</Button>
 			)}
 		</div>

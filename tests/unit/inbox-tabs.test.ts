@@ -13,7 +13,7 @@ import {
 } from "@orbis/core/model";
 import { initFromWhere, parseQuery, printQuery } from "@orbis/core/query";
 import { runSetup, SYS } from "@orbis/core/setup";
-import { type QuickFilter, quickProps, splitTab } from "@orbis/core/tabs";
+import { columnChoices, type QuickFilter, splitTab } from "@orbis/core/tabs";
 import { deleteType } from "@orbis/core/typeops";
 import { MemRepo } from "../support/helpers";
 
@@ -82,9 +82,25 @@ describe("setup", () => {
 		expect(split(m, 0, { status: [] }).open).toHaveLength(2);
 		// a property the type lacks matches nothing
 		expect(split(m, 0, { farbe: ["rot"] }).open).toEqual([]);
-		const names = quickProps(tabs(m)[0]!, m.index()).map((p) => p.name);
-		expect(names).toContain("Status");
-		expect(names).toContain("Priorität");
+		expect(columnChoices(tabs(m)[0]!, "status", m.index())).toContain("In Bearbeitung");
+		expect(columnChoices(tabs(m)[0]!, "Priorität", m.index())).toEqual([
+			"Hoch",
+			"Mittel",
+			"Niedrig",
+		]);
+		// a date has nothing to filter by
+		expect(columnChoices(tabs(m)[0]!, "due", m.index())).toEqual([]);
+	});
+
+	test("a project column filters by the projects named, by title", () => {
+		const m = setup();
+		const garden = m.add({ title: "Garten", type: SYS.project });
+		const move = m.add({ title: "Umzug", type: SYS.project });
+		m.add({ title: "Hecke schneiden", type: SYS.task, parents: [garden] });
+		m.add({ title: "Kartons", type: SYS.task, parents: [move] });
+		m.add({ title: "Lose", type: SYS.task });
+		expect(columnChoices(tabs(m)[0]!, "Projekt", m.index())).toEqual(["Garten", "Umzug"]);
+		expect(split(m, 0, { projekt: ["garten"] }).open).toEqual(["Hecke schneiden"]);
 	});
 });
 
