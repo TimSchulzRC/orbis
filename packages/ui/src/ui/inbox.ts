@@ -22,6 +22,7 @@ import {
 	tabDef,
 } from "@orbis/core/query";
 import { keyBetween } from "@orbis/core/sortkey";
+import { isDone } from "@orbis/core/traits";
 import { replica, shownSpaces, useAccounts } from "../accounts";
 import { isBlank } from "../actions";
 import { useT } from "../i18n";
@@ -79,17 +80,25 @@ export interface TabPart {
 	items: Item[];
 }
 
-/**
- * A tab's entries, workspace by workspace, each sorted as its tab says. `missing`: names of types its
- * filter names that are gone.
- */
-export function tabEntries(tab: InboxTab): {
+export interface TabResult {
 	parts: TabPart[];
 	entries: InboxEntry[];
+	/** Back tomorrow: they lie in the inbox, set aside until then. */
+	later: InboxEntry[];
+	/** Done while in the inbox (made there, or sorted there), the last done first. */
+	done: InboxEntry[];
 	missing: string[];
-} {
+}
+
+/**
+ * A tab's entries, workspace by workspace, each sorted as its tab says, and those of its filter
+ * that are back tomorrow or done. `missing`: names of types its filter names that are gone.
+ */
+export function tabEntries(tab: InboxTab): TabResult {
 	const parts: TabPart[] = [];
 	const missing: string[] = [];
+	const later: InboxEntry[] = [];
+	const done: { entry: InboxEntry; at: number }[] = [];
 	for (const { space, tab: view } of tab.parts) {
 		const ix = replica(space).repo.index();
 		const res = runQuery(tabDef({ inbox: true }, view), { ix });
@@ -98,11 +107,20 @@ export function tabEntries(tab: InboxTab): {
 			const name = ix.all.get(id)?.schema?.name ?? id;
 			if (!missing.includes(name)) missing.push(name);
 		}
+		// the rest of the filter: what the inbox keeps out for now
+		const waiting = new Set(laterItems(ix).map((i) => i.id));
+		for (const item of runQuery({ where: view.where }, { ix }).items) {
+			const entry = { key: entryKey(space, item.id), space, item };
+			if (waiting.has(item.id)) later.push(entry);
+			else if (item.inbox && isDone(item, ix.schemaOf(item)))
+				done.push({ entry, at: item.doneAt ?? item.updated });
+		}
 	}
 	const entries = parts.flatMap(({ space, items }) =>
 		items.map((item) => ({ key: entryKey(space, item.id), space, item })),
 	);
-	return { parts, entries, missing };
+	done.sort((a, b) => b.at - a.at);
+	return { parts, entries, later, done: done.map((d) => d.entry), missing };
 }
 
 /** Where a new entry of the tab goes: the workspace notes go to, if it has the tab, else the first. */

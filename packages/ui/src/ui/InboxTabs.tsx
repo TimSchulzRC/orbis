@@ -2,8 +2,9 @@
 // line per entry to tick off (setup brings "To-dos", the tasks). A tab is data in the workspace's
 // settings, like the inbox rule; the app gives no type a role here. Its filter, sorting, grouping and
 // the properties a line shows are the user's to change. A line opens in place with its properties
-// and what can be done with it; the page is for writing. Ticked here, it stays below, struck through,
-// until the panel closes. A new entry gets what the filter asks for (a type, tags, a place).
+// and what can be done with it; the page is for writing. Below the list, like in "Inbox", what is back
+// tomorrow and what was done while in the inbox. A new entry gets what the filter asks for (a type,
+// tags, a place).
 
 import { sameValue } from "@orbis/core/equal";
 import type { Index } from "@orbis/core/graph";
@@ -20,18 +21,12 @@ import {
 	runQuery,
 	tabDef,
 } from "@orbis/core/query";
-import {
-	defaultOption,
-	dueOf,
-	firstOfGroup,
-	isDone,
-	statusOf,
-	statusProp,
-} from "@orbis/core/traits";
+import { defaultOption, dueOf, firstOfGroup, statusOf, statusProp } from "@orbis/core/traits";
 import {
 	AlertTriangle,
 	CalendarDays,
 	Check,
+	ChevronDown,
 	ChevronLeft,
 	ChevronRight,
 	Clock,
@@ -67,6 +62,7 @@ import {
 	newInTab,
 	removeTab,
 	type TabPart,
+	type TabResult,
 } from "./inbox";
 import { DueLabel, ItemIcon, RelTime, StatusGlyph, statusColor, TypeGlyph } from "./item-look";
 import { PropertyBlock } from "./Properties";
@@ -491,25 +487,30 @@ function sections(parts: TabPart[], skip: Set<string>, t: ReturnType<typeof useT
 	return out;
 }
 
+/** Done entries shown before "Show all". */
+const DONE_SHOWN = 5;
+const foldSection = "mt-2 border-t border-line pt-1";
+const fold =
+	"flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-[13px] text-muted-foreground hover:bg-hover hover:text-fg";
+
 /**
- * The tab's list. `result`: its entries (tabEntries). `ticked`: ticked off here, shown below until
- * the panel closes. `keys`: the panel hands its keys over while the tab shows; true if taken.
+ * The tab's list. `result`: its entries (tabEntries), then folded below what is back tomorrow and
+ * what is done, the last done first. `keys`: the panel hands its keys over while the tab shows;
+ * true if taken.
  */
 export function TabView({
 	tab,
 	result,
-	ticked,
-	onTick,
 	keys,
 }: {
 	tab: InboxTab;
-	result: { parts: TabPart[]; entries: InboxEntry[]; missing: string[] };
-	ticked: InboxEntry[];
-	onTick: (e: InboxEntry, done: boolean) => void;
+	result: TabResult;
 	keys: React.RefObject<((e: KeyboardEvent) => boolean) | null>;
 }) {
 	const { t } = useT();
-	const { parts, entries, missing } = result;
+	const { parts, entries, later, done, missing } = result;
+	const [laterOpen, setLaterOpen] = useState(false);
+	const [allDone, setAllDone] = useState(false);
 	const [open, setOpen] = useState<string | null>(null);
 	const [selected, setSelected] = useState<string | null>(null);
 	// new ones stay on top while the panel is open, where they were typed in
@@ -518,17 +519,9 @@ export function TabView({
 	const freshHere = fresh.flatMap((k) => byKey.get(k) ?? []);
 	const groups = sections(parts, new Set(fresh), t);
 	const live = (e: InboxEntry) => replica(e.space).repo.get(e.item.id) ?? e.item;
-	// ticked here and still done: deleted or opened again elsewhere, it goes
-	const tickedHere = ticked.filter((e) => {
-		const item = replica(e.space).repo.get(e.item.id);
-		return (
-			!byKey.has(e.key) &&
-			!!item &&
-			!item.deleted &&
-			isDone(item, replica(e.space).repo.index().schemaOf(item))
-		);
-	});
-	const all = [...freshHere, ...groups.flatMap((g) => g.entries), ...tickedHere];
+	const laterShown = laterOpen ? later : [];
+	const doneShown = allDone ? done : done.slice(0, DONE_SHOWN);
+	const all = [...freshHere, ...groups.flatMap((g) => g.entries), ...laterShown, ...doneShown];
 	// the workspace of the entry acted on (the same id may be in two)
 	const acting = useRef("");
 	const act = useTriageActions(() => acting.current);
@@ -562,15 +555,21 @@ export function TabView({
 		const repo = replica(e.space).repo;
 		const item = live(e);
 		const target = tickTarget(item, repo.index());
-		if (target?.to && (await setStatus(item, target.to, repo))) onTick(e, !target.done);
+		if (target?.to) await setStatus(item, target.to, repo);
 	};
 	const actions = {
 		place: (e: InboxEntry) => pick.setPlacing([actOn(e)]),
-		out: (e: InboxEntry) => act.checkOff([actOn(e)]),
-		later: (e: InboxEntry) =>
-			(live(e).later ?? 0) > Date.now()
-				? replica(e.space).repo.change(e.item.id, (d) => setMeta(d, { later: null }))
-				: act.later([actOn(e)]),
+		// it leaves the list or comes back to it: the line closes
+		out: (e: InboxEntry) => {
+			setOpen(null);
+			act.checkOff([actOn(e)]);
+		},
+		later: (e: InboxEntry) => {
+			setOpen(null);
+			if ((live(e).later ?? 0) > Date.now())
+				replica(e.space).repo.change(e.item.id, (d) => setMeta(d, { later: null }));
+			else act.later([actOn(e)]);
+		},
 		trash: (e: InboxEntry) => void act.trash([actOn(e)]),
 	};
 	keys.current = (ev) => {
@@ -636,7 +635,7 @@ export function TabView({
 					tab={tab}
 				/>
 			)}
-			{!all.length ? (
+			{!entries.length ? (
 				<p className="px-4 py-8 text-center text-[15px] text-muted-foreground">
 					{t("inbox.tabEmpty")}
 				</p>
@@ -653,16 +652,42 @@ export function TabView({
 							<ul>{g.entries.map(row)}</ul>
 						</div>
 					))}
-					{tickedHere.length > 0 && (
-						<section aria-label={t("review.sorted")} className="mt-2 border-t border-line pt-1">
-							<p className="flex items-center gap-1.5 px-2 py-1 text-[13px] text-muted-foreground">
-								<Check className="text-ok" size={14} /> {t("review.sorted")}
-								<span className="tabular-nums">· {tickedHere.length}</span>
-							</p>
-							<ul>{tickedHere.map(row)}</ul>
-						</section>
-					)}
 				</>
+			)}
+			{later.length > 0 && (
+				<section aria-label={t("review.later")} className={foldSection}>
+					<Button
+						aria-expanded={laterOpen}
+						className={fold}
+						onClick={() => setLaterOpen((o) => !o)}
+						variant="plain"
+					>
+						{laterOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+						<Clock size={14} /> {t("review.later")}
+						<span className="tabular-nums">· {later.length}</span>
+					</Button>
+					{laterOpen && <ul>{later.map(row)}</ul>}
+				</section>
+			)}
+			{done.length > 0 && (
+				<section aria-label={t("review.sorted")} className={foldSection}>
+					<p className="flex items-center gap-1.5 px-2 py-1 text-[13px] text-muted-foreground">
+						<Check className="text-ok" size={14} /> {t("review.sorted")}
+						<span className="tabular-nums">· {done.length}</span>
+					</p>
+					<ul>{doneShown.map(row)}</ul>
+					{done.length > DONE_SHOWN && (
+						<Button
+							aria-expanded={allDone}
+							className={fold}
+							onClick={() => setAllDone((o) => !o)}
+							variant="plain"
+						>
+							{allDone ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+							{allDone ? t("review.sortedFewer") : t("review.sortedAll", { count: done.length })}
+						</Button>
+					)}
+				</section>
 			)}
 			{pick.node}
 		</section>

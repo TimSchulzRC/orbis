@@ -146,8 +146,6 @@ function Inbox({
 		setTabNow(key);
 		writeJSON(KEYS.inboxView, key ?? "");
 	};
-	// ticked off in a tab: they left the inbox, but stay in its list until the panel closes
-	const [ticked, setTicked] = useState<{ tab: string; entry: InboxEntry }[]>([]);
 	const tabKeys = useRef<((e: KeyboardEvent) => boolean) | null>(null);
 	// another entry asked for while open
 	useEffect(() => {
@@ -235,10 +233,6 @@ function Inbox({
 	const choose = (k: string) => {
 		setChosen(k);
 		if (!desktop) openShelf(k);
-	};
-	const tick = (e: InboxEntry, done: boolean) => {
-		const others = ticked.filter((x) => x.entry.key !== e.key);
-		setTicked(done && tab ? [...others, { tab: tab.key, entry: e }] : others);
 	};
 	const step = (direction: 1 | -1) => {
 		const index = key ? left.indexOf(key) : -1;
@@ -340,14 +334,7 @@ function Inbox({
 		return (
 			<div className="flex min-h-0 flex-1 flex-col">
 				<InboxHead bar={bar} onClose={dismissShelf} />
-				<TabView
-					key={tab.key}
-					keys={tabKeys}
-					onTick={tick}
-					result={result}
-					tab={tab}
-					ticked={ticked.filter((x) => x.tab === tab.key).map((x) => x.entry)}
-				/>
+				<TabView key={tab.key} keys={tabKeys} result={result} tab={tab} />
 			</div>
 		);
 	const list = (

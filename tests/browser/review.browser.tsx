@@ -4,7 +4,7 @@
 // tabs (data in the settings; setup brings "To-dos") list their part as lines across the panel, a
 // new one typed in at the top, each ticked off right there or opened in place.
 
-import { addDaysISO, SETTINGS_ID, setMeta, setTab, upsertProp } from "@orbis/core/model";
+import { addDaysISO, metaMap, SETTINGS_ID, setMeta, setTab, upsertProp } from "@orbis/core/model";
 import { queryFence } from "@orbis/core/query";
 import { deleteType } from "@orbis/core/typeops";
 import type { Repo } from "@orbis/sync";
@@ -215,6 +215,50 @@ describe("to-dos", () => {
 			.toBeTruthy();
 		repo.remove(id, "trash");
 		await expect.poll(() => lineOf("Belege scannen")).toBeFalsy();
+	});
+
+	test("set aside till tomorrow, it waits folded under Morgen wieder; brought back, it is open again", async () => {
+		const id = repo.create({ title: "Reifen wechseln", type: "sys:task", parents: [], inbox: 1 });
+		await page.getByRole("tab", { name: /^To-dos/ }).click();
+		await page.getByRole("button", { name: "Reifen wechseln", exact: true }).click();
+		await page.getByRole("button", { name: "Morgen", exact: true }).click();
+		await expect.poll(() => repo.get(id)?.later ?? 0).toBeGreaterThan(Date.now());
+		const fold = page.getByRole("button", { name: /^Morgen wieder/ });
+		await expect.poll(() => fold.element().textContent).toMatch(/· 1$/);
+		expect(lineOf("Reifen wechseln"), "folded").toBeFalsy();
+		await fold.click();
+		await expect
+			.poll(() => lineOf("Reifen wechseln")?.closest("section[aria-label='Morgen wieder']"))
+			.toBeTruthy();
+		await page.getByRole("button", { name: "Reifen wechseln", exact: true }).click();
+		await page.getByRole("button", { name: "Zurückholen" }).click();
+		await expect.poll(() => repo.get(id)?.later).toBeFalsy();
+		await expect.element(fold).not.toBeInTheDocument();
+		await expect
+			.poll(() => lineOf("Reifen wechseln")?.closest("section[aria-label='Morgen wieder']"))
+			.toBeFalsy();
+	});
+
+	test("done while in the inbox, it shows under Erledigt next time too, the last done first, five until Alle", async () => {
+		const day = 86_400_000;
+		for (let n = 1; n <= 6; n++) {
+			const id = repo.create({ title: `Fertig ${n}`, type: "sys:task", parents: [], inbox: 1 });
+			repo.setProp(id, "p_status", "st_done");
+			repo.change(id, (d) => metaMap(d).set("done", Date.now() - n * day));
+		}
+		// done, but never in the inbox: found on its page, not here
+		const elsewhere = repo.create({ title: "Nie im Eingang", type: "sys:task", parents: [] });
+		repo.setProp(elsewhere, "p_status", "st_done");
+		await page.getByRole("tab", { name: /^To-dos/ }).click();
+		const rows = () =>
+			[...document.querySelectorAll("main section[aria-label=Erledigt] li[data-row]")].map(
+				(li) => li.querySelector("button[aria-expanded]")?.textContent,
+			);
+		await expect.poll(() => rows().length).toBe(5);
+		expect(rows()).toEqual(["Fertig 1", "Fertig 2", "Fertig 3", "Fertig 4", "Fertig 5"]);
+		expect(lineOf("Nie im Eingang")).toBeFalsy();
+		await page.getByRole("button", { name: "Alle anzeigen · 6" }).click();
+		await expect.poll(() => rows().length).toBe(6);
 	});
 
 	test("a line shows where it is sorted to and opens in place; out of the inbox, it stays open", async () => {
