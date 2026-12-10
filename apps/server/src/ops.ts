@@ -67,6 +67,8 @@ import { freshColor } from "@orbis/core/palette";
 import {
 	applyRelWrite,
 	isInInbox,
+	isSorted,
+	keepInInbox,
 	planRelation,
 	type RelError,
 	type RelWrite,
@@ -451,7 +453,7 @@ export class Ops {
 				note: "Binding. They apply to the owner and everything below it (all parents). Answers that touch items end with the ones that apply; get an owner for its full text.",
 			},
 			notes: [
-				"Items without a type, without a parent and not pinned are in the inbox (its query, see inbox.query, decides).",
+				"Items without a type, without a parent and not pinned land in the inbox (its query, see inbox.query, decides). Entries made in the inbox or sorted there stay in it with their type and place until the user marks them done; a done status takes them out too.",
 				"Every type has its page: a list of its entries with views as tabs (see views; change them with update_type).",
 				"Belonging comes from children (part of); [[links]] are only mentions.",
 				"Pinned items form the top of the sidebar and count as a place.",
@@ -579,6 +581,8 @@ export class Ops {
 			i.kind === "file" ? `file ${i.file?.filetype ?? ""}`.trim() : (tn ?? placeKind(i, ix)),
 		);
 		if (i.pinned) parts.push("pinned");
+		// an entry kept in the inbox with a type or a place: still there
+		if (i.inbox && (tn || ix.parentsOf(i.id).length) && isInInbox(i, ix)) parts.push("in inbox");
 		const st = statusOf(i, schema);
 		if (st) parts.push(`${st.option.name} (${st.group})`);
 		const due = dueOf(i, schema);
@@ -1379,6 +1383,8 @@ export class Ops {
 			if ("move" in w && w.id !== fresh) this.guardInbox(ix.get(w.id)!, "placing it");
 		for (const w of writes)
 			this.store.change(w.id, origin, (doc) => {
+				// placing never takes an entry out of the inbox, as in the app
+				if ("move" in w && w.move.home) keepInInbox(doc, ix.get(w.id), ix);
 				applyRelWrite(doc, w);
 				touch(doc);
 			});
@@ -1451,9 +1457,13 @@ export class Ops {
 		return later;
 	}
 
-	/** Product decision: in the inbox agents only suggest, the user accepts with one click. */
+	/**
+	 * Product decision: in the inbox agents only suggest, the user accepts with one click. An entry
+	 * already sorted (with a type, a place or a pin) is theirs to change like any other.
+	 */
 	private guardInbox(item: Item, what: string) {
-		if (isInInbox(item, this.store.index()))
+		const ix = this.store.index();
+		if (isInInbox(item, ix) && !isSorted(item, ix))
 			throw new OpError(
 				`"${item.title}" is in the inbox. Agents don't sort the inbox themselves (${what}); use suggest to propose a type and place – the user accepts with one click.`,
 			);
@@ -1482,6 +1492,7 @@ export class Ops {
 				refs,
 				parents,
 				pinned,
+				inbox: input.inbox ? Date.now() : undefined,
 				props: initialProps(schema),
 				createdBy: origin,
 			});
@@ -1531,6 +1542,7 @@ export class Ops {
 		this.store.change(item.id, origin, (doc) => {
 			if (input.title !== undefined) setMeta(doc, { title: input.title.trim() });
 			if (newType !== undefined) {
+				keepInInbox(doc, item, ix);
 				setMeta(doc, { type: newType?.id ?? null });
 				for (const [k, v] of Object.entries(initialProps(schema)))
 					if (item.props[k] === undefined) setProp(doc, k, v);
@@ -1642,6 +1654,8 @@ export class Ops {
 			}
 		}
 		this.store.change(item.id, origin, (doc) => {
+			// sorting never takes an entry out of the inbox, as in the app
+			if (add.length || home || input.pin === true) keepInInbox(doc, item, ix);
 			for (const p of add) addParent(doc, p.id);
 			for (const p of rem) removeParent(doc, p);
 			if (home) {
@@ -1659,7 +1673,8 @@ export class Ops {
 		return {
 			now,
 			part_of: after.parentsOf(item.id).map((p) => after.get(p)?.title ?? p),
-			in_inbox: isInInbox(now, after),
+			// in the inbox with no type and no place, not one kept there sorted
+			in_inbox: isInInbox(now, after) && !isSorted(now, after),
 		};
 	}
 
