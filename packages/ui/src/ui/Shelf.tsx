@@ -59,7 +59,7 @@ export function InboxHead({ bar, onClose }: { bar: React.ReactNode; onClose?: ()
 	const [rule, setRule] = useState<string | null>(null);
 	return (
 		<>
-			<div className="flex shrink-0 items-center gap-1 border-b border-line py-2.5 pl-5 pr-2">
+			<div className="flex shrink-0 items-center gap-1 border-b border-line py-2.5 pl-5 pr-2.5">
 				{bar}
 				<span className="flex-1" />
 				<MoreMenu>

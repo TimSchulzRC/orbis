@@ -339,10 +339,11 @@ function Inbox({
 				<TabView key={tab.key} keys={tabKeys} result={result} tab={tab} />
 			</div>
 		);
+	// on a desktop the head spans the whole panel, as over a tab; on a phone it tops the list
 	const list = (
 		<InboxList
 			current={desktop ? key : undefined}
-			head={<InboxHead bar={bar} />}
+			head={desktop ? null : <InboxHead bar={bar} />}
 			later={waitingLater}
 			onClear={() => setSorted([])}
 			onPick={choose}
@@ -355,7 +356,7 @@ function Inbox({
 		<ReviewHead
 			at={entry && !waiting ? sorted.length + 1 : total}
 			onBack={desktop ? undefined : () => openShelf()}
-			onClose={dismissShelf}
+			onClose={desktop ? undefined : dismissShelf}
 			sorted={sorted.length}
 			total={total}
 		/>
@@ -416,11 +417,14 @@ function Inbox({
 			</div>
 		);
 	return (
-		<div className="flex min-h-0 flex-1">
-			<div className="flex w-[280px] shrink-0 flex-col border-r border-line">{list}</div>
-			<div className="flex min-w-0 flex-1 flex-col p-6">
-				{head}
-				<div className="mt-5 flex min-h-0 flex-1 flex-col">{body}</div>
+		<div className="flex min-h-0 flex-1 flex-col">
+			<InboxHead bar={bar} onClose={dismissShelf} />
+			<div className="flex min-h-0 flex-1">
+				<div className="flex w-[280px] shrink-0 flex-col border-r border-line">{list}</div>
+				<div className="flex min-w-0 flex-1 flex-col p-6">
+					{head}
+					<div className="mt-5 flex min-h-0 flex-1 flex-col">{body}</div>
+				</div>
 			</div>
 			{pick.node}
 		</div>
