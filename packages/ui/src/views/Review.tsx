@@ -2,8 +2,8 @@
 // right to read, edit and sort; on a phone the list, and the entry as a sheet over it. Sorting,
 // typing and pinning happen in place, the entry stays. "Done", "Tomorrow" and "Delete" move on to
 // the next entry and the one left down under "Done" in the list, with its undo. The entry's card
-// keeps one height, so the choices below it never move. The inbox's own tabs (InboxTabs) show
-// their part of it as lines across the whole panel, ticked off right there.
+// keeps one height, so the choices below it never move. Beside "Inbox", the panel's own tabs
+// (InboxTabs) list what their filter matches, in the inbox or not, as lines across the whole panel.
 
 import type { Item } from "@orbis/core/model";
 import { canCheckOff } from "@orbis/core/placement";
@@ -28,6 +28,7 @@ import {
 	useInboxItems,
 	useInboxTabs,
 	useLaterItems,
+	useQuickFilters,
 	useShelf,
 } from "../ui/inbox";
 import { NoteCard } from "../ui/NoteCard";
@@ -136,7 +137,8 @@ function Inbox({
 	const [chosen, setChosen] = useState<string | undefined>(at ?? session?.at);
 	// the inbox's own tabs: the one shown (null: "Inbox"), remembered on this device
 	const tabs = useInboxTabs();
-	const results = tabs.map(tabEntries);
+	const filters = useQuickFilters();
+	const results = tabs.map((x) => tabEntries(x, filters[x.key]));
 	const [chosenTab, setTabNow] = useState<string | null>(
 		() => readJSON<string>(KEYS.inboxView, "") || null,
 	);

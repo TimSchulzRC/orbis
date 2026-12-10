@@ -11,6 +11,7 @@ import type { Repo } from "@orbis/sync";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { commands, page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
+import { setQuickFilter } from "../../packages/ui/src/ui/inbox";
 import { InboxPanel } from "../../packages/ui/src/views/Review";
 import { workspace } from "./workspace";
 
@@ -24,6 +25,7 @@ let repo: Repo;
 beforeEach(async () => {
 	localStorage.removeItem("orbis.inbox.sorted");
 	localStorage.removeItem("orbis.inbox.view");
+	setQuickFilter("to-dos", {});
 	repo = await workspace();
 	await panel();
 });
@@ -179,10 +181,17 @@ const tabsNow = () => repo.get(SETTINGS_ID)!.settings!.inboxTabs;
 
 describe("to-dos", () => {
 	const newTodo = () => page.getByRole("textbox", { name: "Neu in „To-dos“" });
-	test("a new one is typed in at the top; ticked off it leaves the inbox and waits struck through under Erledigt", async () => {
+	const fold = (name: RegExp) => page.getByRole("button", { name });
+	const inPart = (title: string, part: string) =>
+		lineOf(title)?.closest(`section[aria-label='${part}']`);
+
+	test("a new one is typed in at the top; ticked off it folds under Erledigt, opened again it comes back", async () => {
 		await expect.element(card()).toBeVisible();
+		await expect.poll(titleNow).not.toBe("");
+		const note = titleNow();
 		await page.getByRole("tab", { name: /^To-dos/ }).click();
-		await expect.element(page.getByText("Davon liegt nichts im Eingang.")).toBeVisible();
+		await expect.element(newTodo()).toBeVisible();
+		const before = document.querySelectorAll("main li[data-row]").length;
 		// a list across the panel: no card beside it
 		expect(document.querySelector("main article")).toBeNull();
 		await newTodo().fill("Angebot schicken");
@@ -191,110 +200,111 @@ describe("to-dos", () => {
 		await expect.element(newTodo()).toHaveValue("");
 		const made = repo.live().find((i) => i.title === "Angebot schicken")!;
 		expect(made.type).toBe("sys:task");
-		expect(made.inbox).toBeGreaterThan(0);
-		// only the tab's part, the notes waiting stay out of it
-		expect(document.querySelectorAll("main li[data-row]").length).toBe(1);
+		// the view is not the inbox: a new task lies in the list, not there
+		expect(made.inbox).toBeUndefined();
+		// at the top, and only the tab's entries: the notes waiting stay out of it
+		expect(document.querySelector("main li[data-row]")?.textContent).toContain("Angebot schicken");
+		expect(document.querySelectorAll("main li[data-row]").length).toBe(before + 1);
+		expect(lineOf(note)).toBeFalsy();
 		await page.getByRole("button", { name: "„Angebot schicken“ abhaken" }).click();
 		await expect.poll(() => repo.get(made.id)?.props.p_status).toBe("st_done");
-		await expect
-			.poll(() => lineOf("Angebot schicken")?.closest("section[aria-label=Erledigt]"))
-			.toBeTruthy();
+		await expect.poll(() => lineOf("Angebot schicken")).toBeFalsy();
+		await fold(/^Erledigt · /).click();
+		await expect.poll(() => inPart("Angebot schicken", "Erledigt")).toBeTruthy();
 		expect(lineOf("Angebot schicken")?.querySelector(".line-through")).toBeTruthy();
-		// opened again: back in the inbox
 		await page.getByRole("button", { name: "„Angebot schicken“ wieder öffnen" }).click();
 		await expect.poll(() => repo.get(made.id)?.props.p_status).toBe("st_todo");
-		await expect.poll(() => lineOf("Angebot schicken")?.querySelector(".line-through")).toBeFalsy();
+		await expect.poll(() => inPart("Angebot schicken", "Erledigt")).toBeFalsy();
+		await expect.poll(() => lineOf("Angebot schicken")).toBeTruthy();
 	});
 
-	test("ticked off, then deleted: it leaves the list below too", async () => {
-		const id = repo.create({ title: "Belege scannen", type: "sys:task", parents: [], inbox: 1 });
+	test("every task shows, in the inbox or not; a paused one folds under Pausiert", async () => {
+		const project = repo.create({ title: "Relaunch", type: "sys:project", parents: [] });
+		repo.create({ title: "Texte abnehmen", type: "sys:task", parents: [project] });
+		const paused = repo.create({ title: "Auf Angebot warten", type: "sys:task", parents: [] });
+		repo.setProp(paused, "p_status", "st_paused");
 		await page.getByRole("tab", { name: /^To-dos/ }).click();
-		await page.getByRole("button", { name: "„Belege scannen“ abhaken" }).click();
-		await expect
-			.poll(() => lineOf("Belege scannen")?.closest("section[aria-label=Erledigt]"))
-			.toBeTruthy();
-		repo.remove(id, "trash");
-		await expect.poll(() => lineOf("Belege scannen")).toBeFalsy();
+		await expect.poll(() => lineOf("Texte abnehmen")?.textContent).toContain("Relaunch");
+		expect(lineOf("Auf Angebot warten"), "folded").toBeFalsy();
+		await fold(/^Pausiert · 1/).click();
+		await expect.poll(() => inPart("Auf Angebot warten", "Pausiert")).toBeTruthy();
 	});
 
-	test("set aside till tomorrow, it waits folded under Morgen wieder; brought back, it is open again", async () => {
-		const id = repo.create({ title: "Reifen wechseln", type: "sys:task", parents: [], inbox: 1 });
+	test("the tab's menu chooses which status folds", async () => {
+		const id = repo.create({ title: "Zahnarzt anrufen", type: "sys:task", parents: [] });
+		repo.setProp(id, "p_status", "st_active");
 		await page.getByRole("tab", { name: /^To-dos/ }).click();
-		await page.getByRole("button", { name: "Reifen wechseln", exact: true }).click();
-		await page.getByRole("button", { name: "Morgen", exact: true }).click();
-		await expect.poll(() => repo.get(id)?.later ?? 0).toBeGreaterThan(Date.now());
-		const fold = page.getByRole("button", { name: /^Morgen wieder/ });
-		await expect.poll(() => fold.element().textContent).toMatch(/· 1$/);
-		expect(lineOf("Reifen wechseln"), "folded").toBeFalsy();
-		await fold.click();
-		await expect
-			.poll(() => lineOf("Reifen wechseln")?.closest("section[aria-label='Morgen wieder']"))
-			.toBeTruthy();
-		await page.getByRole("button", { name: "Reifen wechseln", exact: true }).click();
-		await page.getByRole("button", { name: "Zurückholen" }).click();
-		await expect.poll(() => repo.get(id)?.later).toBeFalsy();
-		await expect.element(fold).not.toBeInTheDocument();
-		await expect
-			.poll(() => lineOf("Reifen wechseln")?.closest("section[aria-label='Morgen wieder']"))
-			.toBeFalsy();
+		await expect.poll(() => lineOf("Zahnarzt anrufen")).toBeTruthy();
+		await page.getByRole("tab", { name: /^To-dos/ }).click();
+		await page.getByRole("button", { name: /^Eingeklappt/ }).click();
+		await page.getByRole("button", { name: "In Bearbeitung" }).click();
+		await expect.poll(() => tabsNow()[0]!.aside).toEqual(["st_paused", "st_active"]);
+		await expect.poll(() => lineOf("Zahnarzt anrufen")).toBeFalsy();
+		await commands.keys("press", "Escape");
+		await expect.element(fold(/^In Bearbeitung, Pausiert · /)).toBeVisible();
 	});
 
-	test("done while in the inbox, it shows under Erledigt next time too, the last done first, five until Alle", async () => {
-		const day = 86_400_000;
+	test("done ones fold under Erledigt, the last done first, five until Alle", async () => {
+		const minute = 60_000;
 		for (let n = 1; n <= 6; n++) {
-			const id = repo.create({ title: `Fertig ${n}`, type: "sys:task", parents: [], inbox: 1 });
+			const id = repo.create({ title: `Fertig ${n}`, type: "sys:task", parents: [] });
 			repo.setProp(id, "p_status", "st_done");
-			repo.change(id, (d) => metaMap(d).set("done", Date.now() - n * day));
+			repo.change(id, (d) => metaMap(d).set("done", Date.now() - n * minute));
 		}
-		// done, but never in the inbox: found on its page, not here
-		const elsewhere = repo.create({ title: "Nie im Eingang", type: "sys:task", parents: [] });
-		repo.setProp(elsewhere, "p_status", "st_done");
 		await page.getByRole("tab", { name: /^To-dos/ }).click();
 		const rows = () =>
 			[...document.querySelectorAll("main section[aria-label=Erledigt] li[data-row]")].map(
 				(li) => li.querySelector("button[aria-expanded]")?.textContent,
 			);
+		await fold(/^Erledigt · /).click();
 		await expect.poll(() => rows().length).toBe(5);
 		expect(rows()).toEqual(["Fertig 1", "Fertig 2", "Fertig 3", "Fertig 4", "Fertig 5"]);
-		expect(lineOf("Nie im Eingang")).toBeFalsy();
-		await page.getByRole("button", { name: "Alle anzeigen · 6" }).click();
-		await expect.poll(() => rows().length).toBe(6);
+		await page.getByRole("button", { name: /^Alle anzeigen · / }).click();
+		await expect.poll(() => rows()).toContain("Fertig 6");
 	});
 
-	test("a line shows where it is sorted to and opens in place; out of the inbox, it stays open", async () => {
-		const project = repo.create({ title: "Relaunch", type: "sys:project", parents: [] });
-		const id = repo.create({
-			title: "Texte abnehmen",
-			type: "sys:task",
-			parents: [project],
-			inbox: Date.now(),
-		});
+	test("the quick filter narrows by status and is reset", async () => {
+		const id = repo.create({ title: "Läuft schon", type: "sys:task", parents: [] });
+		repo.setProp(id, "p_status", "st_active");
+		repo.create({ title: "Noch nicht", type: "sys:task", parents: [] });
 		await page.getByRole("tab", { name: /^To-dos/ }).click();
-		await expect.poll(() => lineOf("Texte abnehmen")?.textContent).toContain("Relaunch");
+		await expect.poll(() => lineOf("Noch nicht")).toBeTruthy();
+		await page.getByRole("button", { name: "Status", exact: true }).click();
+		await page.getByRole("button", { name: "In Bearbeitung" }).click();
+		await commands.keys("press", "Escape");
+		await expect.poll(() => lineOf("Noch nicht")).toBeFalsy();
+		expect(lineOf("Läuft schon")).toBeTruthy();
+		await expect
+			.element(page.getByRole("button", { name: "Status: In Bearbeitung" }))
+			.toBeVisible();
+		await page.getByRole("button", { name: "Filter zurücksetzen" }).click();
+		await expect.poll(() => lineOf("Noch nicht")).toBeTruthy();
+	});
+
+	test("a line opens in place with its properties and what can be done with it", async () => {
+		const project = repo.create({ title: "Relaunch", type: "sys:project", parents: [] });
+		repo.create({ title: "Texte abnehmen", type: "sys:task", parents: [project] });
+		await page.getByRole("tab", { name: /^To-dos/ }).click();
 		await page.getByRole("button", { name: "Texte abnehmen", exact: true }).click();
 		// its properties, as on its page
 		await expect.element(page.getByText("Nicht begonnen").first()).toBeVisible();
-		const out = page.getByRole("button", { name: "Aus dem Eingang" });
-		await expect.element(out).toBeEnabled();
-		await out.click();
-		await expect.poll(() => repo.get(id)?.inbox).toBeUndefined();
-		expect(repo.get(id)?.props.p_status).toBe("st_todo");
-		await expect.poll(() => lineOf("Texte abnehmen")).toBeFalsy();
+		await expect.element(page.getByRole("button", { name: "Einsortieren" })).toBeVisible();
+		// nothing of the inbox: it does not lie there
+		expect(page.getByRole("button", { name: "Aus dem Eingang" }).query()).toBeNull();
 	});
 
 	test("by keys: the arrows choose a line, Enter opens it, Space ticks it off", async () => {
-		const id = repo.create({
-			title: "Zahnarzt anrufen",
-			type: "sys:task",
-			parents: [],
-			inbox: Date.now(),
-		});
+		repo.create({ title: "Zahnarzt anrufen", type: "sys:task", parents: [] });
 		await page.getByRole("tab", { name: /^To-dos/ }).click();
 		await expect.poll(() => lineOf("Zahnarzt anrufen")).toBeTruthy();
+		const id = document
+			.querySelector("main li[data-row]")!
+			.getAttribute("data-row")!
+			.split("/")[1]!;
 		document.querySelector<HTMLElement>("[data-shelf-panel]")!.focus();
 		await commands.keys("press", "ArrowDown");
 		await commands.keys("press", "Enter");
-		await expect.element(page.getByRole("button", { name: "Aus dem Eingang" })).toBeVisible();
+		await expect.element(page.getByRole("button", { name: "Einsortieren" })).toBeVisible();
 		document.querySelector<HTMLElement>("[data-shelf-panel]")!.focus();
 		await commands.keys("press", "Space");
 		await expect.poll(() => repo.get(id)?.props.p_status).toBe("st_done");
@@ -313,7 +323,7 @@ describe("to-dos", () => {
 			.toBeVisible();
 	});
 
-	test("a line names its project and due date: shown before Enter, the task lies there, due then, in the inbox", async () => {
+	test("a line names its project and due date: shown before Enter, the task lies there, due then", async () => {
 		const garden = repo.create({ title: "Garten", type: "sys:project", parents: [] });
 		await page.getByRole("tab", { name: /^To-dos/ }).click();
 		await newTodo().fill("Garten: Hecke schneiden morgen");
@@ -329,7 +339,6 @@ describe("to-dos", () => {
 		expect(made.type).toBe("sys:task");
 		expect(repo.index().home(made.id)).toBe(garden);
 		expect(made.props.p_due).toBe(addDaysISO(1));
-		expect(made.inbox).toBeGreaterThan(0);
 		await expect.poll(() => lineOf("Hecke schneiden")?.textContent).toContain("Garten");
 		await expect.element(newTodo()).toHaveValue("");
 		expect(document.querySelector('button[aria-label^="Nicht in"]')).toBeNull();

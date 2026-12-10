@@ -26,6 +26,8 @@ export const KEYS = {
 	inboxSorted: "orbis.inbox.sorted",
 	/** which entries the inbox lists: all, or only the to-dos */
 	inboxView: "orbis.inbox.view",
+	/** the quick filter of each of the inbox panel's views, by the view's name */
+	inboxTabFilters: "orbis.inbox.tabFilters",
 	sidebarSpace: (space: string) => `orbis.sidebar.space.${space}`,
 	sidebarTypes: (space: string) => `orbis.sidebar.types.${space}`,
 	/** a view's tab shown last (a type's page, a block) */

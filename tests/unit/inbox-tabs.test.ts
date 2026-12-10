@@ -1,10 +1,19 @@
-// The inbox's own tabs are data: the settings' tabs, each a filter over the inbox. The app gives no
+// The inbox panel's own tabs are data: the settings' tabs, each a filter of its own, in the inbox or
+// not, split into open, folded ("Paused") and done, narrowed by a quick filter. The app gives no
 // type a role there: setup writes "To-dos" as an ordinary tab, and a new entry gets what a tab's
 // filter asks for. Renaming the type keeps the tab; deleting it shows as a missing type.
 import { describe, expect, test } from "bun:test";
-import { SETTINGS_ID, setProp, setSchemaField, setTab, upsertProp } from "@orbis/core/model";
-import { initFromWhere, parseQuery, printQuery, runQuery, tabDef } from "@orbis/core/query";
+import {
+	metaMap,
+	SETTINGS_ID,
+	setProp,
+	setSchemaField,
+	setTab,
+	upsertProp,
+} from "@orbis/core/model";
+import { initFromWhere, parseQuery, printQuery } from "@orbis/core/query";
 import { runSetup, SYS } from "@orbis/core/setup";
+import { type QuickFilter, quickProps, splitTab } from "@orbis/core/tabs";
 import { deleteType } from "@orbis/core/typeops";
 import { MemRepo } from "../support/helpers";
 
@@ -14,13 +23,15 @@ const setup = () => {
 	return m;
 };
 const tabs = (m: MemRepo) => m.index().all.get(SETTINGS_ID)!.settings!.inboxTabs;
-const shown = (m: MemRepo, n = 0) =>
-	runQuery(tabDef({ inbox: true }, tabs(m)[n]!), { ix: m.index() })
-		.items.map((i) => i.title)
-		.sort();
+const split = (m: MemRepo, n = 0, filter: QuickFilter = {}) => {
+	const s = splitTab(tabs(m)[n]!, m.index(), filter);
+	const titles = (l: { title: string }[]) => l.map((i) => i.title);
+	return { open: titles(s.open).sort(), aside: titles(s.aside), done: titles(s.done) };
+};
+const shown = (m: MemRepo, n = 0) => split(m, n).open;
 
 describe("setup", () => {
-	test('brings "To-dos" as an ordinary tab: the tasks in the inbox, their project and priority beside', () => {
+	test('brings "To-dos" as an ordinary tab: all tasks, their project and priority beside, paused ones folded', () => {
 		const m = setup();
 		expect(tabs(m)).toMatchObject([
 			{
@@ -29,21 +40,51 @@ describe("setup", () => {
 				name: "To-dos",
 				where: { type: SYS.task },
 				columns: ["Projekt", "Priorität"],
+				aside: ["st_paused"],
 			},
 		]);
 		runSetup(m.writer, "de");
 		expect(tabs(m).length).toBe(1);
 	});
 
-	test("the tab lists what lies in the inbox and matches; done, it leaves", () => {
+	test("the tab lists every task, in the inbox or not; paused and done ones fold apart, the last done first", () => {
 		const m = setup();
 		const project = m.add({ title: "Relaunch", type: SYS.project });
 		const call = m.add({ title: "Call Lena", type: SYS.task, parents: [project], inbox: 1 });
 		m.add({ title: "Elsewhere", type: SYS.task, parents: [project] });
+		const wait = m.add({ title: "Wait for offer", type: SYS.task });
+		const old = m.add({ title: "Old one", type: SYS.task });
 		m.add({ title: "A thought" });
-		expect(shown(m)).toEqual(["Call Lena"]);
+		expect(split(m)).toEqual({
+			open: ["Call Lena", "Elsewhere", "Old one", "Wait for offer"],
+			aside: [],
+			done: [],
+		});
+		m.change(old, (d) => setProp(d, "p_status", "st_done"));
+		m.change(old, (d) => metaMap(d).set("done", 1));
 		m.change(call, (d) => setProp(d, "p_status", "st_done"));
-		expect(shown(m)).toEqual([]);
+		m.change(wait, (d) => setProp(d, "p_status", "st_paused"));
+		expect(split(m)).toEqual({
+			open: ["Elsewhere"],
+			aside: ["Wait for offer"],
+			done: ["Call Lena", "Old one"],
+		});
+	});
+
+	test("the quick filter narrows by option names, a status by its default too", () => {
+		const m = setup();
+		const a = m.add({ title: "Started", type: SYS.task });
+		m.change(a, (d) => setProp(d, "p_status", "st_active"));
+		m.add({ title: "Not started", type: SYS.task });
+		expect(split(m, 0, { status: ["in bearbeitung"] }).open).toEqual(["Started"]);
+		expect(split(m, 0, { status: ["nicht begonnen"] }).open).toEqual(["Not started"]);
+		expect(split(m, 0, { status: ["nicht begonnen", "in bearbeitung"] }).open).toHaveLength(2);
+		expect(split(m, 0, { status: [] }).open).toHaveLength(2);
+		// a property the type lacks matches nothing
+		expect(split(m, 0, { farbe: ["rot"] }).open).toEqual([]);
+		const names = quickProps(tabs(m)[0]!, m.index()).map((p) => p.name);
+		expect(names).toContain("Status");
+		expect(names).toContain("Priorität");
 	});
 });
 
@@ -76,9 +117,9 @@ describe("the tab is data, not a role of a type", () => {
 		const m = setup();
 		m.add({ title: "Call Lena", type: SYS.task, inbox: 1 });
 		deleteType(m.writer, m.index(), SYS.task, { mode: "tag", tag: "task" }, "Task gelöscht");
-		const res = runQuery(tabDef({ inbox: true }, tabs(m)[0]!), { ix: m.index() });
+		const res = splitTab(tabs(m)[0]!, m.index());
 		expect(res.missingTypes).toEqual([SYS.task]);
-		expect(res.items).toEqual([]);
+		expect(res.open).toEqual([]);
 		expect(initFromWhere(tabs(m)[0]!.where, m.index())).toBeUndefined();
 	});
 
@@ -91,9 +132,7 @@ describe("the tab is data, not a role of a type", () => {
 		m.add({ title: "Call Lena", type: SYS.task, inbox: 1 });
 		expect(tabs(m).map((x) => x.name)).toEqual(["To-dos", "Anrufe"]);
 		expect(shown(m, 1)).toEqual(["Call Lena"]);
-		expect(
-			runQuery(tabDef({ inbox: true }, tabs(m)[1]!), { ix: m.index() }).items[0]!.type,
-		).toBeNull();
+		expect(splitTab(tabs(m)[1]!, m.index()).open[0]!.type).toBeNull();
 	});
 });
 
@@ -212,11 +251,9 @@ describe("options a new entry gets", () => {
 			const where = { and: [{ type: SYS.task }, ...parts] };
 			const init = initFromWhere(where, m.index())!;
 			expect(init.props).toEqual({ p_status: "st_paused" });
-			const id = m.add({ ...init, title: "Lena anrufen", inbox: 1 });
+			const id = m.add({ ...init, title: "Lena anrufen" });
 			const tab = { id: "v", pos: "a", kind: "list" as const, where };
-			expect(
-				runQuery(tabDef({ inbox: true }, tab), { ix: m.index() }).items.map((i) => i.id),
-			).toContain(id);
+			expect(splitTab(tab, m.index()).open.map((i) => i.id)).toContain(id);
 		}
 	});
 });

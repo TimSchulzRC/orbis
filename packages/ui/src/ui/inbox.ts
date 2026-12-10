@@ -13,22 +13,15 @@ import {
 	type ViewTab,
 } from "@orbis/core/model";
 import { laterItems } from "@orbis/core/placement";
-import {
-	type Cond,
-	initFromWhere,
-	parseQuery,
-	printQuery,
-	runQuery,
-	tabDef,
-} from "@orbis/core/query";
+import { type Cond, initFromWhere, parseQuery, printQuery, runQuery } from "@orbis/core/query";
 import { keyBetween } from "@orbis/core/sortkey";
-import { isDone } from "@orbis/core/traits";
+import { type QuickFilter, splitTab } from "@orbis/core/tabs";
 import { replica, shownSpaces, useAccounts } from "../accounts";
 import { isBlank } from "../actions";
 import { useT } from "../i18n";
 import { createStore } from "../lib/store";
 import { useReplicas } from "./Spaces";
-import { KEYS, readJSON } from "./storage";
+import { KEYS, readJSON, writeJSON } from "./storage";
 
 export type CaptureKeep = CaptureOptions["keep"];
 
@@ -45,7 +38,7 @@ export function useInboxItems(): InboxEntry[] {
 }
 
 /**
- * One of the inbox's own tabs (a list of what lies there and matches its filter), across the
+ * One of the inbox panel's own views (all its filter matches, in the inbox or not), across the
  * workspaces shown: each that has a tab of this name gives its part. They are data, the settings'
  * tabs: the app gives no type a role here.
  */
@@ -81,46 +74,48 @@ export interface TabPart {
 }
 
 export interface TabResult {
+	/** The open entries, workspace by workspace, each sorted as its tab says. */
 	parts: TabPart[];
 	entries: InboxEntry[];
-	/** Back tomorrow: they lie in the inbox, set aside until then. */
-	later: InboxEntry[];
-	/** Done while in the inbox (made there, or sorted there), the last done first. */
+	/** Set aside: a status the tab folds below the list ("Paused"). */
+	aside: InboxEntry[];
+	/** Done, the last done first. */
 	done: InboxEntry[];
 	missing: string[];
 }
 
 /**
- * A tab's entries, workspace by workspace, each sorted as its tab says, and those of its filter
- * that are back tomorrow or done. `missing`: names of types its filter names that are gone.
+ * A tab's entries: all its filter matches, in the inbox or not, narrowed by its quick filter and
+ * split into open, set aside and done. `missing`: names of types its filter names that are gone.
  */
-export function tabEntries(tab: InboxTab): TabResult {
-	const parts: TabPart[] = [];
-	const missing: string[] = [];
-	const later: InboxEntry[] = [];
+export function tabEntries(tab: InboxTab, filter: QuickFilter = {}): TabResult {
+	const out: TabResult = { parts: [], entries: [], aside: [], done: [], missing: [] };
 	const done: { entry: InboxEntry; at: number }[] = [];
 	for (const { space, tab: view } of tab.parts) {
 		const ix = replica(space).repo.index();
-		const res = runQuery(tabDef({ inbox: true }, view), { ix });
-		parts.push({ space, view, items: res.items });
-		for (const id of res.missingTypes) {
+		const split = splitTab(view, ix, filter);
+		const entry = (item: Item) => ({ key: entryKey(space, item.id), space, item });
+		out.parts.push({ space, view, items: split.open });
+		out.entries.push(...split.open.map(entry));
+		out.aside.push(...split.aside.map(entry));
+		done.push(...split.done.map((i) => ({ entry: entry(i), at: i.doneAt ?? i.updated })));
+		for (const id of split.missingTypes) {
 			const name = ix.all.get(id)?.schema?.name ?? id;
-			if (!missing.includes(name)) missing.push(name);
-		}
-		// the rest of the filter: what the inbox keeps out for now
-		const waiting = new Set(laterItems(ix).map((i) => i.id));
-		for (const item of runQuery({ where: view.where }, { ix }).items) {
-			const entry = { key: entryKey(space, item.id), space, item };
-			if (waiting.has(item.id)) later.push(entry);
-			else if (item.inbox && isDone(item, ix.schemaOf(item)))
-				done.push({ entry, at: item.doneAt ?? item.updated });
+			if (!out.missing.includes(name)) out.missing.push(name);
 		}
 	}
-	const entries = parts.flatMap(({ space, items }) =>
-		items.map((item) => ({ key: entryKey(space, item.id), space, item })),
-	);
-	done.sort((a, b) => b.at - a.at);
-	return { parts, entries, later, done: done.map((d) => d.entry), missing };
+	out.done = done.sort((a, b) => b.at - a.at).map((d) => d.entry);
+	return out;
+}
+
+/** A tab's quick filter, remembered on this device. */
+const quick = createStore<Record<string, QuickFilter>>(readJSON(KEYS.inboxTabFilters, {}));
+export const useQuickFilters = () => quick.use();
+export function setQuickFilter(tab: string, filter: QuickFilter) {
+	const next = { ...quick.get(), [tab]: filter };
+	if (!Object.values(filter).some((o) => o.length)) delete next[tab];
+	quick.set(next);
+	writeJSON(KEYS.inboxTabFilters, next);
 }
 
 /** Where a new entry of the tab goes: the workspace notes go to, if it has the tab, else the first. */
@@ -144,13 +139,13 @@ export function captureInTab(tab: InboxTab, text: string, keep?: CaptureKeep) {
 }
 
 /**
- * A new entry in the tab, in the inbox until ticked off or checked off: what the tab's filter asks
- * for (a type, tags, a place), with the place and due date the line names. Returns its key.
+ * A new entry in the tab: what the tab's filter asks for (a type, tags, a place), with the place and
+ * due date the line names. Returns its key.
  */
 export function newInTab(tab: InboxTab, text: string, keep?: CaptureKeep): string | undefined {
 	const got = captureInTab(tab, text, keep);
 	if (!got?.init.title) return;
-	const id = replica(got.space).repo.create({ ...got.init, inbox: Date.now() });
+	const id = replica(got.space).repo.create(got.init);
 	return entryKey(got.space, id);
 }
 

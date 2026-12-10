@@ -1,26 +1,26 @@
-// The inbox's own tabs beside "Inbox": each lists what lies in the inbox and matches its filter, one
-// line per entry to tick off (setup brings "To-dos", the tasks). A tab is data in the workspace's
-// settings, like the inbox rule; the app gives no type a role here. Its filter, sorting, grouping and
-// the properties a line shows are the user's to change. A line opens in place with its properties
-// and what can be done with it; the page is for writing. Below the list, like in "Inbox", what is back
-// tomorrow and what was done while in the inbox. A new entry gets what the filter asks for (a type,
-// tags, a place).
-
+// The inbox panel's own tabs beside "Inbox": each lists all its filter matches, whether it lies in
+// the inbox or not, one line per entry to tick off (setup brings "To-dos", all tasks). A tab is data
+// in the workspace's settings, like the inbox rule; the app gives no type a role here. Its filter,
+// sorting, grouping, the properties a line shows and the statuses it folds are the user's to change.
+// Open entries come first; below, folded, the statuses it sets aside ("Paused") and the done ones.
+// A quick filter on top narrows by status or select options. A line opens in place with its
+// properties and what can be done with it; the page is for writing. A new entry gets what the
+// filter asks for (a type, tags, a place).
 import { sameValue } from "@orbis/core/equal";
 import type { Index } from "@orbis/core/graph";
 import { fmtDate, type Lang } from "@orbis/core/i18n";
-import { inboxSince } from "@orbis/core/inbox";
-import { type Item, setMeta, type TypeItem, titleKey } from "@orbis/core/model";
-import { canCheckOff } from "@orbis/core/placement";
+import { type Item, type TypeItem, titleKey } from "@orbis/core/model";
 import {
 	type Cond,
 	fieldOf,
 	groupId,
 	groupItems,
+	initFromWhere,
 	pathBase,
 	runQuery,
 	tabDef,
 } from "@orbis/core/query";
+import { quickProps } from "@orbis/core/tabs";
 import { defaultOption, dueOf, firstOfGroup, statusOf, statusProp } from "@orbis/core/traits";
 import {
 	AlertTriangle,
@@ -29,15 +29,13 @@ import {
 	ChevronDown,
 	ChevronLeft,
 	ChevronRight,
-	Clock,
 	FolderInput,
 	ListFilter,
-	LogOut,
 	Maximize2,
+	Pause,
 	Plus,
 	SlidersHorizontal,
 	Trash2,
-	Undo2,
 	X,
 } from "lucide-react";
 import { useRef, useState } from "react";
@@ -61,10 +59,12 @@ import {
 	newInit,
 	newInTab,
 	removeTab,
+	setQuickFilter,
 	type TabPart,
 	type TabResult,
+	useQuickFilters,
 } from "./inbox";
-import { DueLabel, ItemIcon, RelTime, StatusGlyph, statusColor, TypeGlyph } from "./item-look";
+import { DueLabel, ItemIcon, StatusGlyph, statusColor, TypeGlyph } from "./item-look";
 import { PropertyBlock } from "./Properties";
 import { Button, Dialog, DraftBar, IconButton, MenuItem, Popover } from "./primitives";
 import { QueryEditor } from "./QueryEditor";
@@ -220,11 +220,15 @@ function TabMenu({
 	onRemoved: () => void;
 }) {
 	const { t, lang } = useT();
-	const [settings, setSettings] = useState(false);
+	const [settings, setSettings] = useState<"look" | "aside" | null>(null);
 	if (settings)
 		return (
 			<SpaceScope id={tab.parts[0]!.space}>
-				<TabSettings onBack={() => setSettings(false)} tab={tab} />
+				{settings === "look" ? (
+					<TabSettings onBack={() => setSettings(null)} tab={tab} />
+				) : (
+					<TabAside onBack={() => setSettings(null)} tab={tab} />
+				)}
 			</SpaceScope>
 		);
 	return (
@@ -245,8 +249,11 @@ function TabMenu({
 			<MenuItem icon={<ListFilter size={14} />} onClick={onFilter}>
 				{t("inbox.tabFilter")}
 			</MenuItem>
-			<MenuItem icon={<SlidersHorizontal size={14} />} onClick={() => setSettings(true)}>
+			<MenuItem icon={<SlidersHorizontal size={14} />} onClick={() => setSettings("look")}>
 				{t("view.settings")}
+			</MenuItem>
+			<MenuItem icon={<Pause size={14} />} onClick={() => setSettings("aside")}>
+				{t("inbox.aside")} …
 			</MenuItem>
 			{!first && (
 				<MenuItem icon={<ChevronLeft size={14} />} onClick={() => moveTab(tab, -1)}>
@@ -278,7 +285,7 @@ function TabSettings({ tab, onBack }: { tab: InboxTab; onBack: () => void }) {
 	const { lang } = useT();
 	const ix = useIndex();
 	const view = tab.parts[0]!.tab;
-	const def = tabDef({ inbox: true }, view);
+	const def = tabDef(undefined, view);
 	const items = runQuery(def, { ix }).items;
 	const fields = useViewFields(def.where, items);
 	return (
@@ -299,6 +306,47 @@ function TabSettings({ tab, onBack }: { tab: InboxTab; onBack: () => void }) {
 				onLook={(patch) => editTab(tab, patch, lang)}
 				tab={view}
 			/>
+		</div>
+	);
+}
+
+/** Which open status options the tab folds below the list, as it folds the done ones. */
+function TabAside({ tab, onBack }: { tab: InboxTab; onBack: () => void }) {
+	const { t, lang } = useT();
+	const ix = useIndex();
+	const view = tab.parts[0]!.tab;
+	const type = initFromWhere(view.where, ix)?.type;
+	const options = (statusProp(type ? ix.types.get(type)?.schema : undefined)?.options ?? []).filter(
+		(o) => o.group !== "done",
+	);
+	const aside = view.aside ?? [];
+	return (
+		<div className="w-60">
+			<Button
+				className="mb-1 flex w-full items-center gap-1 rounded-lg px-1.5 py-1 text-left text-xs font-medium text-muted-foreground hover:text-fg"
+				onClick={onBack}
+				variant="plain"
+			>
+				<ChevronLeft size={13} /> {tab.name}
+			</Button>
+			<p className="px-2.5 pb-1.5 text-xs text-muted-foreground">
+				{options.length ? t("inbox.asideHint") : t("inbox.asideNone")}
+			</p>
+			{options.map((o) => {
+				const on = aside.includes(o.id);
+				return (
+					<MenuItem
+						icon={<StatusGlyph option={o} size={14} />}
+						key={o.id}
+						onClick={() =>
+							editTab(tab, { aside: on ? aside.filter((x) => x !== o.id) : [...aside, o.id] }, lang)
+						}
+					>
+						<span className="flex-1">{o.name}</span>
+						{on && <Check size={14} />}
+					</MenuItem>
+				);
+			})}
 		</div>
 	);
 }
@@ -454,7 +502,7 @@ function sections(parts: TabPart[], skip: Set<string>, t: ReturnType<typeof useT
 	for (const { space, view, items } of parts) {
 		const repo = replica(space).repo;
 		const ctx = { ix: repo.index() };
-		const def = tabDef({ inbox: true }, view);
+		const def = tabDef(undefined, view);
 		const by = view.group;
 		const hidden = new Set(view.hiddenGroups ?? []);
 		const groups = groupItems(
@@ -493,10 +541,20 @@ const foldSection = "mt-2 border-t border-line pt-1";
 const fold =
 	"flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-[13px] text-muted-foreground hover:bg-hover hover:text-fg";
 
+/** What the tab folds as set aside, by name ("Paused"); none named: "Set aside". */
+function asideName(tab: InboxTab, t: ReturnType<typeof useT>["t"]) {
+	const { space, tab: view } = tab.parts[0]!;
+	const ix = replica(space).repo.index();
+	const type = initFromWhere(view.where, ix)?.type;
+	const options = statusProp(type ? ix.types.get(type)?.schema : undefined)?.options ?? [];
+	const names = options.filter((o) => view.aside?.includes(o.id)).map((o) => o.name);
+	return names.length ? names.join(", ") : t("inbox.aside");
+}
+
 /**
- * The tab's list. `result`: its entries (tabEntries), then folded below what is back tomorrow and
- * what is done, the last done first. `keys`: the panel hands its keys over while the tab shows;
- * true if taken.
+ * The tab's list: its open entries, then folded what it sets aside ("Paused") and what is done, the
+ * last done first. `result`: its entries (tabEntries). `keys`: the panel hands its keys over while
+ * the tab shows; true if taken.
  */
 export function TabView({
 	tab,
@@ -508,8 +566,9 @@ export function TabView({
 	keys: React.RefObject<((e: KeyboardEvent) => boolean) | null>;
 }) {
 	const { t } = useT();
-	const { parts, entries, later, done, missing } = result;
-	const [laterOpen, setLaterOpen] = useState(false);
+	const { parts, entries, aside, done, missing } = result;
+	const [asideOpen, setAsideOpen] = useState(false);
+	const [doneOpen, setDoneOpen] = useState(false);
 	const [allDone, setAllDone] = useState(false);
 	const [open, setOpen] = useState<string | null>(null);
 	const [selected, setSelected] = useState<string | null>(null);
@@ -519,9 +578,13 @@ export function TabView({
 	const freshHere = fresh.flatMap((k) => byKey.get(k) ?? []);
 	const groups = sections(parts, new Set(fresh), t);
 	const live = (e: InboxEntry) => replica(e.space).repo.get(e.item.id) ?? e.item;
-	const laterShown = laterOpen ? later : [];
-	const doneShown = allDone ? done : done.slice(0, DONE_SHOWN);
-	const all = [...freshHere, ...groups.flatMap((g) => g.entries), ...laterShown, ...doneShown];
+	const doneShown = !doneOpen ? [] : allDone ? done : done.slice(0, DONE_SHOWN);
+	const all = [
+		...freshHere,
+		...groups.flatMap((g) => g.entries),
+		...(asideOpen ? aside : []),
+		...doneShown,
+	];
 	// the workspace of the entry acted on (the same id may be in two)
 	const acting = useRef("");
 	const act = useTriageActions(() => acting.current);
@@ -559,17 +622,6 @@ export function TabView({
 	};
 	const actions = {
 		place: (e: InboxEntry) => pick.setPlacing([actOn(e)]),
-		// it leaves the list or comes back to it: the line closes
-		out: (e: InboxEntry) => {
-			setOpen(null);
-			act.checkOff([actOn(e)]);
-		},
-		later: (e: InboxEntry) => {
-			setOpen(null);
-			if ((live(e).later ?? 0) > Date.now())
-				replica(e.space).repo.change(e.item.id, (d) => setMeta(d, { later: null }));
-			else act.later([actOn(e)]);
-		},
 		trash: (e: InboxEntry) => void act.trash([actOn(e)]),
 	};
 	keys.current = (ev) => {
@@ -593,8 +645,6 @@ export function TabView({
 		else if (k === " ") void tick(e);
 		else if (k === "Enter") setOpen(open === e.key ? null : e.key);
 		else if (k === "e") actions.place(e);
-		else if (k === "d") canCheckOff(live(e), replica(e.space).repo.index()) && actions.out(e);
-		else if (k === "s") actions.later(e);
 		else if (k === "x" || k === "Delete") actions.trash(e);
 		else return false;
 		return true;
@@ -615,6 +665,24 @@ export function TabView({
 			wide={wide}
 		/>
 	);
+	const folded = (
+		label: string,
+		icon: React.ReactNode,
+		list: InboxEntry[],
+		on: boolean,
+		toggle: () => void,
+		body: React.ReactNode,
+	) =>
+		list.length > 0 && (
+			<section aria-label={label} className={foldSection}>
+				<Button aria-expanded={on} className={fold} onClick={toggle} variant="plain">
+					{on ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+					{icon} {label}
+					<span className="tabular-nums">· {list.length}</span>
+				</Button>
+				{on && body}
+			</section>
+		);
 	return (
 		<section
 			aria-label={tab.name}
@@ -635,6 +703,7 @@ export function TabView({
 					tab={tab}
 				/>
 			)}
+			<QuickFilterBar tab={tab} />
 			{!entries.length ? (
 				<p className="px-4 py-8 text-center text-[15px] text-muted-foreground">
 					{t("inbox.tabEmpty")}
@@ -654,27 +723,21 @@ export function TabView({
 					))}
 				</>
 			)}
-			{later.length > 0 && (
-				<section aria-label={t("review.later")} className={foldSection}>
-					<Button
-						aria-expanded={laterOpen}
-						className={fold}
-						onClick={() => setLaterOpen((o) => !o)}
-						variant="plain"
-					>
-						{laterOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-						<Clock size={14} /> {t("review.later")}
-						<span className="tabular-nums">· {later.length}</span>
-					</Button>
-					{laterOpen && <ul>{later.map(row)}</ul>}
-				</section>
+			{folded(
+				asideName(tab, t),
+				<Pause size={14} />,
+				aside,
+				asideOpen,
+				() => setAsideOpen((o) => !o),
+				<ul>{aside.map(row)}</ul>,
 			)}
-			{done.length > 0 && (
-				<section aria-label={t("review.sorted")} className={foldSection}>
-					<p className="flex items-center gap-1.5 px-2 py-1 text-[13px] text-muted-foreground">
-						<Check className="text-ok" size={14} /> {t("review.sorted")}
-						<span className="tabular-nums">· {done.length}</span>
-					</p>
+			{folded(
+				t("group.done"),
+				<Check className="text-ok" size={14} />,
+				done,
+				doneOpen,
+				() => setDoneOpen((o) => !o),
+				<>
 					<ul>{doneShown.map(row)}</ul>
 					{done.length > DONE_SHOWN && (
 						<Button
@@ -687,10 +750,88 @@ export function TabView({
 							{allDone ? t("review.sortedFewer") : t("review.sortedAll", { count: done.length })}
 						</Button>
 					)}
-				</section>
+				</>,
 			)}
 			{pick.node}
 		</section>
+	);
+}
+
+/**
+ * Above the list: one button per status or select property of the tab's entries ("Status",
+ * "Priority"), each a menu of its options to tick. Kept on this device; it narrows all three parts.
+ */
+function QuickFilterBar({ tab }: { tab: InboxTab }) {
+	const { t } = useT();
+	const filter = useQuickFilters()[tab.key] ?? {};
+	const { space, tab: view } = tab.parts[0]!;
+	const props = quickProps(view, replica(space).repo.index());
+	if (!props.length) return null;
+	const set = (name: string, options: string[]) =>
+		setQuickFilter(tab.key, { ...filter, [titleKey(name)]: options });
+	const any = Object.values(filter).some((o) => o.length);
+	return (
+		<div className="mb-1 flex flex-wrap items-center gap-1.5 px-1">
+			{props.map((p) => {
+				const on = filter[titleKey(p.name)] ?? [];
+				const picked = p.options.filter((o) => on.includes(titleKey(o)));
+				const label = !picked.length
+					? p.name
+					: picked.length === 1
+						? `${p.name}: ${picked[0]}`
+						: `${p.name}: ${picked.length}`;
+				return (
+					<Popover
+						key={p.name}
+						trigger={(tp) => (
+							<Button
+								{...tp}
+								className={cn(
+									"inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-[13px]",
+									picked.length
+										? "border-fg/30 bg-selected text-fg"
+										: "border-line text-muted-foreground hover:bg-hover hover:text-fg",
+								)}
+								variant="plain"
+							>
+								{label} <ChevronDown size={13} />
+							</Button>
+						)}
+					>
+						{() => (
+							<div className="w-52">
+								{p.options.map((o) => {
+									const has = on.includes(titleKey(o));
+									return (
+										<MenuItem
+											icon={has ? <Check size={14} /> : <span className="w-3.5" />}
+											key={o}
+											onClick={() =>
+												set(
+													p.name,
+													has ? on.filter((x) => x !== titleKey(o)) : [...on, titleKey(o)],
+												)
+											}
+										>
+											{o}
+										</MenuItem>
+									);
+								})}
+							</div>
+						)}
+					</Popover>
+				);
+			})}
+			{any && (
+				<Button
+					className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[13px] text-muted-foreground hover:bg-hover hover:text-fg"
+					onClick={() => setQuickFilter(tab.key, {})}
+					variant="plain"
+				>
+					<X size={13} /> {t("inbox.filterReset")}
+				</Button>
+			)}
+		</div>
 	);
 }
 
@@ -786,12 +927,11 @@ function NewEntry({
 const dueText = (lang: Lang, date: string) =>
 	fmtDate(lang, date, { weekday: "short", day: "numeric", month: "short" });
 
-type RowActions = Record<"place" | "out" | "later" | "trash", (e: InboxEntry) => void>;
+type RowActions = Record<"place" | "trash", (e: InboxEntry) => void>;
 
 /**
  * One line: the circle to tick it off (types with a done status), its title, the fields the tab
- * shows (where it is sorted to, unless the tab says otherwise), when it is due and how long it has
- * lain in the inbox. Wide, these stand in columns; narrow, below the title. Clicked, it opens below.
+ * shows (where it is sorted to, unless the tab says otherwise) and when it is due. Wide, these stand in columns; narrow, below the title. Clicked, it opens below.
  */
 function TabRow({
 	entry,
@@ -897,9 +1037,6 @@ function TabRow({
 						<span className={cn(cell, "@[640px]:w-24", !due && "@max-[640px]:hidden")}>
 							{due && <DueLabel done={done} due={due} />}
 						</span>
-						<span className={cn(cell, "text-xs @[640px]:w-24 @[640px]:text-right")}>
-							<RelTime ts={inboxSince(item)} />
-						</span>
 					</span>
 				</div>
 			</div>
@@ -919,8 +1056,6 @@ function RowDetail({ entry, actions }: { entry: InboxEntry; actions: RowActions 
 	const ix = repo.index();
 	const item = repo.get(entry.item.id) ?? entry.item;
 	const schema = ix.schemaOf(item);
-	const canOut = canCheckOff(item, ix);
-	const waiting = (item.later ?? 0) > Date.now();
 	const action = (
 		icon: React.ReactNode,
 		label: string,
@@ -953,15 +1088,6 @@ function RowDetail({ entry, actions }: { entry: InboxEntry; actions: RowActions 
 			{schema && <PropertyBlock item={item} schema={schema} />}
 			<div className="flex flex-wrap items-center gap-1.5 border-t border-line pt-2.5">
 				{action(<FolderInput size={14} />, t("review.placeAction"), () => actions.place(entry))}
-				{action(<LogOut size={14} />, t("inbox.checkOff"), () => actions.out(entry), {
-					disabled: !canOut,
-					why: canOut ? undefined : t("review.doneFirst"),
-				})}
-				{action(
-					waiting ? <Undo2 size={14} /> : <Clock size={14} />,
-					waiting ? t("review.backAction") : t("review.laterAction"),
-					() => actions.later(entry),
-				)}
 				<a
 					className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-[13px] hover:bg-hover"
 					href={spaceHref(entry.space, itemPath(item.id))}

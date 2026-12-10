@@ -224,7 +224,7 @@ export interface SettingsRecord {
 	captureTypes: string[]; // pinned types in the capture type picker
 	inbox?: Cond; // what lands in the inbox; unset: the default
 	filesPos?: string; // where "Files" stands among the types in the sidebar
-	/** The inbox's own tabs beside "Inbox", each a part of it: the settings doc's `tabs` (setTab). */
+	/** The inbox panel's own tabs beside "Inbox", each a view of its own filter: the settings doc's `tabs` (setTab). */
 	inboxTabs: ViewTab[];
 }
 
@@ -247,6 +247,7 @@ export interface ViewTab {
 	columns?: string[]; // shown properties in this order (table columns, card lines)
 	widths?: Record<string, number>; // table column widths in px
 	date?: string; // calendar and timeline: the date property
+	aside?: string[]; // views of the inbox panel: status options folded below the list, as done ones are
 }
 
 /** The tab a query block with a single view is read as. */
