@@ -766,6 +766,22 @@ export class Store {
 		};
 	}
 
+	/** An item and everything below it over all parents, deleted items included (their removal is a change too). */
+	subtree(root: string): Set<string> {
+		const kids = new Map<string, string[]>();
+		for (const r of this.records.values())
+			for (const p of Object.keys(r.parents)) kids.set(p, [...(kids.get(p) ?? []), r.id]);
+		const out = new Set<string>();
+		const stack = [root];
+		while (stack.length) {
+			const x = stack.pop()!;
+			if (out.has(x)) continue;
+			out.add(x);
+			stack.push(...(kids.get(x) ?? []));
+		}
+		return out;
+	}
+
 	/**
 	 * Deletes documents for good: log rows, snapshots, activity entries, text versions and steps
 	 * left without rows. Updates for them are dropped from now on, and devices are told to drop theirs.

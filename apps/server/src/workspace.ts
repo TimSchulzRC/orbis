@@ -234,8 +234,11 @@ export class Workspace {
 		if (rest === "/api/activity") {
 			const before = Number(url.searchParams.get("before") ?? 0) || undefined;
 			const doc = url.searchParams.get("doc") ?? undefined;
+			// an item and everything below it, as the activity page filters by an area
+			const under = url.searchParams.get("under");
+			const docs = under ? [...store.subtree(under)] : undefined;
 			return json(
-				store.events({ before, doc, limit: Number(url.searchParams.get("limit") ?? 60) }),
+				store.events({ before, doc, docs, limit: Number(url.searchParams.get("limit") ?? 60) }),
 			);
 		}
 
