@@ -51,6 +51,8 @@ async function setup() {
 	const setMode = async (name: string, mode: string) => {
 		await typeRow(name).getByRole("button", { name: "Mehr" }).click({ force: true });
 		await page.getByRole("button", { name: mode, exact: true }).click();
+		// gone before the next: a click on "…" while the menu still fades out closes it again
+		await expect.element(page.getByText("Im Baum der Seitenleiste")).not.toBeInTheDocument();
 	};
 	return { repo, work, ask, tree, titles, typeRow, setMode, openTypes };
 }
