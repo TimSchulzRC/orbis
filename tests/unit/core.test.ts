@@ -13,11 +13,20 @@ import {
 	SETTINGS_ID,
 	setMeta,
 	setProp,
+	setSchemaField,
 	setSettings,
 	type TypeSchema,
 	touchOnTextEdit,
 } from "@orbis/core/model";
-import { inbox, isInInbox, laterItems, sidebarChildren, sidebarRoots } from "@orbis/core/placement";
+import {
+	inbox,
+	isInInbox,
+	laterItems,
+	sidebarChildren,
+	sidebarGroups,
+	sidebarRoots,
+	typeRows,
+} from "@orbis/core/placement";
 import { parseQuery, printQuery, runQuery } from "@orbis/core/query";
 import { resetInbox, restoreDefaultTypes, runSetup, SYS } from "@orbis/core/setup";
 import { keyBetween, keysFor } from "@orbis/core/sortkey";
@@ -183,6 +192,61 @@ describe("inbox and sidebar", () => {
 				.map((i) => i.title)
 				.at(-1),
 		).toBe("Projekt");
+	});
+
+	test("below a place the sidebar groups the entries in the order of Types, notes last", () => {
+		const m = new MemRepo();
+		runSetup(m.writer, "de");
+		const work = m.add({ title: "Work", pinned: "V" });
+		// made in a muddle, as an agent files them
+		m.add({ kind: "file", title: "Offer.pdf", parents: [work] });
+		m.add({ title: "Status", parents: [work] });
+		m.add({ title: "Ask", type: SYS.task, parents: [work] });
+		m.add({ title: "Rollout", type: SYS.project, parents: [work] });
+		const task2 = m.add({ title: "Test", type: SYS.task, parents: [work] });
+		const shape = () =>
+			sidebarGroups(work, m.index()).map((g) => [
+				g.key,
+				g.collect,
+				g.items.map((i) => i.title).join(","),
+			]);
+		// the setup's order: projects, tasks, cards; files were never placed, so they come after the types
+		expect(typeRows(m.index())).toEqual([SYS.project, SYS.task, SYS.card, "files"]);
+		expect(shape()).toEqual([
+			[SYS.project, false, "Rollout"],
+			[SYS.task, false, "Ask,Test"],
+			["files", false, "Offer.pdf"],
+			["notes", false, "Status"],
+		]);
+		// dragged under "Types": files first, tasks before projects
+		m.change(SETTINGS_ID, (d) => setSettings(d, { filesPos: "A" }));
+		m.change(SYS.task, (d) => setSchemaField(d, "pos", "B"));
+		expect(shape().map((g) => g[0])).toEqual(["files", SYS.task, SYS.project, "notes"]);
+		// files collected in one row, tasks hidden; the open page (and the way to it) stays
+		m.change(SETTINGS_ID, (d) => setSettings(d, { filesTree: "collect" }));
+		m.change(SYS.task, (d) => setSchemaField(d, "tree", "hide"));
+		expect(shape()).toEqual([
+			["files", true, "Offer.pdf"],
+			[SYS.project, false, "Rollout"],
+			["notes", false, "Status"],
+		]);
+		expect(
+			sidebarGroups(work, m.index(), [work, task2]).map((g) => [g.key, g.items.length]),
+		).toEqual([
+			["files", 1],
+			[SYS.task, 1],
+			[SYS.project, 1],
+			["notes", 1],
+		]);
+		// the setting lives on the type: renamed, it stays; deleted, its entries are notes without a type
+		m.change(SYS.task, (d) => setSchemaField(d, "name", "To-do"));
+		expect(shape().map((g) => g[0])).not.toContain(SYS.task);
+		m.change(SYS.task, (d) => setMeta(d, { deleted: true }));
+		const notes = sidebarGroups(work, m.index()).at(-1)!;
+		expect([notes.key, notes.items.map((i) => i.title).sort()]).toEqual([
+			"notes",
+			["Ask", "Status", "Test"],
+		]);
 	});
 
 	test("a keyword with notes below, not pinned, stays in the inbox as a bundle; pinning places it", () => {
