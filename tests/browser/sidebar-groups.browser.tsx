@@ -101,3 +101,18 @@ test("a task dropped on the edge of a note goes into it, it is not put among the
 	const status = repo.live().find((i) => i.title === "Status")!;
 	await expect.poll(() => Object.keys(repo.get(ask)!.parents)).toEqual([status.id]);
 });
+
+test("a note dropped on a file of another group changes nothing", async () => {
+	const { repo, work, tree } = await setup();
+	const row = (title: string) =>
+		page.elementLocator(tree.getByRole("link", { name: title }).element().parentElement!);
+	const status = repo.live().find((i) => i.title === "Status")!;
+	const before = repo.get(status.id)!.parents;
+	const box = row("Offer.pdf").element().getBoundingClientRect();
+	await userEvent.dragAndDrop(row("Status"), row("Offer.pdf"), {
+		targetPosition: { x: 120, y: box.height * 0.9 },
+	});
+	await new Promise((r) => setTimeout(r, 200));
+	expect(repo.get(status.id)!.parents).toEqual(before);
+	expect(Object.keys(before)).toEqual([work]);
+});

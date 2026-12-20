@@ -611,25 +611,31 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 	const route = useRoute();
 	const [open, setOpen] = useLocalStorage<Record<string, boolean>>(KEYS.sidebarTree, {});
 	const activeId = here && route.parts[0] === "i" ? route.parts[1] : undefined;
-	// unfolds when the open page changes, with the tree as it is then
-	const unfold = useEffectEvent((activeId: string) => {
-		const chain = [...ix.homePath(activeId), activeId];
-		const root = chain.findIndex((id) => !!ix.get(id)?.pinned);
+	const chain = activeId ? [...ix.homePath(activeId), activeId] : [];
+	const root = chain.findIndex((id) => !!ix.get(id)?.pinned);
+	// the collected groups on the way to the open page
+	const groups =
+		root < 0
+			? []
+			: chain.slice(root + 1).flatMap((id, i) => {
+					const group = treeGroupOf(ix.get(id)!, ix);
+					return treeModeOf(group, ix) === "collect" ? [groupKey(chain[root + i]!, group)] : [];
+				});
+	// unfolds when the open page changes, or a group on the way to it becomes collected, with the
+	// tree as it is then
+	const unfold = useEffectEvent((collected: string) => {
 		if (root < 0) return;
-		const keys = chain
-			.slice(root, -1)
-			.map((id, i) => `${i === 0 ? "" : chain[root + i - 1]}>${id}`);
-		// a collected group on the way opens too
-		for (let i = root + 1; i < chain.length; i++) {
-			const group = treeGroupOf(ix.get(chain[i]!)!, ix);
-			if (treeModeOf(group, ix) === "collect") keys.push(groupKey(chain[i - 1]!, group));
-		}
+		const keys = [
+			...chain.slice(root, -1).map((id, i) => `${i === 0 ? "" : chain[root + i - 1]}>${id}`),
+			...collected.split(" ").filter(Boolean),
+		];
 		if (keys.some((k) => !open[k]))
 			setOpen({ ...open, ...Object.fromEntries(keys.map((k) => [k, true])) });
 	});
+	const collected = groups.join(" ");
 	useEffect(() => {
-		if (activeId) unfold(activeId);
-	}, [activeId]);
+		if (activeId) unfold(collected);
+	}, [activeId, collected]);
 	const roots = sidebarRoots(ix);
 	const isOpen = (key: string, depth: number) => open[key] ?? depth === 0;
 	const toggle = (key: string, depth: number) => setOpen({ ...open, [key]: !isOpen(key, depth) });
@@ -941,7 +947,8 @@ function TreeNode({
 		const dragged = dragging;
 		dragging = null;
 		setDrop(null);
-		if (!dragged || dragged.id === item.id) return;
+		// nothing was offered here (the row refused the drag; the tree around it took it)
+		if (!dragged || !drop || dragged.id === item.id) return;
 		if (dragged.space !== space)
 			return void (
 				movable(dragged) &&
