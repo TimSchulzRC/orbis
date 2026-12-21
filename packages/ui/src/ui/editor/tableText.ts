@@ -157,9 +157,9 @@ const PAGE_LINK = /\[\[([^\]|#\n]+?)\\?(?:#[^\]|\n]*?)?\\?(?:\|([^\]\n]*))?\]\]/
 
 /**
  * Where a place in a cell's shown text lies in its Markdown: walk both and skip what only the
- * Markdown has ("**", "`", the address of a link …). `links`: the shown texts of the cell's links
- * to pages, in order (one by id shows the page's title, not the id). Good enough to put the cursor
- * where a click was.
+ * Markdown has ("**", "`", the address of a link …). `links`: what each "[[…]]" of the cell shows,
+ * in order (a link by id shows the page's title, an embed its caption). Good enough to put the
+ * cursor where a click was.
  */
 export function sourceOffset(src: string, shown: string, k: number, links: string[] = []): number {
 	let i = 0;
@@ -169,8 +169,7 @@ export function sourceOffset(src: string, shown: string, k: number, links: strin
 	let n = 0;
 	while (j < k && i < src.length) {
 		PAGE_LINK.lastIndex = i;
-		// an embed ("![[…]]") shows no text of its own
-		const link = !code && src[i] === "[" && src[i - 1] !== "!" ? PAGE_LINK.exec(src) : null;
+		const link = !code && src[i] === "[" ? PAGE_LINK.exec(src) : null;
 		if (link) {
 			const text = links[n++] ?? link[2] ?? link[1]!;
 			// a click within the link's text puts the cursor at its nearer end
