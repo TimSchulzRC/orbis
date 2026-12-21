@@ -77,7 +77,8 @@ md.use({
 				if (file && link.embed) return embedHTML(item!, size, renderingSpace);
 				if (file)
 					return `<a class="file-chip" href="${escapeHtml(spaceHref(renderingSpace, itemPath(id!)))}">📎 ${escapeHtml(link.alias || item!.title)} <small>${fmtBytes(getLang(), file.size)}</small></a>`;
-				const label = escapeHtml(link.alias || link.target);
+				// [[id]] without a text reads as the page's title, like in the editor
+				const label = escapeHtml(link.alias || source.get(link.target)?.title || link.target);
 				return id
 					? `<a class="wikilink" href="${escapeHtml(spaceHref(renderingSpace, itemPath(id)))}">${label}</a>`
 					: `<a class="wikilink missing" href="${escapeHtml(spaceHref(renderingSpace, `/create?title=${encodeURIComponent(link.target)}`))}" title="${escapeHtml(tr("link.missing"))}">${label}</a>`;

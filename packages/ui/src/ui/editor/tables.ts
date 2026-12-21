@@ -22,6 +22,7 @@ import {
 	Trash2,
 } from "lucide-react";
 import { tr } from "../../i18n";
+import { repo } from "../../repo";
 import { hydrateFiles, renderMarkdown } from "../Markdown";
 import { type MenuEntry, showMenu } from "./menu";
 import {
@@ -357,7 +358,14 @@ function clickPos(view: EditorView, wrap: HTMLElement, e: MouseEvent): number | 
 		k = r.toString().length;
 	}
 	return (
-		line.from + c.from + sourceOffset(line.text.slice(c.from, c.to), cell.textContent ?? "", k)
+		line.from +
+		c.from +
+		sourceOffset(
+			line.text.slice(c.from, c.to),
+			cell.textContent ?? "",
+			k,
+			(target) => repo.get(target)?.title || target,
+		)
 	);
 }
 

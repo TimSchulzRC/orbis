@@ -149,20 +149,39 @@ export function deleteCell(text: string, col: number): Change | null {
 	return { from: before.to, to: text.trimEnd().length, insert: "" };
 }
 
-/**
- * Where a place in a cell's shown text lies in its Markdown: walk both and skip what only the
- * Markdown has ("**", "`", "[[", the address of a link …). Good enough to put the cursor where
- * a click was.
- */
 /** What a "\" escapes in CommonMark: ASCII punctuation. */
 const ESCAPABLE = /^[!-/:-@[-`{-~]$/;
 
-export function sourceOffset(src: string, shown: string, k: number): number {
+/** A link to a page at lastIndex: "[[Page]]", "[[Page\|text]]"; groups target and text. */
+const PAGE_LINK = /\[\[([^\]|#\n]+?)\\?(?:#[^\]|\n]*?)?\\?(?:\|([^\]\n]*))?\]\]/y;
+
+/**
+ * Where a place in a cell's shown text lies in its Markdown: walk both and skip what only the
+ * Markdown has ("**", "`", the address of a link …). A link to a page shows its text, or
+ * `label(target)` without one (an id reads as the page's title). Good enough to put the cursor
+ * where a click was.
+ */
+export function sourceOffset(
+	src: string,
+	shown: string,
+	k: number,
+	label: (target: string) => string = (t) => t,
+): number {
 	let i = 0;
 	let j = 0;
 	/** The length of the backtick run that opened the code span we are in (0: none). */
 	let code = 0;
 	while (j < k && i < src.length) {
+		PAGE_LINK.lastIndex = i;
+		const link = !code && src[i] === "[" ? PAGE_LINK.exec(src) : null;
+		if (link) {
+			const text = link[2] ?? label(link[1]!.trim());
+			// a click within the link's text puts the cursor at its nearer end
+			if (k - j < text.length) return k - j <= text.length / 2 ? i : i + link[0].length;
+			i += link[0].length;
+			j += text.length;
+			continue;
+		}
 		if (src[i] === "\\" && !code && ESCAPABLE.test(src[i + 1] ?? "")) {
 			// "\|" shows as "|"; a "\" before anything else stays a letter
 			i++;
