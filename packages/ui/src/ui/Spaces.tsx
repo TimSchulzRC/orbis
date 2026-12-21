@@ -328,7 +328,7 @@ export function NewSpaceForm({
 							<Button
 								aria-pressed={where === w}
 								className={cn(
-									"flex flex-col justify-start rounded-xl border p-3 text-left",
+									"flex min-w-0 flex-col justify-start rounded-xl border p-3 text-left whitespace-normal",
 									where === w ? "border-focus bg-surface" : "border-line hover:bg-hover",
 								)}
 								key={w}
@@ -343,8 +343,14 @@ export function NewSpaceForm({
 										? t(desktop ? "server.remote" : "server.otherServer")
 										: desktop
 											? t("server.local")
-											: t("server.home", { server: serverName() })}
+											: t("server.home")}
 								</p>
+								{/* the app's own server by its host, on a line of its own: a long one is cut, not broken */}
+								{w === "local" && !desktop && (
+									<p className="truncate text-xs text-muted-foreground" title={serverName()}>
+										{serverName()}
+									</p>
+								)}
 								<p className="text-xs text-muted-foreground">
 									{w === "server"
 										? t(desktop ? "server.remoteHint" : "server.otherServerHint")

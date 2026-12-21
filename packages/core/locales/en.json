@@ -908,7 +908,7 @@
 	"server.connect": "Connect to a server",
 	"server.connectHint": "Your account's workspaces on another server show up here too.",
 	"server.continue": "Continue",
-	"server.home": "On {server}",
+	"server.home": "On this server",
 	"server.homeHint": "This app's server, with your account here.",
 	"server.invalid": "That is not a server address.",
 	"server.local": "On this device",
