@@ -162,8 +162,8 @@ export function SpaceSelector({ className, onNew }: { className?: string; onNew:
 
 /**
  * Without `onChange` the chips edit the sidebar selector's choice; with it a page's own choice
- * (`value`, null for all). From "All", a chip shows that workspace only; then chips toggle one by
- * one, and none left is "All" again.
+ * (`value`, null for all) among the workspaces the selector shows. From "All", a chip shows that
+ * workspace only; then chips toggle one by one, and none left is "All" again.
  */
 export function SpaceFilter({
 	className,
@@ -175,7 +175,8 @@ export function SpaceFilter({
 	onChange?: (ids: string[] | null) => void;
 }) {
 	const { t } = useT();
-	const { spaces, shown, allSeen } = useAccounts();
+	const { spaces: all, shown, allSeen } = useAccounts();
+	const spaces = onChange ? shown : all;
 	if (spaces.length < 2) return null;
 	const chosen = onChange ? (value ?? null) : allSeen ? null : shown.map((s) => s.id);
 	const choose =

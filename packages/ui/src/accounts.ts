@@ -126,6 +126,14 @@ export function shownSpaces(): Space[] {
 export function setShown(ids: string[], picked = false) {
 	shown = !picked && spaces.every((s) => ids.includes(s.id)) ? null : ids;
 	save();
+	const seen = shownSpaces();
+	if (!active || seen.some((s) => s.id === active)) return;
+	// the open workspace hidden: the first one shown opens instead; a page of the hidden one gives way to Home
+	const { space, rest } = parseHash();
+	const everywhere = globalPage((rest.split("?")[0] ?? "").split("/").filter(Boolean), space);
+	activate(seen[0]!.id);
+	if (space || !everywhere)
+		navigate(everywhere ? rest : "/", { space: seen[0]!.id, replace: true });
 }
 
 export const activeUser = () => account?.user.id;
@@ -867,7 +875,7 @@ addEventListener("hashchange", followHash);
 
 await finishOAuth();
 
-// only the active workspace opens now; the others open when first shown
-if (activeSpace()) activate(active!);
-else if (spaces[0]) activate(spaces[0].id);
+// only the active workspace opens now (one hidden in the selector gives way); the others open when first shown
+const first = shownSpaces().find((s) => s.id === active) ?? shownSpaces()[0];
+if (first) activate(first.id);
 followHash();
