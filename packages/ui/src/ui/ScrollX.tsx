@@ -10,13 +10,17 @@ import { cn } from "../lib/utils";
 /**
  * Scrolls its content sideways with a bar of its own instead of the system's: overlay scrollbars
  * (macOS, Chromium with overlay scrollbars) only show while scrolling, so a wide table looked
- * like it had nothing more to the right. The bar is there whenever the content is wider, and it
- * sticks to the bottom of the scrolling page while the content reaches below it, so a long table
- * needs no scrolling down to find it. Wheel, trackpad and touch still scroll the content itself.
+ * like it had nothing more to the right. The bar shows while the pointer is over the content, while
+ * it scrolls sideways and while the bar is dragged, so a page of tables stays calm, and it sticks to
+ * the bottom of the scrolling page while the content reaches below it, so a long table needs no
+ * scrolling down to find it. Wheel, trackpad and touch still scroll the content itself.
  */
 export function ScrollX({ children, className }: { children: ReactNode; className?: string }) {
 	const box = useRef<HTMLDivElement>(null);
 	const [m, setM] = useState({ client: 0, scroll: 0, left: 0, pad: 0 });
+	/** Scrolled sideways a moment ago, or the bar is being dragged: the bar shows without hover. */
+	const [scrolling, setScrolling] = useState(false);
+	const [dragging, setDragging] = useState(false);
 	useLayoutEffect(() => {
 		const el = box.current;
 		if (!el) return;
@@ -39,13 +43,25 @@ export function ScrollX({ children, className }: { children: ReactNode; classNam
 			);
 		};
 		measure();
-		el.addEventListener("scroll", measure, { passive: true });
+		let left = el.scrollLeft;
+		let quiet: ReturnType<typeof setTimeout> | undefined;
+		const scrolled = () => {
+			measure();
+			// only sideways: a vertical scroll of the box itself does not count
+			if (el.scrollLeft === left) return;
+			left = el.scrollLeft;
+			setScrolling(true);
+			clearTimeout(quiet);
+			quiet = setTimeout(() => setScrolling(false), 1000);
+		};
+		el.addEventListener("scroll", scrolled, { passive: true });
 		// the box's width and its content's (a column resized, rows with wider values)
 		const ro = new ResizeObserver(measure);
 		ro.observe(el);
 		for (const child of el.children) ro.observe(child);
 		return () => {
-			el.removeEventListener("scroll", measure);
+			el.removeEventListener("scroll", scrolled);
+			clearTimeout(quiet);
 			ro.disconnect();
 		};
 	}, []);
@@ -68,10 +84,12 @@ export function ScrollX({ children, className }: { children: ReactNode; classNam
 		const startX = e.clientX;
 		const startLeft = el.scrollLeft;
 		bar.setPointerCapture(e.pointerId);
+		setDragging(true);
 		const move = (ev: PointerEvent) => {
 			el.scrollLeft = startLeft + (ev.clientX - startX) * per;
 		};
 		const up = () => {
+			setDragging(false);
 			bar.removeEventListener("pointermove", move);
 			bar.removeEventListener("pointerup", up);
 			bar.removeEventListener("pointercancel", up);
@@ -82,7 +100,7 @@ export function ScrollX({ children, className }: { children: ReactNode; classNam
 	};
 
 	return (
-		<div className={cn("relative", className)}>
+		<div className={cn("group/scroll-x relative", className)}>
 			<div
 				className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 				data-slot="scroll-x"
@@ -93,7 +111,11 @@ export function ScrollX({ children, className }: { children: ReactNode; classNam
 			{wider && (
 				<div
 					aria-hidden
-					className="group/bar sticky z-[3] h-2.5 touch-none"
+					className={cn(
+						"group/bar sticky z-[3] h-2.5 touch-none transition-opacity duration-200",
+						scrolling || dragging ? "opacity-100" : "opacity-0 group-hover/scroll-x:opacity-100",
+					)}
+					data-shown={scrolling || dragging || undefined}
 					data-slot="scroll-x-bar"
 					onPointerDown={drag}
 					style={{ bottom: -m.pad }}
