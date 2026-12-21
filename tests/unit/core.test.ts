@@ -194,7 +194,7 @@ describe("inbox and sidebar", () => {
 		).toBe("Projekt");
 	});
 
-	test("below a place the sidebar groups the entries in the order of Types, notes last", () => {
+	test("below a place the sidebar groups the entries notes first, then the types in the order of Types", () => {
 		const m = new MemRepo();
 		runSetup(m.writer, "de");
 		const work = m.add({ title: "Work", pinned: "V" });
@@ -209,35 +209,35 @@ describe("inbox and sidebar", () => {
 		// the setup's order: projects, tasks, cards; files were never placed, so they come after the types
 		expect(typeRows(m.index())).toEqual([SYS.project, SYS.task, SYS.card, "files"]);
 		expect(shape()).toEqual([
+			["notes", "Status"],
 			[SYS.project, "Rollout"],
 			[SYS.task, "Ask,Test"],
 			["files", "Offer.pdf"],
-			["notes", "Status"],
 		]);
 		// dragged under "Types": files first, tasks before projects
 		m.change(SETTINGS_ID, (d) => setSettings(d, { filesPos: "A" }));
 		m.change(SYS.task, (d) => setSchemaField(d, "pos", "B"));
-		expect(shape().map((g) => g[0])).toEqual(["files", SYS.task, SYS.project, "notes"]);
+		expect(shape().map((g) => g[0])).toEqual(["notes", "files", SYS.task, SYS.project]);
 		// tasks hidden; the open page (and the way to it) stays
 		m.change(SYS.task, (d) => setSchemaField(d, "tree", "hide"));
 		expect(shape()).toEqual([
+			["notes", "Status"],
 			["files", "Offer.pdf"],
 			[SYS.project, "Rollout"],
-			["notes", "Status"],
 		]);
 		expect(
 			sidebarGroups(work, m.index(), [work, task2]).map((g) => [g.key, g.items.length]),
 		).toEqual([
+			["notes", 1],
 			["files", 1],
 			[SYS.task, 1],
 			[SYS.project, 1],
-			["notes", 1],
 		]);
 		// the setting lives on the type: renamed, it stays; deleted, its entries are notes without a type
 		m.change(SYS.task, (d) => setSchemaField(d, "name", "To-do"));
 		expect(shape().map((g) => g[0])).not.toContain(SYS.task);
 		m.change(SYS.task, (d) => setMeta(d, { deleted: true }));
-		const notes = sidebarGroups(work, m.index()).at(-1)!;
+		const notes = sidebarGroups(work, m.index())[0]!;
 		expect([notes.key, notes.items.map((i) => i.title).sort()]).toEqual([
 			"notes",
 			["Ask", "Status", "Test"],

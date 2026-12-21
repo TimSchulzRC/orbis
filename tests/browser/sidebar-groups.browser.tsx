@@ -1,5 +1,5 @@
-// Below a place the sidebar tree shows the entries by type, in the order of "Types", with a little
-// room between the types and a faint line from an open row down along its entries. A type's (or the
+// Below a place the sidebar tree shows the notes without a type first, then each type under a
+// faint heading, in the order of "Types", and a faint line from an open row down along its entries. A type's (or the
 // files') menu in "Types" hides its entries. Dragged onto an entry of another type, a row goes into
 // it: there is no place between types to reorder into.
 
@@ -61,29 +61,32 @@ async function setup() {
 	return { repo, work, ask, tree, titles, typeRow, hide, openTypes };
 }
 
-test("entries stand by type in the order of Types, notes without a type last", async () => {
+test("notes without a type come first, then the types in the order of Types", async () => {
 	const { titles } = await setup();
 	await expect
 		.poll(titles)
-		.toEqual(["Work", "Rollout", "Ask the customer", "Offer.pdf", "Report.pdf", "Status"]);
+		.toEqual(["Work", "Status", "Rollout", "Ask the customer", "Offer.pdf", "Report.pdf"]);
 });
 
-test("types below a place stand a little apart, and a line runs along an open row's entries", async () => {
+test("each type below a place has a heading, the notes none, and a line runs along an open row", async () => {
 	const { repo, tree, titles } = await setup();
-	const count = (what: string) => tree.element().querySelectorAll(`[data-tree-${what}]`).length;
-	await expect.poll(titles).toContain("Status");
-	// projects, tasks, files, notes below "Work": three gaps, one line
-	expect(count("gap")).toBe(3);
-	expect(count("guide")).toBe(1);
-	// a place with one type: no gap, one more line
+	const index = repo.index();
+	const headings = () =>
+		[...tree.element().querySelectorAll("[data-tree-heading]")].map((h) => h.textContent);
+	const guides = () => tree.element().querySelectorAll("[data-tree-guide]").length;
+	await expect
+		.poll(headings)
+		.toEqual([index.typePlural(SYS.project), index.typePlural(SYS.task), "Dateien"]);
+	expect(guides()).toBe(1);
+	// a place with tasks only: no heading there, one more line
 	const solo = repo.create({ title: "Solo", pinned: "b" });
 	repo.create({ title: "Call back", type: SYS.task, parents: [solo] });
 	await expect.poll(() => titles().at(-1)).toBe("Call back");
-	expect(count("gap")).toBe(3);
-	expect(count("guide")).toBe(2);
+	expect(headings()).toHaveLength(3);
+	expect(guides()).toBe(2);
 	// closed: no line
 	await tree.getByRole("button", { name: "Zuklappen" }).first().click();
-	await expect.poll(() => count("guide")).toBe(1);
+	await expect.poll(guides).toBe(1);
 });
 
 test("hidden tasks leave the tree, and the row of Types says so", async () => {
@@ -91,7 +94,7 @@ test("hidden tasks leave the tree, and the row of Types says so", async () => {
 	await openTypes();
 	const tasks = repo.index().typePlural(SYS.task);
 	await hide(tasks);
-	await expect.poll(titles).toEqual(["Work", "Rollout", "Offer.pdf", "Report.pdf", "Status"]);
+	await expect.poll(titles).toEqual(["Work", "Status", "Rollout", "Offer.pdf", "Report.pdf"]);
 	await expect.element(typeRow(tasks).getByLabelText("Im Baum ausgeblendet")).toBeVisible();
 	expect(repo.get(SYS.task)!.schema!.tree).toBe("hide");
 });

@@ -14,6 +14,7 @@ import {
 } from "@orbis/core/model";
 import {
 	FILES,
+	NOTES,
 	sidebarGroups,
 	sidebarRoots,
 	treeGroupOf,
@@ -1144,8 +1145,10 @@ function TreeNode({
 					/>
 					{groups.map((g, gi) => (
 						<Fragment key={g.key}>
-							{/* a little room between the types */}
-							{gi > 0 && <TypeGap />}
+							{/* the name of a type over its entries, after the notes or another type */}
+							{g.key !== NOTES && groups.length > 1 && (
+								<TypeHeading depth={depth + 1} first={gi === 0} group={g.key} />
+							)}
 							{g.items.map((k, i) => (
 								<TreeNode
 									activeId={activeId}
@@ -1169,10 +1172,20 @@ function TreeNode({
 	);
 }
 
-/** The room between two types below a place. Nothing is dropped on it. */
-function TypeGap() {
+/** The name of a type (or "Files") over its entries below a place, small and faint. Nothing is dropped on it. */
+function TypeHeading({ group, depth, first }: { group: string; depth: number; first: boolean }) {
+	const { t } = useT();
+	const ix = useRepo().index();
 	return (
 		// biome-ignore lint/a11y/noStaticElementInteractions: only keeps a drag over it from reaching the top level's drop
-		<div className="h-1.5" data-tree-gap onDragOver={(e) => e.stopPropagation()} />
+		<div
+			className={cn("truncate pb-0.5 pr-2 text-[11px] text-faint", first ? "pt-1" : "pt-2")}
+			data-tree-heading
+			onDragOver={(e) => e.stopPropagation()}
+			// under the icons of the rows
+			style={{ paddingLeft: 4 + depth * 12 + 24 }}
+		>
+			{group === FILES ? t("nav.files") : ix.typePlural(group)}
+		</div>
 	);
 }

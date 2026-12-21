@@ -228,8 +228,8 @@ export interface TreeGroup {
 }
 
 /**
- * What the sidebar shows below an item (sidebarChildren), grouped: the groups in the order of
- * "Types", notes without a type last, each in the order dragged below the item. A hidden group
+ * What the sidebar shows below an item (sidebarChildren), grouped: notes without a type first,
+ * then the types in the order of "Types", each in the order dragged below the item. A hidden group
  * keeps only what lies in `keep`, so the way to the open page stays visible.
  */
 export function sidebarGroups(id: string, ix: Index, keep: string[] = []): TreeGroup[] {
@@ -239,7 +239,7 @@ export function sidebarGroups(id: string, ix: Index, keep: string[] = []): TreeG
 		(by.get(g) ?? by.set(g, []).get(g)!).push(c);
 	}
 	const out: TreeGroup[] = [];
-	for (const key of [...typeRows(ix), NOTES]) {
+	for (const key of [NOTES, ...typeRows(ix)]) {
 		const all = by.get(key);
 		if (!all) continue;
 		const items = treeModeOf(key, ix) === "hide" ? all.filter((c) => keep.includes(c.id)) : all;
