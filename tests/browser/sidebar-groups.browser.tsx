@@ -1,6 +1,6 @@
-// Below a place the sidebar tree shows the notes without a type first, then each type under a
-// faint heading, in the order of "Types", and a faint line from an open row's icon down to its
-// last entry. A type's (or the files') menu in "Types" hides its entries. Dragged onto an entry of
+// Below a place the sidebar tree shows the notes without a type first, then each type, in the
+// order of "Types", each under a faint heading that folds it, and a faint line from an open row's
+// icon down past its last entry and that entry's own. A type's (or the files') menu in "Types" hides its entries. Dragged onto an entry of
 // another type, a row goes into it: there is no place between types to reorder into.
 
 import { SYS } from "@orbis/core/setup";
@@ -68,7 +68,7 @@ test("notes without a type come first, then the types in the order of Types", as
 		.toEqual(["Work", "Status", "Rollout", "Ask the customer", "Offer.pdf", "Report.pdf"]);
 });
 
-test("each type below a place has a heading, the notes none, and a line runs along an open row", async () => {
+test("the notes and each type below a place have a heading, and a line runs along an open row", async () => {
 	const { repo, tree, titles } = await setup();
 	const index = repo.index();
 	const headings = () =>
@@ -77,20 +77,20 @@ test("each type below a place has a heading, the notes none, and a line runs alo
 	const guides = () => tree.element().querySelectorAll('[data-tree-guide="end"]').length;
 	await expect
 		.poll(headings)
-		.toEqual([index.typePlural(SYS.project), index.typePlural(SYS.task), "Dateien"]);
+		.toEqual(["Notizen", index.typePlural(SYS.project), index.typePlural(SYS.task), "Dateien"]);
 	expect(guides()).toBe(1);
-	// a place with tasks only: no heading there, one more line
+	// a place with tasks only: a heading there too, and one more line
 	const solo = repo.create({ title: "Solo", pinned: "b" });
 	repo.create({ title: "Call back", type: SYS.task, parents: [solo] });
 	await expect.poll(() => titles().at(-1)).toBe("Call back");
-	expect(headings()).toHaveLength(3);
+	expect(headings()).toHaveLength(5);
 	expect(guides()).toBe(2);
 	// closed: no line
 	await tree.getByRole("button", { name: "Zuklappen" }).first().click();
 	await expect.poll(guides).toBe(1);
 });
 
-test("every row of a level starts with its icon, and the line ends at the last row of its level", async () => {
+test("every row of a level starts with its icon, and the line runs to the end of the block", async () => {
 	const { repo, tree, titles } = await setup();
 	const plan = repo.create({ title: "Plan", pinned: "b" });
 	repo.create({ title: "Draft", parents: [plan] });
@@ -104,11 +104,30 @@ test("every row of a level starts with its icon, and the line ends at the last r
 	// a row with entries below and one without: their icons stand one above the other
 	const left = (name: string) => row(name).querySelector("svg")!.getBoundingClientRect().left;
 	expect(left("Later")).toBeCloseTo(left("Draft"), 0);
-	// Plan's line stops at the middle of "Later", not along "Someday" below it
-	const end = row("Later").querySelector('[data-tree-guide="end"]')!.getBoundingClientRect();
-	const box = row("Later").getBoundingClientRect();
-	expect(end.bottom).toBeCloseTo(box.top + box.height / 2, 0);
-	expect(end.bottom).toBeLessThan(row("Someday").getBoundingClientRect().top);
+	// Plan's line runs past "Later" down to the end of "Someday" below it
+	const end = row("Later").parentElement!.querySelector(':scope > [data-tree-guide="end"]')!;
+	expect(end.getBoundingClientRect().bottom).toBeCloseTo(
+		row("Someday").getBoundingClientRect().bottom,
+		0,
+	);
+});
+
+test("a type's heading folds its entries", async () => {
+	const { repo, tree, titles } = await setup();
+	const tasks = tree.getByRole("button", { name: repo.index().typePlural(SYS.task) });
+	await tasks.click();
+	await expect.poll(titles).toEqual(["Work", "Status", "Rollout", "Offer.pdf", "Report.pdf"]);
+	await expect.element(tasks).toHaveAttribute("aria-expanded", "false");
+	// the files fold too: the line ends at their heading
+	const files = tree.getByRole("button", { name: "Dateien" });
+	await files.click();
+	await expect.poll(titles).toEqual(["Work", "Status", "Rollout"]);
+	expect(files.element().querySelector('[data-tree-guide="end"]')).not.toBeNull();
+	await tasks.click();
+	await files.click();
+	await expect
+		.poll(titles)
+		.toEqual(["Work", "Status", "Rollout", "Ask the customer", "Offer.pdf", "Report.pdf"]);
 });
 
 test("hidden tasks leave the tree, and the row of Types says so", async () => {
