@@ -34,6 +34,7 @@ import {
 	optionNames,
 	type Patch,
 	type PropDef,
+	type PropKind,
 	parseWikiLinks,
 	propByName,
 	removeParent,
@@ -1925,8 +1926,13 @@ export class Ops {
 		// what a progress from numbers can name: the type's number properties after this call
 		const numbers = [
 			...s.properties.map((p) => {
-				const ch = input.change_properties?.find((c) => find(c.property).id === p.id);
-				return { id: p.id, name: ch?.name ?? p.name, kind: ch?.kind ?? p.kind };
+				const x: { id: string; name: string; kind?: PropKind } = { ...p };
+				for (const c of input.change_properties ?? [])
+					if (find(c.property).id === p.id) {
+						x.name = c.name ?? x.name;
+						x.kind = c.kind ?? x.kind;
+					}
+				return x;
 			}),
 			...added.map((a) => ({ id: a.id, name: a.input.name ?? "", kind: a.input.kind })),
 		].filter((p) => p.kind === "number");

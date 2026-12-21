@@ -680,14 +680,18 @@ test("a reading list: progress from two numbers of the entry, the page read of t
 		{
 			add_properties: [
 				{ name: "Chapters", kind: "number" },
-				{ name: "Read", kind: "computed", computed: "progress:Chapter/Chapters" },
+				{ name: "Read", kind: "computed", computed: "progress:Current chapter/Chapters" },
 			],
-			change_properties: [{ property: "Chapter", kind: "number" }],
+			// two changes of one property: both count
+			change_properties: [
+				{ property: "Chapter", name: "Current chapter" },
+				{ property: "Chapter", kind: "number" },
+			],
 		},
 		A,
 	);
 	const book = ops.schema().types.find((x) => x.name === "Book")!;
 	expect(book.properties.find((p) => p.name === "Read")?.computed).toBe(
-		"progress: Chapter of Chapters",
+		"progress: Current chapter of Chapters",
 	);
 });
