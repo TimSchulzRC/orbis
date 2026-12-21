@@ -22,7 +22,7 @@ import {
 	typeRows,
 } from "@orbis/core/placement";
 import { restoreDefaultTypes } from "@orbis/core/setup";
-import { keyBetween, keysFor } from "@orbis/core/sortkey";
+import { keyAt, keyBetween, keysFor } from "@orbis/core/sortkey";
 import { filesBelow } from "@orbis/core/zip";
 import {
 	ArrowDown,
@@ -681,16 +681,8 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 				repo.setSort(dragged.id, null, keyBetween(roots.at(-1)?.pinned ?? null, null));
 			}}
 		>
-			{roots.map((root, i) => (
-				<TreeNode
-					depth={0}
-					index={i}
-					item={root}
-					key={root.id}
-					parent={null}
-					siblings={roots}
-					{...tree}
-				/>
+			{roots.map((root) => (
+				<TreeNode depth={0} item={root} key={root.id} parent={null} siblings={roots} {...tree} />
 			))}
 		</div>
 	);
@@ -905,7 +897,6 @@ function TreeNode({
 	item,
 	parent,
 	siblings,
-	index,
 	depth,
 	isOpen: opened,
 	toggle,
@@ -917,7 +908,6 @@ function TreeNode({
 	item: Item;
 	parent: string | null;
 	siblings: Item[];
-	index: number;
 	depth: number;
 	/** the line of the open row above, at `left`, along this entry and its own; `last` where it ends */
 	guide?: { left: number; last: boolean };
@@ -949,50 +939,75 @@ function TreeNode({
 	};
 
 	const sortOf = (x: Item) => (parent ? (x.parents[parent]?.sort ?? "") : (x.pinned ?? ""));
+	/** Where the item dragged would go, dropped at this point of the row; null: not here. */
+	const zoneAt = (e: React.DragEvent): "before" | "inside" | "after" | null => {
+		const dragged = dragging;
+		if (!dragged || dragged.id === item.id || dragged.from === "types") return null;
+		const other = dragged.space !== space;
+		// from another workspace only into this item (a move), never into a type page; a type
+		// page only changes its place among the pinned
+		if (other ? !movable(dragged) || isType : dragged.type && parent !== null) return null;
+		// below a parent the entries stand by group: one of another group only goes inside
+		const draggedItem = ix.get(dragged.id);
+		const inside =
+			other ||
+			(parent !== null && !!draggedItem && treeGroupOf(draggedItem, ix) !== treeGroupOf(item, ix));
+		if (inside && !other && (dragged.type || isType || item.kind !== "note")) return null;
+		const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+		const y = e.clientY - box.top;
+		if (inside) return "inside";
+		if (dragged.type || isType) return y < box.height / 2 ? "before" : "after";
+		return dropZone(y, box.height);
+	};
 	const onDrop = (e: React.DragEvent) => {
 		e.preventDefault();
+		// from the drop itself, not from the line last shown: that state can lag a render behind
+		const zone = zoneAt(e);
 		const dragged = dragging;
 		dragging = null;
 		setDrop(null);
 		// nothing was offered here (the row refused the drag; the tree around it took it)
-		if (!dragged || !drop || dragged.id === item.id) return;
+		if (!dragged || !zone) return;
 		if (dragged.space !== space)
 			return void (
 				movable(dragged) &&
 				!isType &&
 				moveTo(dragged.id, dragged.space, space, item.id)
 			);
-		if ((dragged.type || isType) && drop === "inside") return;
-		if (drop === "inside") {
+		if (zone === "inside") {
 			if (e.altKey || dragged.link) repo.addParent(dragged.id, item.id);
 			else if (dragged.from) repo.moveParent(dragged.id, dragged.from, item.id);
 			else if (repo.addParent(dragged.id, item.id)) repo.pin(dragged.id, false); // from the top: no longer pinned
 			if (!isOpen) toggle(key, depth);
 			return;
 		}
-		// reorder among the siblings of this row
-		const before = drop === "before";
-		const neighbour = siblings[before ? index - 1 : index + 1];
-		const neighbourSort = neighbour ? sortOf(neighbour) : null;
-		const sort = before
-			? keyBetween(neighbourSort, sortOf(item))
-			: keyBetween(sortOf(item), neighbourSort);
+		// reorder among the siblings of this row; where two have the same key, all get fresh ones
+		const rest = siblings.filter((s) => s.id !== dragged.id);
+		const at = rest.findIndex((s) => s.id === item.id) + (zone === "before" ? 0 : 1);
+		const { key: sort, all } = keyAt(rest.map(sortOf), at);
+		const renumber = () =>
+			all?.forEach((k, i) => {
+				const s = i < at ? rest[i] : rest[i - 1];
+				if (i !== at && s && sortOf(s) !== k) repo.setSort(s.id, parent, k);
+			});
 		if (parent) {
 			// a link dragged in does not say where it came from: is the item below this parent already?
 			const there = dragged.link ? !!ix.get(dragged.id)?.parents[parent] : dragged.from === parent;
-			if (!there) {
-				if (
-					e.altKey || dragged.link
-						? !repo.addParent(dragged.id, parent, sort)
-						: !repo.moveParent(dragged.id, dragged.from, parent, sort)
-				)
-					return;
-			} else repo.setSort(dragged.id, parent, sort);
+			if (
+				!there &&
+				!(e.altKey || dragged.link
+					? repo.addParent(dragged.id, parent, sort)
+					: repo.moveParent(dragged.id, dragged.from, parent, sort))
+			)
+				return;
+			// also where it had a place here already: adding it again keeps that place's key
+			repo.setSort(dragged.id, parent, sort);
 		} else {
 			// to the top level: pinned at this position
 			if (dragged.from && !e.altKey) repo.removeParent(dragged.id, dragged.from);
 			repo.setSort(dragged.id, null, sort);
 		}
+		renumber();
 	};
 
 	const indent = rowIndent(depth, touch);
@@ -1026,7 +1041,7 @@ function TreeNode({
 		const open = opened(fold, 0);
 		return [
 			{ heading: g.key, open, fold } as const,
-			...(open ? g.items.map((k, i) => ({ item: k, index: i, siblings: g.items })) : []),
+			...(open ? g.items.map((k) => ({ item: k, siblings: g.items })) : []),
 		];
 	});
 	const below = { left: indent + Math.floor(rowIconSize(touch) / 2) };
@@ -1055,26 +1070,11 @@ function TreeNode({
 				onContextMenu={touch ? undefined : menu.onContextMenu}
 				onDragLeave={() => setDrop(null)}
 				onDragOver={(e) => {
-					const dragged = dragging;
-					if (!dragged || dragged.id === item.id || dragged.from === "types") return;
-					const other = dragged.space !== space;
-					// from another workspace only into this item (a move), never into a type page; a type
-					// page only changes its place among the pinned
-					if (other ? !movable(dragged) || isType : dragged.type && parent !== null) return;
-					// below a parent the entries stand by group: one of another group only goes inside
-					const draggedItem = ix.get(dragged.id);
-					const inside =
-						other ||
-						(parent !== null &&
-							!!draggedItem &&
-							treeGroupOf(draggedItem, ix) !== treeGroupOf(item, ix));
-					if (inside && !other && (dragged.type || isType || item.kind !== "note")) return;
+					const zone = zoneAt(e);
+					if (!zone) return;
 					e.preventDefault();
 					e.stopPropagation();
-					const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
-					const y = e.clientY - box.top;
-					const edge = y < box.height / 2 ? "before" : "after";
-					setDrop(inside ? "inside" : dragged.type || isType ? edge : dropZone(y, box.height));
+					setDrop(zone);
 				}}
 				onDragStart={(e) => {
 					startDrag(e, { id: item.id, from: parent, space, type: isType }, item.title);
@@ -1211,7 +1211,6 @@ function TreeNode({
 							activeId={activeId}
 							depth={depth + 1}
 							guide={at}
-							index={r.index}
 							isOpen={opened}
 							item={r.item}
 							keep={keep}

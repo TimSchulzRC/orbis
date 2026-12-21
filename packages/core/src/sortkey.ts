@@ -32,6 +32,20 @@ export function keysFor(n: number): string[] {
 	return out;
 }
 
+/**
+ * The key for an entry put at `at` among `keys` (in order, without it): one between its new
+ * neighbours. Two neighbours can have the same key (whatever is placed without one gets the same),
+ * and no key lies between them: then all get fresh ones, `all`, the new entry's at `at`.
+ */
+export function keyAt(keys: readonly string[], at: number): { key: string; all?: string[] } {
+	const lo = keys[at - 1] ?? null;
+	const hi = keys[at] ?? null;
+	const key = keyBetween(lo, hi);
+	if ((lo === null || key > lo) && (hi === null || key < hi)) return { key };
+	const all = keysFor(keys.length + 1);
+	return { key: all[at]!, all };
+}
+
 /** Plain code-unit order, not localeCompare: sort keys and ISO dates need it. */
 export function cmpKey(a: string, b: string): number {
 	return a < b ? -1 : a > b ? 1 : 0;

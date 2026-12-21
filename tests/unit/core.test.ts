@@ -29,7 +29,7 @@ import {
 } from "@orbis/core/placement";
 import { parseQuery, printQuery, runQuery } from "@orbis/core/query";
 import { resetInbox, restoreDefaultTypes, runSetup, SYS } from "@orbis/core/setup";
-import { keyBetween, keysFor } from "@orbis/core/sortkey";
+import { keyAt, keyBetween, keysFor } from "@orbis/core/sortkey";
 import { dueBy, recentlyChanged, running } from "@orbis/core/today";
 import { initialProps, kindPatch, optionIds, statusProp } from "@orbis/core/traits";
 import * as Y from "yjs";
@@ -47,6 +47,16 @@ describe("sort keys", () => {
 			b = m;
 		}
 		expect(keyBetween(null, "V") < "V").toBe(true);
+	});
+
+	test("a key at a place: between its neighbours, or fresh keys for all where two are the same", () => {
+		expect(keyAt(["a", "c"], 1)).toEqual({ key: keyBetween("a", "c") });
+		expect(keyAt(["a"], 0).key < "a").toBe(true);
+		expect(keyAt(["a"], 1).key > "a").toBe(true);
+		// entries placed below a parent without a key all get the same one
+		const { key, all } = keyAt(["V", "V", "V"], 2);
+		expect(all).toEqual(keysFor(4));
+		expect(key).toBe(all?.[2] ?? "");
 	});
 });
 
