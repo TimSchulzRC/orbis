@@ -70,6 +70,7 @@ import { StatusButton } from "./StatusButton";
 import { openSettings, openSpaceSettings } from "./settings-open";
 import { KEYS } from "./storage";
 import { notify } from "./toasts";
+import { useTreeLines } from "./tree-lines";
 import { editType, openNewType } from "./type-edit";
 
 /**
@@ -931,6 +932,7 @@ function TreeNode({
 	const [drop, setDrop] = useState<"before" | "inside" | "after" | null>(null);
 	const [deleting, setDeleting] = useState(false);
 	const menu = useContextMenu();
+	const lines = useTreeLines();
 	// the open page goes back when it goes to the trash; anything else stays where it is
 	const toTrash = () => {
 		const title = item.title || t("untitled");
@@ -1048,7 +1050,7 @@ function TreeNode({
 
 	return (
 		<div className={cn(guide && "relative")}>
-			{guide && (
+			{guide && lines && (
 				<span
 					aria-hidden
 					className="pointer-events-none absolute inset-y-0 w-px bg-line"
@@ -1261,6 +1263,7 @@ function TypeHeading({
 	const label =
 		group === FILES ? t("nav.files") : group === NOTES ? t("below.untyped") : ix.typePlural(group);
 	const indent = rowIndent(depth, touch);
+	const lines = useTreeLines();
 	return (
 		<Button
 			aria-expanded={open}
@@ -1274,16 +1277,22 @@ function TypeHeading({
 			tabIndex={-1}
 			variant="plain"
 		>
+			{lines && (
+				<span
+					aria-hidden
+					className="pointer-events-none absolute inset-y-0 w-px bg-line"
+					data-tree-guide={guide.last ? "end" : ""}
+					style={{ left: guide.left }}
+				/>
+			)}
+			{/* a short branch from the line, curving into the height of the name (without lines it
+			    still holds the name's place) */}
 			<span
 				aria-hidden
-				className="pointer-events-none absolute inset-y-0 w-px bg-line"
-				data-tree-guide={guide.last ? "end" : ""}
-				style={{ left: guide.left }}
-			/>
-			{/* a short branch from the line, curving into the height of the name */}
-			<span
-				aria-hidden
-				className="pointer-events-none h-1.5 shrink-0 -translate-y-1/2 rounded-bl-md border-b border-l border-line"
+				className={cn(
+					"pointer-events-none h-1.5 shrink-0 -translate-y-1/2 rounded-bl-md border-b border-l border-line",
+					!lines && "invisible",
+				)}
 				data-tree-branch
 				style={{ marginLeft: guide.left - indent, width: indent - guide.left - 4 }}
 			/>

@@ -2,7 +2,8 @@
 // order of "Types", each under a faint heading that folds it, and a faint line from an open row's
 // icon down past its last entry and that entry's own, with a short curved branch to each heading.
 // A type's (or the files') menu in "Types" hides its entries. Dragged onto an entry of another
-// type, a row goes into it: there is no place between types to reorder into.
+// type, a row goes into it: there is no place between types to reorder into. The lines can be
+// turned off in the settings ("Appearance").
 
 import { SYS } from "@orbis/core/setup";
 import { afterEach, expect, test } from "vitest";
@@ -11,9 +12,13 @@ import { cleanup, render } from "vitest-browser-react";
 import type { Space } from "../../packages/ui/src/accounts";
 import { ScopeContext } from "../../packages/ui/src/scope";
 import { SpaceTree } from "../../packages/ui/src/ui/Sidebar";
+import { setTreeLines } from "../../packages/ui/src/ui/tree-lines";
 import { noFiles, workspace } from "./workspace";
 
-afterEach(() => cleanup());
+afterEach(() => {
+	cleanup();
+	setTreeLines(true);
+});
 
 async function setup() {
 	const repo = await workspace(false);
@@ -98,6 +103,24 @@ test("the notes and each type below a place have a heading, and a line runs alon
 	// closed: no line
 	await tree.getByRole("button", { name: "Zuklappen" }).first().click();
 	await expect.poll(guides).toBe(1);
+});
+
+test("turned off in the settings, no line runs along an open row, and the headings stay where they were", async () => {
+	const { tree } = await setup();
+	const lines = () =>
+		tree.element().querySelectorAll("[data-tree-guide]").length +
+		[...tree.element().querySelectorAll("[data-tree-branch]")].filter(
+			(b) => getComputedStyle(b).visibility !== "hidden",
+		).length;
+	const name = () =>
+		tree.element().querySelector("[data-tree-heading] .truncate")!.getBoundingClientRect().left;
+	await expect.poll(lines).toBeGreaterThan(0);
+	const before = name();
+	setTreeLines(false);
+	await expect.poll(lines).toBe(0);
+	expect(name()).toBe(before);
+	setTreeLines(true);
+	await expect.poll(lines).toBeGreaterThan(0);
 });
 
 test("every row of a level starts with its icon, and the line runs to the end of the block", async () => {
