@@ -35,7 +35,9 @@ const app = appOrigins([
 	"orbis://app",
 	" https://notes.example.org/ ",
 	"https://dev.tail1234.ts.net:*",
+	"http://local.example:*",
 	"null",
+	"null:*",
 	"",
 ]);
 
@@ -53,6 +55,8 @@ test.each([
 	"http://dev.tail1234.ts.net:18535",
 	"https://evil.tail1234.ts.net:18535",
 	"https://dev.tail1234.ts.net.evil.example",
+	// any port only over https
+	"http://local.example:5173",
 	"null",
 	"",
 	null,

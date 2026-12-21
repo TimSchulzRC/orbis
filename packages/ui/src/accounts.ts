@@ -144,6 +144,9 @@ export const accountOf = (server?: string): Account | null =>
 /** A workspace on the desktop app's own server: on this device only, no members, no invites. */
 export const isLocal = (s: Space) => !!desktop && !s.server;
 
+/** Whether `url` (an origin) is the app's own server, however its address was written. */
+export const isHome = (url: string) => url === new URL(homeUrl()).origin;
+
 /** How a server is named to the user: its host. */
 export const serverName = (server?: string) => new URL(baseOf(server)).host;
 
@@ -188,6 +191,9 @@ export function blockedHere(url: string): boolean {
 		!hostname.endsWith(".localhost")
 	);
 }
+
+/** The form servers give workspace ids (apps/server). */
+const SPACE_ID = /^[\w-]{1,40}$/;
 
 // ---------- replicas ----------
 
@@ -351,17 +357,25 @@ async function refreshServer(server?: string): Promise<Space[]> {
 	Object.assign(acc, { user: me.user, admin: me.admin, password: me.password, lost: false });
 	const mine = spaces.filter((s) => s.server === server);
 	const known = new Map(mine.map((s) => [s.id, s]));
-	const fresh: Space[] = me.workspaces.map((w) => ({
+	// A workspace's id names its storage on this device and goes into links: only ids as servers
+	// make them, and from a further server none another server holds (it would take over that copy).
+	// The app's own server always keeps its own.
+	const listed = me.workspaces.filter(
+		(w) =>
+			SPACE_ID.test(w.id) && (!server || !spaces.some((s) => s.id === w.id && s.server !== server)),
+	);
+	const fresh: Space[] = listed.map((w) => ({
 		...known.get(w.id),
 		...w,
 		...(server ? { server } : {}),
 	}));
-	// the app's own server first, then the others in the order they were added
-	spaces = [undefined, ...remotes.map((r) => r.url)].flatMap((srv) =>
-		srv === server ? fresh : spaces.filter((s) => s.server === srv),
-	);
-	// gone on the server (deleted, or this account removed): the copy here goes too
-	return mine.filter((s) => !me.workspaces.some((w) => w.id === s.id));
+	// the app's own server first, then the others in the order they were added; an id twice: the first
+	spaces = [undefined, ...remotes.map((r) => r.url)]
+		.flatMap((srv) => (srv === server ? fresh : spaces.filter((s) => s.server === srv)))
+		.filter((s, i, all) => all.findIndex((o) => o.id === s.id) === i);
+	// gone on the server (deleted, or this account removed): the copy here goes too, unless another
+	// server's workspace has that id
+	return mine.filter((s) => !spaces.some((o) => o.id === s.id));
 }
 
 /** Ask every server for its account's workspaces. */
@@ -445,7 +459,8 @@ export async function sendCode(
 	ctx: { invite?: string; lang: string },
 	server?: string,
 ) {
-	signupContext(ctx.invite, ctx.lang);
+	// a cookie for the app's own server only: a further one never sees it
+	if (!server) signupContext(ctx.invite, ctx.lang);
 	await call<Ok>("/api/auth/email-otp/send-verification-otp", {
 		body: { email, type: "sign-in" },
 		server,
@@ -461,7 +476,7 @@ export async function signInWithCode(
 	ctx: { invite?: string; lang: string },
 	server?: string,
 ) {
-	signupContext(ctx.invite, ctx.lang);
+	if (!server) signupContext(ctx.invite, ctx.lang);
 	const res = await call<SignedIn>("/api/auth/sign-in/email-otp", {
 		body: { email, otp: otp.trim(), ...(name?.trim() ? { name: name.trim() } : {}) },
 		server,
@@ -475,7 +490,7 @@ export async function signInWithCode(
  * here too. An invite (from a pasted link) is joined.
  */
 async function adopt(url: string, res: SignedIn, invite?: string) {
-	if (url === homeUrl()) throw new ApiError("this is the app's own server", 400);
+	if (isHome(url)) throw new ApiError("this is the app's own server", 400);
 	const known = remotes.find((r) => r.url === url);
 	// another account of the same server: the workspaces of the one before leave this device (and the page starts anew below)
 	const switched = !!known && known.account.user.id !== res.user.id;

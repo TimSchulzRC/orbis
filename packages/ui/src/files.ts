@@ -429,7 +429,9 @@ export class DeviceFiles {
 			if (!res.ok) return undefined;
 			const blob = await res.blob();
 			if ((await sha256(blob)) !== hash) return undefined;
-			return blob;
+			// without the type the server sent, like a stored one: a server could otherwise make it
+			// text/html or SVG, which a blob: URL opened on its own runs as part of the app
+			return new Blob([blob]);
 		} catch {
 			return undefined;
 		}

@@ -8,10 +8,10 @@ import { type ReactNode, useEffect, useEffectEvent, useId, useState } from "reac
 import {
 	ApiError,
 	answers,
-	baseOf,
 	blockedHere,
 	errorText,
 	invite,
+	isHome,
 	joinInvite,
 	loginOf,
 	oauthFailed,
@@ -443,7 +443,7 @@ export function ConnectServer({
 	async function go() {
 		const s = parseServer(text);
 		if (!s) return setError(t("server.invalid"));
-		if (s.url === baseOf()) return setError(t("server.ownServer"));
+		if (isHome(s.url)) return setError(t("server.ownServer"));
 		const server = serverName(s.url);
 		if (blockedHere(s.url)) return setError(t("server.notHttps", { server }));
 		setBusy(true);

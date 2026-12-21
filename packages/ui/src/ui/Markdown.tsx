@@ -76,11 +76,11 @@ md.use({
 				const size = link.alias && /^\d+$/.test(link.alias) ? Number(link.alias) : undefined;
 				if (file && link.embed) return embedHTML(item!, size, renderingSpace);
 				if (file)
-					return `<a class="file-chip" href="${spaceHref(renderingSpace, itemPath(id!))}">📎 ${escapeHtml(link.alias || item!.title)} <small>${fmtBytes(getLang(), file.size)}</small></a>`;
+					return `<a class="file-chip" href="${escapeHtml(spaceHref(renderingSpace, itemPath(id!)))}">📎 ${escapeHtml(link.alias || item!.title)} <small>${fmtBytes(getLang(), file.size)}</small></a>`;
 				const label = escapeHtml(link.alias || link.target);
 				return id
-					? `<a class="wikilink" href="${spaceHref(renderingSpace, itemPath(id))}">${label}</a>`
-					: `<a class="wikilink missing" href="${spaceHref(renderingSpace, `/create?title=${encodeURIComponent(link.target)}`)}" title="${escapeHtml(tr("link.missing"))}">${label}</a>`;
+					? `<a class="wikilink" href="${escapeHtml(spaceHref(renderingSpace, itemPath(id)))}">${label}</a>`
+					: `<a class="wikilink missing" href="${escapeHtml(spaceHref(renderingSpace, `/create?title=${encodeURIComponent(link.target)}`))}" title="${escapeHtml(tr("link.missing"))}">${label}</a>`;
 			},
 		},
 	],
@@ -91,13 +91,14 @@ md.use({
  * (in a new tab too).
  */
 export function embedHTML(item: Item, size?: number, space?: string): string {
-	const href = spaceHref(space, itemPath(item.id));
+	// every value escaped: they come from synced data, which another member or server writes
+	const href = escapeHtml(spaceHref(space, itemPath(item.id)));
 	const file = item.file!;
 	if (file.filetype === "image")
-		return `<figure class="embed-img"><img data-hash="${file.display ?? file.hash}" data-id="${escapeHtml(item.id)}" data-created="${item.created}" alt="${escapeHtml(item.body || item.title)}"${size ? ` style="width:${size}px"` : ""}>${item.body ? `<figcaption>${escapeHtml(item.body)}</figcaption>` : ""}</figure>`;
+		return `<figure class="embed-img"><img data-hash="${escapeHtml(file.display ?? file.hash)}" data-id="${escapeHtml(item.id)}" data-created="${escapeHtml(String(item.created))}" alt="${escapeHtml(item.body || item.title)}"${size ? ` style="width:${size}px"` : ""}>${item.body ? `<figcaption>${escapeHtml(item.body)}</figcaption>` : ""}</figure>`;
 	if (file.filetype === "audio" || file.filetype === "video") {
 		const tag = file.filetype;
-		return `<figure class="embed-av"><${tag} controls preload="none" data-hash="${file.hash}" class="embed-media"></${tag}><figcaption><a href="${href}">${escapeHtml(item.title)}</a>${item.body ? ` · ${escapeHtml(item.body)}` : ""}</figcaption></figure>`;
+		return `<figure class="embed-av"><${tag} controls preload="none" data-hash="${escapeHtml(file.hash)}" class="embed-media"></${tag}><figcaption><a href="${href}">${escapeHtml(item.title)}</a>${item.body ? ` · ${escapeHtml(item.body)}` : ""}</figcaption></figure>`;
 	}
 	const meta = [
 		file.pages ? tr("file.pages", { count: file.pages }) : "",
@@ -105,7 +106,7 @@ export function embedHTML(item: Item, size?: number, space?: string): string {
 	]
 		.filter(Boolean)
 		.join(" · ");
-	return `<a class="embed-file" href="${href}">${file.thumb ? `<img data-hash="${file.thumb}" alt="">` : ""}<span><b>${escapeHtml(item.title)}</b><small>${meta}</small></span></a>`;
+	return `<a class="embed-file" href="${href}">${file.thumb ? `<img data-hash="${escapeHtml(file.thumb)}" alt="">` : ""}<span><b>${escapeHtml(item.title)}</b><small>${meta}</small></span></a>`;
 }
 
 /** Module state because marked's renderers get no context. Set only inside renderMarkdown. */

@@ -30,17 +30,19 @@ export function allowedHosts(named: string[]): (host: string | null) => boolean 
 
 /**
  * Which origins count as apps (ORBIS_APP_ORIGINS). An entry is an origin; ":*" as its port lets in
- * that scheme and host on any port (dev servers on changing ports). "null" is every opaque origin
- * (sandboxed frames, file:), never an app.
+ * that https host on any port (dev servers on changing ports) – every service on that host then
+ * counts as an app. "null" is every opaque origin (sandboxed frames, file:), never an app.
  */
 export function appOrigins(named: string[]): (origin: string | null) => boolean {
 	const exact = new Set<string>();
 	const anyPort = new Set<string>();
 	for (const raw of named) {
-		const o = raw.trim().replace(/\/$/, "").toLowerCase();
+		const entry = raw.trim().replace(/\/$/, "").toLowerCase();
+		const wild = entry.endsWith(":*");
+		const o = wild ? entry.slice(0, -2) : entry;
 		if (!o || o === "null") continue;
-		if (o.endsWith(":*")) anyPort.add(o.slice(0, -2));
-		else exact.add(o);
+		if (!wild) exact.add(o);
+		else if (o.startsWith("https://")) anyPort.add(o);
 	}
 	return (origin) => {
 		if (!origin) return false;
