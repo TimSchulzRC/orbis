@@ -1,5 +1,5 @@
 // Below a place the sidebar tree shows the entries by type, in the order of "Types". "Group by
-// type" in the menu of "Types" collects each group in one row; a type's (or the files') own menu
+// type" in the menu of the workspace collects each group in one row; a type's (or the files') own menu
 // hides its entries. Dragged onto an entry of another group, a row goes into it: there is no place
 // between groups to reorder into.
 
@@ -59,7 +59,7 @@ async function setup() {
 	const hide = (name: string) =>
 		choose(typeRow(name).getByRole("button", { name: "Mehr" }), "Im Baum ausblenden");
 	const groupByType = () =>
-		choose(page.getByRole("button", { name: "Aktionen für Typen" }), "Nach Typ gruppieren");
+		choose(page.getByRole("button", { name: "Aktionen für Test" }), "Nach Typ gruppieren");
 	return { repo, work, ask, tree, titles, typeRow, hide, groupByType, openTypes };
 }
 

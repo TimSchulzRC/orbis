@@ -502,6 +502,20 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 							>
 								{t("nav.graph")}
 							</MenuItem>
+							{ready && (
+								<MenuItem
+									active={grouped}
+									icon={<ListCollapse size={14} />}
+									onClick={() => {
+										close();
+										repo.change(SETTINGS_ID, (d) =>
+											setSettings(d, { treeGroups: grouped ? null : true }),
+										);
+									}}
+								>
+									{t("tree.group")}
+								</MenuItem>
+							)}
 							{shown.length > 1 && (
 								<>
 									<div className="my-1 border-t border-line" />
@@ -543,7 +557,7 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 				<div className={cn(!touch && "px-2")}>
 					<PinnedTree here={here} touch={touch} />
 					{/* a label over the types, not a row like the pinned: smaller, no hover; its "…" makes
-              a new type, brings the default ones back or groups the tree by type */}
+              a new type or brings the default ones back */}
 					{/* biome-ignore lint/a11y/noStaticElementInteractions: right-click opens the menu that the "…" button beside it opens too */}
 					<div
 						className="group/types mt-2 flex items-center pr-1"
@@ -595,18 +609,6 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 										}}
 									>
 										{t("types.restore")}
-									</MenuItem>
-									<MenuItem
-										active={grouped}
-										icon={<ListCollapse size={14} />}
-										onClick={() => {
-											close();
-											repo.change(SETTINGS_ID, (d) =>
-												setSettings(d, { treeGroups: grouped ? null : true }),
-											);
-										}}
-									>
-										{t("tree.group")}
 									</MenuItem>
 								</>
 							)}

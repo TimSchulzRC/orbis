@@ -222,7 +222,7 @@ export function treeModeOf(group: string, ix: Index): TreeMode | undefined {
 	return group === NOTES ? undefined : ix.get(group)?.schema?.tree;
 }
 
-/** Whether the tree shows each group below a place as one row that opens into its entries ("Group by type"). */
+/** Whether the tree shows each group below a place as one row that opens into its entries ("Group by type" in the workspace menu; each workspace its own). */
 export function treeGrouped(ix: Index): boolean {
 	return !!ix.all.get(SETTINGS_ID)?.settings?.treeGroups;
 }
