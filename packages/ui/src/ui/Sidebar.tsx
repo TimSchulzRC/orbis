@@ -282,7 +282,7 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
 			</nav>
 			{/* biome-ignore lint/a11y/noStaticElementInteractions: dropping a dragged workspace between the others; the workspace menu moves them by keyboard */}
 			<div
-				className="relative min-h-0 flex-1 overflow-y-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+				className="scroll-fade relative min-h-0 flex-1 overflow-y-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 				onDragLeave={(e) =>
 					!e.currentTarget.contains(e.relatedTarget as Node | null) && setSpaceGap(null)
 				}
@@ -322,8 +322,9 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
 				{creating && <NewSpaceDialog onClose={() => setCreating(false)} />}
 			</div>
 			{/* below, as icons: the settings and the pages about all workspaces seen (activity, trash) –
-          on those pages the way back instead; at the right how sync and version stand */}
-			<div className="flex items-center gap-1 border-t border-line p-2">
+          on those pages the way back instead; at the right how sync and version stand. No line above:
+          the list fades out where more of it lies below */}
+			<div className="flex items-center gap-1 p-2">
 				{route.parts[0] === "activity" || route.parts[0] === "trash" ? (
 					<Button
 						className={cn(navCls(false), "min-w-0 flex-1")}
@@ -450,12 +451,13 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 					{/* the divider between the workspaces runs on from the name */}
 					<span className="ml-1 h-px min-w-4 flex-1 bg-line" data-space-divider />
 				</Button>
-				{/* on hover, by keys or with the menu open the divider makes room for them; on a phone always there */}
+				{/* on hover, by keys (not after a click) or with the menu open the divider makes room for them;
+				    on a phone always there */}
 				<div
 					className={
 						touch
 							? "contents"
-							: "flex w-0 items-center gap-0.5 overflow-hidden group-focus-within/space:w-auto group-hover/space:w-auto has-[[aria-expanded=true]]:w-auto"
+							: "flex w-0 items-center gap-0.5 overflow-hidden group-has-[:focus-visible]/space:w-auto group-hover/space:w-auto has-[[aria-expanded=true]]:w-auto"
 					}
 				>
 					{ready && (
@@ -556,8 +558,8 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 			{open && ready && (
 				<div className={cn(!touch && "px-2")}>
 					<PinnedTree here={here} touch={touch} />
-					{/* a label over the types, not a row like the pinned: smaller, no hover; its "…" makes
-              a new type or brings the default ones back */}
+					{/* a label over the types, not a row like the pinned: small capitals, no hover; its "…"
+              makes a new type or brings the default ones back */}
 					{/* biome-ignore lint/a11y/noStaticElementInteractions: right-click opens the menu that the "…" button beside it opens too */}
 					<div
 						className="group/types mt-2 flex items-center pr-1"
@@ -566,8 +568,9 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 						<Button
 							aria-expanded={typesOpen}
 							className={cn(
-								"flex min-w-0 flex-1 items-center gap-1 pl-2.5 font-medium text-muted-foreground hover:text-fg",
-								touch ? "py-1.5 text-[13px]" : "py-1 text-xs",
+								// in small capitals like the headings of the types in the tree
+								"flex min-w-0 flex-1 items-center gap-1 pl-2.5 font-semibold uppercase tracking-[0.06em] text-muted-foreground hover:text-fg",
+								touch ? "py-1.5 text-[11px]" : "py-1 text-[10px]",
 							)}
 							onClick={() => setTypesOpen(!typesOpen)}
 							variant="plain"

@@ -5,7 +5,7 @@ import { setMeta } from "@orbis/core/model";
 import { sidebarChildren } from "@orbis/core/placement";
 import { SYS } from "@orbis/core/setup";
 import { afterEach, expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import type { Space } from "../../packages/ui/src/accounts";
 import { ScopeContext } from "../../packages/ui/src/scope";
@@ -155,4 +155,22 @@ test('a type\'s gear in the sidebar opens "Typ bearbeiten" in one click, over th
 	expect(location.hash).toBe(href);
 	expect(typeEditing()).toEqual({ id: SYS.task, space: "w1" });
 	closeTypeEditor();
+});
+
+test("the workspace's + and … go again after a click on its name, once the mouse leaves", async () => {
+	await setup();
+	const name = page.getByRole("button", { name: "Test", exact: true });
+	const more = page.getByRole("button", { name: "Aktionen für Test" });
+	// the room they take: none while hidden
+	const room = () => more.element().parentElement!.parentElement!.getBoundingClientRect().width;
+	expect(room()).toBe(0);
+	await name.click();
+	await name.click();
+	expect(room()).toBeGreaterThan(0);
+	// elsewhere: over "Types" further down
+	await userEvent.hover(page.getByRole("button", { name: "Typen", exact: true }));
+	await expect.poll(room).toBe(0);
+	// by keys they come: from the name on to "+"
+	await userEvent.keyboard("{Tab}");
+	await expect.poll(room).toBeGreaterThan(0);
 });

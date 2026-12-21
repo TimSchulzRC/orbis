@@ -1,5 +1,6 @@
 // The sidebar's right edge sets its width (dragged or with the arrow keys), remembered per device;
-// its list scrolls without a visible scrollbar, below search and home, which stay at the top.
+// its list scrolls without a visible scrollbar, below search and home, which stay at the top, and
+// fades out at an edge where more of it lies beyond.
 import { afterEach, expect, test } from "vitest";
 import { commands, page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
@@ -101,4 +102,19 @@ test("search and home stay at the top while the list scrolls", async () => {
 	list.scrollTop = 200;
 	await expect.poll(() => list.scrollTop).toBeGreaterThan(0);
 	expect(nav.getBoundingClientRect().top).toBe(top);
+});
+
+test("the list fades out at the top and bottom only where more of it lies beyond", async () => {
+	const { aside } = await setup();
+	const list = aside.querySelector("nav")!.nextElementSibling as HTMLElement;
+	const fade = () => {
+		const style = getComputedStyle(list);
+		return [style.getPropertyValue("--fade-top"), style.getPropertyValue("--fade-bottom")];
+	};
+	// at the top: more below only
+	await expect.poll(fade).toEqual(["0px", "24px"]);
+	list.scrollTop = list.scrollHeight;
+	await expect.poll(fade).toEqual(["24px", "0px"]);
+	list.scrollTop = 100;
+	await expect.poll(fade).toEqual(["24px", "24px"]);
 });

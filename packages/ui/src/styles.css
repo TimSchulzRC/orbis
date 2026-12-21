@@ -1379,3 +1379,55 @@ html.drawing-open #root aside {
 .xl-sel[data-range] {
 	background: color-mix(in srgb, var(--ring) 10%, transparent);
 }
+
+/* A scrolling list fades out at an edge where more of it lies beyond, instead of being cut off
+   hard: the fade grows over the first 24px scrolled and shrinks over the last 24px. Without
+   anything to scroll there is no timeline, and no fade. */
+@property --fade-top {
+	syntax: "<length>";
+	inherits: false;
+	initial-value: 0px;
+}
+@property --fade-bottom {
+	syntax: "<length>";
+	inherits: false;
+	initial-value: 0px;
+}
+@keyframes fade-top {
+	from {
+		--fade-top: 0px;
+	}
+	to {
+		--fade-top: 24px;
+	}
+}
+@keyframes fade-bottom {
+	from {
+		--fade-bottom: 24px;
+	}
+	to {
+		--fade-bottom: 0px;
+	}
+}
+.scroll-fade {
+	mask-image: linear-gradient(
+		to bottom,
+		transparent,
+		#000 var(--fade-top),
+		#000 calc(100% - var(--fade-bottom)),
+		transparent
+	);
+	animation:
+		fade-top linear both,
+		fade-bottom linear both;
+	animation-timeline: scroll(self), scroll(self);
+	animation-range:
+		0 24px,
+		calc(100% - 24px) 100%;
+}
+/* where a browser cannot fade by scrolling, the line between the list and what is below stays */
+@supports not (animation-timeline: scroll()) {
+	.scroll-fade {
+		border-bottom: 1px solid var(--color-line);
+	}
+}
