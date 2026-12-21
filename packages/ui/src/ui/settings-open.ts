@@ -19,8 +19,12 @@ export const SPACE_SECTIONS = ["general", "members", "capture", "agents", "sync"
 export type SpaceSection = (typeof SPACE_SECTIONS)[number];
 export type Section = AppSection | SpaceSection;
 
-// `at`: the address it was opened on; `section` undefined: the first one
-let open: { at: string; space: string | null; section?: Section } | null = null;
+/** The account of the app's own server among the accounts (the others: their server's address). */
+export const OWN_ACCOUNT = "";
+
+// `at`: the address it was opened on; `section` undefined: the first one; `account`: one account of
+// several, on its own page within "account" (OWN_ACCOUNT or a further server's address)
+let open: { at: string; space: string | null; section?: Section; account?: string } | null = null;
 const listeners = new Set<() => void>();
 const set = (next: typeof open) => {
 	open = next;
@@ -36,7 +40,11 @@ export const openSettingsAt = (section?: AppSection) => set({ at: at(), space: n
 export const openSpaceSettings = (id: string, section?: SpaceSection) =>
 	set({ at: at(), space: id, section });
 /** Another section of what is open. */
-export const showSection = (section: Section) => open && set({ ...open, section });
+export const showSection = (section: Section) =>
+	open && set({ ...open, section, account: undefined });
+/** One account's page in the app's "account" section; without one, the list of accounts. */
+export const showAccount = (account?: string) =>
+	open && set({ ...open, space: null, section: "account", account });
 export const closeSettings = () => set(null);
 addEventListener("hashchange", () => open !== null && location.hash !== open.at && closeSettings());
 

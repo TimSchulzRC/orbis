@@ -1080,6 +1080,18 @@ async function furtherServer(browser: import("playwright").Browser, server: Serv
 			await dialog.getByLabel("Passwort").fill("secret12345");
 			await dialog.getByRole("button", { name: "Anmelden" }).click();
 			await dialog.waitFor({ state: "detached", timeout: 8000 });
+			// two accounts: a list, each on its own page with the way back in the path
+			const settings = p.getByRole("dialog");
+			const rows = settings.getByRole("button", { name: /e2e@example\.org/ });
+			await rows.nth(1).waitFor({ timeout: 3000 });
+			if (await settings.getByRole("button", { name: "Passwort ändern" }).count())
+				failures.push(`${label}: the list of accounts shows an account's settings`);
+			await rows.filter({ hasText: new URL(open.url).host }).click();
+			await settings.getByText(new URL(open.url).host, { exact: true }).waitFor({ timeout: 3000 });
+			if ((await settings.getByRole("button", { name: "Passwort ändern" }).count()) !== 1)
+				failures.push(`${label}: an account's page does not show its settings alone`);
+			await settings.getByRole("button", { name: "Konto", exact: true }).last().click();
+			await rows.nth(1).waitFor({ timeout: 3000 });
 		});
 		const team = (
 			await page.evaluate(() => JSON.parse(localStorage.getItem("orbis.spaces") ?? "[]"))

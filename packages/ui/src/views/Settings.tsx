@@ -9,7 +9,7 @@ import type {
 	ServerInfo,
 } from "@orbis/core/api";
 import { listExamples, removeExamples, restoreExamples } from "@orbis/core/examples";
-import { ENDONYMS, fmtBytes, fmtDate, fmtDateTime, LANGS } from "@orbis/core/i18n";
+import { ENDONYMS, fmtBytes, fmtDate, fmtDateTime, LANGS, type T } from "@orbis/core/i18n";
 import { SETTINGS_ID, setSettings } from "@orbis/core/model";
 import { appName } from "@orbis/core/release";
 import { resetInbox } from "@orbis/core/setup";
@@ -116,11 +116,13 @@ import {
 	type AppGroup,
 	type AppSection,
 	closeSettings,
+	OWN_ACCOUNT,
 	openSettingsAt,
 	openSpaceSettings,
 	type Section,
 	SPACE_SECTIONS,
 	type SpaceSection,
+	showAccount,
 	showSection,
 	useSettingsOpen,
 } from "../ui/settings-open";
@@ -417,21 +419,91 @@ function InviteLinksGroup({ space, version }: { space: Space; version: number })
 	);
 }
 
-/**
- * Every account on this device, one per server. The app's own server also shows its passkeys and
- * providers. The desktop app's own server has no account to show (the app made it); further
- * servers are connected here.
- */
 /** The servers with an account to show: the desktop app's own server has none (the app made it). */
 const useAccountServers = () => useServers().filter((g) => g.server || !desktop);
+type AccountServer = ReturnType<typeof useAccountServers>[number];
+const keyOf = (g: AccountServer) => g.server ?? OWN_ACCOUNT;
+/** Where an account is: a further server's host, or "this server (host)" for the app's own. */
+const whereOf = (g: AccountServer, t: T) =>
+	g.server ? serverName(g.server) : t("server.this", { server: serverName() });
 
-function AccountGroup() {
+/** The account shown on its own page: `key` among several; one alone is always shown. */
+function shownAccount(servers: AccountServer[], key?: string) {
+	return servers.length > 1 ? servers.find((g) => keyOf(g) === key) : servers[0];
+}
+
+/**
+ * Every account on this device, one per server. One alone shows its settings right here; several
+ * are a list, each account on its own page (showAccount), so their rows don't run together.
+ */
+function AccountSection({ account: key }: { account?: string }) {
 	const { t } = useT();
 	useAccounts();
 	const servers = useAccountServers();
-	const [deleting, setDeleting] = useState<{ server?: string } | null>(null);
-	const [changing, setChanging] = useState<{ server?: string } | null>(null);
 	const [connecting, setConnecting] = useState(false);
+	const shown = shownAccount(servers, key);
+	const hint = t(desktop ? "server.remoteHint" : "server.connectHint");
+	const connect = connecting && (
+		<Dialog onClose={() => setConnecting(false)} title={t("server.connect")}>
+			<ConnectServer onDone={() => setConnecting(false)} />
+		</Dialog>
+	);
+	if (servers.length > 1 && !shown)
+		return (
+			<SettingsGroup hint={hint} title={t("account.list")}>
+				{servers.map((g) => (
+					<Button
+						className="tap-row flex w-full items-center gap-3 px-4 py-3 text-left text-sm hover:bg-hover"
+						key={keyOf(g)}
+						onClick={() => showAccount(keyOf(g))}
+						variant="plain"
+					>
+						<span className="min-w-0 flex-1 truncate font-medium">{g.email}</span>
+						<span className="min-w-0 truncate text-xs text-muted-foreground">{whereOf(g, t)}</span>
+						{g.lost && (
+							<span className="shrink-0 text-xs text-danger">{t("account.signedOut")}</span>
+						)}
+						<ChevronRight className="shrink-0 text-faint" size={15} />
+					</Button>
+				))}
+				<Button
+					className="tap-row flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-muted-foreground hover:bg-hover hover:text-fg"
+					onClick={() => setConnecting(true)}
+					variant="plain"
+				>
+					<Plus size={15} /> {t("server.connect")}
+				</Button>
+				{connect}
+			</SettingsGroup>
+		);
+	return (
+		<div className="space-y-7">
+			{shown && <AccountSettings account={shown} key={keyOf(shown)} />}
+			{servers.length < 2 && (
+				<SettingsGroup title={t("server.others")}>
+					<SettingRow
+						control={
+							<Button onClick={() => setConnecting(true)} variant="outline">
+								{t("server.connect")}
+							</Button>
+						}
+						hint={hint}
+						title={t("server.connect")}
+					/>
+				</SettingsGroup>
+			)}
+			{connect}
+		</div>
+	);
+}
+
+/** One account: signing out, its password, and on the app's own server its passkeys and providers. */
+function AccountSettings({ account: g }: { account: AccountServer }) {
+	const { t } = useT();
+	const account = accountOf(g.server);
+	const home = !g.server && account && !account.lost;
+	const [deleting, setDeleting] = useState(false);
+	const [changing, setChanging] = useState(false);
 	const [info, setInfo] = useState<ServerInfo | null>(null);
 	useEffect(() => {
 		if (desktop) return;
@@ -441,75 +513,44 @@ function AccountGroup() {
 	}, []);
 	const login = loginOf(info);
 	return (
-		<SettingsGroup title={t("account.title")}>
-			{servers.map((g) => {
-				const account = accountOf(g.server);
-				const home = !g.server && account && !account.lost;
-				return (
-					<Fragment key={g.server ?? ""}>
-						<SettingRow
-							control={
-								<Button
-									onClick={() => void (g.server ? disconnectServer(g.server) : signOut())}
-									variant="outline"
-								>
-									{t("account.signOut")}
-								</Button>
-							}
-							hint={
-								(g.server
-									? serverName(g.server)
-									: t("account.thisServer", { server: serverName() })) +
-								(g.lost ? ` · ${t("account.signedOut")}` : "")
-							}
-							title={g.email}
-						/>
-						{/* an account that signs in by code, passkey or provider has no password to change */}
-						{account?.password !== false && (
-							<SettingRow
-								control={
-									<Button onClick={() => setChanging({ server: g.server })} variant="outline">
-										{t("account.changePassword")}
-									</Button>
-								}
-								hint={t("account.changePasswordHint")}
-								title={t("account.password")}
-							/>
-						)}
-						{home && login.passkey && <Passkeys />}
-						{home && login.oauth.length > 0 && <Providers providers={login.oauth} />}
-						<SettingRow
-							control={
-								<Button onClick={() => setDeleting({ server: g.server })} variant="danger-outline">
-									{t("account.delete")}
-								</Button>
-							}
-							hint={t("account.deleteHint")}
-							title={t("account.delete")}
-						/>
-					</Fragment>
-				);
-			})}
+		<SettingsGroup title={whereOf(g, t)}>
 			<SettingRow
 				control={
-					<Button onClick={() => setConnecting(true)} variant="outline">
-						{t("server.connect")}
+					<Button
+						onClick={() => void (g.server ? disconnectServer(g.server) : signOut())}
+						variant="outline"
+					>
+						{t("account.signOut")}
 					</Button>
 				}
-				hint={t(desktop ? "server.remoteHint" : "server.connectHint")}
-				title={t("server.connect")}
+				hint={g.lost ? t("account.signedOut") : undefined}
+				title={g.email}
 			/>
-			{changing && (
-				<ChangePasswordDialog onClose={() => setChanging(null)} server={changing.server} />
+			{/* an account that signs in by code, passkey or provider has no password to change */}
+			{account?.password !== false && (
+				<SettingRow
+					control={
+						<Button onClick={() => setChanging(true)} variant="outline">
+							{t("account.changePassword")}
+						</Button>
+					}
+					hint={t("account.changePasswordHint")}
+					title={t("account.password")}
+				/>
 			)}
-			{deleting && (
-				<DeleteAccountDialog onClose={() => setDeleting(null)} server={deleting.server} />
-			)}
-			{connecting && (
-				<Dialog onClose={() => setConnecting(false)} title={t("server.connect")}>
-					<ConnectServer onDone={() => setConnecting(false)} />
-				</Dialog>
-			)}
+			{home && login.passkey && <Passkeys />}
+			{home && login.oauth.length > 0 && <Providers providers={login.oauth} />}
+			<SettingRow
+				control={
+					<Button onClick={() => setDeleting(true)} variant="danger-outline">
+						{t("account.delete")}
+					</Button>
+				}
+				hint={t("account.deleteHint")}
+				title={t("account.delete")}
+			/>
+			{changing && <ChangePasswordDialog onClose={() => setChanging(false)} server={g.server} />}
+			{deleting && <DeleteAccountDialog onClose={() => setDeleting(false)} server={g.server} />}
 		</SettingsGroup>
 	);
 }
@@ -1052,7 +1093,12 @@ function Version() {
 export function SettingsHost() {
 	const open = useSettingsOpen();
 	return open ? (
-		<SettingsDialog onClose={closeSettings} section={open.section} space={open.space} />
+		<SettingsDialog
+			account={open.account}
+			onClose={closeSettings}
+			section={open.section}
+			space={open.space}
+		/>
 	) : null;
 }
 
@@ -1108,10 +1154,12 @@ const centre = (tab: HTMLElement | null) => {
 function SettingsDialog({
 	space: id,
 	section: wanted,
+	account: accountKey,
 	onClose,
 }: {
 	space: string | null;
 	section?: Section;
+	account?: string;
 	onClose: () => void;
 }) {
 	const { t } = useT();
@@ -1125,10 +1173,16 @@ function SettingsDialog({
 	// a section this device or workspace lacks (dictation off the Mac, members alone): the first
 	const section = wanted && sections.includes(wanted) ? wanted : sections[0]!;
 	const group = groups.find((g) => g.sections.includes(section))?.name;
+	// one account of several on its own page: in the path after "Account", which leads back to the list
+	const accounts = useAccountServers();
+	const account =
+		!space && section === "account" && accounts.length > 1
+			? shownAccount(accounts, accountKey)
+			: undefined;
 	// each section starts scrolled to the top; the workspace's view stays (a new MCP token shows
 	// until the dialog closes)
 	const page = useRef<HTMLDivElement>(null);
-	useOnChange(section, () => {
+	useOnChange(`${section} ${account ? keyOf(account) : "-"}`, () => {
 		if (page.current) page.current.scrollTop = 0;
 	});
 	const icons: Partial<Record<Section, LucideIcon>> = space ? SPACE_ICONS : APP_ICONS;
@@ -1227,7 +1281,21 @@ function SettingsDialog({
 									<span className="text-faint">/</span>
 								</>
 							)}
-							<span className="truncate font-medium text-fg">{label(section)}</span>
+							{account ? (
+								<>
+									<Button
+										className="truncate text-muted-foreground hover:text-fg"
+										onClick={() => showAccount()}
+										variant="plain"
+									>
+										{label(section)}
+									</Button>
+									<span className="text-faint">/</span>
+									<span className="truncate font-medium text-fg">{account.email}</span>
+								</>
+							) : (
+								<span className="truncate font-medium text-fg">{label(section)}</span>
+							)}
 						</DialogTitle>
 						<IconButton icon={X} label={t("close")} onClick={onClose} />
 					</div>
@@ -1239,7 +1307,7 @@ function SettingsDialog({
 									<SpaceSettings section={section as SpaceSection} space={space} />
 								</SpaceScope>
 							) : (
-								<AppSettings section={section as AppSection} />
+								<AppSettings account={accountKey} section={section as AppSection} />
 							)}
 						</div>
 					</div>
@@ -1249,14 +1317,14 @@ function SettingsDialog({
 	);
 }
 
-function AppSettings({ section }: { section: AppSection }) {
+function AppSettings({ section, account }: { section: AppSection; account?: string }) {
 	const { t, lang } = useT();
 	const theme = useTheme();
 	if (section === "dictation") return <DictationGroup />;
 	if (section === "dictionary") return <DictionaryGroup />;
 	if (section === "history") return <DictationHistoryGroup />;
 	if (section === "files") return <DeviceFilesGroup />;
-	if (section === "account") return <AccountGroup />;
+	if (section === "account") return <AccountSection account={account} />;
 	if (section === "workspaces") return <WorkspacesGroup />;
 	return (
 		<div className="space-y-7">
