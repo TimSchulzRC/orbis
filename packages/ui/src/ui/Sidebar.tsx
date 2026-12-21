@@ -618,8 +618,16 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 		const keys = chain
 			.slice(root, -1)
 			.map((id, i) => `${i === 0 ? "" : chain[root + i - 1]}>${id}`);
-		if (keys.some((k) => !open[k]))
-			setOpen({ ...open, ...Object.fromEntries(keys.map((k) => [k, true])) });
+		// and the folded types on the way
+		const folded = chain
+			.slice(root + 1)
+			.map((id, i) => groupKey(chain[root + i]!, treeGroupOf(ix.get(id)!, ix)))
+			.filter((k) => open[k] === false);
+		if (folded.length || keys.some((k) => !open[k]))
+			setOpen({
+				...open,
+				...Object.fromEntries([...keys, ...folded].map((k) => [k, true])),
+			});
 	});
 	useEffect(() => {
 		if (activeId) unfold(activeId);
@@ -666,6 +674,24 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 	);
 }
 
+/**
+ * Moves a row of "Types" (a type or FILES) before or after another: every row gets a fresh key,
+ * written only where it changed. The order of the types below each place in the tree follows.
+ */
+function moveTypeRow(repo: ReturnType<typeof useRepo>, id: string, to: string, before: boolean) {
+	const ix = repo.index();
+	const filesPos = ix.all.get(SETTINGS_ID)?.settings?.filesPos;
+	const rows = typeRows(ix);
+	const order = moveInArray(rows, rows.indexOf(id), rows.indexOf(to) + (before ? 0 : 1));
+	keysFor(order.length).forEach((pos, i) => {
+		const row = order[i]!;
+		if (row === FILES) {
+			if (filesPos !== pos) repo.change(SETTINGS_ID, (d) => setSettings(d, { filesPos: pos }));
+		} else if (ix.get(row)?.schema?.pos !== pos)
+			repo.change(row, (d) => setSchemaField(d, "pos", pos));
+	});
+}
+
 /** The page of every type of a workspace and the files, in an order of their own (synced); a new type comes last. New types are made from the "…" next to "Types". */
 function TypeNav({ touch, here }: { touch?: boolean; here: boolean }) {
 	const { t } = useT();
@@ -674,20 +700,17 @@ function TypeNav({ touch, here }: { touch?: boolean; here: boolean }) {
 	const ix = repo.index();
 	const route = useRoute();
 	const [drop, setDrop] = useState<{ id: string; before: boolean } | null>(null);
-	const settings = ix.all.get(SETTINGS_ID)?.settings;
 	const rows = typeRows(ix).map((id) => {
 		const schema = ix.get(id)?.schema;
 		return id === FILES
 			? {
 					id,
-					key: settings?.filesPos,
 					label: t("nav.files"),
 					href: spaceHref(space, "/files"),
 					icon: <Paperclip className="shrink-0" size={rowIconSize(touch)} />,
 				}
 			: {
 					id,
-					key: schema?.pos,
 					label: ix.typePlural(id),
 					href: spaceHref(space, itemPath(id)),
 					icon: <TypeGlyph schema={schema} size={rowIconSize(touch)} />,
@@ -702,20 +725,7 @@ function TypeNav({ touch, here }: { touch?: boolean; here: boolean }) {
 		(id === FILES
 			? route.path.startsWith("/files")
 			: route.parts[0] === "i" && route.parts[1] === id);
-	// a new order: every row gets a fresh key, written only where it changed
-	const move = (id: string, to: string, before: boolean) => {
-		const order = moveInArray(
-			rows,
-			rows.findIndex((row) => row.id === id),
-			rows.findIndex((row) => row.id === to) + (before ? 0 : 1),
-		);
-		keysFor(order.length).forEach((pos, i) => {
-			const row = order[i]!;
-			if (row.key === pos) return;
-			if (row.id === FILES) repo.change(SETTINGS_ID, (d) => setSettings(d, { filesPos: pos }));
-			else repo.change(row.id, (d) => setSchemaField(d, "pos", pos));
-		});
-	};
+	const move = (id: string, to: string, before: boolean) => moveTypeRow(repo, id, to, before);
 	const ours = () => dragging?.from === "types" && dragging.space === space;
 	return (
 		<nav aria-label={t("nav.types")} className="flex flex-col gap-px">
@@ -1132,55 +1142,143 @@ function TreeNode({
 				<DeleteDialog item={item} leave={activeId === item.id} onClose={() => setDeleting(false)} />
 			)}
 			{isOpen &&
-				groups.map((g) => (
-					<div key={g.key}>
-						{/* which type follows, when several stand below the row */}
-						{groups.length > 1 && <GroupHeading depth={depth + 1} group={g.key} />}
-						{g.items.map((k, i) => (
-							<TreeNode
-								activeId={activeId}
-								depth={depth + 1}
-								index={i}
-								isOpen={opened}
-								item={k}
-								keep={keep}
-								key={k.id}
-								parent={item.id}
-								siblings={g.items}
-								toggle={toggle}
-								touch={touch}
-							/>
-						))}
-					</div>
-				))}
+				groups.map((g) => {
+					// which type follows, when several stand below the row; it folds (open at first)
+					const headed = groups.length > 1;
+					const gKey = groupKey(item.id, g.key);
+					const shown = !headed || opened(gKey, 0);
+					return (
+						<div key={g.key}>
+							{headed && (
+								<GroupHeading
+									depth={depth + 1}
+									group={g.key}
+									onToggle={() => toggle(gKey, 0)}
+									open={shown}
+									touch={touch}
+								/>
+							)}
+							{shown &&
+								g.items.map((k, i) => (
+									<TreeNode
+										activeId={activeId}
+										depth={depth + 1}
+										index={i}
+										isOpen={opened}
+										item={k}
+										keep={keep}
+										key={k.id}
+										parent={item.id}
+										siblings={g.items}
+										toggle={toggle}
+										touch={touch}
+									/>
+								))}
+						</div>
+					);
+				})}
+			{/* the open row's entries end here, before the next row of its own level */}
+			{isOpen && groups.length > 0 && index < siblings.length - 1 && <TreeRule depth={depth} />}
 		</div>
 	);
 }
 
-/**
- * The name of a type (or "Files", "Notes") over its entries below a place, with a faint line to the
- * end of the row. Nothing is dropped on it.
- */
-function GroupHeading({ group, depth }: { group: string; depth: number }) {
-	const { t } = useT();
-	const ix = useRepo().index();
+/** A faint line under the icons of the rows at `depth`. Nothing is dropped on it. */
+function TreeRule({ depth }: { depth: number }) {
 	return (
 		// biome-ignore lint/a11y/noStaticElementInteractions: only keeps a drag over it from reaching the top level's drop
 		<div
-			className="flex items-center gap-2 pb-0.5 pr-2 pt-1.5 text-[11px] text-faint"
-			data-tree-heading
+			className="py-1 pr-2"
+			data-tree-rule
 			onDragOver={(e) => e.stopPropagation()}
-			// under the icons of the rows
 			style={{ paddingLeft: 4 + depth * 12 + 24 }}
 		>
-			<span className="shrink-0">
-				{group === FILES
-					? t("nav.files")
-					: group === NOTES
-						? t("below.untyped")
-						: ix.typePlural(group)}
-			</span>
-			<span className="h-px flex-1 bg-line" />
+			<div className="h-px bg-line" />
 		</div>
+	);
+}
+
+/** The fold key of the entries of one type below `parent` (beside the keys of the rows, `parent>id`). */
+const groupKey = (parent: string, group: string) => `${parent}>@${group}`;
+
+/**
+ * The name of a type (or "Files", "Notes") over its entries below a place, with a faint line and a
+ * chevron that folds them. Dragged onto another heading it moves its type there in "Types", so the
+ * order changes below every place; the notes without a type stay last. Nothing else is dropped on it.
+ */
+function GroupHeading({
+	group,
+	depth,
+	open,
+	onToggle,
+	touch,
+}: {
+	group: string;
+	depth: number;
+	open: boolean;
+	onToggle: () => void;
+	touch?: boolean;
+}) {
+	const { t } = useT();
+	const repo = useRepo();
+	const space = useSpaceId()!;
+	const ix = repo.index();
+	const [drop, setDrop] = useState<"before" | "after" | null>(null);
+	const label =
+		group === FILES ? t("nav.files") : group === NOTES ? t("below.untyped") : ix.typePlural(group);
+	const typed = group !== NOTES;
+	const ours = () =>
+		dragging?.from === "types" && dragging.space === space && dragging.id !== group;
+	return (
+		<Button
+			aria-expanded={open}
+			className="relative flex w-full items-center gap-2 pb-0.5 pr-1.5 pt-1.5 text-left text-[11px] text-faint hover:text-muted-foreground"
+			data-tree-heading
+			draggable={!touch && typed}
+			onClick={onToggle}
+			onDragEnd={() => setDrop(null)}
+			onDragLeave={() => setDrop(null)}
+			onDragOver={(e) => {
+				e.stopPropagation();
+				if (!ours()) return;
+				e.preventDefault();
+				const box = e.currentTarget.getBoundingClientRect();
+				// nothing goes after the notes
+				setDrop(typed && e.clientY >= box.top + box.height / 2 ? "after" : "before");
+			}}
+			onDragStart={(e) => startDrag(e, { id: group, from: "types", space }, label)}
+			onDrop={(e) => {
+				e.preventDefault();
+				e.stopPropagation();
+				const dragged = dragging;
+				dragging = null;
+				setDrop(null);
+				if (!dragged || !drop || dragged.from !== "types" || dragged.id === group) return;
+				// before the notes: after the last row of "Types"
+				if (!typed) moveTypeRow(repo, dragged.id, typeRows(ix).at(-1)!, false);
+				else moveTypeRow(repo, dragged.id, group, drop === "before");
+			}}
+			// under the icons of the rows
+			style={{ paddingLeft: 4 + depth * 12 + 24 }}
+			tabIndex={-1}
+			variant="plain"
+		>
+			{drop && (
+				<span
+					className={cn(
+						"absolute right-1 h-0.5 rounded bg-focus",
+						drop === "before" ? "top-0" : "-bottom-px",
+					)}
+					style={{ left: 4 + depth * 12 + 20 }}
+				/>
+			)}
+			<span className="shrink-0">{label}</span>
+			<span className="h-px flex-1 bg-line" />
+			{open ? (
+				<ChevronDown className="shrink-0" size={12} />
+			) : (
+				<ChevronRight className="shrink-0" size={12} />
+			)}
+		</Button>
 	);
 }
