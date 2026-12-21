@@ -955,6 +955,9 @@ export interface Group {
 	items: Item[];
 }
 
+/** Status groups in a list, top to bottom: what is being worked on, what is still open, what is done. */
+const WORK_FIRST: Record<string, number> = { active: 0, todo: 1, done: 2 };
+/** Board columns, left to right, as the work moves: open, active, done. */
 const FLOW: Record<string, number> = { todo: 0, active: 1, done: 2 };
 const UNRANKED = 9999;
 
@@ -964,9 +967,23 @@ export function groupId(g: Group): string {
 }
 
 /**
- * Path groups are relative to `base`; sub-items stay with a listed parent. Status groups follow the
- * flow todo, active, done, then option order. Items without a value come last. With `empty`, every
- * option of the grouped property is a group even without items, unless the query's status rules it out.
+ * The groups in the order a view keeps by hand (group ids, see `groupId`). A group the order does
+ * not name keeps its own place among the others, so a new option shows where it would anyway.
+ */
+export function orderGroups(groups: Group[], order: string[] | undefined): Group[] {
+	if (!order?.length) return groups;
+	const at = new Map(order.map((id, n) => [id, n]));
+	const named = groups.filter((g) => at.has(groupId(g)));
+	named.sort((a, b) => at.get(groupId(a))! - at.get(groupId(b))!);
+	let next = 0;
+	return groups.map((g) => (at.has(groupId(g)) ? named[next++]! : g));
+}
+
+/**
+ * Path groups are relative to `base`; sub-items stay with a listed parent. Status groups come
+ * active, todo, done (with `flow`, as board columns: todo, active, done), then in option order.
+ * Items without a value come last. With `empty`, every option of the grouped property is a group
+ * even without items, unless the query's status rules it out.
  */
 export function groupItems(
 	items: Item[],
@@ -974,7 +991,9 @@ export function groupItems(
 	ctx: EvalCtx,
 	base?: string,
 	empty?: { types: string[]; where?: Cond },
+	{ flow = false }: { flow?: boolean } = {},
 ): Group[] {
+	const stage = flow ? FLOW : WORK_FIRST;
 	if (!by) return [{ key: "", items }];
 	const ix = ctx.ix;
 	const groups = new Map<string, Group>();
@@ -991,7 +1010,7 @@ export function groupItems(
 	const ranked = (p: PropDef | undefined) =>
 		p?.options?.forEach((o, n) => {
 			if (!rank.has(o.name))
-				rank.set(o.name, (byStatus ? (FLOW[o.group ?? "todo"] ?? 0) * 100 : 0) + n);
+				rank.set(o.name, (byStatus ? (stage[o.group ?? "todo"] ?? 0) * 100 : 0) + n);
 		});
 	const listed = new Set(items.map((x) => x.id));
 	for (const i of items) {
@@ -1072,7 +1091,7 @@ export function groupItems(
 	};
 	if (by === "path") out.sort(pathOrder);
 	else if (by === "statusGroup")
-		out.sort((a, b) => emptyLast(a, b) || (FLOW[a.key] ?? 3) - (FLOW[b.key] ?? 3));
+		out.sort((a, b) => emptyLast(a, b) || (stage[a.key] ?? 3) - (stage[b.key] ?? 3));
 	else if (rank.size)
 		out.sort(
 			(a, b) =>

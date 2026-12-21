@@ -20,6 +20,12 @@ export const viewInput = z.object({
 		.array(z.string())
 		.optional()
 		.describe('groups to hide by name, e.g. ["Backlog", "Done"]'),
+	group_order: z
+		.array(z.string())
+		.optional()
+		.describe(
+			'groups in this order by name, e.g. ["In progress", "Backlog", "Done"]; unnamed groups keep their place. Default: active, then todo, then done (boards: todo, active, done)',
+		),
 	date: z.string().optional().describe("calendar/timeline: the date property"),
 });
 export type ViewInput = z.infer<typeof viewInput>;

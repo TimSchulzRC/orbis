@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { FORMAT, SETTINGS_ID, setSettings, setTab, setTabs } from "@orbis/core/model";
-import { groupId, groupItems, runQuery, tabDef } from "@orbis/core/query";
+import { type Group, groupId, groupItems, orderGroups, runQuery, tabDef } from "@orbis/core/query";
 import { runSetup, SYS, typeTabs, upgradeSetup } from "@orbis/core/setup";
 import type { Ops } from "@orbis/server/ops";
 import type { Store } from "@orbis/server/store";
@@ -90,7 +90,7 @@ test("a tab's filter is added to the type (AND)", () => {
 	expect(runQuery(active, { ix }).items.map((i) => i.title)).toEqual(["Running"]);
 });
 
-test("grouping: status in the order of the work, with empty options; above, area and status group", () => {
+test("grouping: status with what is worked on first, with empty options; above, area and status group", () => {
 	const r = new MemRepo();
 	runSetup(r.writer, "de");
 	const area = r.add({ title: "Work", pinned: "a0" });
@@ -117,10 +117,28 @@ test("grouping: status in the order of the work, with empty options; above, area
 	const items = [t1, sub, loose].map((id) => ix.get(id)!);
 	const ctx = { ix };
 	const byStatus = groupItems(items, "status", ctx);
-	expect(byStatus.map((g) => g.label)).toEqual(["Nicht begonnen", "In Bearbeitung", "Erledigt"]);
-	expect(byStatus[1]!.option?.color).toBe("amber");
+	// active first, then what is still open, done last
+	expect(byStatus.map((g) => g.label)).toEqual(["In Bearbeitung", "Nicht begonnen", "Erledigt"]);
+	expect(byStatus[0]!.option?.color).toBe("amber");
 	const withEmpty = groupItems(items, "status", ctx, undefined, { types: ["sys:task"] });
 	expect(withEmpty.map((g) => g.label)).toEqual([
+		"In Bearbeitung",
+		"Pausiert",
+		"Nicht begonnen",
+		"Erledigt",
+		"Verworfen",
+		"Archiviert",
+	]);
+	// board columns follow the work from left to right
+	const columns = groupItems(
+		items,
+		"status",
+		ctx,
+		undefined,
+		{ types: ["sys:task"] },
+		{ flow: true },
+	);
+	expect(columns.map((g) => g.label)).toEqual([
 		"Nicht begonnen",
 		"In Bearbeitung",
 		"Pausiert",
@@ -135,9 +153,9 @@ test("grouping: status in the order of the work, with empty options; above, area
 		where: { and: [{ type: "sys:task" }, { status: "open" }] },
 	});
 	expect(open.map((g) => g.label)).toEqual([
-		"Nicht begonnen",
 		"In Bearbeitung",
 		"Pausiert",
+		"Nicht begonnen",
 		"Erledigt",
 	]); // "Erledigt" has an entry here
 	// grouped by "Darüber" (above): the entry it lives under, whatever its type; without one: last
@@ -157,9 +175,45 @@ test("grouping: status in the order of the work, with empty options; above, area
 	expect(byProject[0]!.ref).toBe(p1);
 	expect(groupItems([ix.get(p1)!], "area", ctx).map((g) => g.label)).toEqual(["Work"]);
 	expect(groupItems(items, "statusGroup", ctx).map((g) => g.key)).toEqual([
-		"todo",
 		"active",
+		"todo",
 		"done",
+	]);
+	expect(
+		groupItems(items, "statusGroup", ctx, undefined, undefined, { flow: true }).map((g) => g.key),
+	).toEqual(["todo", "active", "done"]);
+});
+
+test("groups in the order put by hand: named ones in that order, the others keep their place", () => {
+	const g = (key: string, id?: string) =>
+		({ key, items: [], option: id ? { id, name: key } : undefined }) as Group;
+	const groups = [
+		g("Active", "st_active"),
+		g("Paused", "st_paused"),
+		g("Open", "st_todo"),
+		g("Done", "st_done"),
+	];
+	const keys = (list: Group[]) => list.map((x) => x.key);
+	expect(keys(orderGroups(groups, undefined))).toEqual(["Active", "Paused", "Open", "Done"]);
+	// done before open; the groups not named stay where they were
+	expect(keys(orderGroups(groups, ["st_done", "st_todo"]))).toEqual([
+		"Active",
+		"Paused",
+		"Done",
+		"Open",
+	]);
+	expect(keys(orderGroups(groups, ["st_done", "st_todo", "st_paused", "st_active"]))).toEqual([
+		"Done",
+		"Open",
+		"Paused",
+		"Active",
+	]);
+	// ids of groups that are gone change nothing
+	expect(keys(orderGroups(groups, ["st_gone", "st_todo", "st_active"]))).toEqual([
+		"Open",
+		"Paused",
+		"Active",
+		"Done",
 	]);
 });
 
@@ -178,6 +232,7 @@ test("update_type sets the views; the same name keeps its tab; hidden groups are
 					view: "board",
 					query: "gruppe:status",
 					hidden_groups: ["Backlog", "Erledigt", "Abgebrochen"],
+					group_order: ["Pausiert", "In Bearbeitung"],
 				},
 			],
 		},
@@ -194,6 +249,11 @@ test("update_type sets the views; the same name keeps its tab; hidden groups are
 		hideEmpty: true,
 	});
 	expect(tabs[1]!.hiddenGroups).toEqual(["st_backlog", "st_done", "st_canceled"]);
+	expect(tabs[1]!.groupOrder).toEqual(["st_paused", "st_active"]);
+	expect(ops.typeInfo(s.index().types.get(SYS.project)!).views[1]).toMatchObject({
+		name: "Plan",
+		group_order: ["st_paused", "st_active"],
+	});
 	ops.create({ title: "Running", type: "Projekt", properties: { Status: "In Bearbeitung" } }, A);
 	ops.create({ title: "Later", type: "Projekt", properties: { Status: "Backlog" } }, A);
 	s.flush();
@@ -209,9 +269,20 @@ test("update_type sets the views; the same name keeps its tab; hidden groups are
 		"In Bearbeitung",
 		"Pausiert",
 	]);
-	ops.updateType("Projekt", { views: [{ name: "Aktiv", view: "board" }] }, A);
+	expect(
+		orderGroups(groups, tabs[1]!.groupOrder)
+			.filter((g) => !hidden.has(groupId(g)))
+			.map((g) => g.label),
+	).toEqual(["Planung", "Pausiert", "In Bearbeitung"]);
+	// a board without a grouping of its own has status columns: their names are status options
+	ops.updateType(
+		"Projekt",
+		{ views: [{ name: "Aktiv", view: "board", group_order: ["Pausiert"] }] },
+		A,
+	);
 	tabs = tabsOf(SYS.project);
 	expect(tabs.map((t) => [t.id, t.kind])).toEqual([["v_active", "board"]]);
+	expect(tabs[0]!.groupOrder).toEqual(["st_paused"]);
 	expect(() => ops.updateType("Projekt", { views: [] }, A)).toThrow(/at least one view/);
 });
 

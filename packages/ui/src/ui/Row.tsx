@@ -109,16 +109,28 @@ export function Group({
 	count,
 	first,
 	children,
+	box,
+	head,
 }: {
 	heading?: React.ReactNode;
 	count?: number;
 	first?: boolean;
 	children: React.ReactNode;
+	/** Drop handlers and a mark for the whole group, e.g. while groups are put in order. */
+	box?: React.ComponentProps<"div">;
+	/** Drag handlers for the heading. */
+	head?: React.ComponentProps<"p">;
 }) {
 	return (
-		<div className={first ? undefined : "mt-2"}>
+		<div {...box} className={cn(!first && "mt-2", box?.className)}>
 			{heading !== undefined && (
-				<p className="truncate px-2 pb-1 pt-2 text-xs font-semibold text-muted-foreground">
+				<p
+					{...head}
+					className={cn(
+						"truncate px-2 pb-1 pt-2 text-xs font-semibold text-muted-foreground",
+						head?.className,
+					)}
+				>
 					{heading}
 					{count !== undefined && ` · ${count}`}
 				</p>

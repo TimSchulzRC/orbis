@@ -1,12 +1,21 @@
 import { type Item, todayISO, type ViewKind } from "@orbis/core/model";
-import { type EvalCtx, groupItems, pathBase, type QueryDef, runQuery } from "@orbis/core/query";
+import {
+	type EvalCtx,
+	groupId,
+	groupItems,
+	orderGroups,
+	pathBase,
+	type QueryDef,
+	runQuery,
+} from "@orbis/core/query";
 import { AlertTriangle } from "lucide-react";
 import { useState } from "react";
 import { useIndex } from "../hooks";
 import { titleOf, useT } from "../i18n";
+import { cn } from "../lib/utils";
 import { BoardView } from "./Board";
 import { GalleryView } from "./Gallery";
-import { fieldLabel, HiddenGroups, hiddenPatch, splitHidden } from "./groups";
+import { fieldLabel, groupOrderPatch, HiddenGroups, hiddenPatch, splitHidden } from "./groups";
 import { openShelf } from "./inbox";
 import { Button } from "./primitives";
 import { Group, ItemRow, pathLabel, treeOrder } from "./Row";
@@ -146,9 +155,19 @@ function ListView({
 }) {
 	const { t } = useT();
 	const base = pathBase(def, ctx);
-	const [groups, hidden] = def.group
-		? splitHidden(groupItems(items, def.group, ctx, base), look?.tab)
-		: [groupItems(items, def.group, ctx, base), []];
+	// in the view's order, hidden groups too: a group dragged elsewhere keeps their places
+	const all = def.group
+		? orderGroups(groupItems(items, def.group, ctx, base), look?.tab?.groupOrder)
+		: groupItems(items, def.group, ctx, base);
+	const [groups, hidden] = def.group ? splitHidden(all, look?.tab) : [all, []];
+	// a group dragged by its heading, and the one it would land before or after
+	const [dragging, setDragging] = useState<string | null>(null);
+	const [aim, setAim] = useState<{ id: string; zone: "before" | "after" } | null>(null);
+	const canOrder = !!def.group && !!look?.onLook && groups.length > 1;
+	const zoneOf = (from: string, to: string) => {
+		const ids = all.map(groupId);
+		return ids.indexOf(from) < ids.indexOf(to) ? "after" : "before";
+	};
 	const ix = ctx.ix;
 	// "columns:next" in a list: each entry shows its next task below the title
 	const withNext = def.columns?.includes("next");
@@ -165,7 +184,58 @@ function ListView({
 	return (
 		<div className="-mx-2">
 			{groups.map((g, gi) => (
-				<Group count={g.items.length} first={gi === 0} heading={headingOf(g)} key={g.key}>
+				<Group
+					box={
+						canOrder
+							? {
+									className: cn(
+										aim?.id === groupId(g) &&
+											(aim.zone === "before"
+												? "shadow-[inset_0_2px_0_0_var(--focus)]"
+												: "shadow-[inset_0_-2px_0_0_var(--focus)]"),
+									),
+									onDragLeave: (e) =>
+										!e.currentTarget.contains(e.relatedTarget as Node | null) && setAim(null),
+									onDragOver: (e) => {
+										if (dragging === null) return;
+										const id = groupId(g);
+										if (dragging === id) return setAim(null);
+										e.preventDefault();
+										setAim({ id, zone: zoneOf(dragging, id) });
+									},
+									onDrop: (e) => {
+										if (dragging === null) return;
+										e.preventDefault();
+										const patch = groupOrderPatch(all, dragging, groupId(g), look?.tab?.groupOrder);
+										setDragging(null);
+										setAim(null);
+										if (patch) look?.onLook?.(patch);
+									},
+								}
+							: undefined
+					}
+					count={g.items.length}
+					first={gi === 0}
+					head={
+						canOrder
+							? {
+									className: "cursor-grab active:cursor-grabbing",
+									draggable: true,
+									onDragEnd: () => {
+										setDragging(null);
+										setAim(null);
+									},
+									onDragStart: (e) => {
+										setDragging(groupId(g));
+										e.dataTransfer.setData("text/plain", String(headingOf(g) ?? ""));
+										e.dataTransfer.effectAllowed = "move";
+									},
+								}
+							: undefined
+					}
+					heading={headingOf(g)}
+					key={g.key}
+				>
 					{treeOrder(g.items).map(({ item: i, depth }) => {
 						// sub-items whose parent is listed too follow it, indented. Every other entry says
 						// where it lives: relative to the page, or (in global lists) its home path.

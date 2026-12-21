@@ -16,6 +16,7 @@ import {
 	groupId,
 	groupItems,
 	initFromWhere,
+	orderGroups,
 	pathBase,
 	runQuery,
 	tabDef,
@@ -302,7 +303,7 @@ function TabSettings({ tab, onBack }: { tab: InboxTab; onBack: () => void }) {
 			<ViewSettings
 				columns={LINE_COLUMNS}
 				fields={fields}
-				groups={viewGroups(items, def, { ix })}
+				groups={viewGroups(items, def, { ix }, view)}
 				kinds={["list"]}
 				lines
 				onLook={(patch) => editTab(tab, patch, lang)}
@@ -507,11 +508,14 @@ function sections(parts: TabPart[], skip: Set<string>, t: ReturnType<typeof useT
 		const def = tabDef(undefined, view);
 		const by = view.group;
 		const hidden = new Set(view.hiddenGroups ?? []);
-		const groups = groupItems(
-			items.filter((i) => !skip.has(`${space}/${i.id}`)),
-			by,
-			ctx,
-			pathBase(def, ctx),
+		const groups = orderGroups(
+			groupItems(
+				items.filter((i) => !skip.has(`${space}/${i.id}`)),
+				by,
+				ctx,
+				pathBase(def, ctx),
+			),
+			view.groupOrder,
 		);
 		for (const g of groups) {
 			if (hidden.has(groupId(g)) || !g.items.length) continue;

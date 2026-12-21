@@ -6,6 +6,7 @@ import {
 	type Group,
 	groupId,
 	groupItems,
+	orderGroups,
 	pathBase,
 	type QueryDef,
 	viewTypeIds,
@@ -15,6 +16,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { itemHref, useIndex } from "../hooks";
 import { titleOf, useT } from "../i18n";
+import { moveInArray } from "../lib/utils";
 import { ItemIcon, pal, StatusPill, tint } from "./item-look";
 import { Button } from "./primitives";
 import { pathLabel } from "./Row";
@@ -113,21 +115,51 @@ export function GroupChip({ g, by, byLabel }: { g: Group; by: string; byLabel: s
 	return <span className="truncate text-sm font-medium">{g.label || g.key}</span>;
 }
 
-/** Includes empty options, for choosing which groups to show. */
-export function viewGroups(items: Item[], def: QueryDef, ctx: EvalCtx): Group[] {
+/** Includes empty options, for choosing which groups to show, in the view's order. */
+export function viewGroups(items: Item[], def: QueryDef, ctx: EvalCtx, tab?: ViewTab): Group[] {
 	if (!def.group) return [];
-	return groupItems(items, def.group, ctx, pathBase(def, ctx), {
-		types: viewTypeIds(def.where, items, ctx.ix),
-		where: def.where,
-	});
+	const groups = groupItems(
+		items,
+		def.group,
+		ctx,
+		pathBase(def, ctx),
+		{ types: viewTypeIds(def.where, items, ctx.ix), where: def.where },
+		{ flow: tab?.kind === "board" },
+	);
+	return orderGroups(groups, tab?.groupOrder);
 }
 
+/** The groups in the view's order: the shown ones and the ones hidden by hand. */
 export function splitHidden(groups: Group[], tab?: ViewTab): [Group[], Group[]] {
 	const hidden = new Set(tab?.hiddenGroups ?? []);
+	const ordered = orderGroups(groups, tab?.groupOrder);
 	return [
-		groups.filter((g) => !hidden.has(groupId(g))),
-		groups.filter((g) => hidden.has(groupId(g))),
+		ordered.filter((g) => !hidden.has(groupId(g))),
+		ordered.filter((g) => hidden.has(groupId(g))),
 	];
+}
+
+/**
+ * Group `from` dropped on group `to` of `groups` (in the view's order, hidden ones too): taken down,
+ * it goes after `to`; taken up, before. The whole order is kept, so it holds as groups come and go:
+ * a group of `saved` not shown now (empty, its option gone) stays after the one it followed.
+ */
+export function groupOrderPatch(
+	groups: Group[],
+	from: string,
+	to: string,
+	saved: string[] = [],
+): Partial<ViewTab> | undefined {
+	const ids = groups.map(groupId);
+	const a = ids.indexOf(from);
+	const b = ids.indexOf(to);
+	if (a < 0 || b < 0 || a === b) return;
+	const order = moveInArray(ids, a, a < b ? b + 1 : b);
+	saved.forEach((id, n) => {
+		if (order.includes(id)) return;
+		order.splice(n ? order.indexOf(saved[n - 1]!) + 1 : 0, 0, id);
+	});
+	return { groupOrder: order };
 }
 
 export function hiddenPatch(tab: ViewTab | undefined, g: Group, hide: boolean): Partial<ViewTab> {

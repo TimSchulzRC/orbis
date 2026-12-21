@@ -13,7 +13,9 @@ import {
 	FIELDS,
 	fieldOf,
 	type Group,
+	groupId,
 	groupItems,
+	orderGroups,
 	pathBase,
 	type QueryDef,
 	viewTypeIds,
@@ -38,7 +40,15 @@ import { repo } from "../repo";
 import { CellValue, defaultColumns } from "./cells";
 import { notify } from "./feedback";
 import { DateField, InlineText } from "./fields";
-import { AreaChip, fieldLabel, GroupChip, HiddenGroups, hiddenPatch, splitHidden } from "./groups";
+import {
+	AreaChip,
+	fieldLabel,
+	GroupChip,
+	groupOrderPatch,
+	HiddenGroups,
+	hiddenPatch,
+	splitHidden,
+} from "./groups";
 import { EmptyDash, ItemIcon } from "./item-look";
 import { OptionSelect, PropertyField, RangeEditor } from "./Properties";
 import { Button, IconButton, MenuItem, MoreMenu, Popover } from "./primitives";
@@ -60,6 +70,8 @@ export interface Look {
  * below which listed entry it is shown there.
  */
 let rowDrag: { id: string; table: string; group: string; from?: string } | null = null;
+/** The group being dragged by its heading, to put the groups in another order. */
+let groupDrag: { id: string; table: string } | null = null;
 /**
  * What shows where a dragged row lands, as in the sidebar: a line between two rows, a frame around
  * the row it goes into.
@@ -238,7 +250,8 @@ export function GroupedTable({
 			pathBase(def, ctx),
 			tab?.hideEmpty ? undefined : { types: typeIds, where: def.where },
 		).filter((g) => !tab?.hideEmpty || g.items.length);
-	const all = by ? allGroups() : [{ key: "", items } as Group];
+	// in the view's order, hidden groups too: a group dragged elsewhere keeps their places
+	const all = by ? orderGroups(allGroups(), tab?.groupOrder) : [{ key: "", items } as Group];
 	const [groups, hiddenGroups] = by ? splitHidden(all, tab) : [all, []];
 	// grouped by place with everything on this level: one table without a heading
 	const heads = !!by && !(by === "path" && all.length === 1 && !all[0]!.key);
@@ -270,8 +283,24 @@ export function GroupedTable({
 	// its own. Into another group: its value too. As in the sidebar, Alt adds a place instead of
 	// moving.
 	const tableId = useId();
-	const [aim, setAim] = useState<{ id: string; zone: DropZone } | { group: string } | null>(null);
+	const [aim, setAim] = useState<
+		| { id: string; zone: DropZone }
+		| { group: string }
+		| { order: string; zone: "before" | "after" }
+		| null
+	>(null);
 	const dragged = () => (rowDrag?.table === tableId ? rowDrag : null);
+	const draggedGroup = () => (groupDrag?.table === tableId ? groupDrag : null);
+	/** A group dragged by its heading lands before `g` when it came from below, else after it. */
+	const groupZone = (from: string, g: Group) => {
+		const ids = all.map(groupId);
+		return ids.indexOf(from) < ids.indexOf(groupId(g)) ? "after" : "before";
+	};
+	const canOrder = !!look?.onLook && groups.length > 1;
+	const moveGroup = (from: Group, to: Group | undefined) => {
+		const patch = to && groupOrderPatch(all, groupId(from), groupId(to), tab?.groupOrder);
+		if (patch) look?.onLook?.(patch);
+	};
 	/** The entry of this group the row is shown below (as `treeOrder` nests them). */
 	const listedParent = (g: Group, id: string) => {
 		const ids = new Set(g.items.map((x) => x.id));
@@ -502,7 +531,7 @@ export function GroupedTable({
 	const allKeys = groups.map((g) => g.key);
 	return (
 		<div className="-mx-2 pb-2 text-sm">
-			{groups.map((g) => {
+			{groups.map((g, gn) => {
 				const isFolded = heads ? folded.has(g.key) : false;
 				const init = addInit(g);
 				return (
@@ -511,12 +540,24 @@ export function GroupedTable({
 						className={cn(
 							heads && "mb-5",
 							aim && "group" in aim && aim.group === g.key && "rounded-lg ring-2 ring-focus",
+							aim &&
+								"order" in aim &&
+								aim.order === g.key &&
+								(aim.zone === "before"
+									? "shadow-[inset_0_2px_0_0_var(--focus)]"
+									: "shadow-[inset_0_-2px_0_0_var(--focus)]"),
 						)}
 						key={g.key || "_"}
 						onDragLeave={(e) =>
 							!e.currentTarget.contains(e.relatedTarget as Node | null) && setAim(null)
 						}
 						onDragOver={(e) => {
+							const gd = draggedGroup();
+							if (gd) {
+								if (gd.id === groupId(g)) return setAim(null);
+								e.preventDefault();
+								return setAim({ order: g.key, zone: groupZone(gd.id, g) });
+							}
 							const d = dragged();
 							const item = d && ix.get(d.id);
 							if (!by || !d || !item || d.group === g.key || !groupSetter(item, by, g)) return;
@@ -524,6 +565,15 @@ export function GroupedTable({
 							setAim({ group: g.key });
 						}}
 						onDrop={(e) => {
+							const gd = draggedGroup();
+							if (gd) {
+								groupDrag = null;
+								setAim(null);
+								e.preventDefault();
+								const from = all.find((x) => groupId(x) === gd.id);
+								if (from) moveGroup(from, g);
+								return;
+							}
 							const d = dragged();
 							const item = d && ix.get(d.id);
 							rowDrag = null;
@@ -534,7 +584,24 @@ export function GroupedTable({
 						}}
 					>
 						{heads && (
-							<div className="group/head sticky left-0 flex w-fit max-w-full items-center gap-2 px-2 py-1.5">
+							// biome-ignore lint/a11y/noStaticElementInteractions: dragging a group to another place; its menu moves it up and down by keyboard
+							<div
+								className={cn(
+									"group/head sticky left-0 flex w-fit max-w-full items-center gap-2 px-2 py-1.5",
+									canOrder && "cursor-grab active:cursor-grabbing",
+								)}
+								draggable={canOrder}
+								onDragEnd={() => {
+									groupDrag = null;
+									setAim(null);
+								}}
+								onDragStart={(e) => {
+									if (!canOrder) return;
+									groupDrag = { id: groupId(g), table: tableId };
+									e.dataTransfer.setData("text/plain", g.label || g.key || byLabel);
+									e.dataTransfer.effectAllowed = "move";
+								}}
+							>
 								<IconButton
 									aria-expanded={!isFolded}
 									className="-ml-1"
@@ -558,6 +625,26 @@ export function GroupedTable({
 														}}
 													>
 														{t("view.hideGroup")}
+													</MenuItem>
+												)}
+												{canOrder && gn > 0 && (
+													<MenuItem
+														onClick={() => {
+															close();
+															moveGroup(g, groups[gn - 1]);
+														}}
+													>
+														{t("table.groupUp")}
+													</MenuItem>
+												)}
+												{canOrder && gn < groups.length - 1 && (
+													<MenuItem
+														onClick={() => {
+															close();
+															moveGroup(g, groups[gn + 1]);
+														}}
+													>
+														{t("table.groupDown")}
 													</MenuItem>
 												)}
 												<MenuItem

@@ -1102,7 +1102,9 @@
 	"table.closeSub": "Hide sub-items",
 	"table.fold": "Collapse group",
 	"table.foldOthers": "Collapse other groups",
+	"table.groupDown": "Move group down",
 	"table.groupMenu": "More for this group",
+	"table.groupUp": "Move group up",
 	"table.newTitle": "Title, Enter",
 	"table.openSub": "{count, plural, one {Show # sub-item} other {Show # sub-items}}",
 	"table.sorted": "This view is sorted. Rows can be put in order by hand only without a sort.",
@@ -1447,5 +1449,5 @@
 	"view.undated": "{count, plural, one {# entry without a date} other {# entries without a date}}",
 	"view.undatedRange": "{count, plural, one {# entry without a period} other {# entries without a period}}",
 	"view.viewSet": "View: {view}",
-	"view.visibleGroups": "Visible groups"
+	"view.visibleGroups": "Groups"
 }

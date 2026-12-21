@@ -118,7 +118,7 @@ export function TypeList({ type }: { type: Item }) {
 		<ViewSettings
 			columns={tab.kind === "table" ? defaultColumns(items, ctx) : undefined}
 			fields={fields}
-			groups={viewGroups(items, def, ctx)}
+			groups={viewGroups(items, def, ctx, tab)}
 			onLook={saveLook}
 			part={part}
 			tab={shownTab}
