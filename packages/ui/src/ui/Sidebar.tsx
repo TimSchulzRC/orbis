@@ -1213,7 +1213,7 @@ const groupKey = (parent: string, group: string) => `${parent}>@${group}`;
 
 /**
  * The name of a type (or "Files", "Notes") over its entries below a place, in small capitals like
- * a workspace's name, with some room above. A click folds them; the chevron shows on hover, and
+ * a workspace's name, with some room above, and a short curved branch to it from the line of the row above. A click folds them; the chevron shows on hover, and
  * always while they are folded. Nothing is dropped on it.
  */
 function TypeHeading({
@@ -1238,6 +1238,7 @@ function TypeHeading({
 	const ix = useRepo().index();
 	const label =
 		group === FILES ? t("nav.files") : group === NOTES ? t("below.untyped") : ix.typePlural(group);
+	const indent = rowIndent(depth, touch);
 	return (
 		<Button
 			aria-expanded={open}
@@ -1250,7 +1251,7 @@ function TypeHeading({
 			// only keeps a drag over it from reaching the top level's drop
 			onDragOver={(e) => e.stopPropagation()}
 			// where the icons of the rows start
-			style={{ paddingLeft: rowIndent(depth, touch) }}
+			style={{ paddingLeft: indent }}
 			tabIndex={-1}
 			variant="plain"
 		>
@@ -1259,6 +1260,13 @@ function TypeHeading({
 				className="pointer-events-none absolute inset-y-0 w-px bg-line"
 				data-tree-guide={guide.last ? "end" : ""}
 				style={{ left: guide.left }}
+			/>
+			{/* a short branch from the line, curving into the height of the name */}
+			<span
+				aria-hidden
+				className="pointer-events-none h-1.5 shrink-0 -translate-y-1/2 rounded-bl-md border-b border-l border-line"
+				data-tree-branch
+				style={{ marginLeft: guide.left - indent, width: indent - guide.left - 4 }}
 			/>
 			<span className="min-w-0 flex-1 truncate">{label}</span>
 			<span className={cn("shrink-0", open && REVEAL.head)}>

@@ -1,7 +1,8 @@
 // Below a place the sidebar tree shows the notes without a type first, then each type, in the
 // order of "Types", each under a faint heading that folds it, and a faint line from an open row's
-// icon down past its last entry and that entry's own. A type's (or the files') menu in "Types" hides its entries. Dragged onto an entry of
-// another type, a row goes into it: there is no place between types to reorder into.
+// icon down past its last entry and that entry's own, with a short curved branch to each heading.
+// A type's (or the files') menu in "Types" hides its entries. Dragged onto an entry of another
+// type, a row goes into it: there is no place between types to reorder into.
 
 import { SYS } from "@orbis/core/setup";
 import { afterEach, expect, test } from "vitest";
@@ -79,6 +80,15 @@ test("the notes and each type below a place have a heading, and a line runs alon
 		.poll(headings)
 		.toEqual(["Notizen", index.typePlural(SYS.project), index.typePlural(SYS.task), "Dateien"]);
 	expect(guides()).toBe(1);
+	// a short branch from the line to each heading, curving into the height of its name
+	for (const h of tree.element().querySelectorAll("[data-tree-heading]")) {
+		const line = h.querySelector("[data-tree-guide]")!.getBoundingClientRect();
+		const branch = h.querySelector("[data-tree-branch]")!.getBoundingClientRect();
+		const name = h.querySelector(".truncate")!.getBoundingClientRect();
+		expect(branch.left).toBeCloseTo(line.left, 0);
+		expect(branch.right).toBeLessThan(name.left);
+		expect(branch.bottom).toBeCloseTo(name.top + name.height / 2, 0);
+	}
 	// a place with tasks only: a heading there too, and one more line
 	const solo = repo.create({ title: "Solo", pinned: "b" });
 	repo.create({ title: "Call back", type: SYS.task, parents: [solo] });
