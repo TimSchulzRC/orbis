@@ -1922,16 +1922,20 @@ export class Ops {
 			return p;
 		};
 		const added = (input.add_properties ?? []).map((p) => ({ id: shortId("p"), input: p }));
-		// what a progress from numbers can name: the type's number properties, also ones added now
+		// what a progress from numbers can name: the type's number properties after this call
 		const numbers = [
-			...s.properties
-				.filter((p) => p.kind === "number")
-				.map((p) => {
-					const ch = input.change_properties?.find((c) => find(c.property).id === p.id);
-					return { id: p.id, name: ch?.name ?? p.name, kind: ch?.kind ?? p.kind };
-				}),
+			...s.properties.map((p) => {
+				const ch = input.change_properties?.find((c) => find(c.property).id === p.id);
+				return { id: p.id, name: ch?.name ?? p.name, kind: ch?.kind ?? p.kind };
+			}),
 			...added.map((a) => ({ id: a.id, name: a.input.name ?? "", kind: a.input.kind })),
 		].filter((p) => p.kind === "number");
+		// read before anything is written, so a wrong name changes nothing
+		const computedOf = new Map(
+			[...(input.add_properties ?? []), ...(input.change_properties ?? [])].flatMap((p) =>
+				p.computed ? [[p, this.toComputed(p.computed, numbers)] as const] : [],
+			),
+		);
 		// a type has one status
 		let status = statusProp(s);
 		const toDef = (p: PropInput, cur?: PropDef): Patch<Omit<PropDef, "id">> => {
@@ -1962,7 +1966,7 @@ export class Ops {
 					throw new OpError(`Default "${p.default}" is not an option of "${p.name ?? cur?.name}".`);
 			}
 			let computed = cur?.computed;
-			if (p.computed) computed = this.toComputed(p.computed, numbers);
+			if (p.computed) computed = computedOf.get(p);
 			const above =
 				p.above === undefined ? undefined : p.above ? this.resolveType(p.above).id : null;
 			const out = {

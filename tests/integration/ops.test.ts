@@ -653,4 +653,41 @@ test("a reading list: progress from two numbers of the entry, the page read of t
 			A,
 		),
 	).toThrow(/"Title" is no number property/);
+	// a wrong name changes nothing, not even what comes before it in the same call
+	expect(() =>
+		ops.updateType(
+			"Book",
+			{
+				add_properties: [
+					{ name: "Chapters", kind: "number" },
+					{ name: "Read", kind: "computed", computed: "progress:Chapter/Chapters" },
+				],
+			},
+			A,
+		),
+	).toThrow(/"Chapter" is no number property/);
+	expect(ops.get(b.id).properties).not.toHaveProperty("Chapters");
+	// a text turned into a number in the same call counts
+	ops.updateType(
+		"Book",
+		{
+			add_properties: [{ name: "Chapter", kind: "text" }],
+		},
+		A,
+	);
+	ops.updateType(
+		"Book",
+		{
+			add_properties: [
+				{ name: "Chapters", kind: "number" },
+				{ name: "Read", kind: "computed", computed: "progress:Chapter/Chapters" },
+			],
+			change_properties: [{ property: "Chapter", kind: "number" }],
+		},
+		A,
+	);
+	const book = ops.schema().types.find((x) => x.name === "Book")!;
+	expect(book.properties.find((p) => p.name === "Read")?.computed).toBe(
+		"progress: Chapter of Chapters",
+	);
 });
