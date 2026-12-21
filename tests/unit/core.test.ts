@@ -205,18 +205,14 @@ describe("inbox and sidebar", () => {
 		m.add({ title: "Rollout", type: SYS.project, parents: [work] });
 		const task2 = m.add({ title: "Test", type: SYS.task, parents: [work] });
 		const shape = () =>
-			sidebarGroups(work, m.index()).map((g) => [
-				g.key,
-				g.collect,
-				g.items.map((i) => i.title).join(","),
-			]);
+			sidebarGroups(work, m.index()).map((g) => [g.key, g.items.map((i) => i.title).join(",")]);
 		// the setup's order: projects, tasks, cards; files were never placed, so they come after the types
 		expect(typeRows(m.index())).toEqual([SYS.project, SYS.task, SYS.card, "files"]);
 		expect(shape()).toEqual([
-			[SYS.project, false, "Rollout"],
-			[SYS.task, false, "Ask,Test"],
-			["files", false, "Offer.pdf"],
-			["notes", false, "Status"],
+			[SYS.project, "Rollout"],
+			[SYS.task, "Ask,Test"],
+			["files", "Offer.pdf"],
+			["notes", "Status"],
 		]);
 		// dragged under "Types": files first, tasks before projects
 		m.change(SETTINGS_ID, (d) => setSettings(d, { filesPos: "A" }));
@@ -225,9 +221,9 @@ describe("inbox and sidebar", () => {
 		// tasks hidden; the open page (and the way to it) stays
 		m.change(SYS.task, (d) => setSchemaField(d, "tree", "hide"));
 		expect(shape()).toEqual([
-			["files", false, "Offer.pdf"],
-			[SYS.project, false, "Rollout"],
-			["notes", false, "Status"],
+			["files", "Offer.pdf"],
+			[SYS.project, "Rollout"],
+			["notes", "Status"],
 		]);
 		expect(
 			sidebarGroups(work, m.index(), [work, task2]).map((g) => [g.key, g.items.length]),
@@ -237,10 +233,6 @@ describe("inbox and sidebar", () => {
 			[SYS.project, 1],
 			["notes", 1],
 		]);
-		// grouped by type: every group one row, the notes too
-		m.change(SETTINGS_ID, (d) => setSettings(d, { treeGroups: true }));
-		expect(shape().map((g) => g[1])).toEqual([true, true, true]);
-		m.change(SETTINGS_ID, (d) => setSettings(d, { treeGroups: null }));
 		// the setting lives on the type: renamed, it stays; deleted, its entries are notes without a type
 		m.change(SYS.task, (d) => setSchemaField(d, "name", "To-do"));
 		expect(shape().map((g) => g[0])).not.toContain(SYS.task);

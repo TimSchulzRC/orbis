@@ -17,8 +17,6 @@ import {
 	NOTES,
 	sidebarGroups,
 	sidebarRoots,
-	type TreeGroup,
-	treeGrouped,
 	treeGroupOf,
 	treeModeOf,
 	typeRows,
@@ -36,7 +34,6 @@ import {
 	History,
 	House,
 	Link2,
-	ListCollapse,
 	Paperclip,
 	Plus,
 	RotateCcw,
@@ -66,7 +63,6 @@ import { shortcut } from "../lib/platform";
 import { cn, moveInArray } from "../lib/utils";
 import { DeleteDialog, deleteOrAsk } from "../views/ItemPage";
 import { DownloadFilesItem } from "./DownloadFiles";
-import { NOTE_ICON } from "./icons";
 import { ItemIcon, TypeGlyph } from "./item-look";
 import { Button, IconButton, Kbd, MenuItem, MoreMenu, REVEAL, useContextMenu } from "./primitives";
 import { moveTo, NewSpaceDialog, SpaceScope, SpaceSelector } from "./Spaces";
@@ -395,7 +391,6 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 		notify(t("types.restored", { count: changed.length }));
 	};
 	const ready = !!repo.get(SETTINGS_ID);
-	const grouped = treeGrouped(ix);
 	const row = cn(
 		"flex items-center gap-2 rounded-lg pr-2",
 		touch ? "py-2 text-[15px]" : "py-1 text-sm",
@@ -502,20 +497,6 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 							>
 								{t("nav.graph")}
 							</MenuItem>
-							{ready && (
-								<MenuItem
-									active={grouped}
-									icon={<ListCollapse size={14} />}
-									onClick={() => {
-										close();
-										repo.change(SETTINGS_ID, (d) =>
-											setSettings(d, { treeGroups: grouped ? null : true }),
-										);
-									}}
-								>
-									{t("tree.group")}
-								</MenuItem>
-							)}
 							{shown.length > 1 && (
 								<>
 									<div className="my-1 border-t border-line" />
@@ -629,30 +610,20 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 	const route = useRoute();
 	const [open, setOpen] = useLocalStorage<Record<string, boolean>>(KEYS.sidebarTree, {});
 	const activeId = here && route.parts[0] === "i" ? route.parts[1] : undefined;
-	const chain = activeId ? [...ix.homePath(activeId), activeId] : [];
-	const root = chain.findIndex((id) => !!ix.get(id)?.pinned);
-	// the group rows on the way to the open page ("Group by type")
-	const groups =
-		root < 0 || !treeGrouped(ix)
-			? []
-			: chain
-					.slice(root + 1)
-					.map((id, i) => groupKey(chain[root + i]!, treeGroupOf(ix.get(id)!, ix)));
-	// unfolds when the open page changes, or the tree gets grouped by type, with the tree as it is
-	// then
-	const unfold = useEffectEvent((collected: string) => {
+	// unfolds when the open page changes, with the tree as it is then
+	const unfold = useEffectEvent((activeId: string) => {
+		const chain = [...ix.homePath(activeId), activeId];
+		const root = chain.findIndex((id) => !!ix.get(id)?.pinned);
 		if (root < 0) return;
-		const keys = [
-			...chain.slice(root, -1).map((id, i) => `${i === 0 ? "" : chain[root + i - 1]}>${id}`),
-			...collected.split(" ").filter(Boolean),
-		];
+		const keys = chain
+			.slice(root, -1)
+			.map((id, i) => `${i === 0 ? "" : chain[root + i - 1]}>${id}`);
 		if (keys.some((k) => !open[k]))
 			setOpen({ ...open, ...Object.fromEntries(keys.map((k) => [k, true])) });
 	});
-	const collected = groups.join(" ");
 	useEffect(() => {
-		if (activeId) unfold(collected);
-	}, [activeId, collected]);
+		if (activeId) unfold(activeId);
+	}, [activeId]);
 	const roots = sidebarRoots(ix);
 	const isOpen = (key: string, depth: number) => open[key] ?? depth === 0;
 	const toggle = (key: string, depth: number) => setOpen({ ...open, [key]: !isOpen(key, depth) });
@@ -1161,132 +1132,55 @@ function TreeNode({
 				<DeleteDialog item={item} leave={activeId === item.id} onClose={() => setDeleting(false)} />
 			)}
 			{isOpen &&
-				groups.map((g, i) => (
-					// a little room between the groups (group rows stand apart anyway)
-					<div className={cn(i > 0 && !g.collect && "mt-1")} key={g.key}>
-						{g.collect ? (
-							<GroupRow
+				groups.map((g) => (
+					<div key={g.key}>
+						{/* which type follows, when several stand below the row */}
+						{groups.length > 1 && <GroupHeading depth={depth + 1} group={g.key} />}
+						{g.items.map((k, i) => (
+							<TreeNode
 								activeId={activeId}
 								depth={depth + 1}
-								group={g}
+								index={i}
 								isOpen={opened}
+								item={k}
 								keep={keep}
+								key={k.id}
 								parent={item.id}
+								siblings={g.items}
 								toggle={toggle}
 								touch={touch}
 							/>
-						) : (
-							g.items.map((k, i) => (
-								<TreeNode
-									activeId={activeId}
-									depth={depth + 1}
-									index={i}
-									isOpen={opened}
-									item={k}
-									keep={keep}
-									key={k.id}
-									parent={item.id}
-									siblings={g.items}
-									toggle={toggle}
-									touch={touch}
-								/>
-							))
-						)}
+						))}
 					</div>
 				))}
 		</div>
 	);
 }
 
-/** The fold key of a collected group below `parent` (beside the keys of the rows, `parent>id`). */
-const groupKey = (parent: string, group: string) => `${parent}>@${group}`;
-
 /**
- * The entries of one type (or the files, or the notes without a type) below a place, collected in
- * one row with their number ("Group by type"). It opens into them like any row and starts closed;
- * it is no page of its own, and nothing is dropped on it.
+ * The name of a type (or "Files", "Notes") over its entries below a place, with a faint line to the
+ * end of the row. Nothing is dropped on it.
  */
-function GroupRow({
-	group,
-	parent,
-	depth,
-	isOpen: opened,
-	toggle,
-	activeId,
-	keep,
-	touch,
-}: {
-	group: TreeGroup;
-	parent: string;
-	depth: number;
-	isOpen: (k: string, depth: number) => boolean;
-	toggle: (k: string, depth: number) => void;
-	activeId?: string;
-	keep: string[];
-	touch?: boolean;
-}) {
+function GroupHeading({ group, depth }: { group: string; depth: number }) {
 	const { t } = useT();
 	const ix = useRepo().index();
-	const key = groupKey(parent, group.key);
-	const isOpen = opened(key, depth);
-	const schema = ix.get(group.key)?.schema;
 	return (
-		<div>
-			<Button
-				aria-expanded={isOpen}
-				className={cn(
-					"flex w-full items-center gap-1 rounded-lg pr-1 text-left text-muted-foreground hover:bg-hover hover:text-fg",
-					touch ? "py-2 text-[15px]" : "py-1 text-sm",
-				)}
-				onClick={() => toggle(key, depth)}
-				onDragOver={(e) => e.stopPropagation()}
-				style={{ paddingLeft: 4 + depth * 12 }}
-				variant="plain"
-			>
-				<span
-					className={cn(
-						"flex shrink-0 items-center justify-center",
-						touch ? "-my-1.5 size-8" : "size-5",
-					)}
-				>
-					{isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-				</span>
-				{group.key === FILES ? (
-					<Paperclip className="shrink-0" size={rowIconSize(touch)} />
-				) : group.key === NOTES ? (
-					<NOTE_ICON
-						className="shrink-0"
-						size={rowIconSize(touch)}
-						style={{ color: "var(--t-note)" }}
-					/>
-				) : (
-					<TypeGlyph schema={schema} size={rowIconSize(touch)} />
-				)}
-				<span className="min-w-0 flex-1 truncate">
-					{group.key === FILES
-						? t("nav.files")
-						: group.key === NOTES
-							? t("below.untyped")
-							: ix.typePlural(group.key)}
-				</span>
-				<span className="shrink-0 pr-1 text-xs tabular-nums">{group.items.length}</span>
-			</Button>
-			{isOpen &&
-				group.items.map((k, i) => (
-					<TreeNode
-						activeId={activeId}
-						depth={depth + 1}
-						index={i}
-						isOpen={opened}
-						item={k}
-						keep={keep}
-						key={k.id}
-						parent={parent}
-						siblings={group.items}
-						toggle={toggle}
-						touch={touch}
-					/>
-				))}
+		// biome-ignore lint/a11y/noStaticElementInteractions: only keeps a drag over it from reaching the top level's drop
+		<div
+			className="flex items-center gap-2 pb-0.5 pr-2 pt-1.5 text-[11px] text-faint"
+			data-tree-heading
+			onDragOver={(e) => e.stopPropagation()}
+			// under the icons of the rows
+			style={{ paddingLeft: 4 + depth * 12 + 24 }}
+		>
+			<span className="shrink-0">
+				{group === FILES
+					? t("nav.files")
+					: group === NOTES
+						? t("below.untyped")
+						: ix.typePlural(group)}
+			</span>
+			<span className="h-px flex-1 bg-line" />
 		</div>
 	);
 }

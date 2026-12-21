@@ -230,7 +230,6 @@ export interface SettingsRecord {
 	inbox?: Cond; // what lands in the inbox; unset: the default
 	filesPos?: string; // where "Files" stands among the types in the sidebar
 	filesTree?: TreeMode; // files hidden in the sidebar tree; unset: shown
-	treeGroups?: boolean; // the sidebar tree collects the entries of each type below a place in one row
 	/** The inbox panel's own tabs beside "Inbox", each a view of its own filter: the settings doc's `tabs` (setTab). */
 	inboxTabs: ViewTab[];
 }
@@ -487,7 +486,6 @@ export function readItem(id: string, doc: Y.Doc): Item | null {
 			inbox: s.inbox ?? undefined,
 			filesPos: s.filesPos ?? undefined,
 			filesTree: treeMode(s.filesTree),
-			treeGroups: s.treeGroups === true || undefined,
 			inboxTabs: readTabs(doc),
 		};
 	}

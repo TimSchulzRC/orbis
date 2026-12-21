@@ -222,26 +222,17 @@ export function treeModeOf(group: string, ix: Index): TreeMode | undefined {
 	return group === NOTES ? undefined : ix.get(group)?.schema?.tree;
 }
 
-/** Whether the tree shows each group below a place as one row that opens into its entries ("Group by type" in the workspace menu; each workspace its own). */
-export function treeGrouped(ix: Index): boolean {
-	return !!ix.all.get(SETTINGS_ID)?.settings?.treeGroups;
-}
-
 export interface TreeGroup {
 	key: string;
-	/** Shown as one row that opens into the items. */
-	collect: boolean;
 	items: Item[];
 }
 
 /**
  * What the sidebar shows below an item (sidebarChildren), grouped: the groups in the order of
- * "Types", notes without a type last, each in the order dragged below the item; with "Group by
- * type" each group is one row. A hidden group keeps only what lies in `keep`, so the way to the
- * open page stays visible.
+ * "Types", notes without a type last, each in the order dragged below the item. A hidden group
+ * keeps only what lies in `keep`, so the way to the open page stays visible.
  */
 export function sidebarGroups(id: string, ix: Index, keep: string[] = []): TreeGroup[] {
-	const collect = treeGrouped(ix);
 	const by = new Map<string, Item[]>();
 	for (const c of sidebarChildren(id, ix, keep)) {
 		const g = treeGroupOf(c, ix);
@@ -252,7 +243,7 @@ export function sidebarGroups(id: string, ix: Index, keep: string[] = []): TreeG
 		const all = by.get(key);
 		if (!all) continue;
 		const items = treeModeOf(key, ix) === "hide" ? all.filter((c) => keep.includes(c.id)) : all;
-		if (items.length) out.push({ key, collect, items });
+		if (items.length) out.push({ key, items });
 	}
 	return out;
 }

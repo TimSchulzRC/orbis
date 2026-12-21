@@ -1,7 +1,7 @@
-// Below a place the sidebar tree shows the entries by type, in the order of "Types". "Group by
-// type" in the menu of the workspace collects each group in one row; a type's (or the files') own menu
-// hides its entries. Dragged onto an entry of another group, a row goes into it: there is no place
-// between groups to reorder into.
+// Below a place the sidebar tree shows the entries by type, in the order of "Types", each type
+// under a faint heading with its name. A type's (or the files') menu in "Types" hides its entries.
+// Dragged onto an entry of another type, a row goes into it: there is no place between types to
+// reorder into.
 
 import { SYS } from "@orbis/core/setup";
 import { afterEach, expect, test } from "vitest";
@@ -58,9 +58,10 @@ async function setup() {
 	};
 	const hide = (name: string) =>
 		choose(typeRow(name).getByRole("button", { name: "Mehr" }), "Im Baum ausblenden");
-	const groupByType = () =>
-		choose(page.getByRole("button", { name: "Aktionen für Test" }), "Nach Typ gruppieren");
-	return { repo, work, ask, tree, titles, typeRow, hide, groupByType, openTypes };
+	// the headings over the types below a place
+	const headings = () =>
+		[...tree.element().querySelectorAll("[data-tree-heading]")].map((h) => h.textContent);
+	return { repo, work, ask, tree, titles, typeRow, hide, headings, openTypes };
 }
 
 test("entries stand by type in the order of Types, notes without a type last", async () => {
@@ -70,26 +71,17 @@ test("entries stand by type in the order of Types, notes without a type last", a
 		.toEqual(["Work", "Rollout", "Ask the customer", "Offer.pdf", "Report.pdf", "Status"]);
 });
 
-test("grouped by type, every group is one closed row with its number that opens into it", async () => {
-	const { repo, tree, titles, groupByType } = await setup();
-	const tasks = repo.index().typePlural(SYS.task);
-	const projects = repo.index().typePlural(SYS.project);
-	await groupByType();
-	await expect.poll(titles).toEqual(["Work"]);
-	const groups = [...tree.element().querySelectorAll("button[aria-expanded]")]
-		.map((b) => b.textContent)
-		.filter((name) => /\d$/.test(name ?? ""));
-	expect(groups).toEqual([`${projects}1`, `${tasks}1`, "Dateien2", "Notizen1"]);
-	const files = tree.getByRole("button", { name: "Dateien 2" });
-	await expect.element(files).toHaveAttribute("aria-expanded", "false");
-	await files.click();
-	await expect.poll(titles).toEqual(["Work", "Offer.pdf", "Report.pdf"]);
-	// one by one again
-	await groupByType();
-	await expect.element(files).not.toBeInTheDocument();
+test("each type below a place has a heading; a single type has none", async () => {
+	const { repo, titles, headings } = await setup();
+	const index = repo.index();
 	await expect
-		.poll(titles)
-		.toEqual(["Work", "Rollout", "Ask the customer", "Offer.pdf", "Report.pdf", "Status"]);
+		.poll(headings)
+		.toEqual([index.typePlural(SYS.project), index.typePlural(SYS.task), "Dateien", "Notizen"]);
+	// a place with tasks only: no heading there
+	const solo = repo.create({ title: "Solo", pinned: "b" });
+	repo.create({ title: "Call back", type: SYS.task, parents: [solo] });
+	await expect.poll(() => titles().at(-1)).toBe("Call back");
+	expect(headings()).toHaveLength(4);
 });
 
 test("hidden tasks leave the tree, and the row of Types says so", async () => {
