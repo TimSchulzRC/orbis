@@ -886,10 +886,9 @@ export class Repo {
 	}
 	/** parent null: the position among pinned items (pinning one dragged there leaves the inbox). */
 	setSort(id: string, parent: string | null, sort: string) {
-		const pinned = !!this.records.get(id)?.pinned;
 		this.change(id, (doc) => {
 			if (parent) setParentSort(doc, parent, sort);
-			else if (pinned) setMeta(doc, { pinned: sort });
+			else if (metaMap(doc).get("pinned")) setMeta(doc, { pinned: sort });
 			else setPinned(doc, sort);
 		});
 	}

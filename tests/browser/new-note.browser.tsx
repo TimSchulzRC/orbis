@@ -130,3 +130,15 @@ test("clicked again while the new note is still empty, the same note stays open"
 	await expect.element(titleField()).toHaveValue("");
 	expect(repo.live().length).toBe(before + 2);
 });
+
+test("pinned empty, the note stays: the panel moves on, the note is in the sidebar", async () => {
+	const before = repo.live().length;
+	await open();
+	await commands.keys("press", "Escape"); // out of the title: the keys are the panel's
+	await commands.keys("press", "a");
+	await expect.poll(() => repo.live().find((i) => i.pinned && !i.title)).toBeTruthy();
+	await panel().getByRole("button", { name: "Schließen" }).click();
+	await expect.element(panel()).not.toBeInTheDocument();
+	await new Promise((r) => setTimeout(r, 50));
+	expect(repo.live().length).toBe(before + 1);
+});

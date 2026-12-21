@@ -275,7 +275,7 @@ export function newNote(space = captureSpace()) {
 	openShelf(entryKey(space, id));
 }
 
-/** The panel leaves the new note: left empty, it goes. The item follows its text a moment later. */
+/** The panel leaves the new note: left empty and not pinned, it goes. The item follows its text a moment later. */
 export function dropDraft() {
 	const { space, id } = draft.get();
 	if (!space || !id) return;
@@ -283,7 +283,7 @@ export function dropDraft() {
 	setTimeout(() => {
 		const repo = replica(space).repo;
 		const item = repo.get(id);
-		if (item && !item.deleted && isBlank(item, repo.index())) repo.remove(id);
+		if (item && !item.deleted && !item.pinned && isBlank(item, repo.index())) repo.remove(id);
 	});
 }
 
