@@ -4,7 +4,7 @@
 // concurrent moves and deletes need no coordination: an item moved away from the root stays alive.
 
 import type { Index } from "./graph";
-import { type Item, isContentKind, META_TYPE, removeParent, setMeta, VIA } from "./model";
+import { type Item, isContentKind, META_TYPE, setMeta, VIA } from "./model";
 import type { Writer } from "./setup";
 
 /** Ignores the record itself as its own parent. */
@@ -73,8 +73,10 @@ export function onlyBelow(ix: Index, root: string): string[] {
 }
 
 /**
- * Children that hang only here either go along ("trash", restorable with the root) or lose this
- * parent ("inbox", so untyped ones land in the inbox). Children with a living parent outside the cascade stay.
+ * Children that hang only here either go along ("trash", restorable with the root) or stay ("inbox").
+ * Kept children keep their link to it: the index skips deleted parents, so untyped ones land in the
+ * inbox, and restoring the item puts them back where they were. Children with a living parent
+ * outside the cascade stay.
  */
 export function deleteItem(
 	w: Writer,
@@ -87,11 +89,10 @@ export function deleteItem(
 		throw new Error("Types are deleted on the type page, not moved to the trash.");
 	const only = onlyBelow(ix, id);
 	w.change(id, (doc) => setMeta(doc, { deleted: true }));
-	if (children === "trash")
-		for (const c of only) w.change(c, (doc) => setMeta(doc, { deleted: VIA + id }));
-	else
-		for (const c of only)
-			if (ix.parentsOf(c).includes(id)) w.change(c, (doc) => removeParent(doc, id));
+	for (const c of only)
+		if (children === "trash") w.change(c, (doc) => setMeta(doc, { deleted: VIA + id }));
+		// a mark left from an older cascade would pull the kept child back into the trash
+		else if (ix.all.get(c)?.deletedVia) w.change(c, (doc) => setMeta(doc, { deleted: null }));
 	return only;
 }
 

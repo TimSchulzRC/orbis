@@ -1788,7 +1788,7 @@ export class Ops {
 		return `Suggested for "${item.title}": ${[type ? this.store.index().typeName(type) : null, ...parents.map((p) => this.store.index().get(p)?.title)].filter(Boolean).join(" · ")}. The user accepts it in the inbox.`;
 	}
 
-	/** Children that hang only here go along to the trash or lose this place; if any exist, the caller must choose. */
+	/** Children that hang only here go along to the trash or stay without this place until it is restored; if any exist, the caller must choose. */
 	remove(ref: string, children: "trash" | "inbox" | undefined, origin: string) {
 		const item = this.target(ref, "delete");
 		const only = onlyBelow(this.ix, item.id);
