@@ -164,6 +164,7 @@ function ResizeHandle({
 	onDone: (w: number) => void;
 }) {
 	const { t } = useT();
+	const [dragging, setDragging] = useState(false);
 	return (
 		<hr
 			aria-label={t("nav.resize")}
@@ -171,7 +172,9 @@ function ResizeHandle({
 			aria-valuemax={SIDEBAR_WIDTH.max}
 			aria-valuemin={SIDEBAR_WIDTH.min}
 			aria-valuenow={width}
-			className="absolute inset-y-0 -right-1 z-20 h-auto w-2 cursor-col-resize touch-none border-0 outline-none hover:bg-focus/40 focus-visible:bg-focus/40"
+			// a thin line over the border, shown after a short hover so passing the mouse by doesn't flash it
+			className="absolute inset-y-0 -right-1 z-20 h-auto w-2 cursor-col-resize touch-none border-0 outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-0.5 after:-translate-x-1/2 after:transition-colors after:duration-150 hover:after:bg-muted-foreground/35 hover:after:delay-150 focus-visible:after:bg-focus focus-visible:after:delay-0 data-dragging:after:bg-muted-foreground/60 data-dragging:after:delay-0"
+			data-dragging={dragging || undefined}
 			onDoubleClick={() => onDone(SIDEBAR_WIDTH.initial)}
 			onKeyDown={(e) => {
 				const step = e.key === "ArrowLeft" ? -16 : e.key === "ArrowRight" ? 16 : 0;
@@ -185,6 +188,7 @@ function ResizeHandle({
 				const x0 = e.clientX;
 				let w = width;
 				document.body.style.cursor = "col-resize";
+				setDragging(true);
 				startPointerDrag(
 					(ev) => {
 						w = clampWidth(width + ev.clientX - x0);
@@ -192,6 +196,7 @@ function ResizeHandle({
 					},
 					() => {
 						document.body.style.cursor = "";
+						setDragging(false);
 						onDone(w);
 					},
 				);

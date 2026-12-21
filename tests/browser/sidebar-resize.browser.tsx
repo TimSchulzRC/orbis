@@ -48,6 +48,24 @@ test("dragging the edge sets the width and keeps it", async () => {
 	await expect.poll(() => aside.getBoundingClientRect().width).toBe(SIDEBAR_WIDTH.max);
 });
 
+test("the edge shows a thin line while dragged", async () => {
+	const { handle } = await setup();
+	const el = handle.element();
+	const line = () => getComputedStyle(el, "::after");
+	expect(line().backgroundColor).toBe("rgba(0, 0, 0, 0)");
+	const r = el.getBoundingClientRect();
+	const y = r.top + r.height / 2;
+	await commands.mouse("move", r.left + r.width / 2, y);
+	await commands.mouse("down");
+	// past the widest width, so the pointer leaves the edge: the line shows the drag, not a hover
+	await commands.mouse("move", r.left + 900, y, { steps: 3 });
+	await expect.poll(() => line().backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+	expect(line().width).toBe("2px");
+	await commands.mouse("up");
+	await commands.mouse("move", 0, 0);
+	await expect.poll(() => line().backgroundColor).toBe("rgba(0, 0, 0, 0)");
+});
+
 test("arrow keys change the width, a double click resets it", async () => {
 	const { handle, aside } = await setup();
 	(handle.element() as HTMLElement).focus();
