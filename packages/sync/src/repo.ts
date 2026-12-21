@@ -961,7 +961,7 @@ export class Repo {
 		return () => this.change(id, (doc) => putBackUpdate(doc, entry, at));
 	}
 
-	/** Children that hang only here go along, or with "inbox" lose this parent. */
+	/** Children that hang only here go along, or with "inbox" stay, out of its place until it is restored. */
 	remove(id: string, children: "trash" | "inbox" = "trash") {
 		deleteItem(this.writer, this.index(), id, children);
 	}

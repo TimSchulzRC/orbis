@@ -54,19 +54,50 @@ test("a child with another living parent is never deleted along", () => {
 	expect(m.index().parentsOf(both)).toEqual([client]);
 });
 
-test('"back to the inbox" removes the parent instead of deleting the children', () => {
+test('"back to the inbox" keeps the children; restoring puts them back under it as before', () => {
 	const m = repo();
 	const { p, t1, sub, note } = project(m);
+	const before = { t1: m.get(t1)!.parents[p], note: m.get(note)!.parents[p] };
+	expect(m.index().childrenOf(p)).toEqual([t1, note]);
 	del(m, p, "inbox");
 	expect(alive(m, p)).toBe(false);
 	for (const id of [t1, sub, note]) expect(alive(m, id)).toBe(true);
-	expect(Object.keys(m.get(note)!.parents)).toEqual([]);
+	expect(m.index().parentsOf(note)).toEqual([]);
 	expect(isInInbox(m.index().get(note)!, m.index())).toBe(true);
 	// the subtask keeps its own parent
 	expect(m.index().parentsOf(sub)).toEqual([t1]);
-	// restoring the project does not pull them back under it
 	restore(m, p);
-	expect(m.index().parentsOf(note)).toEqual([]);
+	expect(m.index().parentsOf(t1)).toEqual([p]);
+	expect(m.index().parentsOf(note)).toEqual([p]);
+	expect(m.index().home(note)).toBe(p);
+	expect(m.get(t1)!.parents[p]).toEqual(before.t1);
+	expect(m.get(note)!.parents[p]).toEqual(before.note);
+	expect(m.index().childrenOf(p)).toEqual([t1, note]);
+	expect(isInInbox(m.index().get(note)!, m.index())).toBe(false);
+});
+
+test("a kept child that came back from an older cascade stays alive", () => {
+	const m = repo();
+	const { work, p, t1, sub } = project(m);
+	del(m, work);
+	restore(m, p);
+	expect(alive(m, sub)).toBe(true);
+	del(m, p, "inbox");
+	expect(alive(m, t1)).toBe(true);
+	expect(alive(m, sub)).toBe(true);
+	expect(purgeSet(m.records(), work)).not.toContain(t1);
+});
+
+test("a kept child placed elsewhere meanwhile gets its old place back too", () => {
+	const m = repo();
+	const { work, p, note } = project(m);
+	del(m, p, "inbox");
+	m.change(note, (d) => addParent(d, work));
+	expect(m.index().parentsOf(note)).toEqual([work]);
+	expect(m.index().home(note)).toBe(work);
+	restore(m, p);
+	expect(m.index().parentsOf(note).sort()).toEqual([p, work].sort());
+	expect(m.index().home(note)).toBe(p);
 });
 
 test("a task another device moved away while the project was deleted stays alive", () => {

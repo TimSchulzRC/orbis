@@ -390,7 +390,7 @@ function buildMcpServer(
 		{
 			title: "Move to trash",
 			description:
-				'Move an item to the trash (restorable). Only when the user asks. If items hang only below it, say what happens to them: children "trash" (deleted with it, restored with it) or "inbox" (kept, without this place). Items with another parent are never touched. Not for types: see update_type delete_preview.',
+				'Move an item to the trash (restorable). Only when the user asks. If items hang only below it, say what happens to them: children "trash" (deleted with it, restored with it) or "inbox" (kept, without this place until it is restored). Items with another parent are never touched. Not for types: see update_type delete_preview.',
 			inputSchema: { ref: z.string(), children: z.enum(["trash", "inbox"]).optional() },
 			annotations: { destructiveHint: true },
 		},
