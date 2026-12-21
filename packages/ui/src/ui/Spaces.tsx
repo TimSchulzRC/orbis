@@ -21,7 +21,7 @@ import { navigate, openItem, parseHash, useSpaceId } from "../hooks";
 import { titleOf, tr, useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { MoveError, moveToSpace, planToSpace } from "../move";
-import { canConnect, desktop } from "../platform";
+import { desktop } from "../platform";
 import { globalPage, ScopeContext } from "../scope";
 import { ConnectServer } from "../views/Account";
 import { BrandLogo } from "./BrandLogo";
@@ -67,7 +67,11 @@ export function useServers() {
 		{
 			server: undefined as string | undefined,
 			email: account?.user.email ?? "",
-			label: desktop ? t("server.local") : (account?.user.email ?? ""),
+			label: desktop
+				? t("server.local")
+				: remotes.length
+					? t("server.accountOn", { email: account?.user.email ?? "", server: serverName() })
+					: (account?.user.email ?? ""),
 			lost: !!account?.lost,
 		},
 		...remotes.map((r) => ({
@@ -244,8 +248,9 @@ const OTHER = "+";
 
 /**
  * A new workspace: its name, whether it starts with the examples (set up in the app's language)
- * and, in the desktop app, where it goes – on this device or on a server: one connected already,
- * or another one, connected here first with a new account or an existing one. An account that
+ * and where it goes: on the app's own server (in the desktop app: this device) or on a further one
+ * connected already, or another one, connected here first with a new account or an existing one.
+ * The web app asks only once a further server is connected (Settings connect the first). An account that
  * already has workspaces there brings them along and creates none; otherwise the form stays open
  * with that server chosen.
  */
@@ -268,7 +273,8 @@ export function NewSpaceForm({
 	const [server, setServer] = useState(remotes[0]?.url ?? OTHER);
 	const [error, setError] = useState("");
 	const [busy, setBusy] = useState(false);
-	const connecting = canConnect && where === "server" && server === OTHER;
+	const choose = !!desktop || remotes.length > 0;
+	const connecting = choose && where === "server" && server === OTHER;
 	const create = (srv?: string) => {
 		setBusy(true);
 		setError("");
@@ -314,7 +320,7 @@ export function NewSpaceForm({
 					</span>
 				</label>
 			)}
-			{canConnect && (
+			{choose && (
 				<fieldset className="mt-4">
 					<legend className="mb-1.5 text-sm font-medium">{t("server.where")}</legend>
 					<div className="grid gap-2 sm:grid-cols-2">
@@ -322,7 +328,7 @@ export function NewSpaceForm({
 							<Button
 								aria-pressed={where === w}
 								className={cn(
-									"flex flex-col justify-start rounded-xl border p-3 text-left",
+									"flex min-w-0 flex-col justify-start rounded-xl border p-3 text-left whitespace-normal",
 									where === w ? "border-focus bg-surface" : "border-line hover:bg-hover",
 								)}
 								key={w}
@@ -333,17 +339,29 @@ export function NewSpaceForm({
 								variant="plain"
 							>
 								<p className="text-sm font-medium">
-									{t(w === "local" ? "server.local" : "server.remote")}
+									{w === "server"
+										? t(desktop ? "server.remote" : "server.otherServer")
+										: desktop
+											? t("server.local")
+											: t("server.home")}
 								</p>
+								{/* the app's own server by its host, on a line of its own: a long one is cut, not broken */}
+								{w === "local" && !desktop && (
+									<p className="truncate text-xs text-muted-foreground" title={serverName()}>
+										{serverName()}
+									</p>
+								)}
 								<p className="text-xs text-muted-foreground">
-									{t(w === "local" ? "server.localHint" : "server.remoteHint")}
+									{w === "server"
+										? t(desktop ? "server.remoteHint" : "server.otherServerHint")
+										: t(desktop ? "server.localHint" : "server.homeHint")}
 								</p>
 							</Button>
 						))}
 					</div>
 				</fieldset>
 			)}
-			{canConnect && where === "server" && remotes.length > 0 && (
+			{choose && where === "server" && remotes.length > 0 && (
 				<label className="mt-4 block text-sm font-medium">
 					{t("server.which")}
 					<NativeSelect

@@ -1,5 +1,5 @@
 // The accounts on this device and their workspaces ("spaces"). The app's own server (platform.ts)
-// has one account; the desktop app can connect further servers, one account each. Each workspace is
+// has one account; further servers can be connected, one account each. Each workspace is
 // its own replica with its own storage; one is open in the app, the others sync alongside. Kept in
 // localStorage so the app opens offline.
 
@@ -36,7 +36,7 @@ import { browserHost, type SpaceLink, storageNames } from "./browser";
 import { DeviceFiles, setFiles } from "./files";
 import { getLang } from "./i18n";
 import { moveInArray } from "./lib/utils";
-import { canConnect, desktop, homeUrl } from "./platform";
+import { desktop, homeUrl } from "./platform";
 import { setRepo } from "./repo";
 import { globalPage } from "./scope";
 import { KEYS } from "./ui/storage";
@@ -51,7 +51,7 @@ export interface Account {
 	lost?: boolean;
 }
 
-/** A further server's account (desktop app): its address (an origin) and the account. */
+/** A further server's account: its address (an origin) and the account. */
 export interface Remote {
 	url: string;
 	account: Account;
@@ -72,7 +72,7 @@ const read = <T>(k: string, def: T): T => {
 let account: Account | null = desktop
 	? { token: desktop.local.token, user: desktop.local.user }
 	: read(KEYS.account, null);
-let remotes: Remote[] = canConnect ? read(KEYS.servers, []) : [];
+let remotes: Remote[] = read(KEYS.servers, []);
 let spaces: Space[] = read<Space[]>(KEYS.spaces, []).filter(
 	(s) => !s.server || remotes.some((r) => r.url === s.server),
 );
@@ -132,7 +132,7 @@ export const activeUser = () => account?.user.id;
 export const activeSpace = () => spaces.find((s) => s.id === active);
 export const spaceById = (id: string) => spaces.find((s) => s.id === id);
 
-/** The workspaces on further server `url` (desktop app), in their order. */
+/** The workspaces on further server `url`, in their order. */
 export const spacesOn = (url: string) => spaces.filter((s) => s.server === url);
 
 // ---------- servers ----------
@@ -143,6 +143,9 @@ export const accountOf = (server?: string): Account | null =>
 	server ? (remotes.find((r) => r.url === server)?.account ?? null) : account;
 /** A workspace on the desktop app's own server: on this device only, no members, no invites. */
 export const isLocal = (s: Space) => !!desktop && !s.server;
+
+/** Whether `url` (an origin) is the app's own server, however its address was written. */
+export const isHome = (url: string) => url === new URL(homeUrl()).origin;
 
 /** How a server is named to the user: its host. */
 export const serverName = (server?: string) => new URL(baseOf(server)).host;
@@ -173,6 +176,24 @@ export function parseServer(input: string): { url: string; invite?: string } | n
 		return null;
 	}
 }
+
+/**
+ * A page loaded over https may not call a server over plain http (mixed content): the browser
+ * blocks it before it leaves. Loopback addresses are the exception. The desktop app's pages are
+ * orbis://app and may.
+ */
+export function blockedHere(url: string): boolean {
+	if (desktop || location.protocol !== "https:") return false;
+	const { protocol, hostname } = new URL(url);
+	return (
+		protocol === "http:" &&
+		!/^(localhost|127(\.\d+){3}|\[::1\])$/.test(hostname) &&
+		!hostname.endsWith(".localhost")
+	);
+}
+
+/** The form servers give workspace ids (apps/server). */
+const SPACE_ID = /^[\w-]{1,40}$/;
 
 // ---------- replicas ----------
 
@@ -336,17 +357,25 @@ async function refreshServer(server?: string): Promise<Space[]> {
 	Object.assign(acc, { user: me.user, admin: me.admin, password: me.password, lost: false });
 	const mine = spaces.filter((s) => s.server === server);
 	const known = new Map(mine.map((s) => [s.id, s]));
-	const fresh: Space[] = me.workspaces.map((w) => ({
+	// A workspace's id names its storage on this device and goes into links: only ids as servers
+	// make them, and from a further server none another server holds (it would take over that copy).
+	// The app's own server always keeps its own.
+	const listed = me.workspaces.filter(
+		(w) =>
+			SPACE_ID.test(w.id) && (!server || !spaces.some((s) => s.id === w.id && s.server !== server)),
+	);
+	const fresh: Space[] = listed.map((w) => ({
 		...known.get(w.id),
 		...w,
 		...(server ? { server } : {}),
 	}));
-	// the app's own server first, then the others in the order they were added
-	spaces = [undefined, ...remotes.map((r) => r.url)].flatMap((srv) =>
-		srv === server ? fresh : spaces.filter((s) => s.server === srv),
-	);
-	// gone on the server (deleted, or this account removed): the copy here goes too
-	return mine.filter((s) => !me.workspaces.some((w) => w.id === s.id));
+	// the app's own server first, then the others in the order they were added; an id twice: the first
+	spaces = [undefined, ...remotes.map((r) => r.url)]
+		.flatMap((srv) => (srv === server ? fresh : spaces.filter((s) => s.server === srv)))
+		.filter((s, i, all) => all.findIndex((o) => o.id === s.id) === i);
+	// gone on the server (deleted, or this account removed): the copy here goes too, unless another
+	// server's workspace has that id
+	return mine.filter((s) => !spaces.some((o) => o.id === s.id));
 }
 
 /** Ask every server for its account's workspaces. */
@@ -387,7 +416,7 @@ function signupContext(invite: string | undefined, lang: string) {
 	document.cookie = `orbis_signup=${encodeURIComponent(JSON.stringify({ invite, lang }))}; path=/api/auth; max-age=1800; samesite=lax`;
 }
 
-/** Sign in with a password (on `server`: a further one, desktop app; `invite`: join it there too). */
+/** Sign in with a password (on `server`: a further one; `invite`: join it there too). */
 export async function signIn(email: string, password: string, server?: string, invite?: string) {
 	const res = await call<SignedIn>("/api/auth/sign-in/email", {
 		body: { email, password },
@@ -398,7 +427,7 @@ export async function signIn(email: string, password: string, server?: string, i
 }
 
 /**
- * On `server`: a further one (desktop app). Where email codes are on, the address is verified
+ * On `server`: a further one. Where email codes are on, the address is verified
  * first: without `code` a code is sent and the result is "verify"; then call again with the code.
  */
 export async function signUp(
@@ -430,7 +459,8 @@ export async function sendCode(
 	ctx: { invite?: string; lang: string },
 	server?: string,
 ) {
-	signupContext(ctx.invite, ctx.lang);
+	// a cookie for the app's own server only: a further one never sees it
+	if (!server) signupContext(ctx.invite, ctx.lang);
 	await call<Ok>("/api/auth/email-otp/send-verification-otp", {
 		body: { email, type: "sign-in" },
 		server,
@@ -446,7 +476,7 @@ export async function signInWithCode(
 	ctx: { invite?: string; lang: string },
 	server?: string,
 ) {
-	signupContext(ctx.invite, ctx.lang);
+	if (!server) signupContext(ctx.invite, ctx.lang);
 	const res = await call<SignedIn>("/api/auth/sign-in/email-otp", {
 		body: { email, otp: otp.trim(), ...(name?.trim() ? { name: name.trim() } : {}) },
 		server,
@@ -456,11 +486,11 @@ export async function signInWithCode(
 }
 
 /**
- * Connect a further server (desktop app) with an account signed in there: its workspaces show
+ * Connect a further server with an account signed in there: its workspaces show
  * here too. An invite (from a pasted link) is joined.
  */
 async function adopt(url: string, res: SignedIn, invite?: string) {
-	if (url === homeUrl()) throw new ApiError("this is the app's own server", 400);
+	if (isHome(url)) throw new ApiError("this is the app's own server", 400);
 	const known = remotes.find((r) => r.url === url);
 	// another account of the same server: the workspaces of the one before leave this device (and the page starts anew below)
 	const switched = !!known && known.account.user.id !== res.user.id;

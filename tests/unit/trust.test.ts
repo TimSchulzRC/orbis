@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { allowedHosts } from "@orbis/server/trust";
+import { allowedHosts, appOrigins } from "@orbis/server/trust";
 
 // addresses and private names on any port, public names only when configured
 const ok = allowedHosts(["orbis.example.org", "notes.example.com:8443", ""]);
@@ -29,3 +29,35 @@ test.each([
 	"",
 	null,
 ])("host %p is refused", (h) => expect(ok(h)).toBe(false));
+
+// ORBIS_APP_ORIGINS: exact origins, or a host on any port with ":*"
+const app = appOrigins([
+	"orbis://app",
+	" https://notes.example.org/ ",
+	"https://dev.tail1234.ts.net:*",
+	"http://local.example:*",
+	"null",
+	"null:*",
+	"",
+]);
+
+test.each([
+	"orbis://app",
+	"https://notes.example.org",
+	"https://dev.tail1234.ts.net",
+	"https://dev.tail1234.ts.net:18535",
+	"https://Dev.tail1234.ts.net:443",
+])("origin %p is an app", (o) => expect(app(o)).toBe(true));
+
+test.each([
+	"https://notes.example.org:8443",
+	"http://notes.example.org",
+	"http://dev.tail1234.ts.net:18535",
+	"https://evil.tail1234.ts.net:18535",
+	"https://dev.tail1234.ts.net.evil.example",
+	// any port only over https
+	"http://local.example:5173",
+	"null",
+	"",
+	null,
+])("origin %p is no app", (o) => expect(app(o)).toBe(false));

@@ -28,7 +28,7 @@ import { iconPath } from "./icons";
 import { loginConfig, loginMethods } from "./login";
 import { agentName } from "./mcp";
 import { SETUP_ORIGIN, setUp, storeWriter } from "./setup";
-import { allowedHosts } from "./trust";
+import { allowedHosts, appOrigins } from "./trust";
 import { type Conn, parseClientMsg, Workspace } from "./workspace";
 
 const HOST = process.env.HOST ?? "127.0.0.1";
@@ -119,19 +119,16 @@ function sameOrigin(req: Request): boolean {
 /**
  * Apps on another origin that sign in and call the API like the server's own page: the desktop
  * app (its pages are orbis://app) and ORBIS_APP_ORIGINS, e.g. https://notes.example.org for the
- * web app served by another host. Every other site gets no CORS answer.
+ * web app served by another host, or https://dev.example.ts.net:* for one on any port. Every other
+ * site gets no CORS answer.
  */
-const APP_ORIGINS = new Set([
+const isAppOrigin = appOrigins([
 	"orbis://app",
-	...(process.env.ORBIS_APP_ORIGINS ?? "")
-		.split(",")
-		.map((o) => o.trim().replace(/\/$/, ""))
-		// "null" is every opaque origin (sandboxed frames, file:), never an app
-		.filter((o) => o && o !== "null"),
+	...(process.env.ORBIS_APP_ORIGINS ?? "").split(","),
 ]);
 const appOrigin = (req: Request) => {
 	const origin = req.headers.get("origin");
-	return origin && APP_ORIGINS.has(origin) ? origin : undefined;
+	return origin && isAppOrigin(origin) ? origin : undefined;
 };
 /** What an app signs in with: a password or a code by email. Passkeys and OAuth stay on the own page. */
 const APP_AUTH = new Set([

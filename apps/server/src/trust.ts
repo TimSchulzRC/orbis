@@ -27,3 +27,26 @@ export function allowedHosts(named: string[]): (host: string | null) => boolean 
 		return !name.includes(".") || PRIVATE_SUFFIX.test(name);
 	};
 }
+
+/**
+ * Which origins count as apps (ORBIS_APP_ORIGINS). An entry is an origin; ":*" as its port lets in
+ * that https host on any port (dev servers on changing ports) – every service on that host then
+ * counts as an app. "null" is every opaque origin (sandboxed frames, file:), never an app.
+ */
+export function appOrigins(named: string[]): (origin: string | null) => boolean {
+	const exact = new Set<string>();
+	const anyPort = new Set<string>();
+	for (const raw of named) {
+		const entry = raw.trim().replace(/\/$/, "").toLowerCase();
+		const wild = entry.endsWith(":*");
+		const o = wild ? entry.slice(0, -2) : entry;
+		if (!o || o === "null") continue;
+		if (!wild) exact.add(o);
+		else if (o.startsWith("https://")) anyPort.add(o);
+	}
+	return (origin) => {
+		if (!origin) return false;
+		const o = origin.toLowerCase();
+		return exact.has(o) || anyPort.has(o.replace(/:\d+$/, ""));
+	};
+}
