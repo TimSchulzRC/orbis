@@ -1,9 +1,8 @@
-// Below a place the sidebar tree shows the entries by type, in the order of "Types", each type
-// under a faint heading with its name. A type's (or the files') menu in "Types" hides its entries.
-// Dragged onto an entry of another type, a row goes into it: there is no place between types to
-// reorder into.
+// Below a place the sidebar tree shows the entries by type, in the order of "Types", with a little
+// room between the types and a faint line from an open row down along its entries. A type's (or the
+// files') menu in "Types" hides its entries. Dragged onto an entry of another type, a row goes into
+// it: there is no place between types to reorder into.
 
-import { typeRows } from "@orbis/core/placement";
 import { SYS } from "@orbis/core/setup";
 import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -59,10 +58,7 @@ async function setup() {
 	};
 	const hide = (name: string) =>
 		choose(typeRow(name).getByRole("button", { name: "Mehr" }), "Im Baum ausblenden");
-	// the headings over the types below a place
-	const headings = () =>
-		[...tree.element().querySelectorAll("[data-tree-heading]")].map((h) => h.textContent);
-	return { repo, work, ask, tree, titles, typeRow, hide, headings, openTypes };
+	return { repo, work, ask, tree, titles, typeRow, hide, openTypes };
 }
 
 test("entries stand by type in the order of Types, notes without a type last", async () => {
@@ -72,64 +68,22 @@ test("entries stand by type in the order of Types, notes without a type last", a
 		.toEqual(["Work", "Rollout", "Ask the customer", "Offer.pdf", "Report.pdf", "Status"]);
 });
 
-test("each type below a place has a heading; a single type has none", async () => {
-	const { repo, titles, headings } = await setup();
-	const index = repo.index();
-	await expect
-		.poll(headings)
-		.toEqual([index.typePlural(SYS.project), index.typePlural(SYS.task), "Dateien", "Notizen"]);
-	// a place with tasks only: no heading there
+test("types below a place stand a little apart, and a line runs along an open row's entries", async () => {
+	const { repo, tree, titles } = await setup();
+	const count = (what: string) => tree.element().querySelectorAll(`[data-tree-${what}]`).length;
+	await expect.poll(titles).toContain("Status");
+	// projects, tasks, files, notes below "Work": three gaps, one line
+	expect(count("gap")).toBe(3);
+	expect(count("guide")).toBe(1);
+	// a place with one type: no gap, one more line
 	const solo = repo.create({ title: "Solo", pinned: "b" });
 	repo.create({ title: "Call back", type: SYS.task, parents: [solo] });
 	await expect.poll(() => titles().at(-1)).toBe("Call back");
-	expect(headings()).toHaveLength(4);
-});
-
-test("a heading folds its type; the others stay", async () => {
-	const { tree, titles } = await setup();
-	const files = tree.getByRole("button", { name: "Dateien", exact: true });
-	await expect.element(files).toHaveAttribute("aria-expanded", "true");
-	await files.click();
-	await expect.poll(titles).toEqual(["Work", "Rollout", "Ask the customer", "Status"]);
-	await expect.element(files).toHaveAttribute("aria-expanded", "false");
-	await files.click();
-	await expect
-		.poll(titles)
-		.toEqual(["Work", "Rollout", "Ask the customer", "Offer.pdf", "Report.pdf", "Status"]);
-});
-
-test("a heading dragged onto another moves its type there, as in Types; the notes stay last", async () => {
-	const { repo, tree, titles } = await setup();
-	const heading = (name: string) => tree.getByRole("button", { name, exact: true });
-	const projects = repo.index().typePlural(SYS.project);
-	// files onto the top half of the projects: first
-	await userEvent.dragAndDrop(heading("Dateien"), heading(projects), {
-		targetPosition: { x: 60, y: 2 },
-	});
-	await expect
-		.poll(titles)
-		.toEqual(["Work", "Offer.pdf", "Report.pdf", "Rollout", "Ask the customer", "Status"]);
-	expect(typeRows(repo.index())[0]).toBe("files");
-	// the projects onto the notes: last of the types, still before the notes
-	await userEvent.dragAndDrop(heading(projects), heading("Notizen"), {
-		targetPosition: { x: 60, y: 8 },
-	});
-	await expect
-		.poll(titles)
-		.toEqual(["Work", "Offer.pdf", "Report.pdf", "Ask the customer", "Rollout", "Status"]);
-});
-
-test("an open row with entries below ends with a line before the next row of its level", async () => {
-	const { repo, tree } = await setup();
-	const rules = () => tree.element().querySelectorAll("[data-tree-rule]").length;
-	// "Work" is the last row of the top level, nothing follows it
-	await expect.poll(() => tree.getByRole("link", { name: "Status" }).query()).toBeTruthy();
-	expect(rules()).toBe(0);
-	repo.create({ title: "Later", pinned: "b" });
-	await expect.poll(rules).toBe(1);
+	expect(count("gap")).toBe(3);
+	expect(count("guide")).toBe(2);
 	// closed: no line
 	await tree.getByRole("button", { name: "Zuklappen" }).first().click();
-	await expect.poll(rules).toBe(0);
+	await expect.poll(() => count("guide")).toBe(1);
 });
 
 test("hidden tasks leave the tree, and the row of Types says so", async () => {
