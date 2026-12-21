@@ -13,9 +13,9 @@ import { SpaceFilter, SpaceScope, useReplicas } from "../ui/Spaces";
 
 export function TrashView() {
 	const { t } = useT();
-	const { spaces } = useAccounts();
+	const { shown: spaces } = useAccounts();
 	useDocumentTitle(t("nav.trash"));
-	// its own choice of workspaces; null: all
+	// its own choice among the workspaces the sidebar shows; null: all of them
 	const [only, setOnly] = useState<string[] | null>(null);
 	const chosen = spaces.filter((s) => !only || only.includes(s.id));
 	const repos = useReplicas(chosen.map((s) => s.id));

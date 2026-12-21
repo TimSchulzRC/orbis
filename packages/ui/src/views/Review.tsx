@@ -133,7 +133,11 @@ function Inbox({
 	for (const e of entries)
 		if (!order.current.includes(e.key))
 			e.key === drafting ? order.current.unshift(e.key) : order.current.push(e.key);
-	const [sorted, setSorted] = useState<Sorted[]>(storedSorted);
+	const [stored, setSorted] = useState<Sorted[]>(storedSorted);
+	// what was sorted in a workspace no longer shown stays stored, out of sight, until it is shown again
+	const inShown = (s: Sorted) => shown.some((w) => s.key.startsWith(`${w.id}/`));
+	const sorted = stored.filter(inShown);
+	const hiddenSorted = () => stored.filter((s) => !inShown(s));
 	const [chosen, setChosen] = useState<string | undefined>(at ?? session?.at);
 	// the inbox's own tabs: the one shown (null: "Inbox"), remembered on this device
 	const tabs = useInboxTabs();
@@ -196,7 +200,7 @@ function Inbox({
 		if (shownKey.current === drafting && key !== drafting) dropDraft();
 		shownKey.current = key;
 	}, [key, drafting]);
-	useEffect(() => writeJSON(KEYS.inboxSorted, sorted), [sorted]);
+	useEffect(() => writeJSON(KEYS.inboxSorted, stored), [stored]);
 
 	// "Done", "Tomorrow" and "Delete" move on and show under "Done"; sorting stays, with a notice
 	const act = useTriageActions(() => entry!.space, { quiet: true });
@@ -243,8 +247,8 @@ function Inbox({
 	};
 	const finish = () => {
 		session = null;
-		writeJSON(KEYS.inboxSorted, []); // closing unmounts before the effect would store it
-		setSorted([]);
+		writeJSON(KEYS.inboxSorted, hiddenSorted()); // closing unmounts before the effect would store it
+		setSorted(hiddenSorted());
 		dismissShelf();
 	};
 
@@ -345,7 +349,7 @@ function Inbox({
 			current={desktop ? key : undefined}
 			head={desktop ? null : <InboxHead bar={bar} />}
 			later={waitingLater}
-			onClear={() => setSorted([])}
+			onClear={() => setSorted(hiddenSorted())}
 			onPick={choose}
 			onUndo={(k) => undo(sorted.find((s) => s.key === k))}
 			sorted={sorted}

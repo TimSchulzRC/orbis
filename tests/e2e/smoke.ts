@@ -829,6 +829,52 @@ async function twoWorkspaces(browser: import("playwright").Browser, server: Serv
 				`${label}: dragged into the empty space below, "Firma" did not go last: ${await blocks()}`,
 			);
 	});
+	// "Persönlich" hidden in the selector while one of its pages is open: the page gives way, and
+	// nothing of it shows anywhere – not as sorted in the inbox, not in the activity, not in the trash
+	await check(page, label, `/#/w/${personal}/`, errors, async (p) => {
+		const { token } = (await post(
+			server.url,
+			`/api/workspaces/${personal}/mcp-token`,
+			{},
+			server.token,
+		).then((r) => r.json())) as { token: string };
+		const mcp = (name: string, args: unknown) =>
+			mcpTool(server.url, token, name, args, `/w/${personal}/mcp`);
+		const made = await mcp("create", { items: [{ title: "Nur persönlich" }] });
+		const note = /\[([\w-]+)\]/.exec(made)?.[1];
+		await mcp("create", { items: [{ title: "Persönlich weg" }] });
+		await mcp("delete", { ref: "Persönlich weg" });
+		await p.evaluate(() => (location.hash = "#/inbox"));
+		const panel = p.locator("[data-shelf-panel]");
+		await panel.getByText("Nur persönlich").first().click();
+		await p.keyboard.press("s"); // "Morgen wieder": listed as sorted
+		await panel.getByText("morgen wieder").waitFor({ timeout: 3000 });
+		await p.evaluate((h) => (location.hash = h), `#/w/${personal}/i/${note}`);
+		await p.getByRole("button", { name: "Workspaces auswählen" }).click();
+		await p.getByRole("checkbox", { name: "Persönlich" }).click();
+		await p.keyboard.press("Escape");
+		await p
+			.waitForFunction((id) => !location.hash.includes(id), personal, { timeout: 3000 })
+			.catch(() => failures.push(`${label}: the open page of the hidden workspace stays`));
+		for (const [hash, where] of [
+			["#/inbox", panel],
+			["#/activity", p.locator("main")],
+			["#/trash", p.locator("main")],
+		] as const) {
+			await p.evaluate((h) => (location.hash = h), hash);
+			await where.waitFor({ timeout: 3000 });
+			await p.waitForTimeout(500);
+			// biome-ignore lint/performance/useDomNodeTextContent: what shows, not hidden text
+			const text = await where.innerText();
+			for (const title of ["Nur persönlich", "Persönlich weg"])
+				if (text.includes(title))
+					failures.push(`${label}: ${hash} shows "${title}" of the hidden workspace`);
+		}
+		await p.keyboard.press("Escape");
+		await p.getByRole("button", { name: "Workspaces auswählen" }).click();
+		await p.getByRole("checkbox", { name: "Persönlich" }).click();
+		await p.keyboard.press("Escape");
+	});
 	await context.close();
 }
 

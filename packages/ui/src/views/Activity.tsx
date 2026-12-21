@@ -1,4 +1,4 @@
-// One log for all workspaces, with its own workspace choice independent of the sidebar's.
+// One log for the workspaces the sidebar shows, with its own choice among them.
 
 import type { ActivityEvent } from "@orbis/core/protocol";
 import { useState } from "react";
@@ -23,7 +23,7 @@ interface Fetched {
 
 export function Activity() {
 	const { t } = useT();
-	const { spaces } = useAccounts();
+	const { shown: spaces } = useAccounts();
 	// "you" is the account on the event's server
 	const me = (space: string) => accountOf(spaces.find((s) => s.id === space)?.server)?.user;
 	useDocumentTitle(t("nav.activity"));
