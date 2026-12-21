@@ -13,10 +13,14 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
 
+# another label skips the build: its run gets a group of its own, so it neither cancels a build nor
+# takes the place of one that waits
 concurrency:
-  group: pr-build-${{ github.event.pull_request.number }}
-  # another label skips the build and must not cancel one that is running
-  cancel-in-progress: ${{ github.event.action != 'labeled' || github.event.label.name == 'preview:mac' }}
+  group: >-
+    pr-build-${{ github.event.pull_request.number }}${{
+    github.event.action == 'labeled' && github.event.label.name != 'preview:mac'
+    && format('-{0}', github.run_id) || '' }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
