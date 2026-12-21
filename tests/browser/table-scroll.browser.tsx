@@ -1,5 +1,5 @@
-// A table wider than its place scrolls sideways with a bar of its own: it is always there, not
-// only while scrolling as overlay scrollbars are, and it sticks to the bottom of the scrolling
+// A table wider than its place scrolls sideways with a bar of its own: it shows while the pointer
+// is over the table and while it scrolls sideways, and it sticks to the bottom of the scrolling
 // page (below the room kept for the inbox) while the table reaches below it.
 
 import type { ViewTab } from "@orbis/core/model";
@@ -40,7 +40,26 @@ async function setup(rows: number) {
 	return { page, box, bar };
 }
 
-test("the bar is there without scrolling and moves the table when dragged", async () => {
+const opacity = (el: HTMLElement) => Number(getComputedStyle(el).opacity);
+
+test("the bar shows only over the table or while it scrolls sideways", async () => {
+	const { box, bar } = await setup(2);
+	await expect.poll(bar).toBeTruthy();
+	await commands.mouse("move", 1, 1);
+	await expect.poll(() => opacity(bar()!)).toBe(0);
+	// the pointer over the table shows it, leaving hides it again
+	const r = box.getBoundingClientRect();
+	await commands.mouse("move", r.left + 20, r.top + 20);
+	await expect.poll(() => opacity(bar()!)).toBe(1);
+	await commands.mouse("move", 1, 1);
+	await expect.poll(() => opacity(bar()!)).toBe(0);
+	// scrolling sideways shows it without the pointer, then it fades out
+	box.scrollLeft = 40;
+	await expect.poll(() => opacity(bar()!)).toBe(1);
+	await expect.poll(() => opacity(bar()!), { timeout: 3000 }).toBe(0);
+});
+
+test("the bar moves the table when dragged", async () => {
 	const { box, bar } = await setup(2);
 	expect(box.scrollWidth).toBeGreaterThan(box.clientWidth);
 	await expect.poll(bar).toBeTruthy();
