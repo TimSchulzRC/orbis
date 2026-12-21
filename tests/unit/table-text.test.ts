@@ -101,6 +101,7 @@ test("a place in the shown text maps into the Markdown", () => {
 	expect(sourceOffset("\\![[0abc]] next", "!Archive folder next", 17, ["Archive folder"])).toBe(12);
 	// an embed shows its own text (none for an image), the "!" none
 	expect(sourceOffset("![[pic.png]] next", " next", 2, [""])).toBe(14);
+	expect(sourceOffset("![[0abc]] next", "!Bang next", 7, ["!Bang"])).toBe(11);
 });
 
 describe("tables in the rest of the app", () => {

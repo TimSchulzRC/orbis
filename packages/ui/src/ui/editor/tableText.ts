@@ -152,8 +152,8 @@ export function deleteCell(text: string, col: number): Change | null {
 /** What a "\" escapes in CommonMark: ASCII punctuation. */
 const ESCAPABLE = /^[!-/:-@[-`{-~]$/;
 
-/** A link to a page at lastIndex: "[[Page]]", "[[Page\|text]]"; groups target and text. */
-const PAGE_LINK = /\[\[([^\]|#\n]+?)\\?(?:#[^\]|\n]*?)?\\?(?:\|([^\]\n]*))?\]\]/y;
+/** A link or embed at lastIndex: "[[Page]]", "[[Page\|text]]", "![[file]]"; groups target and text. */
+const PAGE_LINK = /!?\[\[([^\]|#\n]+?)\\?(?:#[^\]|\n]*?)?\\?(?:\|([^\]\n]*))?\]\]/y;
 
 /**
  * Where a place in a cell's shown text lies in its Markdown: walk both and skip what only the
@@ -169,7 +169,7 @@ export function sourceOffset(src: string, shown: string, k: number, links: strin
 	let n = 0;
 	while (j < k && i < src.length) {
 		PAGE_LINK.lastIndex = i;
-		const link = !code && src[i] === "[" ? PAGE_LINK.exec(src) : null;
+		const link = !code && (src[i] === "[" || src[i] === "!") ? PAGE_LINK.exec(src) : null;
 		if (link) {
 			const text = links[n++] ?? link[2] ?? link[1]!;
 			// a click within the link's text puts the cursor at its nearer end
