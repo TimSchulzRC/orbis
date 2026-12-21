@@ -43,7 +43,7 @@ The workflow refuses a version that is not newer than the latest stable one, and
 
 ## Builds of a pull request
 
-For every pull request, [PR build](../.github/workflows/pr-build.yml) builds the desktop app for Apple Silicon and writes a comment with its download link into the pull request. Each new push replaces build and link in the same comment. The ZIP is an artifact of the workflow run for 7 days, and the link needs a GitHub sign-in.
+For a pull request with the label `preview:mac`, [PR build](../.github/workflows/pr-build.yml) builds the desktop app for Apple Silicon and writes a comment with its download link into the pull request. Setting the label builds the current state; while the label stays, each new push replaces build and link in the same comment. Remove the label and pushes no longer build. The ZIP is an artifact of the workflow run for 7 days, and the link needs a GitHub sign-in.
 
 A PR build is a dev version, not a release:
 
