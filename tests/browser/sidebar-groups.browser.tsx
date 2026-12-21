@@ -1,7 +1,7 @@
 // Below a place the sidebar tree shows the notes without a type first, then each type under a
-// faint heading, in the order of "Types", and a faint line from an open row down along its entries. A type's (or the
-// files') menu in "Types" hides its entries. Dragged onto an entry of another type, a row goes into
-// it: there is no place between types to reorder into.
+// faint heading, in the order of "Types", and a faint line from an open row's icon down to its
+// last entry. A type's (or the files') menu in "Types" hides its entries. Dragged onto an entry of
+// another type, a row goes into it: there is no place between types to reorder into.
 
 import { SYS } from "@orbis/core/setup";
 import { afterEach, expect, test } from "vitest";
@@ -73,7 +73,8 @@ test("each type below a place has a heading, the notes none, and a line runs alo
 	const index = repo.index();
 	const headings = () =>
 		[...tree.element().querySelectorAll("[data-tree-heading]")].map((h) => h.textContent);
-	const guides = () => tree.element().querySelectorAll("[data-tree-guide]").length;
+	// where a line ends: one per open row
+	const guides = () => tree.element().querySelectorAll('[data-tree-guide="end"]').length;
 	await expect
 		.poll(headings)
 		.toEqual([index.typePlural(SYS.project), index.typePlural(SYS.task), "Dateien"]);
@@ -87,6 +88,27 @@ test("each type below a place has a heading, the notes none, and a line runs alo
 	// closed: no line
 	await tree.getByRole("button", { name: "Zuklappen" }).first().click();
 	await expect.poll(guides).toBe(1);
+});
+
+test("every row of a level starts with its icon, and the line ends at the last row of its level", async () => {
+	const { repo, tree, titles } = await setup();
+	const plan = repo.create({ title: "Plan", pinned: "b" });
+	repo.create({ title: "Draft", parents: [plan] });
+	const last = repo.create({ title: "Later", parents: [plan] });
+	repo.create({ title: "Someday", parents: [last] });
+	await expect.poll(() => titles().at(-1)).toBe("Later");
+	const row = (name: string) =>
+		tree.getByRole("link", { name, exact: true }).element().parentElement!;
+	await page.elementLocator(row("Later")).getByRole("button", { name: "Aufklappen" }).click();
+	await expect.poll(() => titles().at(-1)).toBe("Someday");
+	// a row with entries below and one without: their icons stand one above the other
+	const left = (name: string) => row(name).querySelector("svg")!.getBoundingClientRect().left;
+	expect(left("Later")).toBeCloseTo(left("Draft"), 0);
+	// Plan's line stops at the middle of "Later", not along "Someday" below it
+	const end = row("Later").querySelector('[data-tree-guide="end"]')!.getBoundingClientRect();
+	const box = row("Later").getBoundingClientRect();
+	expect(end.bottom).toBeCloseTo(box.top + box.height / 2, 0);
+	expect(end.bottom).toBeLessThan(row("Someday").getBoundingClientRect().top);
 });
 
 test("hidden tasks leave the tree, and the row of Types says so", async () => {

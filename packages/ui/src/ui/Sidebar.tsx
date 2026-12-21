@@ -42,7 +42,7 @@ import {
 	Trash2,
 	Waypoints,
 } from "lucide-react";
-import { Fragment, useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { moveSpace, type Space, useAccounts } from "../accounts";
 import { createAndOpen } from "../actions";
 import { Tip } from "../components/ui/tooltip";
@@ -226,6 +226,8 @@ function ResizeHandle({
 const movable = (d: typeof dragging) => !!d && d.from !== "types" && !d.type && !d.link;
 /** Icons of tree rows: larger in the phone menu. */
 const rowIconSize = (touch?: boolean) => (touch ? 17 : 15);
+/** Where a tree row's icon starts: one step further in per level. */
+const rowIndent = (depth: number, touch?: boolean) => 4 + depth * (touch ? 18 : 16);
 export function Sidebar({ onSearch }: { onSearch: () => void }) {
 	const { t, lang } = useT();
 	const route = useRoute();
@@ -882,12 +884,16 @@ function TreeNode({
 	activeId,
 	keep,
 	touch,
+	guide,
 }: {
 	item: Item;
 	parent: string | null;
 	siblings: Item[];
 	index: number;
 	depth: number;
+	/** the line of the open row above, at `left`: along this entry and its own, or, after the last
+	 * entry of that row, only down to the middle of this row */
+	guide?: { left: number; last: boolean };
 	isOpen: (k: string, depth: number) => boolean;
 	toggle: (k: string, depth: number) => void;
 	activeId?: string;
@@ -962,8 +968,50 @@ function TreeNode({
 		}
 	};
 
+	const indent = rowIndent(depth, touch);
+	const icon = isType ? (
+		<TypeGlyph schema={item.schema} size={rowIconSize(touch)} />
+	) : (
+		<ItemIcon item={item} size={rowIconSize(touch)} />
+	);
+	const fold = groups.length > 0 && (
+		<Button
+			aria-expanded={isOpen}
+			aria-label={isOpen ? t("tree.collapse") : t("tree.expand")}
+			className={cn(
+				"relative z-10 grid shrink-0 place-items-center rounded text-muted-foreground hover:bg-surface-2",
+				// on a phone at the end of the row; else in place of the icon, shown while the mouse is on the row
+				touch ? "tap -my-1.5 size-8" : "-m-0.5 p-0.5",
+			)}
+			onClick={() => toggle(key, depth)}
+			tabIndex={-1}
+			variant="plain"
+		>
+			{!touch && <span className="[grid-area:1/1] group-hover/row:invisible">{icon}</span>}
+			<span className={cn("[grid-area:1/1]", !touch && "invisible group-hover/row:visible")}>
+				{isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+			</span>
+		</Button>
+	);
+	const line = (className: string) =>
+		guide && (
+			<span
+				aria-hidden
+				className={cn("pointer-events-none absolute w-px bg-line", className)}
+				data-tree-guide={guide.last ? "end" : ""}
+				style={{ left: guide.left }}
+			/>
+		);
+	// the entries below, and the heading over each type after the first group
+	const rows = groups.flatMap((g, gi) => [
+		...(g.key !== NOTES && groups.length > 1 ? [{ heading: g.key, first: gi === 0 } as const] : []),
+		...g.items.map((k, i) => ({ item: k, index: i, siblings: g.items })),
+	]);
+	const below = { left: indent + Math.floor(rowIconSize(touch) / 2) };
+
 	return (
-		<div>
+		<div className={cn(guide && !guide.last && "relative")}>
+			{guide && !guide.last && line("inset-y-0")}
 			{/* biome-ignore lint/a11y/noStaticElementInteractions: dragging and the right-click menu; the link and the "…" button carry the same for keys */}
 			<div
 				className={cn(
@@ -1004,33 +1052,16 @@ function TreeNode({
 					e.dataTransfer.effectAllowed = "copyMove";
 				}}
 				onDrop={onDrop}
-				style={{ paddingLeft: 4 + depth * 12 }}
+				style={{ paddingLeft: indent }}
 			>
+				{guide?.last && line("top-0 bottom-1/2")}
 				{drop === "before" && (
 					<span className="absolute inset-x-1 -top-px h-0.5 rounded bg-focus" />
 				)}
 				{drop === "after" && (
 					<span className="absolute inset-x-1 -bottom-px h-0.5 rounded bg-focus" />
 				)}
-				<Button
-					aria-expanded={isOpen}
-					aria-label={isOpen ? t("tree.collapse") : t("tree.expand")}
-					className={cn(
-						"relative z-10 flex shrink-0 items-center justify-center rounded text-muted-foreground",
-						touch ? "tap -my-1.5 size-8" : "size-5",
-						groups.length ? "hover:bg-surface-2" : "invisible",
-					)}
-					onClick={() => groups.length && toggle(key, depth)}
-					tabIndex={-1}
-					variant="plain"
-				>
-					{isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-				</Button>
-				{isType ? (
-					<TypeGlyph schema={item.schema} size={rowIconSize(touch)} />
-				) : (
-					<ItemIcon item={item} size={rowIconSize(touch)} />
-				)}
+				{touch || !fold ? icon : fold}
 				{/* the row is dragged, not the link in it; the link covers the whole row (::after), only
             the buttons lie above it */}
 				<a
@@ -1054,6 +1085,7 @@ function TreeNode({
 						<Link2 size={12} />
 					</span>
 				)}
+				{touch && fold}
 				{/* on a phone there is no hover: no invisible buttons to hit by accident */}
 				{!touch && !isType && (
 					<Button
@@ -1133,58 +1165,74 @@ function TreeNode({
 			{deleting && (
 				<DeleteDialog item={item} leave={activeId === item.id} onClose={() => setDeleting(false)} />
 			)}
-			{isOpen && groups.length > 0 && (
-				<div className="relative">
-					{/* a faint line from the chevron down along the entries, so the next row of this level
-					    stands apart from them */}
-					<span
-						aria-hidden
-						className="pointer-events-none absolute inset-y-0 w-px bg-line"
-						data-tree-guide
-						style={{ left: 4 + depth * 12 + (touch ? 16 : 10) }}
-					/>
-					{groups.map((g, gi) => (
-						<Fragment key={g.key}>
-							{/* the name of a type over its entries, after the notes or another type */}
-							{g.key !== NOTES && groups.length > 1 && (
-								<TypeHeading depth={depth + 1} first={gi === 0} group={g.key} />
-							)}
-							{g.items.map((k, i) => (
-								<TreeNode
-									activeId={activeId}
-									depth={depth + 1}
-									index={i}
-									isOpen={opened}
-									item={k}
-									keep={keep}
-									key={k.id}
-									parent={item.id}
-									siblings={g.items}
-									toggle={toggle}
-									touch={touch}
-								/>
-							))}
-						</Fragment>
-					))}
-				</div>
-			)}
+			{isOpen &&
+				rows.map((r, i) => {
+					const at = { ...below, last: i === rows.length - 1 };
+					return "heading" in r ? (
+						<TypeHeading
+							depth={depth + 1}
+							first={r.first}
+							group={r.heading}
+							guide={at.left}
+							key={`#${r.heading}`}
+							touch={touch}
+						/>
+					) : (
+						<TreeNode
+							activeId={activeId}
+							depth={depth + 1}
+							guide={at}
+							index={r.index}
+							isOpen={opened}
+							item={r.item}
+							keep={keep}
+							key={r.item.id}
+							parent={item.id}
+							siblings={r.siblings}
+							toggle={toggle}
+							touch={touch}
+						/>
+					);
+				})}
 		</div>
 	);
 }
 
 /** The name of a type (or "Files") over its entries below a place, small and faint. Nothing is dropped on it. */
-function TypeHeading({ group, depth, first }: { group: string; depth: number; first: boolean }) {
+function TypeHeading({
+	group,
+	depth,
+	first,
+	guide,
+	touch,
+}: {
+	group: string;
+	depth: number;
+	first: boolean;
+	/** where the line of the row above runs past it */
+	guide: number;
+	touch?: boolean;
+}) {
 	const { t } = useT();
 	const ix = useRepo().index();
 	return (
 		// biome-ignore lint/a11y/noStaticElementInteractions: only keeps a drag over it from reaching the top level's drop
 		<div
-			className={cn("truncate pb-0.5 pr-2 text-[11px] text-faint", first ? "pt-1" : "pt-2")}
+			className={cn(
+				"relative truncate pb-0.5 pr-2 text-[11px] text-faint",
+				first ? "pt-1" : "pt-2",
+			)}
 			data-tree-heading
 			onDragOver={(e) => e.stopPropagation()}
-			// under the icons of the rows
-			style={{ paddingLeft: 4 + depth * 12 + 24 }}
+			// over the titles of the rows
+			style={{ paddingLeft: rowIndent(depth, touch) + rowIconSize(touch) + 4 }}
 		>
+			<span
+				aria-hidden
+				className="pointer-events-none absolute inset-y-0 w-px bg-line"
+				data-tree-guide=""
+				style={{ left: guide }}
+			/>
 			{group === FILES ? t("nav.files") : ix.typePlural(group)}
 		</div>
 	);
