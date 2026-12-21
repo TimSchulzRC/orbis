@@ -114,6 +114,9 @@ test("every row of a level starts with its icon, and the line runs to the end of
 	// a row with entries below and one without: their icons stand one above the other
 	const left = (name: string) => row(name).querySelector("svg")!.getBoundingClientRect().left;
 	expect(left("Later")).toBeCloseTo(left("Draft"), 0);
+	// some room after the open "Plan", but none doubled after "Later", the last of its level
+	const gaps = () => tree.element().querySelectorAll("[data-tree-gap]").length;
+	expect(gaps()).toBe(2);
 	// Plan's line runs past "Later" down to the end of "Someday" below it
 	const end = row("Later").parentElement!.querySelector(':scope > [data-tree-guide="end"]')!;
 	expect(end.getBoundingClientRect().bottom).toBeCloseTo(

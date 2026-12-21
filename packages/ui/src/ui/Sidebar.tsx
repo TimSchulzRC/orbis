@@ -1204,6 +1204,12 @@ function TreeNode({
 						/>
 					);
 				})}
+			{/* some room after an open row's entries, before the next row (after the last, the room of
+			    the row above follows) */}
+			{isOpen && rows.length > 0 && !guide?.last && (
+				// biome-ignore lint/a11y/noStaticElementInteractions: only keeps a drag from the top level's drop
+				<div className="h-2" data-tree-gap onDragOver={(e) => e.stopPropagation()} />
+			)}
 		</div>
 	);
 }
