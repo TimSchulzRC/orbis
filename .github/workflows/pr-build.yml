@@ -1,18 +1,25 @@
 name: PR build
 
-# Builds "Orbis Dev" for Apple Silicon for every pull request and puts its download link into a
-# comment on the pull request, one comment that each new build updates. The build is a dev version
-# with an identity of its own: bundle id app.orbis.desktop.dev, the dev icon, its own folder
-# (~/Library/Application Support/Orbis Dev) and the port of dev builds (FIRST_PORT in
-# apps/desktop/src/local.ts). It looks for no updates and leaves the Nightly and stable apps alone;
-# what it signed in to stays across builds. desktop.yml checks all platforms when the desktop app
-# itself changes; this one is only for trying a pull request. Details: docs/releasing.md
+# Builds "Orbis Dev" for Apple Silicon for a pull request with the label "preview:mac" and puts its
+# download link into a comment on the pull request, one comment that each new build updates. Setting
+# the label builds the current head; while the label stays, every push builds again. Without the
+# label, nothing runs on a Mac. The build is a dev version with an identity of its own: bundle id
+# app.orbis.desktop.dev, the dev icon, its own folder (~/Library/Application Support/Orbis Dev) and
+# the port of dev builds (FIRST_PORT in apps/desktop/src/local.ts). It looks for no updates and
+# leaves the Nightly and stable apps alone; what it signed in to stays across builds. desktop.yml
+# checks all platforms when the desktop app itself changes; this one is only for trying a pull
+# request. Details: docs/releasing.md
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, labeled]
 
+# another label skips the build: its run gets a group of its own, so it neither cancels a build nor
+# takes the place of one that waits
 concurrency:
-  group: pr-build-${{ github.event.pull_request.number }}
+  group: >-
+    pr-build-${{ github.event.pull_request.number }}${{
+    github.event.action == 'labeled' && github.event.label.name != 'preview:mac'
+    && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -25,6 +32,12 @@ env:
 jobs:
   build:
     name: Orbis Dev for macOS
+    # on "labeled" only when the label is preview:mac, otherwise any new label would build again
+    if: >-
+      github.event.action == 'labeled'
+      && github.event.label.name == 'preview:mac'
+      || github.event.action != 'labeled'
+      && contains(github.event.pull_request.labels.*.name, 'preview:mac')
     runs-on: macos-latest
     timeout-minutes: 30
     outputs:
@@ -105,7 +118,7 @@ jobs:
             echo
             echo "**[Download $FILE]($URL)** (Apple Silicon, PR head \`${SHA:0:12}\`)"
             echo
-            echo "It runs as \"$APP_NAME\" with the dev icon, its own bundle id and its own data in \`~/Library/Application Support/$APP_NAME\`. The Nightly and stable apps stay untouched, and what you signed in to stays across builds. It looks for no updates: every push to this pull request replaces the link here."
+            echo "It runs as \"$APP_NAME\" with the dev icon, its own bundle id and its own data in \`~/Library/Application Support/$APP_NAME\`. The Nightly and stable apps stay untouched, and what you signed in to stays across builds. It looks for no updates: while the label \`preview:mac\` stays, every push to this pull request replaces the link here."
             echo
             echo "1. Quit \"$APP_NAME\" if it is running."
             echo "2. Unzip the download and drag the app into Applications, replacing the old one."
