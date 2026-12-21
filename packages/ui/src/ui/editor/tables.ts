@@ -22,7 +22,6 @@ import {
 	Trash2,
 } from "lucide-react";
 import { tr } from "../../i18n";
-import { repo } from "../../repo";
 import { hydrateFiles, renderMarkdown } from "../Markdown";
 import { type MenuEntry, showMenu } from "./menu";
 import {
@@ -364,7 +363,7 @@ function clickPos(view: EditorView, wrap: HTMLElement, e: MouseEvent): number | 
 			line.text.slice(c.from, c.to),
 			cell.textContent ?? "",
 			k,
-			(target) => repo.get(target)?.title || target,
+			[...cell.querySelectorAll("a.wikilink, a.file-chip")].map((a) => a.textContent ?? ""),
 		)
 	);
 }

@@ -94,10 +94,9 @@ test("a place in the shown text maps into the Markdown", () => {
 	expect(sourceOffset("a ~~b~~ c", "a b c", 5)).toBe(9);
 	expect(sourceOffset("[[Topic|Alias]]", "Alias", 5)).toBeLessThanOrEqual(15);
 	// a link by id shows the page's title: the text after it still maps to its own place
-	const title = (t: string) => (t === "0abc" ? "Archive folder" : t);
-	expect(sourceOffset("[[0abc]] next", "Archive folder next", 16, title)).toBe(10);
-	expect(sourceOffset("see [[0abc\\|text]] x", "see text x", 9, title)).toBe(19);
-	expect(sourceOffset("[[0abc]] next", "Archive folder next", 2, title)).toBe(0);
+	expect(sourceOffset("[[0abc]] next", "Archive folder next", 16, ["Archive folder"])).toBe(10);
+	expect(sourceOffset("see [[0abc\\|a\\|b]] x", "see a|b x", 8, ["a|b"])).toBe(19);
+	expect(sourceOffset("[[0abc]] next", "Archive folder next", 2, ["Archive folder"])).toBe(0);
 });
 
 describe("tables in the rest of the app", () => {

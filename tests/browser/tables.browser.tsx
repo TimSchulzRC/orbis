@@ -97,13 +97,17 @@ describe("a table reads as a table", () => {
 		);
 		const link = document.querySelector<HTMLElement>(".cm-table td a.wikilink")!;
 		expect(link.textContent).toBe("Archive folder check");
-		await clickIn(link.parentElement!, 0.97);
+		// between "next" and "mail": the gap after "next "
+		const text = link.nextSibling!;
+		const r = document.createRange();
+		r.setStart(text, " next ".length);
+		r.setEnd(text, " next m".length);
+		const box = r.getBoundingClientRect();
+		await commands.mouse("click", box.left + 1, box.top + box.height / 2);
 		await expect.poll(() => srcLines().length).toBe(3);
-		expect(cursorCell(view)).toBe(`5:[[${target}]] next mail`);
-		const line = view.state.doc.lineAt(view.state.selection.main.head);
-		expect(
-			line.text.slice(0, view.state.selection.main.head - line.from).endsWith("next mail"),
-		).toBe(true);
+		const head = view.state.selection.main.head;
+		const line = view.state.doc.lineAt(head);
+		expect(line.text.slice(0, head - line.from)).toBe(`| [[${target}]] next `);
 	});
 
 	test("a wide table scrolls in its own box, the page stays as wide as before", async () => {
