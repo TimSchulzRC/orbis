@@ -1001,11 +1001,11 @@ function TreeNode({
 		</Button>
 	);
 	// below the row each type (and the notes without one) under its heading, which folds its entries
-	const rows = groups.flatMap((g, gi) => {
+	const rows = groups.flatMap((g) => {
 		const fold = groupKey(item.id, g.key);
 		const open = opened(fold, 0);
 		return [
-			{ heading: g.key, first: gi === 0, open, fold } as const,
+			{ heading: g.key, open, fold } as const,
 			...(open ? g.items.map((k, i) => ({ item: k, index: i, siblings: g.items })) : []),
 		];
 	});
@@ -1179,7 +1179,6 @@ function TreeNode({
 					return "heading" in r ? (
 						<TypeHeading
 							depth={depth + 1}
-							first={r.first}
 							group={r.heading}
 							guide={at}
 							key={`#${r.heading}`}
@@ -1208,7 +1207,7 @@ function TreeNode({
 			    the row above follows) */}
 			{isOpen && rows.length > 0 && !guide?.last && (
 				// biome-ignore lint/a11y/noStaticElementInteractions: only keeps a drag from the top level's drop
-				<div className="h-2" data-tree-gap onDragOver={(e) => e.stopPropagation()} />
+				<div className="h-4" data-tree-gap onDragOver={(e) => e.stopPropagation()} />
 			)}
 		</div>
 	);
@@ -1225,7 +1224,6 @@ const groupKey = (parent: string, group: string) => `${parent}>@${group}`;
 function TypeHeading({
 	group,
 	depth,
-	first,
 	guide,
 	open,
 	onToggle,
@@ -1233,7 +1231,6 @@ function TypeHeading({
 }: {
 	group: string;
 	depth: number;
-	first: boolean;
 	/** where the line of the row above runs past it, and whether it ends here */
 	guide: { left: number; last: boolean };
 	open: boolean;
@@ -1248,10 +1245,7 @@ function TypeHeading({
 	return (
 		<Button
 			aria-expanded={open}
-			className={cn(
-				"group/head relative flex w-full items-center gap-1 pb-0.5 pr-1.5 text-left text-[10px] font-semibold uppercase tracking-[0.06em] text-faint hover:text-muted-foreground",
-				first ? "pt-1" : "pt-3",
-			)}
+			className="group/head relative flex w-full items-center gap-1 pb-0.5 pr-1.5 pt-3 text-left text-[10px] font-semibold uppercase tracking-[0.06em] text-faint hover:text-muted-foreground"
 			data-tree-heading
 			onClick={onToggle}
 			// only keeps a drag over it from reaching the top level's drop
