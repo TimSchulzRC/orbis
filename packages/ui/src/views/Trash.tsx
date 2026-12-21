@@ -16,7 +16,9 @@ export function TrashView() {
 	const { shown: spaces } = useAccounts();
 	useDocumentTitle(t("nav.trash"));
 	// its own choice among the workspaces the sidebar shows; null: all of them
-	const [only, setOnly] = useState<string[] | null>(null);
+	const [picked, setOnly] = useState<string[] | null>(null);
+	// a choice whose workspaces were all hidden since is "All" again
+	const only = picked?.some((id) => spaces.some((s) => s.id === id)) ? picked : null;
 	const chosen = spaces.filter((s) => !only || only.includes(s.id));
 	const repos = useReplicas(chosen.map((s) => s.id));
 	const items = chosen

@@ -28,7 +28,9 @@ export function Activity() {
 	const me = (space: string) => accountOf(spaces.find((s) => s.id === space)?.server)?.user;
 	useDocumentTitle(t("nav.activity"));
 	// null: all
-	const [only, setOnly] = useState<string[] | null>(null);
+	const [picked, setOnly] = useState<string[] | null>(null);
+	// a choice whose workspaces were all hidden since is "All" again
+	const only = picked?.some((id) => spaces.some((s) => s.id === id)) ? picked : null;
 	const ids = spaces.map((s) => s.id).filter((id) => !only || only.includes(id));
 	const repos = useReplicas(ids);
 	const [fetched, setFetched] = useState<Record<string, Fetched>>({});
