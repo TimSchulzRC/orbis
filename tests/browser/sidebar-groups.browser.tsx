@@ -1,6 +1,7 @@
-// Below a place the sidebar tree shows the entries by type, in the order of "Types". A type's (or
-// the files') menu there collects its entries in one row or hides them. Dragged onto an entry of
-// another group, a row goes into it: there is no place between groups to reorder into.
+// Below a place the sidebar tree shows the entries by type, in the order of "Types". "Group by
+// type" in the menu of "Types" collects each group in one row; a type's (or the files') own menu
+// hides its entries. Dragged onto an entry of another group, a row goes into it: there is no place
+// between groups to reorder into.
 
 import { SYS } from "@orbis/core/setup";
 import { afterEach, expect, test } from "vitest";
@@ -47,14 +48,19 @@ async function setup() {
 		if (!page.getByRole("navigation", { name: "Typen" }).query())
 			await page.getByRole("button", { name: "Typen", exact: true }).click();
 	};
-	/** Sets how a row of "Types" shows in the tree, with its … menu. */
-	const setMode = async (name: string, mode: string) => {
-		await typeRow(name).getByRole("button", { name: "Mehr" }).click({ force: true });
-		await page.getByRole("button", { name: mode, exact: true }).click();
+	/** Clicks an entry of a menu opened by `opener`, and waits for the menu to go. */
+	const choose = async (opener: ReturnType<typeof page.getByRole>, entry: string) => {
+		await opener.click({ force: true });
+		const item = page.getByRole("button", { name: entry, exact: true });
+		await item.click();
 		// gone before the next: a click on "…" while the menu still fades out closes it again
-		await expect.element(page.getByText("Im Baum der Seitenleiste")).not.toBeInTheDocument();
+		await expect.element(item).not.toBeInTheDocument();
 	};
-	return { repo, work, ask, tree, titles, typeRow, setMode, openTypes };
+	const hide = (name: string) =>
+		choose(typeRow(name).getByRole("button", { name: "Mehr" }), "Im Baum ausblenden");
+	const groupByType = () =>
+		choose(page.getByRole("button", { name: "Aktionen für Typen" }), "Nach Typ gruppieren");
+	return { repo, work, ask, tree, titles, typeRow, hide, groupByType, openTypes };
 }
 
 test("entries stand by type in the order of Types, notes without a type last", async () => {
@@ -64,29 +70,33 @@ test("entries stand by type in the order of Types, notes without a type last", a
 		.toEqual(["Work", "Rollout", "Ask the customer", "Offer.pdf", "Report.pdf", "Status"]);
 });
 
-test("files collected in one row: closed with their number, it opens into them", async () => {
-	const { tree, titles, typeRow, setMode, openTypes } = await setup();
-	await openTypes();
-	await setMode("Dateien", "In einer Zeile sammeln");
-	await expect.poll(titles).toEqual(["Work", "Rollout", "Ask the customer", "Status"]);
-	const group = tree.getByRole("button", { name: "Dateien 2" });
-	await expect.element(group).toHaveAttribute("aria-expanded", "false");
-	// the row of Types says so
-	await expect.element(typeRow("Dateien").getByLabelText("Im Baum gesammelt")).toBeVisible();
-	await group.click();
+test("grouped by type, every group is one closed row with its number that opens into it", async () => {
+	const { repo, tree, titles, groupByType } = await setup();
+	const tasks = repo.index().typePlural(SYS.task);
+	const projects = repo.index().typePlural(SYS.project);
+	await groupByType();
+	await expect.poll(titles).toEqual(["Work"]);
+	const groups = [...tree.element().querySelectorAll("button[aria-expanded]")]
+		.map((b) => b.textContent)
+		.filter((name) => /\d$/.test(name ?? ""));
+	expect(groups).toEqual([`${projects}1`, `${tasks}1`, "Dateien2", "Notizen1"]);
+	const files = tree.getByRole("button", { name: "Dateien 2" });
+	await expect.element(files).toHaveAttribute("aria-expanded", "false");
+	await files.click();
+	await expect.poll(titles).toEqual(["Work", "Offer.pdf", "Report.pdf"]);
+	// one by one again
+	await groupByType();
+	await expect.element(files).not.toBeInTheDocument();
 	await expect
 		.poll(titles)
 		.toEqual(["Work", "Rollout", "Ask the customer", "Offer.pdf", "Report.pdf", "Status"]);
-	// one by one again
-	await setMode("Dateien", "Einzeln zeigen");
-	await expect.element(group).not.toBeInTheDocument();
 });
 
 test("hidden tasks leave the tree, and the row of Types says so", async () => {
-	const { repo, titles, typeRow, setMode, openTypes } = await setup();
+	const { repo, titles, typeRow, hide, openTypes } = await setup();
 	await openTypes();
 	const tasks = repo.index().typePlural(SYS.task);
-	await setMode(tasks, "Ausblenden");
+	await hide(tasks);
 	await expect.poll(titles).toEqual(["Work", "Rollout", "Offer.pdf", "Report.pdf", "Status"]);
 	await expect.element(typeRow(tasks).getByLabelText("Im Baum ausgeblendet")).toBeVisible();
 	expect(repo.get(SYS.task)!.schema!.tree).toBe("hide");

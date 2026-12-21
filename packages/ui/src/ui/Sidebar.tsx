@@ -14,9 +14,11 @@ import {
 } from "@orbis/core/model";
 import {
 	FILES,
+	NOTES,
 	sidebarGroups,
 	sidebarRoots,
 	type TreeGroup,
+	treeGrouped,
 	treeGroupOf,
 	treeModeOf,
 	typeRows,
@@ -64,6 +66,7 @@ import { shortcut } from "../lib/platform";
 import { cn, moveInArray } from "../lib/utils";
 import { DeleteDialog, deleteOrAsk } from "../views/ItemPage";
 import { DownloadFilesItem } from "./DownloadFiles";
+import { NOTE_ICON } from "./icons";
 import { ItemIcon, TypeGlyph } from "./item-look";
 import { Button, IconButton, Kbd, MenuItem, MoreMenu, REVEAL, useContextMenu } from "./primitives";
 import { moveTo, NewSpaceDialog, SpaceScope, SpaceSelector } from "./Spaces";
@@ -392,6 +395,7 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 		notify(t("types.restored", { count: changed.length }));
 	};
 	const ready = !!repo.get(SETTINGS_ID);
+	const grouped = treeGrouped(ix);
 	const row = cn(
 		"flex items-center gap-2 rounded-lg pr-2",
 		touch ? "py-2 text-[15px]" : "py-1 text-sm",
@@ -539,7 +543,7 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 				<div className={cn(!touch && "px-2")}>
 					<PinnedTree here={here} touch={touch} />
 					{/* a label over the types, not a row like the pinned: smaller, no hover; its "…" makes
-              a new type or brings the default ones back */}
+              a new type, brings the default ones back or groups the tree by type */}
 					{/* biome-ignore lint/a11y/noStaticElementInteractions: right-click opens the menu that the "…" button beside it opens too */}
 					<div
 						className="group/types mt-2 flex items-center pr-1"
@@ -592,6 +596,18 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 									>
 										{t("types.restore")}
 									</MenuItem>
+									<MenuItem
+										active={grouped}
+										icon={<ListCollapse size={14} />}
+										onClick={() => {
+											close();
+											repo.change(SETTINGS_ID, (d) =>
+												setSettings(d, { treeGroups: grouped ? null : true }),
+											);
+										}}
+									>
+										{t("tree.group")}
+									</MenuItem>
 								</>
 							)}
 						</MoreMenu>
@@ -613,16 +629,15 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 	const activeId = here && route.parts[0] === "i" ? route.parts[1] : undefined;
 	const chain = activeId ? [...ix.homePath(activeId), activeId] : [];
 	const root = chain.findIndex((id) => !!ix.get(id)?.pinned);
-	// the collected groups on the way to the open page
+	// the group rows on the way to the open page ("Group by type")
 	const groups =
-		root < 0
+		root < 0 || !treeGrouped(ix)
 			? []
-			: chain.slice(root + 1).flatMap((id, i) => {
-					const group = treeGroupOf(ix.get(id)!, ix);
-					return treeModeOf(group, ix) === "collect" ? [groupKey(chain[root + i]!, group)] : [];
-				});
-	// unfolds when the open page changes, or a group on the way to it becomes collected, with the
-	// tree as it is then
+			: chain
+					.slice(root + 1)
+					.map((id, i) => groupKey(chain[root + i]!, treeGroupOf(ix.get(id)!, ix)));
+	// unfolds when the open page changes, or the tree gets grouped by type, with the tree as it is
+	// then
 	const unfold = useEffectEvent((collected: string) => {
 		if (root < 0) return;
 		const keys = [
@@ -762,9 +777,8 @@ function TypeNav({ touch, here }: { touch?: boolean; here: boolean }) {
 
 /**
  * A type (or the files) under a workspace: dragged to reorder; a type's gear opens "Edit type" in
- * one click. Its menu ("…" or a right click) sets how its entries show in the tree: one row each,
- * collected in one row, or hidden; a row that is not one by one says so with an icon. The link
- * covers the whole row (::after), only the buttons lie above it.
+ * one click. Its menu ("…" or a right click) hides its entries in the tree; a hidden type says so
+ * with an icon. The link covers the whole row (::after), only the buttons lie above it.
  */
 function TypeRow({
 	row: r,
@@ -790,12 +804,7 @@ function TypeRow({
 	const space = useSpaceId()!;
 	const menu = useContextMenu();
 	const isType = r.id !== FILES;
-	const modes: { mode: TreeMode | undefined; label: string }[] = [
-		{ mode: undefined, label: t("tree.mode.each") },
-		{ mode: "collect", label: t("tree.mode.collect") },
-		{ mode: "hide", label: t("tree.mode.hide") },
-	];
-	const ModeIcon = mode === "collect" ? ListCollapse : mode === "hide" ? EyeOff : null;
+	const hidden = mode === "hide";
 	return (
 		// biome-ignore lint/a11y/noStaticElementInteractions: dragging and the right-click menu; the "…" button carries the menu for keys
 		<div
@@ -827,15 +836,12 @@ function TypeRow({
 			>
 				{r.label}
 			</a>
-			{ModeIcon && (
+			{hidden && (
 				<span
 					className="pointer-events-none shrink-0 text-muted-foreground"
-					title={t(mode === "collect" ? "tree.collected" : "tree.hidden")}
+					title={t("tree.hidden")}
 				>
-					<ModeIcon
-						aria-label={t(mode === "collect" ? "tree.collected" : "tree.hidden")}
-						size={13}
-					/>
+					<EyeOff aria-label={t("tree.hidden")} size={13} />
 				</span>
 			)}
 			{!touch && isType && (
@@ -858,23 +864,16 @@ function TypeRow({
 					tabIndex={-1}
 				>
 					{(close) => (
-						<>
-							<div className="px-2.5 pb-1 pt-1.5 text-xs text-muted-foreground">
-								{t("tree.mode.title")}
-							</div>
-							{modes.map((m) => (
-								<MenuItem
-									active={m.mode === mode}
-									key={m.label}
-									onClick={() => {
-										close();
-										setMode(m.mode);
-									}}
-								>
-									{m.label}
-								</MenuItem>
-							))}
-						</>
+						<MenuItem
+							active={hidden}
+							icon={<EyeOff size={14} />}
+							onClick={() => {
+								close();
+								setMode(hidden ? undefined : "hide");
+							}}
+						>
+							{t("tree.hide")}
+						</MenuItem>
 					)}
 				</MoreMenu>
 			)}
@@ -1161,8 +1160,8 @@ function TreeNode({
 			)}
 			{isOpen &&
 				groups.map((g, i) => (
-					// a little room between the groups
-					<div className={cn(i > 0 && "mt-1")} key={g.key}>
+					// a little room between the groups (group rows stand apart anyway)
+					<div className={cn(i > 0 && !g.collect && "mt-1")} key={g.key}>
 						{g.collect ? (
 							<GroupRow
 								activeId={activeId}
@@ -1201,9 +1200,9 @@ function TreeNode({
 const groupKey = (parent: string, group: string) => `${parent}>@${group}`;
 
 /**
- * The entries of one type (or the files) below a place, collected in one row with their number,
- * as set in "Types". It opens into them like any row and starts closed; it is no page of its own,
- * and nothing is dropped on it.
+ * The entries of one type (or the files, or the notes without a type) below a place, collected in
+ * one row with their number ("Group by type"). It opens into them like any row and starts closed;
+ * it is no page of its own, and nothing is dropped on it.
  */
 function GroupRow({
 	group,
@@ -1252,11 +1251,21 @@ function GroupRow({
 				</span>
 				{group.key === FILES ? (
 					<Paperclip className="shrink-0" size={rowIconSize(touch)} />
+				) : group.key === NOTES ? (
+					<NOTE_ICON
+						className="shrink-0"
+						size={rowIconSize(touch)}
+						style={{ color: "var(--t-note)" }}
+					/>
 				) : (
 					<TypeGlyph schema={schema} size={rowIconSize(touch)} />
 				)}
 				<span className="min-w-0 flex-1 truncate">
-					{group.key === FILES ? t("nav.files") : ix.typePlural(group.key)}
+					{group.key === FILES
+						? t("nav.files")
+						: group.key === NOTES
+							? t("below.untyped")
+							: ix.typePlural(group.key)}
 				</span>
 				<span className="shrink-0 pr-1 text-xs tabular-nums">{group.items.length}</span>
 			</Button>

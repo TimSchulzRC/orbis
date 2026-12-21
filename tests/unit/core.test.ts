@@ -222,11 +222,10 @@ describe("inbox and sidebar", () => {
 		m.change(SETTINGS_ID, (d) => setSettings(d, { filesPos: "A" }));
 		m.change(SYS.task, (d) => setSchemaField(d, "pos", "B"));
 		expect(shape().map((g) => g[0])).toEqual(["files", SYS.task, SYS.project, "notes"]);
-		// files collected in one row, tasks hidden; the open page (and the way to it) stays
-		m.change(SETTINGS_ID, (d) => setSettings(d, { filesTree: "collect" }));
+		// tasks hidden; the open page (and the way to it) stays
 		m.change(SYS.task, (d) => setSchemaField(d, "tree", "hide"));
 		expect(shape()).toEqual([
-			["files", true, "Offer.pdf"],
+			["files", false, "Offer.pdf"],
 			[SYS.project, false, "Rollout"],
 			["notes", false, "Status"],
 		]);
@@ -238,6 +237,10 @@ describe("inbox and sidebar", () => {
 			[SYS.project, 1],
 			["notes", 1],
 		]);
+		// grouped by type: every group one row, the notes too
+		m.change(SETTINGS_ID, (d) => setSettings(d, { treeGroups: true }));
+		expect(shape().map((g) => g[1])).toEqual([true, true, true]);
+		m.change(SETTINGS_ID, (d) => setSettings(d, { treeGroups: null }));
 		// the setting lives on the type: renamed, it stays; deleted, its entries are notes without a type
 		m.change(SYS.task, (d) => setSchemaField(d, "name", "To-do"));
 		expect(shape().map((g) => g[0])).not.toContain(SYS.task);

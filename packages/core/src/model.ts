@@ -122,19 +122,15 @@ export interface Capabilities {
 	template?: { body?: string; values?: Record<string, Value> };
 }
 
-/**
- * How the entries of a type (or the files) show below a place in the sidebar tree: collected in
- * one row that opens into them, or not at all. Unset: one row each.
- */
-export type TreeMode = "collect" | "hide";
-const treeMode = (v: unknown): TreeMode | undefined =>
-	v === "collect" || v === "hide" ? v : undefined;
+/** How the entries of a type (or the files) show below a place in the sidebar tree: not at all. Unset: shown. */
+export type TreeMode = "hide";
+const treeMode = (v: unknown): TreeMode | undefined => (v === "hide" ? v : undefined);
 
 export interface TypeSchema {
 	name: string;
 	plural?: string; // the list name ("Books"); unset: guessed by typePlural
 	pos?: string; // order among the types in the sidebar; unset: at the end
-	tree?: TreeMode; // how its entries show in the sidebar tree; unset: one row each
+	tree?: TreeMode; // its entries hidden in the sidebar tree; unset: shown
 	views?: ViewTab[]; // unset: the default views
 	icon: string;
 	color: string;
@@ -233,7 +229,8 @@ export interface SettingsRecord {
 	captureTypes: string[]; // pinned types in the capture type picker
 	inbox?: Cond; // what lands in the inbox; unset: the default
 	filesPos?: string; // where "Files" stands among the types in the sidebar
-	filesTree?: TreeMode; // how files show in the sidebar tree; unset: one row each
+	filesTree?: TreeMode; // files hidden in the sidebar tree; unset: shown
+	treeGroups?: boolean; // the sidebar tree collects the entries of each type below a place in one row
 	/** The inbox panel's own tabs beside "Inbox", each a view of its own filter: the settings doc's `tabs` (setTab). */
 	inboxTabs: ViewTab[];
 }
@@ -490,6 +487,7 @@ export function readItem(id: string, doc: Y.Doc): Item | null {
 			inbox: s.inbox ?? undefined,
 			filesPos: s.filesPos ?? undefined,
 			filesTree: treeMode(s.filesTree),
+			treeGroups: s.treeGroups === true || undefined,
 			inboxTabs: readTabs(doc),
 		};
 	}
