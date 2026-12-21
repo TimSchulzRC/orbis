@@ -22,6 +22,8 @@ export const KEYS = {
 	sidebarTree: "orbis.sidebar.tree",
 	sidebarWidth: "orbis.sidebar.width",
 	sidebarOpen: "orbis.sidebar.open",
+	/** false: the sidebar draws no lines along an open row's entries */
+	sidebarLines: "orbis.sidebar.lines",
 	/** the inbox's "Sorted" with each entry's undo, until cleared */
 	inboxSorted: "orbis.inbox.sorted",
 	/** which entries the inbox lists: all, or only the to-dos */

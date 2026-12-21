@@ -29,6 +29,7 @@ import {
 	ListPlus,
 	type LucideIcon,
 	Mic,
+	Palette,
 	Plus,
 	RefreshCw,
 	RotateCcw,
@@ -89,6 +90,7 @@ import { Checkbox } from "../components/ui/checkbox";
 import { DialogContent, Dialog as DialogRoot, DialogTitle } from "../components/ui/dialog";
 import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
+import { Switch } from "../components/ui/switch";
 import { navigate, useOnChange, useRepo } from "../hooks";
 import { setLang, useT } from "../i18n";
 import { cn, toggled } from "../lib/utils";
@@ -126,6 +128,7 @@ import {
 	showSection,
 	useSettingsOpen,
 } from "../ui/settings-open";
+import { setTreeLines, useTreeLines } from "../ui/tree-lines";
 import { ConnectServer, SignIn } from "./Account";
 import { DictationGroup, DictationHistoryGroup, DictionaryGroup } from "./DictationSettings";
 
@@ -1103,7 +1106,7 @@ export function SettingsHost() {
 }
 
 const APP_ICONS: Record<AppSection, LucideIcon> = {
-	general: SlidersHorizontal,
+	appearance: Palette,
 	files: HardDrive,
 	account: UserRound,
 	workspaces: Layers,
@@ -1320,6 +1323,7 @@ function SettingsDialog({
 function AppSettings({ section, account }: { section: AppSection; account?: string }) {
 	const { t, lang } = useT();
 	const theme = useTheme();
+	const treeLines = useTreeLines();
 	if (section === "dictation") return <DictationGroup />;
 	if (section === "dictionary") return <DictionaryGroup />;
 	if (section === "history") return <DictationHistoryGroup />;
@@ -1328,7 +1332,7 @@ function AppSettings({ section, account }: { section: AppSection; account?: stri
 	if (section === "workspaces") return <WorkspacesGroup />;
 	return (
 		<div className="space-y-7">
-			<SettingsGroup title={t("settings.general")}>
+			<SettingsGroup title={t("settings.section.appearance")}>
 				<SettingRow
 					control={
 						<Seg
@@ -1355,6 +1359,17 @@ function AppSettings({ section, account }: { section: AppSection; account?: stri
 					}
 					hint={t("settings.themeHint")}
 					title={t("settings.theme")}
+				/>
+				<SettingRow
+					control={
+						<Switch
+							aria-label={t("settings.treeLines")}
+							checked={treeLines}
+							onCheckedChange={(on) => setTreeLines(on === true)}
+						/>
+					}
+					hint={t("settings.treeLinesHint")}
+					title={t("settings.treeLines")}
 				/>
 			</SettingsGroup>
 			<Version />
