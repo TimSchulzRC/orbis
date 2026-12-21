@@ -192,6 +192,7 @@ export function Below({ item }: { item: Item }) {
 						<ProgressCount
 							className="shrink-0 text-xs text-muted-foreground"
 							done={progress.done}
+							numbers={progress.numbers}
 							total={progress.total}
 						/>
 					)}

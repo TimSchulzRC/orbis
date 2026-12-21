@@ -4,13 +4,20 @@ import { tr, useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { EmptyDash } from "./item-look";
 
+/** The hover text: "2 of 9 done, on every level below", or "120 of 300" for a progress from numbers. */
+export function progressTitle(done: number, total: number, numbers?: boolean): string {
+	return tr(numbers ? "progress.titleNumbers" : "progress.title", { done, total });
+}
+
 export function Progress({
 	done,
 	total,
+	numbers,
 	className,
 }: {
 	done: number;
 	total: number;
+	numbers?: boolean;
 	className?: string;
 }) {
 	const pct = total ? Math.round((done / total) * 100) : 0;
@@ -22,27 +29,31 @@ export function Progress({
 				"h-1.5 bg-secondary [&_[data-slot=progress-indicator]]:bg-[var(--ok)]",
 				className,
 			)}
-			title={tr("progress.title", { done, total })}
+			title={progressTitle(done, total, numbers)}
 			value={pct}
 		/>
 	);
 }
 
+/** "2/7"; a progress from numbers reads as its share ("40 %"), since "120/300" says pages, not how far. */
 export function ProgressCount({
 	done,
 	total,
+	numbers,
 	className,
 }: {
 	done: number;
 	total: number;
+	numbers?: boolean;
 	className?: string;
 }) {
+	const { lang } = useT();
 	return (
 		<span
 			className={cn("tabular-nums", className)}
-			title={total ? tr("progress.title", { done, total }) : undefined}
+			title={total ? progressTitle(done, total, numbers) : undefined}
 		>
-			{total ? `${done}/${total}` : "–"}
+			{!total ? "–" : numbers ? fmtPercent(lang, done / total) : `${done}/${total}`}
 		</span>
 	);
 }
@@ -51,11 +62,13 @@ export function ProgressCount({
 export function PercentBar({
 	done,
 	total,
+	numbers,
 	inline,
 	barClass,
 }: {
 	done: number;
 	total: number;
+	numbers?: boolean;
 	inline?: boolean;
 	barClass?: string;
 }) {
@@ -86,7 +99,7 @@ export function PercentBar({
 			</span>
 		);
 	return (
-		<span className="flex w-full items-center gap-2" title={t("progress.title", { done, total })}>
+		<span className="flex w-full items-center gap-2" title={progressTitle(done, total, numbers)}>
 			<span className="w-11 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
 				{fmtPercent(lang, share)}
 			</span>

@@ -6,6 +6,7 @@ import type { Index } from "./graph";
 import type { T } from "./i18n";
 import {
 	type Capabilities,
+	type ComputedDef,
 	type Item,
 	metaMap,
 	type OptionDef,
@@ -188,7 +189,7 @@ export function hasUpdates(schema?: TypeSchema): boolean {
 	return caps(schema).updates === true;
 }
 
-/** The type's progress: its first computed property "Fortschritt" (share of done descendants). */
+/** The type's progress: its first computed property "Fortschritt" (share of done descendants, or of two numbers). */
 export function progressProp(schema?: TypeSchema): PropDef | undefined {
 	return schema?.properties.find(isProgressProp);
 }
@@ -202,10 +203,20 @@ export function isAboveProp(p: PropDef | undefined): p is PropDef & { above: str
 	return p?.kind === "relation" && !!p.above;
 }
 
+/** A progress read from two number properties of the entry (ComputedDef.value and total), not from the entries below. */
+export function fromNumbers(c: Pick<ComputedDef, "fn" | "value" | "total"> | undefined): boolean {
+	return !!c && c.fn !== "count" && (c.value !== undefined || c.total !== undefined);
+}
+
 /** What the progress counts: the bar in the page's head, `progress` in queries, a project's next task. */
-export function progressSpec(schema?: TypeSchema): { of?: string } | undefined {
+export function progressSpec(
+	schema?: TypeSchema,
+): { of?: string; value?: string; total?: string } | undefined {
 	const p = progressProp(schema);
-	return p ? { of: p.computed?.of } : undefined;
+	if (!p) return undefined;
+	return fromNumbers(p.computed)
+		? { value: p.computed?.value ?? "", total: p.computed?.total ?? "" }
+		: { of: p.computed?.of };
 }
 
 export function template(
@@ -228,11 +239,11 @@ export function initialProps(schema?: TypeSchema): Record<string, Value> {
 export function hasValue(
 	item: Item,
 	p: PropDef,
-	ix: Pick<Index, "relValues" | "progress">,
+	ix: Pick<Index, "relValues" | "progressFor">,
 ): boolean {
 	if (p.kind === "relation") return ix.relValues(item, p).length > 0;
 	if (p.kind === "computed")
-		return p.computed?.fn === "count" || ix.progress(item.id, p.computed?.of).total > 0;
+		return p.computed?.fn === "count" || ix.progressFor(item, p.computed).total > 0;
 	const v = item.props[p.id];
 	return v !== undefined && v !== null && v !== "" && !(Array.isArray(v) && !v.length);
 }
@@ -241,7 +252,7 @@ export function hasValue(
 export function visibleProps(
 	item: Item,
 	schema: TypeSchema,
-	ix: Pick<Index, "relValues" | "progress">,
+	ix: Pick<Index, "relValues" | "progressFor">,
 ): PropDef[] {
 	return schema.properties.filter((p) => p.kind !== "computed" || hasValue(item, p, ix));
 }

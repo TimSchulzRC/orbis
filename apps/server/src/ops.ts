@@ -20,6 +20,7 @@ import {
 import {
 	addParent,
 	appendUpdate,
+	type ComputedDef,
 	displayTitle,
 	fileTypeOf,
 	type Item,
@@ -100,6 +101,7 @@ import {
 	doneAt,
 	dueOf,
 	firstOfGroup,
+	fromNumbers,
 	hasUpdates,
 	initialProps,
 	isAboveProp,
@@ -526,10 +528,19 @@ export class Ops {
 						: side(mirrorsOf(ix, type, p.id)[0]),
 			blocks: p.blocks || undefined,
 			range: p.range || undefined,
-			computed: p.computed
-				? `${p.computed.fn}${p.computed.of ? ` of ${this.store.index().typeName(p.computed.of)}` : ""}`
-				: undefined,
+			computed: p.computed ? this.computedInfo(p.computed, type) : undefined,
 		};
+	}
+
+	/** "progress", "progress of Task", "count of Task" or "progress: Current page of Pages". */
+	computedInfo(c: ComputedDef, type: string): string {
+		const ix = this.store.index();
+		if (fromNumbers(c)) {
+			const name = (id?: string) =>
+				ix.types.get(type)?.schema.properties.find((p) => p.id === id)?.name ?? "(none)";
+			return `progress: ${name(c.value)} of ${name(c.total)}`;
+		}
+		return `${c.fn}${c.of ? ` of ${ix.typeName(c.of)}` : ""}`;
 	}
 
 	propValues(i: Item): Record<string, unknown> {
@@ -545,7 +556,7 @@ export class Ops {
 				const pr =
 					p.computed?.fn === "count"
 						? ix.countDescendants(i.id, p.computed.of)
-						: ix.progress(i.id, p.computed?.of);
+						: ix.progressFor(i, p.computed);
 				out[p.name] = typeof pr === "number" ? pr : `${pr.done}/${pr.total}`;
 			} else if (v !== undefined) {
 				out[p.name] = p.options ? optionNames(p, v).join(", ") : v;
@@ -591,7 +602,7 @@ export class Ops {
 		const done = doneAt(i, schema);
 		if (done) parts.push(`done ${dateOf(done)}`);
 		const pr = ix.progressOf(i);
-		if (pr?.total) parts.push(`${pr.done}/${pr.total} done`);
+		if (pr?.total) parts.push(`${pr.done}/${pr.total}${pr.numbers ? "" : " done"}`);
 		const path = base ? ix.relPath(base, i.id) : ix.homePath(i.id);
 		if (path?.length) parts.push(ix.pathText(path));
 		const b = ix.blockers(i);
@@ -731,7 +742,7 @@ export class Ops {
 		if (Object.keys(i.extra).length)
 			out.free_properties = Object.fromEntries(Object.entries(i.extra).map(([k, v]) => [k, v.v]));
 		const pr = ix.progressOf(i);
-		if (pr) out.progress = `${pr.done}/${pr.total} done`;
+		if (pr) out.progress = `${pr.done}/${pr.total}${pr.numbers ? "" : " done"}`;
 		const done = doneAt(i, ix.schemaOf(i));
 		if (done) out.done = dateOf(done);
 		const b = ix.blockers(i);
@@ -1865,6 +1876,29 @@ export class Ops {
 		return this.typeInfo(this.store.index().types.get(id)!);
 	}
 
+	/**
+	 * "progress", "progress:Type", "count:Type", or "progress:Current page/Pages": `value` of `total`,
+	 * two number properties of the entry (`numbers`: the type's, by name).
+	 */
+	toComputed(text: string, numbers: { id: string; name: string }[]): ComputedDef {
+		const [head, arg] = [text.split(":")[0]!.trim(), text.split(":").slice(1).join(":").trim()];
+		const fn = head.toLowerCase().startsWith("count") ? "count" : "progress";
+		if (!arg) return { fn };
+		if (fn === "progress" && arg.includes("/")) {
+			const num = (name: string) => {
+				const p = numbers.find((x) => titleKey(x.name) === titleKey(name.trim()));
+				if (!p)
+					throw new OpError(
+						`"${name.trim()}" is no number property of this type (${numbers.map((x) => x.name).join(", ") || "it has none"}).`,
+					);
+				return p.id;
+			};
+			const [value, total] = arg.split("/");
+			return { fn, value: num(value!), total: num(total!) };
+		}
+		return { fn, of: this.resolveType(arg).id };
+	}
+
 	deletePreview(ref: string) {
 		const t = this.resolveType(ref);
 		const u = typeUsage(this.store.index(), t.id);
@@ -1887,6 +1921,17 @@ export class Ops {
 			if (!p) throw new OpError(`Type ${s.name} has no property "${name}".`);
 			return p;
 		};
+		const added = (input.add_properties ?? []).map((p) => ({ id: shortId("p"), input: p }));
+		// what a progress from numbers can name: the type's number properties, also ones added now
+		const numbers = [
+			...s.properties
+				.filter((p) => p.kind === "number")
+				.map((p) => {
+					const ch = input.change_properties?.find((c) => find(c.property).id === p.id);
+					return { id: p.id, name: ch?.name ?? p.name, kind: ch?.kind ?? p.kind };
+				}),
+			...added.map((a) => ({ id: a.id, name: a.input.name ?? "", kind: a.input.kind })),
+		].filter((p) => p.kind === "number");
 		// a type has one status
 		let status = statusProp(s);
 		const toDef = (p: PropInput, cur?: PropDef): Patch<Omit<PropDef, "id">> => {
@@ -1917,13 +1962,7 @@ export class Ops {
 					throw new OpError(`Default "${p.default}" is not an option of "${p.name ?? cur?.name}".`);
 			}
 			let computed = cur?.computed;
-			if (p.computed)
-				computed = {
-					fn: p.computed.startsWith("count") ? "count" : "progress",
-					of: p.computed.includes(":")
-						? this.resolveType(p.computed.split(":")[1]!.trim()).id
-						: undefined,
-				};
+			if (p.computed) computed = this.toComputed(p.computed, numbers);
 			const above =
 				p.above === undefined ? undefined : p.above ? this.resolveType(p.above).id : null;
 			const out = {
@@ -1974,7 +2013,7 @@ export class Ops {
 				if (s.properties.some((x) => titleKey(x.name) === titleKey(p.name!)))
 					throw new OpError(`Property "${p.name}" exists already; use change_properties.`);
 				last = keyBetween(last, null);
-				const id = shortId("p");
+				const id = added.find((a) => a.input === p)!.id;
 				upsertProp(doc, id, { ...toDef(p), sort: last });
 				if (p.other_side !== undefined) sides.push({ id, input: p });
 			}

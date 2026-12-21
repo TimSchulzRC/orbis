@@ -171,14 +171,18 @@ export function TableCell({ item, col, ctx }: { item: Item; col: string; ctx: Ev
 	}
 	if (col === "progress") {
 		const progress = ix.progressOf(item);
-		return progress ? <PercentBar done={progress.done} total={progress.total} /> : <EmptyDash />;
+		return progress ? (
+			<PercentBar done={progress.done} numbers={progress.numbers} total={progress.total} />
+		) : (
+			<EmptyDash />
+		);
 	}
 	const hit = fieldOf(item, col, ix);
 	const prop = hit?.prop;
 	const own = prop && !hit.inverse && ix.schemaOf(item)?.properties.some((x) => x.id === prop.id);
 	if (prop?.kind === "computed" && prop.computed?.fn !== "count") {
-		const progress = ix.progress(item.id, prop.computed?.of);
-		return <PercentBar done={progress.done} total={progress.total} />;
+		const progress = ix.progressFor(item, prop.computed);
+		return <PercentBar done={progress.done} numbers={progress.numbers} total={progress.total} />;
 	}
 	if (!own || !prop) return <CellValue ctx={ctx} item={item} name={col} />;
 	switch (prop.kind) {

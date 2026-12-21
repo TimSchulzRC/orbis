@@ -520,7 +520,7 @@ export function fieldOf(item: Item, name: string, ix: Index): FieldHit | undefin
 			return p ? { kind: "item", value: p } : undefined;
 		}
 		case "progress": {
-			// share of done descendants that have a status
+			// the share of the type's first progress: done entries below, or a number of another
 			const pr = ix.progressOf(item);
 			return pr?.total ? { kind: "number", value: percent(pr) } : undefined;
 		}
@@ -552,10 +552,10 @@ export function fieldOf(item: Item, name: string, ix: Index): FieldHit | undefin
 	return inverseRelationHit(item, key, ix);
 }
 
-/** "count": the number of descendants; otherwise the percentage done, undefined when none has a status. */
+/** "count": the number of descendants; otherwise the percentage done, undefined when there is nothing to count. */
 function computedValue(item: Item, c: ComputedDef | undefined, ix: Index): number | undefined {
 	if (c?.fn === "count") return ix.countDescendants(item.id, c.of);
-	const pr = ix.progress(item.id, c?.of);
+	const pr = ix.progressFor(item, c);
 	return pr.total ? percent(pr) : undefined;
 }
 

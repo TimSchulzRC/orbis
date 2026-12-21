@@ -205,13 +205,19 @@ export function PropertyField({
 						{ix.countDescendants(item.id, computed.of)}
 					</span>
 				);
-			const progress = ix.progress(item.id, computed?.of);
+			const progress = ix.progressFor(item, computed);
 			return progress.total ? (
 				<span className="flex w-full max-w-64 items-center gap-2">
-					<Progress className="flex-1" done={progress.done} total={progress.total} />
+					<Progress
+						className="flex-1"
+						done={progress.done}
+						numbers={progress.numbers}
+						total={progress.total}
+					/>
 					<ProgressCount
 						className="text-xs text-muted-foreground"
 						done={progress.done}
+						numbers={progress.numbers}
 						total={progress.total}
 					/>
 				</span>

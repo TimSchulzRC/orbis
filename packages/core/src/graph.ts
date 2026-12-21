@@ -3,10 +3,12 @@
 
 import { sameTypeName } from "./input";
 import {
+	type ComputedDef,
 	type Item,
 	isContent,
 	looksLikeFileName,
 	META_TYPE,
+	type Progress,
 	type PropDef,
 	parseWikiLinks,
 	SETTINGS_ID,
@@ -501,9 +503,27 @@ export class Index {
 		return { done, total };
 	}
 
-	progressOf(item: Item): { done: number; total: number } | undefined {
+	/**
+	 * A computed progress of the item: `value` of `total` from its own number properties when the
+	 * definition names them (pages read of pages), else the done entries below (`progress`).
+	 */
+	progressFor(item: Item, c: Pick<ComputedDef, "of" | "value" | "total"> | undefined): Progress {
+		if (c?.value === undefined && c?.total === undefined) return this.progress(item.id, c?.of);
+		const live = this.schemaOf(item)?.properties ?? [];
+		const num = (id: string) => {
+			const v = item.props[id];
+			return live.some((p) => p.id === id && p.kind === "number") && typeof v === "number"
+				? v
+				: undefined;
+		};
+		const total = num(c.total ?? "") ?? 0;
+		if (total <= 0) return { done: 0, total: 0, numbers: true };
+		return { done: Math.min(Math.max(num(c.value ?? "") ?? 0, 0), total), total, numbers: true };
+	}
+
+	progressOf(item: Item): Progress | undefined {
 		const spec = progressSpec(this.schemaOf(item));
-		return spec ? this.progress(item.id, spec.of) : undefined;
+		return spec ? this.progressFor(item, spec) : undefined;
 	}
 
 	/**

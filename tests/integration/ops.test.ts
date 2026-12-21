@@ -609,3 +609,48 @@ test("the agent sees the inbox rule and a type's list name", () => {
 	ops.updateType("Karte", { plural: "Slips" }, A);
 	expect(ops.schema().types.find((x) => x.name === "Karte")!.list).toBe("Slips");
 });
+
+test("a reading list: progress from two numbers of the entry, the page read of the pages", () => {
+	ops.defineType(
+		{
+			name: "Book",
+			properties: [
+				{
+					name: "Reading",
+					kind: "status",
+					options: ["Later (todo)", "Now (active)", "Read (done)"],
+				},
+				{ name: "Pages", kind: "number" },
+				{ name: "Page", kind: "number" },
+				{ name: "Progress", kind: "computed", computed: "progress:Page/Pages" },
+			],
+		},
+		A,
+	);
+	const info = ops.schema().types.find((x) => x.name === "Book")!;
+	expect(info.properties.find((p) => p.name === "Progress")?.computed).toBe(
+		"progress: Page of Pages",
+	);
+	const b = ops.create(
+		{ title: "Middlemarch", type: "Book", properties: { Reading: "Now", Pages: 300, Page: 120 } },
+		A,
+	);
+	// entries below with a status don't count for it
+	ops.create({ title: "Chapter notes", type: "Task", parents: ["Middlemarch"] }, A);
+	expect(ops.get(b.id).progress).toBe("120/300");
+	expect(props(b.id).Progress).toBe("120/300");
+	expect(ops.query("type:Book Progress>39").items.map((i) => i.title)).toEqual(["Middlemarch"]);
+	expect(ops.query("type:Book Progress>40").items).toEqual([]);
+	// past the last page it is full; without the pages there is nothing to show
+	ops.update(b.id, { properties: { Page: 350 } }, A);
+	expect(ops.get(b.id).progress).toBe("300/300");
+	const c = ops.create({ title: "Unopened", type: "Book", properties: { Page: 10 } }, A);
+	expect(ops.get(c.id).progress).toBe("0/0");
+	expect(() =>
+		ops.updateType(
+			"Book",
+			{ change_properties: [{ property: "Progress", computed: "progress:Page/Title" }] },
+			A,
+		),
+	).toThrow(/"Title" is no number property/);
+});

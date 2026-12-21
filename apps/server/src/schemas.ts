@@ -72,7 +72,12 @@ export const propInput = z.object({
 		),
 	symmetric: z.boolean().optional(),
 	range: z.boolean().optional(),
-	computed: z.string().optional().describe('"progress", "progress:Type" or "count:Type"'),
+	computed: z
+		.string()
+		.optional()
+		.describe(
+			'"progress", "progress:Type", "count:Type", or "progress:Value/Total" from two number properties of the entry itself (e.g. "progress:Current page/Pages")',
+		),
 	blocks: z
 		.boolean()
 		.optional()

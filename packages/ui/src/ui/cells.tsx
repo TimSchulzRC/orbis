@@ -31,11 +31,12 @@ export function CellValue({ item, name, ctx }: { item: Item; name: string; ctx: 
 	const hit = fieldOf(item, name, ctx.ix);
 	// computed progress reads as "2/7", like in rows and on the page (the query value stays a percentage)
 	if (hit?.prop?.kind === "computed" && hit.prop.computed?.fn !== "count") {
-		const progress = ctx.ix.progress(item.id, hit.prop.computed?.of);
+		const progress = ctx.ix.progressFor(item, hit.prop.computed);
 		return (
 			<ProgressCount
 				className={progress.total ? undefined : "text-muted-foreground"}
 				done={progress.done}
+				numbers={progress.numbers}
 				total={progress.total}
 			/>
 		);

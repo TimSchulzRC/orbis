@@ -266,7 +266,12 @@ function BoardCard({ item: i, cols, ctx }: { item: Item; cols: string[]; ctx: Ev
 				</span>
 			))}
 			{pr?.total ? (
-				<ProgressCount className="text-xs text-muted-foreground" done={pr.done} total={pr.total} />
+				<ProgressCount
+					className="text-xs text-muted-foreground"
+					done={pr.done}
+					numbers={pr.numbers}
+					total={pr.total}
+				/>
 			) : null}
 		</div>
 	);
@@ -282,14 +287,14 @@ function CardValue({ item, name, ctx }: { item: Item; name: string; ctx: EvalCtx
 	const { t } = useT();
 	if (name === "progress") {
 		const pr = ctx.ix.progressOf(item);
-		return pr ? <PercentBar done={pr.done} total={pr.total} /> : null;
+		return pr ? <PercentBar done={pr.done} numbers={pr.numbers} total={pr.total} /> : null;
 	}
 	const hit = fieldOf(item, name, ctx.ix);
 	if (name === "subtasks")
 		return <span>{t("card.subtasks", { count: Number(hit?.value ?? 0) })}</span>;
 	if (hit?.prop?.kind === "computed" && hit.prop.computed?.fn !== "count") {
-		const pr = ctx.ix.progress(item.id, hit.prop.computed?.of);
-		return <PercentBar done={pr.done} total={pr.total} />;
+		const pr = ctx.ix.progressFor(item, hit.prop.computed);
+		return <PercentBar done={pr.done} numbers={pr.numbers} total={pr.total} />;
 	}
 	return <CellValue ctx={ctx} item={item} name={name} />;
 }

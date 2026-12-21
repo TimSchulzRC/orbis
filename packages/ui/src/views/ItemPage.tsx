@@ -354,9 +354,15 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 	);
 }
 
-/** "2 of 9 tasks done, all levels". */
+/** "2 of 9 tasks done, all levels", or "Current page: 120 of 300" for a progress from numbers. */
 function progressText(item: Item, ix: Index, done: number, total: number): string {
-	const of = progressSpec(ix.schemaOf(item))?.of;
+	const schema = ix.schemaOf(item);
+	const spec = progressSpec(schema);
+	if (spec?.value !== undefined) {
+		const name = schema?.properties.find((p) => p.id === spec.value)?.name ?? "";
+		return tr("progress.numbers", { done, total, name });
+	}
+	const of = spec?.of;
 	const name = of ? (ix.typeName(of) ?? "") : "";
 	return tr(of ? "progress.allLevelsOf" : "progress.allLevels", {
 		done,

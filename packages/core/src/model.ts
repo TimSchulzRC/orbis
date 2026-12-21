@@ -78,6 +78,20 @@ export interface OptionDef {
 export interface ComputedDef {
 	fn: "progress" | "count";
 	of?: string; // type filter
+	/**
+	 * progress only: read from two number properties of the entry itself (ids), `value` of `total`
+	 * (the page you are on of the book's pages) instead of the done entries below. Either one set
+	 * means this kind; "" is a number not picked yet (no value then).
+	 */
+	value?: string;
+	total?: string;
+}
+
+/** A progress: done entries of those with a status below, or `value` of `total` (`numbers`). */
+export interface Progress {
+	done: number;
+	total: number;
+	numbers?: true;
 }
 
 export interface PropDef {
