@@ -1,5 +1,5 @@
 // The accounts on this device and their workspaces ("spaces"). The app's own server (platform.ts)
-// has one account; the desktop app can connect further servers, one account each. Each workspace is
+// has one account; further servers can be connected, one account each. Each workspace is
 // its own replica with its own storage; one is open in the app, the others sync alongside. Kept in
 // localStorage so the app opens offline.
 
@@ -36,7 +36,7 @@ import { browserHost, type SpaceLink, storageNames } from "./browser";
 import { DeviceFiles, setFiles } from "./files";
 import { getLang } from "./i18n";
 import { moveInArray } from "./lib/utils";
-import { canConnect, desktop, homeUrl } from "./platform";
+import { desktop, homeUrl } from "./platform";
 import { setRepo } from "./repo";
 import { globalPage } from "./scope";
 import { KEYS } from "./ui/storage";
@@ -51,7 +51,7 @@ export interface Account {
 	lost?: boolean;
 }
 
-/** A further server's account (desktop app): its address (an origin) and the account. */
+/** A further server's account: its address (an origin) and the account. */
 export interface Remote {
 	url: string;
 	account: Account;
@@ -72,7 +72,7 @@ const read = <T>(k: string, def: T): T => {
 let account: Account | null = desktop
 	? { token: desktop.local.token, user: desktop.local.user }
 	: read(KEYS.account, null);
-let remotes: Remote[] = canConnect ? read(KEYS.servers, []) : [];
+let remotes: Remote[] = read(KEYS.servers, []);
 let spaces: Space[] = read<Space[]>(KEYS.spaces, []).filter(
 	(s) => !s.server || remotes.some((r) => r.url === s.server),
 );
@@ -132,7 +132,7 @@ export const activeUser = () => account?.user.id;
 export const activeSpace = () => spaces.find((s) => s.id === active);
 export const spaceById = (id: string) => spaces.find((s) => s.id === id);
 
-/** The workspaces on further server `url` (desktop app), in their order. */
+/** The workspaces on further server `url`, in their order. */
 export const spacesOn = (url: string) => spaces.filter((s) => s.server === url);
 
 // ---------- servers ----------
@@ -172,6 +172,21 @@ export function parseServer(input: string): { url: string; invite?: string } | n
 	} catch {
 		return null;
 	}
+}
+
+/**
+ * A page loaded over https may not call a server over plain http (mixed content): the browser
+ * blocks it before it leaves. Loopback addresses are the exception. The desktop app's pages are
+ * orbis://app and may.
+ */
+export function blockedHere(url: string): boolean {
+	if (desktop || location.protocol !== "https:") return false;
+	const { protocol, hostname } = new URL(url);
+	return (
+		protocol === "http:" &&
+		!/^(localhost|127(\.\d+){3}|\[::1\])$/.test(hostname) &&
+		!hostname.endsWith(".localhost")
+	);
 }
 
 // ---------- replicas ----------
@@ -387,7 +402,7 @@ function signupContext(invite: string | undefined, lang: string) {
 	document.cookie = `orbis_signup=${encodeURIComponent(JSON.stringify({ invite, lang }))}; path=/api/auth; max-age=1800; samesite=lax`;
 }
 
-/** Sign in with a password (on `server`: a further one, desktop app; `invite`: join it there too). */
+/** Sign in with a password (on `server`: a further one; `invite`: join it there too). */
 export async function signIn(email: string, password: string, server?: string, invite?: string) {
 	const res = await call<SignedIn>("/api/auth/sign-in/email", {
 		body: { email, password },
@@ -398,7 +413,7 @@ export async function signIn(email: string, password: string, server?: string, i
 }
 
 /**
- * On `server`: a further one (desktop app). Where email codes are on, the address is verified
+ * On `server`: a further one. Where email codes are on, the address is verified
  * first: without `code` a code is sent and the result is "verify"; then call again with the code.
  */
 export async function signUp(
@@ -456,7 +471,7 @@ export async function signInWithCode(
 }
 
 /**
- * Connect a further server (desktop app) with an account signed in there: its workspaces show
+ * Connect a further server with an account signed in there: its workspaces show
  * here too. An invite (from a pasted link) is joined.
  */
 async function adopt(url: string, res: SignedIn, invite?: string) {

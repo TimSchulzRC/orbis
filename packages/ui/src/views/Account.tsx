@@ -1,5 +1,5 @@
 // Before the app: signing in or creating an account on this server, joining by an invite link
-// (#/join/<code>). In the desktop app also connecting a further server (ConnectServer). Gate.tsx
+// (#/join/<code>). Also connecting a further server (ConnectServer). Gate.tsx
 // puts them in front of the app.
 
 import type { InviteInfo, ServerInfo } from "@orbis/core/api";
@@ -9,6 +9,7 @@ import {
 	ApiError,
 	answers,
 	baseOf,
+	blockedHere,
 	errorText,
 	invite,
 	joinInvite,
@@ -28,6 +29,7 @@ import {
 import { Input } from "../components/ui/input";
 import { navigate } from "../hooks";
 import { getLang, useT } from "../i18n";
+import { desktop } from "../platform";
 import { BrandLogo } from "../ui/BrandLogo";
 import { Button } from "../ui/primitives";
 
@@ -82,7 +84,7 @@ const canPasskey = () =>
 /**
  * `inviteCode`: a new account joins that workspace. `email`: re-confirming who is signed in (sign-in
  * only; `hasPassword` and `hasPasskey` then limit the offered ways to the ones this account has).
- * `server`: a further server (desktop app); code or password only, since passkeys and OAuth belong
+ * `server`: a further server; code or password only, since passkeys and OAuth belong
  * to that server's own page.
  */
 export function SignIn({
@@ -375,7 +377,7 @@ export function SignIn({
 }
 
 /**
- * Connect a further server (desktop app): its address (or an invite link of it) first, then
+ * Connect a further server: its address (or an invite link of it) first, then
  * signing in there. `onDone` gets its address.
  */
 export function ConnectServer({
@@ -442,21 +444,21 @@ export function ConnectServer({
 		const s = parseServer(text);
 		if (!s) return setError(t("server.invalid"));
 		if (s.url === baseOf()) return setError(t("server.ownServer"));
+		const server = serverName(s.url);
+		if (blockedHere(s.url)) return setError(t("server.notHttps", { server }));
 		setBusy(true);
 		// there, and does it let this app in? A server that answers but sends no CORS headers for it
-		// is older than the desktop app or does not list it (ORBIS_APP_ORIGINS): say so, not "offline"
+		// is older than this app or does not list its origin (ORBIS_APP_ORIGINS): say so, not "offline"
 		const ok = await serverInfo(s.url).then(
 			() => "ok" as const,
 			async () => ((await answers(s.url)) ? ("closed" as const) : ("gone" as const)),
 		);
 		setBusy(false);
 		if (ok === "ok") setTarget(s);
-		else
-			setError(
-				t(ok === "closed" ? "server.notForApp" : "server.unreachable", {
-					server: serverName(s.url),
-				}),
-			);
+		else if (ok === "gone") setError(t("server.unreachable", { server }));
+		// the desktop app is always let in (orbis://app); a web app only where its origin is listed
+		else if (desktop) setError(t("server.notForApp", { server }));
+		else setError(t("server.notForWeb", { server, origin: location.origin }));
 	}
 }
 

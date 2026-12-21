@@ -7,7 +7,15 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
-import { bootServer, firstAccount, mcpTool, post, ROOT, seedExamples } from "../support/server";
+import {
+	bootServer,
+	firstAccount,
+	get,
+	mcpTool,
+	post,
+	ROOT,
+	seedExamples,
+} from "../support/server";
 
 const failures: string[] = [];
 let checks = 0;
@@ -220,6 +228,7 @@ async function run() {
 			pages(browser, "seeded", seeded, desktop),
 			pages(browser, "seeded", seeded, phone),
 			sidebarOnTablet(browser, seeded),
+			furtherServer(browser, seeded),
 			pages(browser, "no types", typeless, desktop),
 			pages(browser, "no types", typeless, phone),
 			(async () => {
@@ -1025,6 +1034,81 @@ async function deleteAccountOnSettings(browser: import("playwright").Browser, se
 			throw new Error("workspace database remained on this device");
 	});
 	await context.close();
+}
+
+/**
+ * The web app connects a further server: one that does not list the app's origin says what to set
+ * there; one that does lets it sign in, and its workspace opens and syncs.
+ */
+async function furtherServer(browser: import("playwright").Browser, server: Server) {
+	const dirs = [
+		mkdtempSync(join(tmpdir(), "orbis-e2e-")),
+		mkdtempSync(join(tmpdir(), "orbis-e2e-")),
+	];
+	const origin = new URL(server.url).origin;
+	const open = await bootServer({ ORBIS_DATA: dirs[0]!, ORBIS_APP_ORIGINS: origin });
+	const closed = await bootServer({ ORBIS_DATA: dirs[1]! });
+	const label = "further server";
+	try {
+		const there = await firstAccount(open.url, false);
+		await post(open.url, "/api/workspaces", { name: "Team" }, there.token);
+		const context = await signedIn(browser, server, {
+			viewport: { width: 1440, height: 900 },
+			locale: "de-DE",
+		});
+		const page = await context.newPage();
+		// a server that does not let the app in fails its requests in the console: expected here
+		const errors: string[] = [];
+		page.on("pageerror", (e) => errors.push(`page error: ${e.message}`));
+		await check(page, label, "/#/settings/account", errors, async (p) => {
+			await p.getByRole("button", { name: "Mit Server verbinden" }).click();
+			const dialog = p.getByRole("dialog", { name: "Mit Server verbinden" });
+			await dialog.getByLabel("Adresse des Servers").fill(closed.url);
+			await dialog.getByRole("button", { name: "Weiter" }).click();
+			const refused = await dialog
+				.getByRole("alert")
+				.filter({ hasText: `${origin} dort in ORBIS_APP_ORIGINS` })
+				.waitFor({ timeout: 5000 })
+				.then(
+					() => true,
+					() => false,
+				);
+			if (!refused) failures.push(`${label}: no hint to list ${origin} in ORBIS_APP_ORIGINS`);
+			await dialog.getByLabel("Adresse des Servers").fill(open.url);
+			await dialog.getByRole("button", { name: "Weiter" }).click();
+			await dialog.getByLabel("E-Mail").fill("e2e@example.org");
+			await dialog.getByLabel("Passwort").fill("secret12345");
+			await dialog.getByRole("button", { name: "Anmelden" }).click();
+			await dialog.waitFor({ state: "detached", timeout: 8000 });
+		});
+		const team = (
+			await page.evaluate(() => JSON.parse(localStorage.getItem("orbis.spaces") ?? "[]"))
+		).find((w: { name: string; server?: string }) => w.name === "Team");
+		if (team?.server !== open.url)
+			failures.push(`${label}: "Team" is not listed as a workspace on ${open.url}`);
+		// opened, the app sets it up there over the sync connection
+		else
+			await check(page, label, `/#/w/${team.id}/`, errors, async () => {
+				let synced = false;
+				for (let i = 0; i < 50 && !synced; i++) {
+					const events = await get(
+						open.url,
+						`/w/${team.id}/api/activity?limit=5`,
+						there.token,
+					).then((r) => r.json());
+					synced = Array.isArray(events) && events.length > 0;
+					if (!synced) await Bun.sleep(200);
+				}
+				if (!synced) failures.push(`${label}: the workspace's setup did not reach the server`);
+			});
+		await context.close();
+	} finally {
+		for (const h of [open, closed]) {
+			h.proc.kill();
+			await h.proc.exited;
+		}
+		for (const d of dirs) rmSync(d, { recursive: true, force: true });
+	}
 }
 
 run().catch((err) => {

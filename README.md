@@ -41,7 +41,7 @@ Choose with `ORBIS_VERSION` in `.env`:
 
 Or pin a version, e.g. `0.0.2`. Going back after an update may need a backup of `./data`.
 
-Without the web app (sync, API and MCP only): `ORBIS_WEB_APP=off`. Apps on another origin call the server only if it lets them: the desktop app always, others when `ORBIS_APP_ORIGINS` names their origin (e.g. a web app served by another host, built with `VITE_ORBIS_SERVER=<server>`). They sign in with a password or a code by email; passkeys and OAuth stay on the server's own page, and so does signing up with an invite where the server confirms addresses by code.
+Without the web app (sync, API and MCP only): `ORBIS_WEB_APP=off`. Apps on another origin call the server only if it lets them: the desktop app always, others when `ORBIS_APP_ORIGINS` names their origin (e.g. a web app served by another host, built with `VITE_ORBIS_SERVER=<server>`, or the web app of another Orbis server that connects this one under Settings → Account). A web app on https reaches further servers only over https. They sign in with a password or a code by email; passkeys and OAuth stay on the server's own page, and so does signing up with an invite where the server confirms addresses by code.
 
 ## Desktop app
 

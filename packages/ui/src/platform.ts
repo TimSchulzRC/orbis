@@ -1,7 +1,7 @@
-// Where the app runs. In a browser it belongs to one server: the one that served it, or the one it
-// was built for (VITE_ORBIS_SERVER, for a web app served by another host). In the desktop app
-// (apps/desktop) it belongs to the server running on this device – its local workspaces work
-// without a network – and can connect to further servers.
+// Where the app runs. In a browser its own server is the one that served it, or the one it was built
+// for (VITE_ORBIS_SERVER, for a web app served by another host). In the desktop app (apps/desktop)
+// it is the server running on this device – its local workspaces work without a network. Both can
+// connect to further servers (accounts.ts).
 import type { User } from "@orbis/core/api";
 import type {
 	DictationEntry,
@@ -121,6 +121,3 @@ export const homeUrl = (): string =>
 	desktop
 		? desktop.local.url
 		: (import.meta.env.VITE_ORBIS_SERVER || location.origin).replace(/\/$/, "");
-
-/** Further servers can be added: only in the desktop app (a web page stays with its server). */
-export const canConnect = !!desktop;

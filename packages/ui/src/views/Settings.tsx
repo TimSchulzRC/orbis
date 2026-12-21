@@ -92,7 +92,7 @@ import { NativeSelect } from "../components/ui/native-select";
 import { navigate, useOnChange, useRepo } from "../hooks";
 import { setLang, useT } from "../i18n";
 import { cn, toggled } from "../lib/utils";
-import { canConnect, desktop } from "../platform";
+import { desktop } from "../platform";
 import { setTheme, useTheme } from "../theme";
 import { RulesField, WORKSPACE_RULES } from "../ui/AgentRules";
 import { CopyButton } from "../ui/CopyButton";
@@ -439,7 +439,6 @@ function AccountGroup() {
 			// offline: no sign-in methods to show
 		});
 	}, []);
-	if (!servers.length && !canConnect) return null;
 	const login = loginOf(info);
 	return (
 		<SettingsGroup title={t("account.title")}>
@@ -491,17 +490,15 @@ function AccountGroup() {
 					</Fragment>
 				);
 			})}
-			{canConnect && (
-				<SettingRow
-					control={
-						<Button onClick={() => setConnecting(true)} variant="outline">
-							{t("server.connect")}
-						</Button>
-					}
-					hint={t("server.remoteHint")}
-					title={t("server.connect")}
-				/>
-			)}
+			<SettingRow
+				control={
+					<Button onClick={() => setConnecting(true)} variant="outline">
+						{t("server.connect")}
+					</Button>
+				}
+				hint={t(desktop ? "server.remoteHint" : "server.connectHint")}
+				title={t("server.connect")}
+			/>
 			{changing && (
 				<ChangePasswordDialog onClose={() => setChanging(null)} server={changing.server} />
 			)}
@@ -885,8 +882,10 @@ function DeleteAccountDialog({ server, onClose }: { server?: string; onClose: ()
 
 function WorkspacesGroup() {
 	const { t } = useT();
-	const { spaces } = useAccounts();
+	const { spaces, remotes } = useAccounts();
 	const [creating, setCreating] = useState(false);
+	// which server each one lies on: in a browser only once there is more than one
+	const servers = !!desktop || remotes.length > 0;
 	return (
 		<SettingsGroup hint={t("settings.workspacesHint")} title={t("settings.workspaces")}>
 			{spaces.map((space) => (
@@ -897,9 +896,9 @@ function WorkspacesGroup() {
 					variant="plain"
 				>
 					<span className="min-w-0 flex-1 truncate font-medium">{space.name}</span>
-					{canConnect && (
+					{servers && (
 						<span className="min-w-0 truncate text-xs text-muted-foreground">
-							{space.server ? serverName(space.server) : t("server.local")}
+							{space.server || !desktop ? serverName(space.server) : t("server.local")}
 						</span>
 					)}
 					{!isLocal(space) && (
@@ -1075,20 +1074,16 @@ const SPACE_ICONS: Record<SpaceSection, LucideIcon> = {
 };
 
 /** Sections under the name of their group; without one when it is the only group. */
-type Group = { name?: AppGroup; sections: Section[] };
+type Group = { name?: AppGroup; sections: readonly Section[] };
 
 /**
  * The app's groups this device has: dictation only in the desktop app on a Mac that can. Named
  * only when there is more than one.
  */
 function useAppGroups(): Group[] {
-	const account = useAccountServers().length > 0 || canConnect;
 	const groups = (Object.keys(APP_GROUPS) as AppGroup[])
 		.filter((name) => name !== "dictation" || !!desktop?.dictation)
-		.map((name) => ({
-			name,
-			sections: APP_GROUPS[name].filter((section) => section !== "account" || account),
-		}));
+		.map((name) => ({ name, sections: APP_GROUPS[name] }));
 	return groups.length > 1 ? groups : groups.map(({ sections }) => ({ sections }));
 }
 
