@@ -93,6 +93,15 @@ test("a place in the shown text maps into the Markdown", () => {
 	expect(sourceOffset("**bold** and `code`", "bold and code", 0)).toBe(0);
 	expect(sourceOffset("a ~~b~~ c", "a b c", 5)).toBe(9);
 	expect(sourceOffset("[[Topic|Alias]]", "Alias", 5)).toBeLessThanOrEqual(15);
+	// a link by id shows the page's title: the text after it still maps to its own place
+	expect(sourceOffset("[[0abc]] next", "Archive folder next", 16, ["Archive folder"])).toBe(10);
+	expect(sourceOffset("see [[0abc\\|a\\|b]] x", "see a|b x", 8, ["a|b"])).toBe(19);
+	expect(sourceOffset("[[0abc]] next", "Archive folder next", 2, ["Archive folder"])).toBe(0);
+	// "\!" shows as "!", the link after it as a link
+	expect(sourceOffset("\\![[0abc]] next", "!Archive folder next", 17, ["Archive folder"])).toBe(12);
+	// an embed shows its own text (none for an image), the "!" none
+	expect(sourceOffset("![[pic.png]] next", " next", 2, [""])).toBe(14);
+	expect(sourceOffset("![[0abc]] next", "!Bang next", 7, ["!Bang"])).toBe(11);
 });
 
 describe("tables in the rest of the app", () => {

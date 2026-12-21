@@ -90,6 +90,26 @@ describe("a table reads as a table", () => {
 		).not.toContain("| :---");
 	});
 
+	test("a link to a page by its id shows the page's title, and a click after it lands after it", async () => {
+		const target = repo.create({ title: "Archive folder check" });
+		const { view } = await open(
+			`Text\n\n| Task | Proof |\n| --- | --- |\n| [[${target}]] next mail | ok |\n`,
+		);
+		const link = document.querySelector<HTMLElement>(".cm-table td a.wikilink")!;
+		expect(link.textContent).toBe("Archive folder check");
+		// between "next" and "mail": the gap after "next "
+		const text = link.nextSibling!;
+		const r = document.createRange();
+		r.setStart(text, " next ".length);
+		r.setEnd(text, " next m".length);
+		const box = r.getBoundingClientRect();
+		await commands.mouse("click", box.left + 1, box.top + box.height / 2);
+		await expect.poll(() => srcLines().length).toBe(3);
+		const head = view.state.selection.main.head;
+		const line = view.state.doc.lineAt(head);
+		expect(line.text.slice(0, head - line.from)).toBe(`| [[${target}]] next `);
+	});
+
 	test("a wide table scrolls in its own box, the page stays as wide as before", async () => {
 		const cols = 12;
 		const wide = [

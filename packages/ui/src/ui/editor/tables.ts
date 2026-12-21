@@ -357,7 +357,17 @@ function clickPos(view: EditorView, wrap: HTMLElement, e: MouseEvent): number | 
 		k = r.toString().length;
 	}
 	return (
-		line.from + c.from + sourceOffset(line.text.slice(c.from, c.to), cell.textContent ?? "", k)
+		line.from +
+		c.from +
+		sourceOffset(
+			line.text.slice(c.from, c.to),
+			cell.textContent ?? "",
+			k,
+			// what each "[[…]]" shows: a link, a file, an embed (see Markdown.tsx)
+			[
+				...cell.querySelectorAll("a.wikilink, a.file-chip, .embed-img, .embed-av, a.embed-file"),
+			].map((a) => a.textContent ?? ""),
+		)
 	);
 }
 
