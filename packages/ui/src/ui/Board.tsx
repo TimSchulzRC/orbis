@@ -2,7 +2,9 @@ import type { Item } from "@orbis/core/model";
 import {
 	type EvalCtx,
 	fieldOf,
+	groupId,
 	groupItems,
+	orderGroups,
 	type Group as QGroup,
 	type QueryDef,
 	viewTypeIds,
@@ -13,7 +15,15 @@ import { itemHref, openItem, useRepo } from "../hooks";
 import { titleOf, useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { CellValue } from "./cells";
-import { AreaChip, fieldLabel, GroupChip, HiddenGroups, hiddenPatch, splitHidden } from "./groups";
+import {
+	AreaChip,
+	fieldLabel,
+	GroupChip,
+	groupOrderPatch,
+	HiddenGroups,
+	hiddenPatch,
+	splitHidden,
+} from "./groups";
 import { ItemIcon } from "./item-look";
 import { Button, IconButton } from "./primitives";
 import { PercentBar, ProgressCount } from "./progress";
@@ -37,20 +47,31 @@ export function BoardView({
 	const tab = look?.tab;
 	// empty options stay as columns so there is somewhere to drag to ("Done" before anything is done)
 	const typeIds = viewTypeIds(def.where, items, ix, items.length);
-	const [columns, hiddenCols] = splitHidden(
+	// columns follow the work from left to right (todo, active, done), or the order put by hand
+	const allCols = orderGroups(
 		groupItems(
 			items,
 			by,
 			ctx,
 			undefined,
 			tab?.hideEmpty ? undefined : { types: typeIds, where: def.where },
+			{ flow: true },
 		).filter((g) => !tab?.hideEmpty || g.items.length),
-		tab,
+		tab?.groupOrder,
 	);
+	const [columns, hiddenCols] = splitHidden(allCols, tab);
 	const lanes = tab?.subgroup
 		? groupItems(items, tab.subgroup, ctx).filter((g) => g.items.length)
 		: [{ key: "", items } as QGroup];
 	const [over, setOver] = useState<string | null>(null);
+	// a column dragged by its heading, to put the columns in another order; where it would land
+	const [dragCol, setDragCol] = useState<string | null>(null);
+	const [colAim, setColAim] = useState<{ id: string; side: "left" | "right" } | null>(null);
+	const canOrder = !!look?.onLook && columns.length > 1;
+	const colSide = (from: string, to: string) => {
+		const ids = allCols.map(groupId);
+		return ids.indexOf(from) < ids.indexOf(to) ? "right" : "left";
+	};
 	const [folded, setFolded] = useState<Set<string>>(new Set());
 	const repo = useRepo();
 	const drop = (id: string, g: QGroup) => {
@@ -114,19 +135,55 @@ export function BoardView({
 												"flex w-64 shrink-0 flex-col gap-1.5 rounded-xl bg-surface-2/60 p-2",
 												!cards.length && !tab?.subgroup && "w-44",
 												over === k && "ring-2 ring-focus",
+												colAim?.id === groupId(col) &&
+													(colAim.side === "left"
+														? "shadow-[-3px_0_0_0_var(--focus)]"
+														: "shadow-[3px_0_0_0_var(--focus)]"),
 											)}
 											key={col.key || "_"}
-											onDragLeave={() => setOver(null)}
+											onDragLeave={() => {
+												setOver(null);
+												setColAim(null);
+											}}
 											onDragOver={(e) => {
 												e.preventDefault();
-												setOver(k);
+												if (dragCol === null) return setOver(k);
+												const id = groupId(col);
+												setColAim(dragCol === id ? null : { id, side: colSide(dragCol, id) });
 											}}
 											onDrop={(e) => {
 												setOver(null);
+												setColAim(null);
+												if (dragCol !== null) {
+													const patch = groupOrderPatch(
+														allCols,
+														dragCol,
+														groupId(col),
+														tab?.groupOrder,
+													);
+													setDragCol(null);
+													if (patch) look?.onLook?.(patch);
+													return;
+												}
 												drop(e.dataTransfer.getData("orbis/item"), col);
 											}}
 										>
-											<p className="group/head flex items-center gap-2 px-1">
+											<p
+												className={cn(
+													"group/head flex items-center gap-2 px-1",
+													canOrder && "cursor-grab active:cursor-grabbing",
+												)}
+												draggable={canOrder}
+												onDragEnd={() => {
+													setDragCol(null);
+													setColAim(null);
+												}}
+												onDragStart={(e) => {
+													setDragCol(groupId(col));
+													e.dataTransfer.setData("text/plain", col.label || col.key || byLabel);
+													e.dataTransfer.effectAllowed = "move";
+												}}
+											>
 												<GroupChip by={by} byLabel={byLabel} g={col} />
 												<span className="text-xs tabular-nums text-muted-foreground">
 													{cards.length}

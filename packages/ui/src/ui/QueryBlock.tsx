@@ -57,7 +57,12 @@ function blockTabs(def: QueryDef): ViewTab[] {
 		{
 			...singleTab({ display: def.view, sort: def.sort, group: def.group, columns: def.columns }),
 			...(def.tabs?.[0]
-				? { widths: def.tabs[0].widths, name: def.tabs[0].name, order: def.tabs[0].order }
+				? {
+						widths: def.tabs[0].widths,
+						name: def.tabs[0].name,
+						order: def.tabs[0].order,
+						groupOrder: def.tabs[0].groupOrder,
+					}
 				: {}),
 		},
 	];
@@ -125,7 +130,7 @@ function QueryBlockView({
 			group: first.group,
 			columns: first.columns,
 			tabs: one
-				? first.widths || first.name || first.order
+				? first.widths || first.name || first.order || first.groupOrder
 					? [{ ...first, where: undefined }]
 					: undefined
 				: next,
@@ -218,7 +223,7 @@ function QueryBlockView({
 		<ViewSettings
 			columns={tab.kind === "table" ? defaultColumns(items, ctx) : undefined}
 			fields={fields}
-			groups={viewGroups(items, eff, ctx)}
+			groups={viewGroups(items, eff, ctx, tab)}
 			onLook={(p) => patchTab(tab.id, p)}
 			part={part}
 			tab={{ ...tab, where: tabWhere }}

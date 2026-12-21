@@ -35,7 +35,7 @@ import { setParams, useIndex, useLocalStorage, useRoute } from "../hooks";
 import { useT } from "../i18n";
 import { cn, moveInArray } from "../lib/utils";
 import { InlineText } from "./fields";
-import { fieldLabel, GroupChip } from "./groups";
+import { fieldLabel, GroupChip, groupOrderPatch } from "./groups";
 import { Button, IconButton, InCard, MenuItem, Popover } from "./primitives";
 import { KEYS } from "./storage";
 import { FieldIcon, type ViewField } from "./view-fields";
@@ -420,6 +420,7 @@ export function ViewSettings({
 	// which sort rule is choosing its field ("new": one more)
 	const [choosing, setChoosing] = useState<number | "new" | null>(null);
 	const [dragged, setDragged] = useState<string | null>(null);
+	const [draggedGroup, setDraggedGroup] = useState<string | null>(null);
 	const hasStatus = [...ix.types.values()].some((x) => statusProp(x.schema));
 	const groupable = [
 		...(hasStatus ? ["status", "statusGroup"] : []),
@@ -619,12 +620,24 @@ export function ViewSettings({
 					{groups.length > 1 && (
 						<ul>
 							{groups.map((g) => {
-								const hidden = hiddenGroups.includes(groupId(g));
+								const id = groupId(g);
+								const hidden = hiddenGroups.includes(id);
 								return (
 									<EyeRow
+										draggable
 										key={g.key || "_"}
 										label={t(hidden ? "view.showGroup" : "view.hideGroup")}
 										on={!hidden}
+										onDragOver={(e) =>
+											draggedGroup !== null && draggedGroup !== id && e.preventDefault()
+										}
+										onDragStart={() => setDraggedGroup(id)}
+										onDrop={() => {
+											if (draggedGroup === null) return;
+											const patch = groupOrderPatch(groups, draggedGroup, id, tab.groupOrder);
+											setDraggedGroup(null);
+											if (patch) onLook(patch);
+										}}
 										onToggle={() =>
 											onLook({
 												hiddenGroups: hidden

@@ -2083,8 +2083,14 @@ export class Ops {
 					: undefined);
 			const name =
 				same && !same.name && v.name === this.tabLabel(same) ? undefined : v.name || undefined;
+			// a board without a grouping of its own (or by place) shows status columns, as BoardView does
+			const by =
+				kind === "board" && (!p.def.group || p.def.group === "path") ? "status" : p.def.group;
 			const hiddenGroups = v.hidden_groups?.length
-				? v.hidden_groups.map((name) => this.groupKey(p.def.group, name, where))
+				? v.hidden_groups.map((name) => this.groupKey(by, name, where))
+				: undefined;
+			const groupOrder = v.group_order?.length
+				? v.group_order.map((name) => this.groupKey(by, name, where))
 				: undefined;
 			return {
 				id: same?.id ?? shortId("v"),
@@ -2097,6 +2103,7 @@ export class Ops {
 				subgroup: v.subgroup,
 				hideEmpty: v.hide_empty_groups || undefined,
 				hiddenGroups,
+				groupOrder,
 				date: v.date,
 			};
 		});
@@ -2127,6 +2134,7 @@ export class Ops {
 		return {
 			name: this.tabLabel(t),
 			hidden_groups: t.hiddenGroups,
+			group_order: t.groupOrder,
 			query: printQuery(
 				{ where: t.where, sort: t.sort, group: t.group, columns: t.columns, view: t.kind },
 				this.store.lang(),

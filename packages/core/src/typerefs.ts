@@ -97,8 +97,8 @@ export function mapTab<T extends Partial<ViewTab>>(tab: T, c: PropChange): T {
 	if (tab.group) {
 		const group = mapName(tab.group, c);
 		if (group === null) {
-			// no grouping left: the hidden option ids and the rows within the columns go with it
-			out.group = out.subgroup = out.hiddenGroups = out.hideEmpty = undefined;
+			// no grouping left: the hidden option ids, their order and the rows within the columns go with it
+			out.group = out.subgroup = out.hiddenGroups = out.groupOrder = out.hideEmpty = undefined;
 		} else out.group = group;
 	}
 	return dropEmpty(out);
@@ -188,6 +188,7 @@ function fill(t: Omit<ViewTab, "id" | "pos">) {
 		"subgroup",
 		"hideEmpty",
 		"hiddenGroups",
+		"groupOrder",
 		"columns",
 		"widths",
 		"date",
