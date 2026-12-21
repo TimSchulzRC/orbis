@@ -39,7 +39,7 @@ import {
 	type Value,
 } from "@orbis/core/model";
 import { type Person, personOrigin } from "@orbis/core/origin";
-import { applyRelWrite, keepInInbox, planRelation } from "@orbis/core/placement";
+import { applyRelWrite, keepInInbox, planRelation, setPinned } from "@orbis/core/placement";
 import {
 	type ActivityEvent,
 	type ClientMsg,
@@ -884,21 +884,19 @@ export class Repo {
 			});
 		return true;
 	}
-	/** parent null: the position among pinned items. */
+	/** parent null: the position among pinned items (pinning one dragged there leaves the inbox). */
 	setSort(id: string, parent: string | null, sort: string) {
-		this.change(id, (doc) =>
-			parent ? setParentSort(doc, parent, sort) : setMeta(doc, { pinned: sort }),
-		);
+		const pinned = !!this.records.get(id)?.pinned;
+		this.change(id, (doc) => {
+			if (parent) setParentSort(doc, parent, sort);
+			else if (pinned) setMeta(doc, { pinned: sort });
+			else setPinned(doc, sort);
+		});
 	}
 
-	/** Pins after everything pinned so far. An entry in the inbox stays there. */
+	/** Pins after everything pinned so far, out of the inbox. */
 	pin(id: string, on: boolean) {
-		const pinned = on ? nextPinKey(this.live()) : null;
-		const ix = this.index();
-		this.change(id, (doc) => {
-			if (on) keepInInbox(doc, this.records.get(id), ix);
-			setMeta(doc, { pinned });
-		});
+		this.change(id, (doc) => setPinned(doc, on ? nextPinKey(this.live()) : null));
 	}
 
 	/** Into the inbox now (kept there until checked off; also one back tomorrow), or out of it ("Done"). */

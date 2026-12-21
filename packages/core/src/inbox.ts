@@ -1,7 +1,7 @@
 // The inbox is where the user works. What lands there by itself is decided by the rule
 // (settings.inbox or the default), never by one rebuilt elsewhere. An entry made in the inbox, or
-// sorted while it lies there, is kept (meta.inbox): with whatever type, place or pin it gets, until
-// it is checked off ("Done") or its status is done. "Later" is the entry's own state and wins over
+// sorted while it lies there, is kept (meta.inbox): with whatever type or place it gets, until it is
+// checked off ("Done"), pinned or its status is done. "Later" is the entry's own state and wins over
 // both, so "Back tomorrow" works whatever the rule says.
 
 import type { Index } from "./graph";

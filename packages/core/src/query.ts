@@ -714,8 +714,8 @@ function matchField(
 }
 
 /**
- * In the inbox, "Back tomorrow" aside: kept there until checked off, else by the rule, where pinning
- * counts as a place. A done status takes it out either way.
+ * In the inbox, "Back tomorrow" aside: kept there until checked off or pinned, else by the rule,
+ * where pinning counts as a place. A done status takes it out either way.
  */
 export function liesInInbox(item: Item, ctx: EvalCtx): boolean {
 	if (isDone(item, ctx.ix.schemaOf(item))) return false;

@@ -1,5 +1,5 @@
-// The inbox as a workspace: an entry kept there stays with its type, place and pin until it is
-// checked off or done; sorting one that lies there by the rule alone keeps it too.
+// The inbox as a workspace: an entry kept there stays with its type and place until it is checked
+// off, pinned or done; sorting one that lies there by the rule alone keeps it too.
 import { describe, expect, test } from "bun:test";
 import { inboxSince } from "@orbis/core/inbox";
 import { SETTINGS_ID, setMeta, setProp, setSettings } from "@orbis/core/model";
@@ -15,7 +15,7 @@ const titles = (m: MemRepo) =>
 		.sort();
 
 describe("kept in the inbox", () => {
-	test("stays with a type, a place and a pin; checked off it leaves", () => {
+	test("stays with a type and a place, also put there pinned; checked off it leaves", () => {
 		const m = new MemRepo();
 		runSetup(m.writer, "de");
 		const project = m.add({ title: "Relaunch", type: SYS.project, pinned: "a0" });
@@ -142,20 +142,18 @@ async function device() {
 const settled = () => new Promise((r) => setTimeout(r));
 
 describe("on a device", () => {
-	test("a type, a place or a pin keeps an inbox entry there; the same outside the inbox adds none", async () => {
+	test("a type or a place keeps an inbox entry there; the same outside the inbox adds none", async () => {
 		const repo = await device();
 		const project = repo.create({ title: "Relaunch", type: SYS.project, parents: [] });
 		const typed = repo.create({ title: "Typed", type: null, parents: [] });
 		const placed = repo.create({ title: "Placed", type: null, parents: [] });
-		const pinned = repo.create({ title: "Pinned", type: null, parents: [] });
 		await settled();
 		repo.setType(typed, SYS.task);
 		repo.addParent(placed, project);
-		repo.pin(pinned, true);
 		repo.addParent(project, placed);
 		await settled();
 		const ix = repo.index();
-		for (const id of [typed, placed, pinned]) expect(isInInbox(ix.get(id)!, ix)).toBe(true);
+		for (const id of [typed, placed]) expect(isInInbox(ix.get(id)!, ix)).toBe(true);
 		expect(ix.get(project)!.inbox).toBeUndefined();
 		repo.setInbox(typed, false);
 		await settled();
@@ -165,6 +163,32 @@ describe("on a device", () => {
 		repo.setInbox(project, true);
 		await settled();
 		expect(isInInbox(repo.get(project)!, repo.index())).toBe(true);
+	});
+
+	test("pinned again after unpinning, an entry leaves the inbox; so does one kept there", async () => {
+		const repo = await device();
+		const work = repo.create({ title: "Work", type: null, parents: [], pinned: "a0" });
+		const kept = repo.create({ title: "Kept", type: SYS.task, parents: [], inbox: 1 });
+		const dragged = repo.create({ title: "Dragged", type: null, parents: [], inbox: 1 });
+		await settled();
+		const inInbox = (id: string) => isInInbox(repo.get(id)!, repo.index());
+		repo.pin(work, false);
+		await settled();
+		expect(inInbox(work)).toBe(true);
+		repo.pin(work, true);
+		repo.pin(kept, true);
+		// dragged to the top of the sidebar
+		repo.setSort(dragged, null, "a5");
+		await settled();
+		for (const id of [work, kept, dragged]) {
+			expect(inInbox(id)).toBe(false);
+			expect(repo.get(id)!.inbox).toBeUndefined();
+		}
+		// put back by hand, a pinned entry is in the inbox again; reordering it there keeps it
+		repo.setInbox(work, true);
+		repo.setSort(work, null, "a6");
+		await settled();
+		expect(inInbox(work)).toBe(true);
 	});
 
 	test("setting a task's project places it and keeps it there too", async () => {

@@ -72,6 +72,7 @@ import {
 	planRelation,
 	type RelError,
 	type RelWrite,
+	setPinned,
 } from "@orbis/core/placement";
 import type { ActivityEvent, FieldChange } from "@orbis/core/protocol";
 import { fromB64 } from "@orbis/core/protocol";
@@ -1654,17 +1655,16 @@ export class Ops {
 			}
 		}
 		this.store.change(item.id, origin, (doc) => {
-			// sorting never takes an entry out of the inbox, as in the app
-			if (add.length || home || input.pin === true) keepInInbox(doc, item, ix);
+			// sorting never takes an entry out of the inbox, as in the app; pinning does
+			if (add.length || home) keepInInbox(doc, item, ix);
 			for (const p of add) addParent(doc, p.id);
 			for (const p of rem) removeParent(doc, p);
 			if (home) {
 				if (!doc.getMap("parents").has(home)) addParent(doc, home);
 				setHome(doc, home);
 			}
-			if (input.pin === true && !item.pinned)
-				setMeta(doc, { pinned: nextPinKey(this.store.live()) });
-			if (input.pin === false) setMeta(doc, { pinned: null });
+			if (input.pin === true && !item.pinned) setPinned(doc, nextPinKey(this.store.live()));
+			if (input.pin === false) setPinned(doc, null);
 			touch(doc);
 		});
 		this.store.flush();

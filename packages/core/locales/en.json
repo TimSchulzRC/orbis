@@ -778,6 +778,7 @@
 	"review.convertAction": "Type",
 	"review.done.checkedOff": "done",
 	"review.done.later": "back tomorrow",
+	"review.done.pinned": "pinned",
 	"review.done.trashed": "deleted",
 	"review.doneAction": "Done",
 	"review.doneFirst": "Sort it or give it a type first – otherwise the entry would be found nowhere.",

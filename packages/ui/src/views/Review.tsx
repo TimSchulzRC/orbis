@@ -1,6 +1,6 @@
 // The inbox panel, where the user works. "Inbox": the list on the left, the chosen entry on the
-// right to read, edit and sort; on a phone the list, and the entry as a sheet over it. Sorting,
-// typing and pinning happen in place, the entry stays. "Done", "Tomorrow" and "Delete" move on to
+// right to read, edit and sort; on a phone the list, and the entry as a sheet over it. Sorting and
+// typing happen in place, the entry stays. "Done", "Tomorrow", "Pin" and "Delete" move on to
 // the next entry and the one left down under "Done" in the list, with its undo. The entry's card
 // keeps one height, so the choices below it never move. Beside "Inbox", the panel's own tabs
 // (InboxTabs) list what their filter matches, in the inbox or not, as lines across the whole panel.
@@ -202,7 +202,7 @@ function Inbox({
 	}, [key, drafting]);
 	useEffect(() => writeJSON(KEYS.inboxSorted, stored), [stored]);
 
-	// "Done", "Tomorrow" and "Delete" move on and show under "Done"; sorting stays, with a notice
+	// "Done", "Tomorrow", "Pin" and "Delete" move on and show under "Done"; sorting stays, with a notice
 	const act = useTriageActions(() => entry!.space, { quiet: true });
 	const sort = useTriageActions(() => entry!.space);
 	const record = (target: InboxEntry, what: string, undo?: Undo | null) => {
@@ -226,7 +226,7 @@ function Inbox({
 		(waiting
 			? backNow(replica(entry.space).repo, entry.item.id)
 			: record(entry, t("review.done.later"), act.later([entry.item])));
-	const pin = () => current && sort.pin([current]);
+	const pin = () => current && record(entry!, t("review.done.pinned"), act.pin([current]));
 	const trash = () =>
 		entry &&
 		void act.trash([entry.item]).then((back) => record(entry, t("review.done.trashed"), back));

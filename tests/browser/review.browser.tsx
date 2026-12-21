@@ -1,5 +1,5 @@
 // The inbox panel, where the user works: one inbox entry at a time beside the list. Sorting and
-// typing keep it there; "Erledigt", "Morgen" and "Löschen" move on and move it in the list down
+// typing keep it there; "Erledigt", "Morgen", "Anheften" and "Löschen" move on and move it in the list down
 // under "Erledigt", with its undo back up; the entry is edited right in the card. The inbox's own
 // tabs (data in the settings; setup brings "To-dos") list their part as lines across the panel, a
 // new one typed in at the top, each ticked off right there or opened in place.
@@ -56,16 +56,25 @@ const giveType = async () => {
 };
 
 describe("sorting", () => {
-	test("a type or a pin keeps the entry in the inbox and on the card", async () => {
+	test("a type keeps the entry in the inbox and on the card; a pin takes it out, the undo brings it back", async () => {
 		await expect.element(card()).toBeVisible();
 		const title = titleNow();
 		await giveType();
 		await expect.poll(() => entryNow().type).not.toBeNull();
-		await page.getByRole("button", { name: /Anheften/ }).click();
-		await expect.poll(() => !!entryNow().pinned).toBe(true);
 		expect(titleNow()).toBe(title);
 		expect(sortedBelow(title)).toBe(false);
-		expect(entryNow().inbox).toBeGreaterThan(0);
+		const since = entryNow().inbox;
+		expect(since).toBeGreaterThan(0);
+		await page.getByRole("button", { name: /Anheften/ }).click();
+		await expect.poll(titleNow).not.toBe(title);
+		await expect.poll(() => sortedBelow(title)).toBe(true);
+		const pinned = repo.index().live.find((i) => i.title === title)!;
+		expect(!!pinned.pinned).toBe(true);
+		expect(pinned.inbox).toBeUndefined();
+		await page.getByRole("button", { name: `„${title}“ rückgängig machen` }).click();
+		await expect.poll(titleNow).toBe(title);
+		expect(entryNow().inbox).toBe(since);
+		expect(entryNow().pinned).toBeUndefined();
 	});
 
 	test('"Erledigt" waits for a type or a place; then it moves on, the undo brings it back up', async () => {
