@@ -632,7 +632,7 @@ export function addParent(doc: Y.Doc, parentId: string, sort?: string, at = Date
 export function setParentSort(doc: Y.Doc, parentId: string, sort: string) {
 	const parents = doc.getMap<ParentLink>("parents");
 	const cur = parents.get(parentId);
-	if (cur) parents.set(parentId, { ...cur, sort });
+	if (cur && cur.sort !== sort) parents.set(parentId, { ...cur, sort });
 }
 
 /** If it was the home, the oldest remaining parent becomes home. */

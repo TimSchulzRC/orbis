@@ -1,7 +1,8 @@
 // Dragging into the sidebar tree, with real drags: a link to an item from the page gets a place
 // where it is dropped, and the room between two rows is wide enough to reorder without nesting.
+// Below a place a row lands where it is dropped, also among entries filed there without an order.
 
-import { sidebarRoots } from "@orbis/core/placement";
+import { sidebarChildren, sidebarRoots } from "@orbis/core/placement";
 import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
@@ -97,4 +98,37 @@ test("a card with its item's link and a link elsewhere in it is dropped as that 
 	const { repo, a, home, loose, dropOn } = await setup();
 	await dropOn(page.getByTestId("card"), "Alpha", 0.5);
 	await expect.poll(() => Object.keys(repo.get(loose)!.parents).sort()).toEqual([a, home].sort());
+});
+
+test("below a place a row lands between the two it is dropped between, though none had an order", async () => {
+	const { repo, a, row, dropOn } = await setup();
+	// filed below Alpha one after the other: each with the same key
+	for (const title of ["One", "Two", "Three"]) repo.create({ title, parents: [a] });
+	const tree = page.getByRole("region", { name: "Test" });
+	const below = () => sidebarChildren(a, repo.index()).map((i) => i.title);
+	await expect.element(tree.getByRole("link", { name: "Three" })).toBeVisible();
+	// in the order of their titles, as long as no key tells them apart
+	expect(below()).toEqual(["One", "Three", "Two"]);
+	await dropOn(row("Two"), "Three", 0.1);
+	await expect.poll(below).toEqual(["One", "Two", "Three"]);
+	await dropOn(row("One"), "Two", 0.9);
+	await expect.poll(below).toEqual(["Two", "One", "Three"]);
+});
+
+test("a row dragged from one of its places to its other one lands where it is dropped there", async () => {
+	const { repo, a, b, dropOn } = await setup();
+	for (const title of ["One", "Two"]) repo.create({ title, parents: [a] });
+	// below Beta and, last, below Alpha too
+	const both = repo.create({ title: "Zeta", parents: [b, a] });
+	const tree = page.getByRole("region", { name: "Test" });
+	const below = () => sidebarChildren(a, repo.index()).map((i) => i.title);
+	await expect.element(tree.getByRole("link", { name: "Zeta" }).nth(1)).toBeVisible();
+	expect(below()).toEqual(["One", "Two", "Zeta"]);
+	// the row below Beta, the second one in the tree
+	const fromBeta = page.elementLocator(
+		tree.getByRole("link", { name: "Zeta" }).nth(1).element().parentElement!,
+	);
+	await dropOn(fromBeta, "One", 0.1);
+	await expect.poll(below).toEqual(["Zeta", "One", "Two"]);
+	expect(Object.keys(repo.get(both)!.parents)).toEqual([a]);
 });
