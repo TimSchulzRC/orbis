@@ -115,7 +115,6 @@ export function ScrollX({ children, className }: { children: ReactNode; classNam
 						"group/bar sticky z-[3] h-2.5 touch-none transition-opacity duration-200",
 						scrolling || dragging ? "opacity-100" : "opacity-0 group-hover/scroll-x:opacity-100",
 					)}
-					data-shown={scrolling || dragging || undefined}
 					data-slot="scroll-x-bar"
 					onPointerDown={drag}
 					style={{ bottom: -m.pad }}
