@@ -11,9 +11,11 @@ import {
 	META_TYPE,
 	type PropDef,
 	removeParent,
+	SETTINGS_ID,
 	setHome,
 	setMeta,
 	setRel,
+	type TreeMode,
 } from "./model";
 import { liesInInbox, matches } from "./query";
 import { cmpKey } from "./sortkey";
@@ -188,4 +190,60 @@ export function sidebarChildren(id: string, ix: Index, keep: string[] = []): Ite
 		.childrenOf(id)
 		.map((c) => ix.get(c)!)
 		.filter((c) => keep.includes(c.id) || !isDone(c, ix.schemaOf(c)));
+}
+
+/** The files' row among the types in the sidebar, and their group in the tree. */
+export const FILES = "files";
+/** The group of the notes without a type in the tree. */
+export const NOTES = "notes";
+
+/**
+ * The rows of "Types" in the sidebar: the type ids and FILES, in the order dragged there (stored
+ * on each type and in the settings); a row never placed comes last, types by age before the files.
+ */
+export function typeRows(ix: Index): string[] {
+	const filesPos = ix.all.get(SETTINGS_ID)?.settings?.filesPos;
+	return [
+		...ix.typesInOrder().map((t) => ({ id: t.id, pos: t.schema.pos })),
+		{ id: FILES, pos: filesPos },
+	]
+		.sort((a, b) => cmpKey(a.pos ?? "~", b.pos ?? "~"))
+		.map((r) => r.id);
+}
+
+/** The group of an entry in the tree: a file is a file, whatever its type; a note its type or NOTES. */
+export function treeGroupOf(item: Item, ix: Index): string {
+	return item.kind === "file" ? FILES : (ix.typeOf(item) ?? NOTES);
+}
+
+/** Whether a group is hidden in the tree, set with the type's row in "Types"; notes without a type always show. */
+export function treeModeOf(group: string, ix: Index): TreeMode | undefined {
+	if (group === FILES) return ix.all.get(SETTINGS_ID)?.settings?.filesTree;
+	return group === NOTES ? undefined : ix.get(group)?.schema?.tree;
+}
+
+export interface TreeGroup {
+	key: string;
+	items: Item[];
+}
+
+/**
+ * What the sidebar shows below an item (sidebarChildren), grouped: notes without a type first,
+ * then the types in the order of "Types", each in the order dragged below the item. A hidden group
+ * keeps only what lies in `keep`, so the way to the open page stays visible.
+ */
+export function sidebarGroups(id: string, ix: Index, keep: string[] = []): TreeGroup[] {
+	const by = new Map<string, Item[]>();
+	for (const c of sidebarChildren(id, ix, keep)) {
+		const g = treeGroupOf(c, ix);
+		(by.get(g) ?? by.set(g, []).get(g)!).push(c);
+	}
+	const out: TreeGroup[] = [];
+	for (const key of [NOTES, ...typeRows(ix)]) {
+		const all = by.get(key);
+		if (!all) continue;
+		const items = treeModeOf(key, ix) === "hide" ? all.filter((c) => keep.includes(c.id)) : all;
+		if (items.length) out.push({ key, items });
+	}
+	return out;
 }

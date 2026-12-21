@@ -4,10 +4,25 @@
 // another workspace's block, an item moves there. Dragging a workspace's name to the nearest gap
 // reorders the blocks; the order is the account's, on every device.
 
-import { type Item, META_TYPE, SETTINGS_ID, setSchemaField, setSettings } from "@orbis/core/model";
-import { sidebarChildren, sidebarRoots } from "@orbis/core/placement";
+import {
+	type Item,
+	META_TYPE,
+	SETTINGS_ID,
+	setSchemaField,
+	setSettings,
+	type TreeMode,
+} from "@orbis/core/model";
+import {
+	FILES,
+	NOTES,
+	sidebarGroups,
+	sidebarRoots,
+	treeGroupOf,
+	treeModeOf,
+	typeRows,
+} from "@orbis/core/placement";
 import { restoreDefaultTypes } from "@orbis/core/setup";
-import { cmpKey, keyBetween, keysFor } from "@orbis/core/sortkey";
+import { keyBetween, keysFor } from "@orbis/core/sortkey";
 import { filesBelow } from "@orbis/core/zip";
 import {
 	ArrowDown,
@@ -15,6 +30,7 @@ import {
 	ArrowUp,
 	ChevronDown,
 	ChevronRight,
+	EyeOff,
 	History,
 	House,
 	Link2,
@@ -27,7 +43,7 @@ import {
 	Waypoints,
 } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
-import { moveSpace, type Space, useAccounts } from "../accounts";
+import { moveSpace, type Space, setShown, useAccounts } from "../accounts";
 import { createAndOpen } from "../actions";
 import { Tip } from "../components/ui/tooltip";
 import {
@@ -134,8 +150,8 @@ function spaceGapAt(area: HTMLElement, clientY: number, dragged: string) {
 	const els = [...area.querySelectorAll<HTMLElement>("[data-space-block]")];
 	const blocks = els.map((b) => b.getBoundingClientRect());
 	const below = els.findIndex((b) => b.dataset.spaceBlock === dragged) + 1;
-	// on the line above each block (between two); after the last, just below it
-	const gaps = [...blocks.map((b) => b.top - 12), blocks.at(-1)!.bottom + 6];
+	// in the room above each block (between two); after the last, just below it
+	const gaps = [...blocks.map((b) => b.top - 8), blocks.at(-1)!.bottom + 6];
 	let index = -1;
 	for (let i = 0; i < gaps.length; i++)
 		if (
@@ -210,6 +226,8 @@ function ResizeHandle({
 const movable = (d: typeof dragging) => !!d && d.from !== "types" && !d.type && !d.link;
 /** Icons of tree rows: larger in the phone menu. */
 const rowIconSize = (touch?: boolean) => (touch ? 17 : 15);
+/** Where a tree row's icon starts: per level under the title of the row above (icon and gap). */
+const rowIndent = (depth: number, touch?: boolean) => 4 + depth * (rowIconSize(touch) + 4);
 export function Sidebar({ onSearch }: { onSearch: () => void }) {
 	const { t, lang } = useT();
 	const route = useRoute();
@@ -250,9 +268,21 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
 			<div className="titlebar titlebar-lights flex items-center px-2 pb-px pt-2">
 				<SpaceSelector className="flex-1" onNew={() => setCreating(true)} />
 			</div>
+			{/* search and home stay at the top; only the workspaces below scroll */}
+			<nav aria-label={t("nav.main")} className="flex flex-col gap-px px-2 pb-1">
+				<Button className={cn(navCls(false), "group/search")} onClick={onSearch} variant="plain">
+					<Search size={16} /> <span className="flex-1 text-left">{t("nav.search")}</span>
+					<span className="opacity-0 transition-opacity group-hover/search:opacity-100">
+						<Kbd>{shortcut("K", lang)}</Kbd>
+					</span>
+				</Button>
+				<a className={navCls(route.path === "/")} href="#/">
+					<House size={16} /> {t("nav.home")}
+				</a>
+			</nav>
 			{/* biome-ignore lint/a11y/noStaticElementInteractions: dropping a dragged workspace between the others; the workspace menu moves them by keyboard */}
 			<div
-				className="relative min-h-0 flex-1 overflow-y-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+				className="scroll-fade relative min-h-0 flex-1 overflow-y-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 				onDragLeave={(e) =>
 					!e.currentTarget.contains(e.relatedTarget as Node | null) && setSpaceGap(null)
 				}
@@ -284,28 +314,17 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
 						style={{ top: spaceGap.y - 1 }}
 					/>
 				)}
-				<nav aria-label={t("nav.main")} className="flex flex-col gap-px px-2">
-					<Button className={cn(navCls(false), "group/search")} onClick={onSearch} variant="plain">
-						<Search size={16} /> <span className="flex-1 text-left">{t("nav.search")}</span>
-						<span className="opacity-0 transition-opacity group-hover/search:opacity-100">
-							<Kbd>{shortcut("K", lang)}</Kbd>
-						</span>
-					</Button>
-					<a className={navCls(route.path === "/")} href="#/">
-						<House size={16} /> {t("nav.home")}
-					</a>
-				</nav>
 				{shown.map((s) => (
 					<SpaceScope id={s.id} key={s.id}>
-						<div className="mx-4 mt-3 border-t border-line" />
 						<SpaceTree space={s} />
 					</SpaceScope>
 				))}
 				{creating && <NewSpaceDialog onClose={() => setCreating(false)} />}
 			</div>
 			{/* below, as icons: the settings and the pages about all workspaces seen (activity, trash) –
-          on those pages the way back instead; at the right how sync and version stand */}
-			<div className="flex items-center gap-1 border-t border-line p-2">
+          on those pages the way back instead; at the right how sync and version stand. No line above:
+          the list fades out where more of it lies below */}
+			<div className="flex items-center gap-1 p-2">
 				{route.parts[0] === "activity" || route.parts[0] === "trash" ? (
 					<Button
 						className={cn(navCls(false), "min-w-0 flex-1")}
@@ -385,7 +404,7 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 		to && moveSpace(space.id, to, before).catch(() => notify(t("account.offline")));
 	const go = (path: string) => navigate(path, { space: space.id });
 	return (
-		<section aria-label={space.name} className="mt-3" data-space-block={space.id}>
+		<section aria-label={space.name} className="mt-4" data-space-block={space.id}>
 			{/* biome-ignore lint/a11y/noStaticElementInteractions: pointer shortcuts (drag, right-click); the row's buttons and "…" menu serve the keyboard */}
 			<div
 				className={cn(
@@ -428,89 +447,107 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 						className={cn("shrink-0 text-faint transition-transform", open && "rotate-90")}
 						size={13}
 					/>
-					<span className="truncate">{space.name}</span>
+					<span className="min-w-0 truncate">{space.name}</span>
+					{/* the divider between the workspaces runs on from the name */}
+					<span className="ml-1 h-px min-w-4 flex-1 bg-line" data-space-divider />
 				</Button>
-				{ready && (
-					<IconButton
-						className={
-							touch ? "p-1.5" : "opacity-0 focus:opacity-100 group-hover/space:opacity-100"
-						}
-						icon={Plus}
-						iconSize={14}
-						label={t("nav.newPinned")}
-						onClick={() =>
-							createAndOpen(
-								{ pinned: keyBetween(roots.at(-1)?.pinned ?? null, null) },
-								repo,
-								space.id,
-							)
-						}
-						size="xs"
-					/>
-				)}
-				<MoreMenu
-					// into the page, not back over the sidebar
-					align="left"
+				{/* on hover, by keys (not after a click) or with the menu open the divider makes room for them;
+				    on a phone always there */}
+				<div
 					className={
 						touch
-							? "p-1.5"
-							: "opacity-0 focus:opacity-100 group-hover/space:opacity-100 pointer-coarse:opacity-100"
+							? "contents"
+							: "flex w-0 items-center gap-0.5 overflow-hidden group-has-[:focus-visible]/space:w-auto group-hover/space:w-auto has-[[aria-expanded=true]]:w-auto"
 					}
-					iconSize={14}
-					label={t("space.menu", { name: space.name })}
-					menu={touch ? undefined : menu}
-					size="xs"
 				>
-					{(close) => (
-						<>
-							<MenuItem
-								icon={<Settings size={14} />}
-								onClick={() => {
-									close();
-									openSpaceSettings(space.id);
-								}}
-							>
-								{t("space.settings")}
-							</MenuItem>
-							<MenuItem
-								icon={<Waypoints size={14} />}
-								onClick={() => {
-									close();
-									go("/graph");
-								}}
-							>
-								{t("nav.graph")}
-							</MenuItem>
-							{shown.length > 1 && (
-								<>
-									<div className="my-1 border-t border-line" />
-									{at > 0 && (
-										<MenuItem
-											icon={<ArrowUp size={14} />}
-											onClick={() => {
-												close();
-												reorder(shown[at - 1]?.id, true);
-											}}
-										>
-											{t("space.moveUp")}
-										</MenuItem>
-									)}
-									{at < shown.length - 1 && (
-										<MenuItem
-											icon={<ArrowDown size={14} />}
-											onClick={() => {
-												close();
-												reorder(shown[at + 1]?.id, false);
-											}}
-										>
-											{t("space.moveDown")}
-										</MenuItem>
-									)}
-								</>
-							)}
-						</>
+					{ready && (
+						<IconButton
+							className={touch ? "p-1.5" : undefined}
+							icon={Plus}
+							iconSize={14}
+							label={t("nav.newPinned")}
+							onClick={() =>
+								createAndOpen(
+									{ pinned: keyBetween(roots.at(-1)?.pinned ?? null, null) },
+									repo,
+									space.id,
+								)
+							}
+							size="xs"
+						/>
 					)}
-				</MoreMenu>
+					<MoreMenu
+						// into the page, not back over the sidebar
+						align="left"
+						className={touch ? "p-1.5" : undefined}
+						iconSize={14}
+						label={t("space.menu", { name: space.name })}
+						menu={touch ? undefined : menu}
+						size="xs"
+					>
+						{(close) => (
+							<>
+								<MenuItem
+									icon={<Settings size={14} />}
+									onClick={() => {
+										close();
+										openSpaceSettings(space.id);
+									}}
+								>
+									{t("space.settings")}
+								</MenuItem>
+								<MenuItem
+									icon={<Waypoints size={14} />}
+									onClick={() => {
+										close();
+										go("/graph");
+									}}
+								>
+									{t("nav.graph")}
+								</MenuItem>
+								{/* as unticking it in the selector above; the last one shown stays */}
+								{shown.length > 1 && (
+									<MenuItem
+										icon={<EyeOff size={14} />}
+										onClick={() => {
+											close();
+											setShown(shown.filter((s) => s.id !== space.id).map((s) => s.id));
+										}}
+									>
+										{t("space.hide")}
+									</MenuItem>
+								)}
+								{shown.length > 1 && (
+									<>
+										<div className="my-1 border-t border-line" />
+										{at > 0 && (
+											<MenuItem
+												icon={<ArrowUp size={14} />}
+												onClick={() => {
+													close();
+													reorder(shown[at - 1]?.id, true);
+												}}
+											>
+												{t("space.moveUp")}
+											</MenuItem>
+										)}
+										{at < shown.length - 1 && (
+											<MenuItem
+												icon={<ArrowDown size={14} />}
+												onClick={() => {
+													close();
+													reorder(shown[at + 1]?.id, false);
+												}}
+											>
+												{t("space.moveDown")}
+											</MenuItem>
+										)}
+									</>
+								)}
+							</>
+						)}
+					</MoreMenu>
+				</div>
 			</div>
 			{/* set up as soon as it is in step with the server */}
 			{open && !ready && (
@@ -521,8 +558,8 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 			{open && ready && (
 				<div className={cn(!touch && "px-2")}>
 					<PinnedTree here={here} touch={touch} />
-					{/* a label over the types, not a row like the pinned: smaller, no hover; its "…" makes
-              a new type or brings the default ones back */}
+					{/* a label over the types, not a row like the pinned: small capitals, no hover; its "…"
+              makes a new type or brings the default ones back */}
 					{/* biome-ignore lint/a11y/noStaticElementInteractions: right-click opens the menu that the "…" button beside it opens too */}
 					<div
 						className="group/types mt-2 flex items-center pr-1"
@@ -531,8 +568,9 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 						<Button
 							aria-expanded={typesOpen}
 							className={cn(
-								"flex min-w-0 flex-1 items-center gap-1 pl-2.5 font-medium text-muted-foreground hover:text-fg",
-								touch ? "py-1.5 text-[13px]" : "py-1 text-xs",
+								// in small capitals like the headings of the types in the tree
+								"flex min-w-0 flex-1 items-center gap-1 pl-2.5 font-semibold uppercase tracking-[0.06em] text-muted-foreground hover:text-fg",
+								touch ? "py-1.5 text-[11px]" : "py-1 text-[10px]",
 							)}
 							onClick={() => setTypesOpen(!typesOpen)}
 							variant="plain"
@@ -602,8 +640,16 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 		const keys = chain
 			.slice(root, -1)
 			.map((id, i) => `${i === 0 ? "" : chain[root + i - 1]}>${id}`);
-		if (keys.some((k) => !open[k]))
-			setOpen({ ...open, ...Object.fromEntries(keys.map((k) => [k, true])) });
+		// and the folded types on the way
+		const folded = chain
+			.slice(root + 1)
+			.map((id, i) => groupKey(chain[root + i]!, treeGroupOf(ix.get(id)!, ix)))
+			.filter((k) => open[k] === false);
+		if (folded.length || keys.some((k) => !open[k]))
+			setOpen({
+				...open,
+				...Object.fromEntries([...keys, ...folded].map((k) => [k, true])),
+			});
 	});
 	useEffect(() => {
 		if (activeId) unfold(activeId);
@@ -650,6 +696,24 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 	);
 }
 
+/**
+ * Moves a row of "Types" (a type or FILES) before or after another: every row gets a fresh key,
+ * written only where it changed. The order of the types below each place in the tree follows.
+ */
+function moveTypeRow(repo: ReturnType<typeof useRepo>, id: string, to: string, before: boolean) {
+	const ix = repo.index();
+	const filesPos = ix.all.get(SETTINGS_ID)?.settings?.filesPos;
+	const rows = typeRows(ix);
+	const order = moveInArray(rows, rows.indexOf(id), rows.indexOf(to) + (before ? 0 : 1));
+	keysFor(order.length).forEach((pos, i) => {
+		const row = order[i]!;
+		if (row === FILES) {
+			if (filesPos !== pos) repo.change(SETTINGS_ID, (d) => setSettings(d, { filesPos: pos }));
+		} else if (ix.get(row)?.schema?.pos !== pos)
+			repo.change(row, (d) => setSchemaField(d, "pos", pos));
+	});
+}
+
 /** The page of every type of a workspace and the files, in an order of their own (synced); a new type comes last. New types are made from the "…" next to "Types". */
 function TypeNav({ touch, here }: { touch?: boolean; here: boolean }) {
 	const { t } = useT();
@@ -658,42 +722,32 @@ function TypeNav({ touch, here }: { touch?: boolean; here: boolean }) {
 	const ix = repo.index();
 	const route = useRoute();
 	const [drop, setDrop] = useState<{ id: string; before: boolean } | null>(null);
-	const filesPos = ix.all.get(SETTINGS_ID)?.settings?.filesPos;
-	const rows = [
-		...ix.typesInOrder().map((type) => ({
-			id: type.id,
-			key: type.schema.pos,
-			label: ix.typePlural(type.id),
-			href: spaceHref(space, itemPath(type.id)),
-			icon: <TypeGlyph schema={type.schema} size={rowIconSize(touch)} />,
-		})),
-		{
-			id: "files",
-			key: filesPos,
-			label: t("nav.files"),
-			href: spaceHref(space, "/files"),
-			icon: <Paperclip className="shrink-0" size={rowIconSize(touch)} />,
-		},
-	].sort((a, b) => cmpKey(a.key ?? "~", b.key ?? "~"));
+	const rows = typeRows(ix).map((id) => {
+		const schema = ix.get(id)?.schema;
+		return id === FILES
+			? {
+					id,
+					label: t("nav.files"),
+					href: spaceHref(space, "/files"),
+					icon: <Paperclip className="shrink-0" size={rowIconSize(touch)} />,
+				}
+			: {
+					id,
+					label: ix.typePlural(id),
+					href: spaceHref(space, itemPath(id)),
+					icon: <TypeGlyph schema={schema} size={rowIconSize(touch)} />,
+				};
+	});
+	const setMode = (id: string, mode: TreeMode | undefined) =>
+		id === FILES
+			? repo.change(SETTINGS_ID, (d) => setSettings(d, { filesTree: mode ?? null }))
+			: repo.change(id, (d) => setSchemaField(d, "tree", mode ?? ""));
 	const active = (id: string) =>
 		here &&
-		(id === "files"
+		(id === FILES
 			? route.path.startsWith("/files")
 			: route.parts[0] === "i" && route.parts[1] === id);
-	// a new order: every row gets a fresh key, written only where it changed
-	const move = (id: string, to: string, before: boolean) => {
-		const order = moveInArray(
-			rows,
-			rows.findIndex((row) => row.id === id),
-			rows.findIndex((row) => row.id === to) + (before ? 0 : 1),
-		);
-		keysFor(order.length).forEach((pos, i) => {
-			const row = order[i]!;
-			if (row.key === pos) return;
-			if (row.id === "files") repo.change(SETTINGS_ID, (d) => setSettings(d, { filesPos: pos }));
-			else repo.change(row.id, (d) => setSchemaField(d, "pos", pos));
-		});
-	};
+	const move = (id: string, to: string, before: boolean) => moveTypeRow(repo, id, to, before);
 	const ours = () => dragging?.from === "types" && dragging.space === space;
 	return (
 		<nav aria-label={t("nav.types")} className="flex flex-col gap-px">
@@ -702,6 +756,7 @@ function TypeNav({ touch, here }: { touch?: boolean; here: boolean }) {
 					active={active(row.id)}
 					drop={drop?.id === row.id ? (drop.before ? "before" : "after") : null}
 					key={row.id}
+					mode={treeModeOf(row.id, ix)}
 					onDragLeave={() => setDrop(null)}
 					onDragOver={(e) => {
 						if (!ours() || dragging!.id === row.id) return;
@@ -717,6 +772,7 @@ function TypeNav({ touch, here }: { touch?: boolean; here: boolean }) {
 						setDrop(null);
 					}}
 					row={row}
+					setMode={(mode) => setMode(row.id, mode)}
 					touch={touch}
 				/>
 			))}
@@ -726,19 +782,24 @@ function TypeNav({ touch, here }: { touch?: boolean; here: boolean }) {
 
 /**
  * A type (or the files) under a workspace: dragged to reorder; a type's gear opens "Edit type" in
- * one click. The link covers the whole row (::after), only the gear lies above it.
+ * one click. Its menu ("…" or a right click) hides its entries in the tree; a hidden type says so
+ * with an icon. The link covers the whole row (::after), only the buttons lie above it.
  */
 function TypeRow({
 	row: r,
 	touch,
 	active,
 	drop,
+	mode,
+	setMode,
 	...drag
 }: {
 	row: { id: string; label: string; href: string; icon: React.ReactNode };
 	touch?: boolean;
 	active: boolean;
 	drop: "before" | "after" | null;
+	mode: TreeMode | undefined;
+	setMode: (mode: TreeMode | undefined) => void;
 	onDragStart: (e: React.DragEvent) => void;
 	onDragOver: (e: React.DragEvent) => void;
 	onDragLeave: () => void;
@@ -746,10 +807,14 @@ function TypeRow({
 }) {
 	const { t } = useT();
 	const space = useSpaceId()!;
-	const isType = r.id !== "files";
+	const menu = useContextMenu();
+	const isType = r.id !== FILES;
+	const hidden = mode === "hide";
 	return (
+		// biome-ignore lint/a11y/noStaticElementInteractions: dragging and the right-click menu; the "…" button carries the menu for keys
 		<div
 			draggable={!touch}
+			onContextMenu={touch ? undefined : menu.onContextMenu}
 			{...drag}
 			className={cn(
 				"group/row relative flex items-center gap-2 rounded-lg pl-[30px] pr-1",
@@ -776,6 +841,14 @@ function TypeRow({
 			>
 				{r.label}
 			</a>
+			{hidden && (
+				<span
+					className="pointer-events-none shrink-0 text-muted-foreground"
+					title={t("tree.hidden")}
+				>
+					<EyeOff aria-label={t("tree.hidden")} size={13} />
+				</span>
+			)}
 			{!touch && isType && (
 				<IconButton
 					className={cn("relative z-10 hover:bg-surface-2", REVEAL.row)}
@@ -787,13 +860,35 @@ function TypeRow({
 					tabIndex={-1}
 				/>
 			)}
+			{!touch && (
+				<MoreMenu
+					className={cn("relative z-10 hover:bg-surface-2", REVEAL.row)}
+					iconSize={14}
+					menu={menu}
+					size="xs"
+					tabIndex={-1}
+				>
+					{(close) => (
+						<MenuItem
+							active={hidden}
+							icon={<EyeOff size={14} />}
+							onClick={() => {
+								close();
+								setMode(hidden ? undefined : "hide");
+							}}
+						>
+							{t("tree.hide")}
+						</MenuItem>
+					)}
+				</MoreMenu>
+			)}
 		</div>
 	);
 }
 
 /**
- * A child that repeats its parent's title ("Relaunch Frankreich" below "Relaunch") shows
- * only what it adds: "… Frankreich". Anything else keeps its title and is cut at the end (the
+ * A child that repeats its parent's title ("Relaunch Frankreich" or a file "Relaunch_Angebot.pdf"
+ * below "Relaunch") shows only what it adds: "… Frankreich", "… Angebot.pdf". Anything else keeps its title and is cut at the end (the
  * full title is the tooltip) – never stumps like "… im Alltag".
  */
 function distinctLabel(title: string, parentTitle?: string): string {
@@ -801,8 +896,8 @@ function distinctLabel(title: string, parentTitle?: string): string {
 	if (!prefix || title.length <= prefix.length) return title;
 	if (title.slice(0, prefix.length).toLowerCase() !== prefix.toLowerCase()) return title;
 	const rest = title.slice(prefix.length);
-	if (!/^[\s:·–-]/.test(rest)) return title; // "RelaunchX" is no repetition
-	const words = rest.replace(/^[\s:·–-]+/, "");
+	if (!/^[\s:·–_-]/.test(rest)) return title; // "RelaunchX" is no repetition
+	const words = rest.replace(/^[\s:·–_-]+/, "");
 	return words.replace(/[^\p{L}\p{N}]/gu, "").length >= 2 ? `… ${words}` : title;
 }
 
@@ -817,12 +912,15 @@ function TreeNode({
 	activeId,
 	keep,
 	touch,
+	guide,
 }: {
 	item: Item;
 	parent: string | null;
 	siblings: Item[];
 	index: number;
 	depth: number;
+	/** the line of the open row above, at `left`, along this entry and its own; `last` where it ends */
+	guide?: { left: number; last: boolean };
 	isOpen: (k: string, depth: number) => boolean;
 	toggle: (k: string, depth: number) => void;
 	activeId?: string;
@@ -835,7 +933,7 @@ function TreeNode({
 	const ix = repo.index();
 	const isType = item.type === META_TYPE;
 	const key = `${parent ?? ""}>${item.id}`;
-	const kids = sidebarChildren(item.id, ix, keep);
+	const groups = sidebarGroups(item.id, ix, keep);
 	const isOpen = opened(key, depth);
 	const home = ix.home(item.id);
 	// a second place of the same item: below a non-home parent, or at the top while it also has a parent
@@ -856,7 +954,8 @@ function TreeNode({
 		const dragged = dragging;
 		dragging = null;
 		setDrop(null);
-		if (!dragged || dragged.id === item.id) return;
+		// nothing was offered here (the row refused the drag; the tree around it took it)
+		if (!dragged || !drop || dragged.id === item.id) return;
 		if (dragged.space !== space)
 			return void (
 				movable(dragged) &&
@@ -896,8 +995,52 @@ function TreeNode({
 		}
 	};
 
+	const indent = rowIndent(depth, touch);
+	const icon = isType ? (
+		<TypeGlyph schema={item.schema} size={rowIconSize(touch)} />
+	) : (
+		<ItemIcon item={item} size={rowIconSize(touch)} />
+	);
+	const fold = groups.length > 0 && (
+		<Button
+			aria-expanded={isOpen}
+			aria-label={isOpen ? t("tree.collapse") : t("tree.expand")}
+			className={cn(
+				"relative z-10 grid shrink-0 place-items-center rounded text-muted-foreground hover:bg-surface-2",
+				// on a phone at the end of the row; else in place of the icon, shown while the mouse is on the row
+				touch ? "tap -my-1.5 size-8" : "-m-0.5 p-0.5",
+			)}
+			onClick={() => toggle(key, depth)}
+			tabIndex={-1}
+			variant="plain"
+		>
+			{!touch && <span className="[grid-area:1/1] group-hover/row:invisible">{icon}</span>}
+			<span className={cn("[grid-area:1/1]", !touch && "invisible group-hover/row:visible")}>
+				{isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+			</span>
+		</Button>
+	);
+	// below the row each type (and the notes without one) under its heading, which folds its entries
+	const rows = groups.flatMap((g) => {
+		const fold = groupKey(item.id, g.key);
+		const open = opened(fold, 0);
+		return [
+			{ heading: g.key, open, fold } as const,
+			...(open ? g.items.map((k, i) => ({ item: k, index: i, siblings: g.items })) : []),
+		];
+	});
+	const below = { left: indent + Math.floor(rowIconSize(touch) / 2) };
+
 	return (
-		<div>
+		<div className={cn(guide && "relative")}>
+			{guide && (
+				<span
+					aria-hidden
+					className="pointer-events-none absolute inset-y-0 w-px bg-line"
+					data-tree-guide={guide.last ? "end" : ""}
+					style={{ left: guide.left }}
+				/>
+			)}
 			{/* biome-ignore lint/a11y/noStaticElementInteractions: dragging and the right-click menu; the link and the "…" button carry the same for keys */}
 			<div
 				className={cn(
@@ -918,19 +1061,27 @@ function TreeNode({
 					// from another workspace only into this item (a move), never into a type page; a type
 					// page only changes its place among the pinned
 					if (other ? !movable(dragged) || isType : dragged.type && parent !== null) return;
+					// below a parent the entries stand by group: one of another group only goes inside
+					const draggedItem = ix.get(dragged.id);
+					const inside =
+						other ||
+						(parent !== null &&
+							!!draggedItem &&
+							treeGroupOf(draggedItem, ix) !== treeGroupOf(item, ix));
+					if (inside && !other && (dragged.type || isType || item.kind !== "note")) return;
 					e.preventDefault();
 					e.stopPropagation();
 					const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
 					const y = e.clientY - box.top;
 					const edge = y < box.height / 2 ? "before" : "after";
-					setDrop(other ? "inside" : dragged.type || isType ? edge : dropZone(y, box.height));
+					setDrop(inside ? "inside" : dragged.type || isType ? edge : dropZone(y, box.height));
 				}}
 				onDragStart={(e) => {
 					startDrag(e, { id: item.id, from: parent, space, type: isType }, item.title);
 					e.dataTransfer.effectAllowed = "copyMove";
 				}}
 				onDrop={onDrop}
-				style={{ paddingLeft: 4 + depth * 12 }}
+				style={{ paddingLeft: indent }}
 			>
 				{drop === "before" && (
 					<span className="absolute inset-x-1 -top-px h-0.5 rounded bg-focus" />
@@ -938,25 +1089,7 @@ function TreeNode({
 				{drop === "after" && (
 					<span className="absolute inset-x-1 -bottom-px h-0.5 rounded bg-focus" />
 				)}
-				<Button
-					aria-expanded={isOpen}
-					aria-label={isOpen ? t("tree.collapse") : t("tree.expand")}
-					className={cn(
-						"relative z-10 flex shrink-0 items-center justify-center rounded text-muted-foreground",
-						touch ? "tap -my-1.5 size-8" : "size-5",
-						kids.length ? "hover:bg-surface-2" : "invisible",
-					)}
-					onClick={() => kids.length && toggle(key, depth)}
-					tabIndex={-1}
-					variant="plain"
-				>
-					{isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-				</Button>
-				{isType ? (
-					<TypeGlyph schema={item.schema} size={rowIconSize(touch)} />
-				) : (
-					<ItemIcon item={item} size={rowIconSize(touch)} />
-				)}
+				{touch || !fold ? icon : fold}
 				{/* the row is dragged, not the link in it; the link covers the whole row (::after), only
             the buttons lie above it */}
 				<a
@@ -980,6 +1113,7 @@ function TreeNode({
 						<Link2 size={12} />
 					</span>
 				)}
+				{touch && fold}
 				{/* on a phone there is no hover: no invisible buttons to hit by accident */}
 				{!touch && !isType && (
 					<Button
@@ -1060,21 +1194,104 @@ function TreeNode({
 				<DeleteDialog item={item} leave={activeId === item.id} onClose={() => setDeleting(false)} />
 			)}
 			{isOpen &&
-				kids.map((k, i) => (
-					<TreeNode
-						activeId={activeId}
-						depth={depth + 1}
-						index={i}
-						isOpen={opened}
-						item={k}
-						keep={keep}
-						key={k.id}
-						parent={item.id}
-						siblings={kids}
-						toggle={toggle}
-						touch={touch}
-					/>
-				))}
+				rows.map((r, i) => {
+					const at = { ...below, last: i === rows.length - 1 };
+					return "heading" in r ? (
+						<TypeHeading
+							depth={depth + 1}
+							group={r.heading}
+							guide={at}
+							key={`#${r.heading}`}
+							onToggle={() => toggle(r.fold, 0)}
+							open={r.open}
+							touch={touch}
+						/>
+					) : (
+						<TreeNode
+							activeId={activeId}
+							depth={depth + 1}
+							guide={at}
+							index={r.index}
+							isOpen={opened}
+							item={r.item}
+							keep={keep}
+							key={r.item.id}
+							parent={item.id}
+							siblings={r.siblings}
+							toggle={toggle}
+							touch={touch}
+						/>
+					);
+				})}
+			{/* some room after an open row's entries, before the next row (after the last, the room of
+			    the row above follows) */}
+			{isOpen && rows.length > 0 && !guide?.last && (
+				// biome-ignore lint/a11y/noStaticElementInteractions: only keeps a drag from the top level's drop
+				<div className="h-4" data-tree-gap onDragOver={(e) => e.stopPropagation()} />
+			)}
 		</div>
+	);
+}
+
+/** The fold key of the entries of one type below `parent` (beside the keys of the rows, `parent>id`). */
+const groupKey = (parent: string, group: string) => `${parent}>@${group}`;
+
+/**
+ * The name of a type (or "Files", "Notes") over its entries below a place, in small capitals like
+ * a workspace's name, with some room above, and a short curved branch to it from the line of the row above. A click folds them; the chevron shows on hover, and
+ * always while they are folded. Nothing is dropped on it.
+ */
+function TypeHeading({
+	group,
+	depth,
+	guide,
+	open,
+	onToggle,
+	touch,
+}: {
+	group: string;
+	depth: number;
+	/** where the line of the row above runs past it, and whether it ends here */
+	guide: { left: number; last: boolean };
+	open: boolean;
+	onToggle: () => void;
+	touch?: boolean;
+}) {
+	const { t } = useT();
+	const ix = useRepo().index();
+	const label =
+		group === FILES ? t("nav.files") : group === NOTES ? t("below.untyped") : ix.typePlural(group);
+	const indent = rowIndent(depth, touch);
+	return (
+		<Button
+			aria-expanded={open}
+			className="group/head relative flex w-full items-center gap-1 pb-0.5 pr-1.5 pt-3 text-left text-[10px] font-semibold uppercase tracking-[0.06em] text-faint hover:text-muted-foreground"
+			data-tree-heading
+			onClick={onToggle}
+			// only keeps a drag over it from reaching the top level's drop
+			onDragOver={(e) => e.stopPropagation()}
+			// where the icons of the rows start
+			style={{ paddingLeft: indent }}
+			tabIndex={-1}
+			variant="plain"
+		>
+			<span
+				aria-hidden
+				className="pointer-events-none absolute inset-y-0 w-px bg-line"
+				data-tree-guide={guide.last ? "end" : ""}
+				style={{ left: guide.left }}
+			/>
+			{/* a short branch from the line, curving into the height of the name */}
+			<span
+				aria-hidden
+				className="pointer-events-none h-1.5 shrink-0 -translate-y-1/2 rounded-bl-md border-b border-l border-line"
+				data-tree-branch
+				style={{ marginLeft: guide.left - indent, width: indent - guide.left - 4 }}
+			/>
+			<span className="min-w-0 flex-1 truncate">{label}</span>
+			<span className={cn("shrink-0", open && REVEAL.head)}>
+				{open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+			</span>
+		</Button>
 	);
 }

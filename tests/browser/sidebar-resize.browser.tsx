@@ -1,5 +1,6 @@
 // The sidebar's right edge sets its width (dragged or with the arrow keys), remembered per device;
-// its list scrolls without a visible scrollbar.
+// its list scrolls without a visible scrollbar, below search and home, which stay at the top, and
+// fades out at an edge where more of it lies beyond.
 import { afterEach, expect, test } from "vitest";
 import { commands, page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
@@ -83,10 +84,37 @@ test("a stored width is used on the next start", async () => {
 
 test("the list scrolls without a scrollbar", async () => {
 	const { aside } = await setup();
-	const list = aside.querySelector<HTMLElement>("nav")!.parentElement!;
+	const list = aside.querySelector("nav")!.nextElementSibling as HTMLElement;
 	expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
 	expect(getComputedStyle(list).overflowY).toBe("auto");
 	expect(getComputedStyle(list).scrollbarWidth).toBe("none");
 	// no room taken by a scrollbar
 	expect(list.offsetWidth - list.clientWidth).toBe(0);
+});
+
+test("search and home stay at the top while the list scrolls", async () => {
+	await setup();
+	const nav = page.getByRole("navigation", { name: "Navigation" }).element();
+	// the list below them
+	const list = nav.nextElementSibling as HTMLElement;
+	expect(list.contains(nav)).toBe(false);
+	const top = nav.getBoundingClientRect().top;
+	list.scrollTop = 200;
+	await expect.poll(() => list.scrollTop).toBeGreaterThan(0);
+	expect(nav.getBoundingClientRect().top).toBe(top);
+});
+
+test("the list fades out at the top and bottom only where more of it lies beyond", async () => {
+	const { aside } = await setup();
+	const list = aside.querySelector("nav")!.nextElementSibling as HTMLElement;
+	const fade = () => {
+		const style = getComputedStyle(list);
+		return [style.getPropertyValue("--fade-top"), style.getPropertyValue("--fade-bottom")];
+	};
+	// at the top: more below only
+	await expect.poll(fade).toEqual(["0px", "24px"]);
+	list.scrollTop = list.scrollHeight;
+	await expect.poll(fade).toEqual(["24px", "0px"]);
+	list.scrollTop = 100;
+	await expect.poll(fade).toEqual(["24px", "24px"]);
 });

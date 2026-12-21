@@ -763,6 +763,8 @@ async function twoWorkspaces(browser: import("playwright").Browser, server: Serv
 				.join(",");
 		if ((await blocks()) !== "Firma,Persönlich")
 			failures.push(`${label}: the new workspace is not on top: ${await blocks()}`);
+		// its "…" takes room on hover: over the name first
+		await firma(p).getByRole("button", { name: "Firma", exact: true }).hover();
 		await firma(p).getByRole("button", { name: "Aktionen für Firma" }).click();
 		await p.locator("[data-popover]").getByRole("button", { name: "Nach unten" }).click();
 		await p
@@ -873,6 +875,21 @@ async function twoWorkspaces(browser: import("playwright").Browser, server: Serv
 		await p.keyboard.press("Escape");
 		await p.getByRole("button", { name: "Workspaces auswählen" }).click();
 		await p.getByRole("checkbox", { name: "Persönlich" }).click();
+		await p.keyboard.press("Escape");
+		// hidden again from its own "…" menu in the sidebar: gone there, unticked in the selector
+		const block = p.getByRole("region", { name: "Persönlich" });
+		await block.waitFor({ timeout: 3000 });
+		await block.getByRole("button", { name: "Persönlich", exact: true }).hover();
+		await block.getByRole("button", { name: "Aktionen für Persönlich" }).click();
+		await p.getByRole("button", { name: "Ausblenden", exact: true }).click();
+		await block
+			.waitFor({ state: "detached", timeout: 3000 })
+			.catch(() => failures.push(`${label}: "Ausblenden" in the workspace menu leaves it shown`));
+		await p.getByRole("button", { name: "Workspaces auswählen" }).click();
+		const box = p.getByRole("checkbox", { name: "Persönlich" });
+		if (await box.isChecked())
+			failures.push(`${label}: hidden from its menu, the workspace stays ticked in the selector`);
+		await box.click();
 		await p.keyboard.press("Escape");
 	});
 	await context.close();

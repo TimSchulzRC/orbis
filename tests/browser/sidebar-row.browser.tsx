@@ -1,11 +1,11 @@
 // A row of the sidebar tree opens its page wherever it is clicked (icon, empty space), except on
-// its buttons: fold, "+" and "…".
+// its buttons: fold (the icon of a row with entries below), "+" and "…".
 
 import { setMeta } from "@orbis/core/model";
 import { sidebarChildren } from "@orbis/core/placement";
 import { SYS } from "@orbis/core/setup";
 import { afterEach, expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import type { Space } from "../../packages/ui/src/accounts";
 import { ScopeContext } from "../../packages/ui/src/scope";
@@ -43,6 +43,12 @@ async function setup() {
 	return { repo, item, link, row, href: `#/w/w1/i/${item.id}` };
 }
 
+/** The workspace's "…" takes room on hover only: over its name first, then a click on it. */
+const openSpaceMenu = async () => {
+	await page.getByRole("button", { name: "Test", exact: true }).hover();
+	await page.getByRole("button", { name: "Aktionen für Test" }).click();
+};
+
 /** Negative `x` counts from the row's right edge. */
 const clickAt = (row: HTMLElement, x: number) => {
 	const r = row.getBoundingClientRect();
@@ -51,12 +57,26 @@ const clickAt = (row: HTMLElement, x: number) => {
 		.click({ position: { x: x < 0 ? r.width + x : x, y: r.height / 2 } });
 };
 
-test("a click on the icon opens the page", async () => {
-	const { row, href } = await setup();
-	const icon = row.querySelector("svg:not(button svg)")!.getBoundingClientRect();
-	const r = row.getBoundingClientRect();
-	await clickAt(row, icon.left - r.left + icon.width / 2);
-	expect(location.hash).toBe(href);
+/** A click on the middle of the row's first icon. */
+const clickIcon = (row: HTMLElement) => {
+	const icon = row.querySelector("svg")!.getBoundingClientRect();
+	return clickAt(row, icon.left - row.getBoundingClientRect().left + icon.width / 2);
+};
+
+test("a click on the icon opens the page, or folds a row with entries below", async () => {
+	const { repo, row } = await setup();
+	// the icon of a row with entries below turns into its fold button
+	const folded = !!row.querySelector('button[aria-label="Aufklappen"]');
+	await clickIcon(row);
+	expect(location.hash).toBe("");
+	expect(!!row.querySelector('button[aria-label="Aufklappen"]')).toBe(!folded);
+	// as it was: the fold state stays for the next test
+	await clickIcon(row);
+	const loose = repo.create({ title: "Loose", pinned: "zz" });
+	const leaf = page.getByRole("link", { name: "Loose", exact: true });
+	await expect.element(leaf).toBeVisible();
+	await clickIcon(leaf.element().parentElement!);
+	expect(location.hash).toBe(`#/w/w1/i/${loose}`);
 });
 
 test("a click on the empty space at the end opens the page", async () => {
@@ -87,7 +107,7 @@ test("the fold and … buttons do not open the page", async () => {
 
 test("the workspace's … menu opens its settings in the settings dialog", async () => {
 	await setup();
-	await page.getByRole("button", { name: "Aktionen für Test" }).click({ force: true });
+	await openSpaceMenu();
 	await page.getByRole("button", { name: "Workspace-Einstellungen", exact: true }).click();
 	expect(settingsOpen()).toMatchObject({ space: "w1" });
 	closeSettings();
@@ -95,7 +115,7 @@ test("the workspace's … menu opens its settings in the settings dialog", async
 
 test("the workspace's … menu leads to the graph and no longer to a types page", async () => {
 	await setup();
-	await page.getByRole("button", { name: "Aktionen für Test" }).click({ force: true });
+	await openSpaceMenu();
 	await expect.element(page.getByRole("button", { name: "Graph", exact: true })).toBeVisible();
 	// "Typen" is only the label that folds the types
 	expect(page.getByRole("button", { name: "Typen", exact: true }).elements()).toHaveLength(1);
@@ -135,4 +155,22 @@ test('a type\'s gear in the sidebar opens "Typ bearbeiten" in one click, over th
 	expect(location.hash).toBe(href);
 	expect(typeEditing()).toEqual({ id: SYS.task, space: "w1" });
 	closeTypeEditor();
+});
+
+test("the workspace's + and … go again after a click on its name, once the mouse leaves", async () => {
+	await setup();
+	const name = page.getByRole("button", { name: "Test", exact: true });
+	const more = page.getByRole("button", { name: "Aktionen für Test" });
+	// the room they take: none while hidden
+	const room = () => more.element().parentElement!.parentElement!.getBoundingClientRect().width;
+	expect(room()).toBe(0);
+	await name.click();
+	await name.click();
+	expect(room()).toBeGreaterThan(0);
+	// elsewhere: over "Types" further down
+	await userEvent.hover(page.getByRole("button", { name: "Typen", exact: true }));
+	await expect.poll(room).toBe(0);
+	// by keys they come: from the name on to "+"
+	await userEvent.keyboard("{Tab}");
+	await expect.poll(room).toBeGreaterThan(0);
 });

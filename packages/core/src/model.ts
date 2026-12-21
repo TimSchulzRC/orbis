@@ -122,10 +122,15 @@ export interface Capabilities {
 	template?: { body?: string; values?: Record<string, Value> };
 }
 
+/** How the entries of a type (or the files) show below a place in the sidebar tree: not at all. Unset: shown. */
+export type TreeMode = "hide";
+const treeMode = (v: unknown): TreeMode | undefined => (v === "hide" ? v : undefined);
+
 export interface TypeSchema {
 	name: string;
 	plural?: string; // the list name ("Books"); unset: guessed by typePlural
 	pos?: string; // order among the types in the sidebar; unset: at the end
+	tree?: TreeMode; // its entries hidden in the sidebar tree; unset: shown
 	views?: ViewTab[]; // unset: the default views
 	icon: string;
 	color: string;
@@ -224,6 +229,7 @@ export interface SettingsRecord {
 	captureTypes: string[]; // pinned types in the capture type picker
 	inbox?: Cond; // what lands in the inbox; unset: the default
 	filesPos?: string; // where "Files" stands among the types in the sidebar
+	filesTree?: TreeMode; // files hidden in the sidebar tree; unset: shown
 	/** The inbox panel's own tabs beside "Inbox", each a view of its own filter: the settings doc's `tabs` (setTab). */
 	inboxTabs: ViewTab[];
 }
@@ -398,6 +404,7 @@ export function readSchema(doc: Y.Doc): TypeSchema {
 		name: text("name") ?? "",
 		plural: text("plural") || undefined,
 		pos: text("pos") || undefined,
+		tree: treeMode(s.get("tree")),
 		icon: text("icon") ?? "circle",
 		color: text("color") ?? "slate",
 		description: text("description") ?? "",
@@ -478,6 +485,7 @@ export function readItem(id: string, doc: Y.Doc): Item | null {
 			captureTypes: s.captureTypes ?? [],
 			inbox: s.inbox ?? undefined,
 			filesPos: s.filesPos ?? undefined,
+			filesTree: treeMode(s.filesTree),
 			inboxTabs: readTabs(doc),
 		};
 	}
@@ -826,7 +834,7 @@ export function initType(
 
 export function setSchemaField(
 	doc: Y.Doc,
-	field: "name" | "plural" | "icon" | "color" | "description" | "pos",
+	field: "name" | "plural" | "icon" | "color" | "description" | "pos" | "tree",
 	value: string,
 ) {
 	if (value) schemaMap(doc).set(field, value);
