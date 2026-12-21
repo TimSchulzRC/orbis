@@ -43,7 +43,7 @@ import {
 	Waypoints,
 } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
-import { moveSpace, type Space, useAccounts } from "../accounts";
+import { moveSpace, type Space, setShown, useAccounts } from "../accounts";
 import { createAndOpen } from "../actions";
 import { Tip } from "../components/ui/tooltip";
 import {
@@ -150,8 +150,8 @@ function spaceGapAt(area: HTMLElement, clientY: number, dragged: string) {
 	const els = [...area.querySelectorAll<HTMLElement>("[data-space-block]")];
 	const blocks = els.map((b) => b.getBoundingClientRect());
 	const below = els.findIndex((b) => b.dataset.spaceBlock === dragged) + 1;
-	// on the line above each block (between two); after the last, just below it
-	const gaps = [...blocks.map((b) => b.top - 12), blocks.at(-1)!.bottom + 6];
+	// in the room above each block (between two); after the last, just below it
+	const gaps = [...blocks.map((b) => b.top - 8), blocks.at(-1)!.bottom + 6];
 	let index = -1;
 	for (let i = 0; i < gaps.length; i++)
 		if (
@@ -268,6 +268,18 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
 			<div className="titlebar titlebar-lights flex items-center px-2 pb-px pt-2">
 				<SpaceSelector className="flex-1" onNew={() => setCreating(true)} />
 			</div>
+			{/* search and home stay at the top; only the workspaces below scroll */}
+			<nav aria-label={t("nav.main")} className="flex flex-col gap-px px-2 pb-1">
+				<Button className={cn(navCls(false), "group/search")} onClick={onSearch} variant="plain">
+					<Search size={16} /> <span className="flex-1 text-left">{t("nav.search")}</span>
+					<span className="opacity-0 transition-opacity group-hover/search:opacity-100">
+						<Kbd>{shortcut("K", lang)}</Kbd>
+					</span>
+				</Button>
+				<a className={navCls(route.path === "/")} href="#/">
+					<House size={16} /> {t("nav.home")}
+				</a>
+			</nav>
 			{/* biome-ignore lint/a11y/noStaticElementInteractions: dropping a dragged workspace between the others; the workspace menu moves them by keyboard */}
 			<div
 				className="relative min-h-0 flex-1 overflow-y-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -302,20 +314,8 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
 						style={{ top: spaceGap.y - 1 }}
 					/>
 				)}
-				<nav aria-label={t("nav.main")} className="flex flex-col gap-px px-2">
-					<Button className={cn(navCls(false), "group/search")} onClick={onSearch} variant="plain">
-						<Search size={16} /> <span className="flex-1 text-left">{t("nav.search")}</span>
-						<span className="opacity-0 transition-opacity group-hover/search:opacity-100">
-							<Kbd>{shortcut("K", lang)}</Kbd>
-						</span>
-					</Button>
-					<a className={navCls(route.path === "/")} href="#/">
-						<House size={16} /> {t("nav.home")}
-					</a>
-				</nav>
 				{shown.map((s) => (
 					<SpaceScope id={s.id} key={s.id}>
-						<div className="mx-4 mt-3 border-t border-line" />
 						<SpaceTree space={s} />
 					</SpaceScope>
 				))}
@@ -403,7 +403,7 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 		to && moveSpace(space.id, to, before).catch(() => notify(t("account.offline")));
 	const go = (path: string) => navigate(path, { space: space.id });
 	return (
-		<section aria-label={space.name} className="mt-3" data-space-block={space.id}>
+		<section aria-label={space.name} className="mt-4" data-space-block={space.id}>
 			{/* biome-ignore lint/a11y/noStaticElementInteractions: pointer shortcuts (drag, right-click); the row's buttons and "…" menu serve the keyboard */}
 			<div
 				className={cn(
@@ -446,89 +446,106 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 						className={cn("shrink-0 text-faint transition-transform", open && "rotate-90")}
 						size={13}
 					/>
-					<span className="truncate">{space.name}</span>
+					<span className="min-w-0 truncate">{space.name}</span>
+					{/* the divider between the workspaces runs on from the name */}
+					<span className="ml-1 h-px min-w-4 flex-1 bg-line" data-space-divider />
 				</Button>
-				{ready && (
-					<IconButton
-						className={
-							touch ? "p-1.5" : "opacity-0 focus:opacity-100 group-hover/space:opacity-100"
-						}
-						icon={Plus}
-						iconSize={14}
-						label={t("nav.newPinned")}
-						onClick={() =>
-							createAndOpen(
-								{ pinned: keyBetween(roots.at(-1)?.pinned ?? null, null) },
-								repo,
-								space.id,
-							)
-						}
-						size="xs"
-					/>
-				)}
-				<MoreMenu
-					// into the page, not back over the sidebar
-					align="left"
+				{/* on hover, by keys or with the menu open the divider makes room for them; on a phone always there */}
+				<div
 					className={
 						touch
-							? "p-1.5"
-							: "opacity-0 focus:opacity-100 group-hover/space:opacity-100 pointer-coarse:opacity-100"
+							? "contents"
+							: "flex w-0 items-center gap-0.5 overflow-hidden group-focus-within/space:w-auto group-hover/space:w-auto has-[[aria-expanded=true]]:w-auto"
 					}
-					iconSize={14}
-					label={t("space.menu", { name: space.name })}
-					menu={touch ? undefined : menu}
-					size="xs"
 				>
-					{(close) => (
-						<>
-							<MenuItem
-								icon={<Settings size={14} />}
-								onClick={() => {
-									close();
-									openSpaceSettings(space.id);
-								}}
-							>
-								{t("space.settings")}
-							</MenuItem>
-							<MenuItem
-								icon={<Waypoints size={14} />}
-								onClick={() => {
-									close();
-									go("/graph");
-								}}
-							>
-								{t("nav.graph")}
-							</MenuItem>
-							{shown.length > 1 && (
-								<>
-									<div className="my-1 border-t border-line" />
-									{at > 0 && (
-										<MenuItem
-											icon={<ArrowUp size={14} />}
-											onClick={() => {
-												close();
-												reorder(shown[at - 1]?.id, true);
-											}}
-										>
-											{t("space.moveUp")}
-										</MenuItem>
-									)}
-									{at < shown.length - 1 && (
-										<MenuItem
-											icon={<ArrowDown size={14} />}
-											onClick={() => {
-												close();
-												reorder(shown[at + 1]?.id, false);
-											}}
-										>
-											{t("space.moveDown")}
-										</MenuItem>
-									)}
-								</>
-							)}
-						</>
+					{ready && (
+						<IconButton
+							className={touch ? "p-1.5" : undefined}
+							icon={Plus}
+							iconSize={14}
+							label={t("nav.newPinned")}
+							onClick={() =>
+								createAndOpen(
+									{ pinned: keyBetween(roots.at(-1)?.pinned ?? null, null) },
+									repo,
+									space.id,
+								)
+							}
+							size="xs"
+						/>
 					)}
-				</MoreMenu>
+					<MoreMenu
+						// into the page, not back over the sidebar
+						align="left"
+						className={touch ? "p-1.5" : undefined}
+						iconSize={14}
+						label={t("space.menu", { name: space.name })}
+						menu={touch ? undefined : menu}
+						size="xs"
+					>
+						{(close) => (
+							<>
+								<MenuItem
+									icon={<Settings size={14} />}
+									onClick={() => {
+										close();
+										openSpaceSettings(space.id);
+									}}
+								>
+									{t("space.settings")}
+								</MenuItem>
+								<MenuItem
+									icon={<Waypoints size={14} />}
+									onClick={() => {
+										close();
+										go("/graph");
+									}}
+								>
+									{t("nav.graph")}
+								</MenuItem>
+								{/* as unticking it in the selector above; the last one shown stays */}
+								{shown.length > 1 && (
+									<MenuItem
+										icon={<EyeOff size={14} />}
+										onClick={() => {
+											close();
+											setShown(shown.filter((s) => s.id !== space.id).map((s) => s.id));
+										}}
+									>
+										{t("space.hide")}
+									</MenuItem>
+								)}
+								{shown.length > 1 && (
+									<>
+										<div className="my-1 border-t border-line" />
+										{at > 0 && (
+											<MenuItem
+												icon={<ArrowUp size={14} />}
+												onClick={() => {
+													close();
+													reorder(shown[at - 1]?.id, true);
+												}}
+											>
+												{t("space.moveUp")}
+											</MenuItem>
+										)}
+										{at < shown.length - 1 && (
+											<MenuItem
+												icon={<ArrowDown size={14} />}
+												onClick={() => {
+													close();
+													reorder(shown[at + 1]?.id, false);
+												}}
+											>
+												{t("space.moveDown")}
+											</MenuItem>
+										)}
+									</>
+								)}
+							</>
+						)}
+					</MoreMenu>
+				</div>
 			</div>
 			{/* set up as soon as it is in step with the server */}
 			{open && !ready && (

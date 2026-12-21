@@ -43,6 +43,12 @@ async function setup() {
 	return { repo, item, link, row, href: `#/w/w1/i/${item.id}` };
 }
 
+/** The workspace's "…" takes room on hover only: over its name first, then a click on it. */
+const openSpaceMenu = async () => {
+	await page.getByRole("button", { name: "Test", exact: true }).hover();
+	await page.getByRole("button", { name: "Aktionen für Test" }).click();
+};
+
 /** Negative `x` counts from the row's right edge. */
 const clickAt = (row: HTMLElement, x: number) => {
 	const r = row.getBoundingClientRect();
@@ -101,7 +107,7 @@ test("the fold and … buttons do not open the page", async () => {
 
 test("the workspace's … menu opens its settings in the settings dialog", async () => {
 	await setup();
-	await page.getByRole("button", { name: "Aktionen für Test" }).click({ force: true });
+	await openSpaceMenu();
 	await page.getByRole("button", { name: "Workspace-Einstellungen", exact: true }).click();
 	expect(settingsOpen()).toMatchObject({ space: "w1" });
 	closeSettings();
@@ -109,7 +115,7 @@ test("the workspace's … menu opens its settings in the settings dialog", async
 
 test("the workspace's … menu leads to the graph and no longer to a types page", async () => {
 	await setup();
-	await page.getByRole("button", { name: "Aktionen für Test" }).click({ force: true });
+	await openSpaceMenu();
 	await expect.element(page.getByRole("button", { name: "Graph", exact: true })).toBeVisible();
 	// "Typen" is only the label that folds the types
 	expect(page.getByRole("button", { name: "Typen", exact: true }).elements()).toHaveLength(1);

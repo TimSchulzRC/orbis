@@ -415,7 +415,6 @@ function MobileMenu({ onSettings }: { onSettings: () => void }) {
 			</a>
 			{shown.map((s) => (
 				<SpaceScope id={s.id} key={s.id}>
-					<div className="mx-3 mt-3 border-t border-line" />
 					<SpaceTree space={s} touch />
 				</SpaceScope>
 			))}

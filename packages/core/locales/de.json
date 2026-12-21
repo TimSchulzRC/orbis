@@ -1049,6 +1049,7 @@
 	"space.deleteOwner": "Löschen können nur Besitzer. Du kannst den Workspace verlassen.",
 	"space.firstIntro": "Leg deinen ersten Workspace an: auf diesem Gerät oder auf einem Server, gern auch einen, den es dort schon gibt.",
 	"space.general": "Workspace",
+	"space.hide": "Ausblenden",
 	"space.intro": "Liegt auf {server}. Alle Mitglieder sehen und ändern alles darin.",
 	"space.inviteBy": "Von {by} am {created} · gilt bis {expires}",
 	"space.inviteHint": "Jeder Link gilt für eine Person: Wer darüber beitritt, bekommt die Rolle des Links – auch mit einem neuen Konto. Danach, nach 14 Tagen oder nach dem Widerrufen gilt er nicht mehr.",
