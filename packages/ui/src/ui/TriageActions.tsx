@@ -276,7 +276,7 @@ function TypePicker({
 		<Dialog onClose={onClose} title={t("triage.chooseType")}>
 			<Input
 				autoFocus
-				className="mb-2 focus:border-focus"
+				className="mb-2"
 				onChange={(e) => {
 					setQ(e.target.value);
 					setSel(0);

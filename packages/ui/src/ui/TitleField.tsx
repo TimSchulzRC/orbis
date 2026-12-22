@@ -52,7 +52,7 @@ export function TitleField({
 		<Textarea
 			aria-label={t("item.title")}
 			autoFocus={autoFocus}
-			className="field page-title block w-full resize-none overflow-hidden bg-transparent outline-none placeholder:text-faint focus-visible:ring-0"
+			className="field page-title block w-full resize-none overflow-hidden bg-transparent outline-none placeholder:text-faint"
 			data-large
 			onBlur={commit}
 			onChange={(e) => {

@@ -134,11 +134,11 @@ export function BoardView({
 											className={cn(
 												"flex w-64 shrink-0 flex-col gap-1.5 rounded-xl bg-surface-2/60 p-2",
 												!cards.length && !tab?.subgroup && "w-44",
-												over === k && "ring-2 ring-focus",
+												over === k && "ring-2 ring-marker",
 												colAim?.id === groupId(col) &&
 													(colAim.side === "left"
-														? "shadow-[-3px_0_0_0_var(--focus)]"
-														: "shadow-[3px_0_0_0_var(--focus)]"),
+														? "shadow-[-3px_0_0_0_var(--marker)]"
+														: "shadow-[3px_0_0_0_var(--marker)]"),
 											)}
 											key={col.key || "_"}
 											onDragLeave={() => {

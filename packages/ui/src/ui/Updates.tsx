@@ -810,7 +810,7 @@ function Composer({
 		box.current?.focus();
 	};
 	return (
-		<div className="rounded-xl border border-line bg-bg px-3 py-2 focus-within:border-focus">
+		<div className="framed rounded-xl border border-line bg-bg px-3 py-2">
 			<Textarea
 				aria-describedby={phone ? undefined : hintId}
 				aria-keyshortcuts="Control+Enter Meta+Enter"

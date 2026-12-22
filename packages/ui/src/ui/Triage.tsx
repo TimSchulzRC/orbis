@@ -211,7 +211,7 @@ export function Triage({ items }: { items: Item[] }) {
 									? "min-h-12 grid-cols-[44px_minmax(0,1fr)_auto] py-1.5"
 									: "h-10 grid-cols-[24px_minmax(0,1fr)_auto_minmax(64px,auto)]",
 								on &&
-									"bg-selected before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-r before:bg-focus",
+									"bg-selected before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-r before:bg-marker",
 							)}
 							data-triage={n}
 							onClick={(e) => {
@@ -271,7 +271,7 @@ export function Triage({ items }: { items: Item[] }) {
 
 	// the bar over the list: order and key hint, or – with marked entries – what to do with them (same height)
 	const bar = many ? (
-		<div className="flex h-11 shrink-0 items-center gap-2 border-b border-line bg-[color-mix(in_srgb,var(--focus)_8%,var(--surface))] px-3 text-[13px]">
+		<div className="flex h-11 shrink-0 items-center gap-2 border-b border-line bg-[color-mix(in_srgb,var(--marker)_8%,var(--surface))] px-3 text-[13px]">
 			<MarkBox on onToggle={() => setMarked(new Set())} title={t("triage.unmark")} />
 			<b className="whitespace-nowrap font-semibold">
 				{t("triage.marked", { count: many.length })}

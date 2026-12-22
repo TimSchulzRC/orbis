@@ -256,7 +256,7 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
 			>
 				{spaceGap && (
 					<span
-						className="pointer-events-none absolute inset-x-3 z-10 h-0.5 rounded bg-focus"
+						className="pointer-events-none absolute inset-x-3 z-10 h-0.5 rounded bg-marker"
 						style={{ top: spaceGap.y - 1 }}
 					/>
 				)}
@@ -360,7 +360,7 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 				className={cn(
 					"group/space flex h-7 items-center gap-0.5 rounded-lg",
 					touch ? "px-3" : "mx-2 px-2",
-					over && "bg-hover ring-1 ring-focus",
+					over && "bg-hover ring-1 ring-marker",
 				)}
 				draggable={!touch && shown.length > 1}
 				onContextMenu={touch ? undefined : menu.onContextMenu}
@@ -769,7 +769,7 @@ function TypeRow({
 			{drop && (
 				<span
 					className={cn(
-						"absolute inset-x-1 h-0.5 rounded bg-focus",
+						"absolute inset-x-1 h-0.5 rounded bg-marker",
 						drop === "before" ? "-top-px" : "-bottom-px",
 					)}
 				/>
@@ -1015,7 +1015,7 @@ function TreeNode({
 					activeId === item.id
 						? "bg-hover font-medium text-fg"
 						: "text-muted-foreground hover:bg-hover hover:text-fg",
-					drop === "inside" && "ring-2 ring-focus",
+					drop === "inside" && "ring-2 ring-marker",
 				)}
 				draggable={!touch}
 				onContextMenu={touch ? undefined : menu.onContextMenu}
@@ -1035,10 +1035,10 @@ function TreeNode({
 				style={{ paddingLeft: indent }}
 			>
 				{drop === "before" && (
-					<span className="absolute inset-x-1 -top-px h-0.5 rounded bg-focus" />
+					<span className="absolute inset-x-1 -top-px h-0.5 rounded bg-marker" />
 				)}
 				{drop === "after" && (
-					<span className="absolute inset-x-1 -bottom-px h-0.5 rounded bg-focus" />
+					<span className="absolute inset-x-1 -bottom-px h-0.5 rounded bg-marker" />
 				)}
 				{touch || !fold ? icon : fold}
 				{/* the row is dragged, not the link in it; the link covers the whole row (::after), only

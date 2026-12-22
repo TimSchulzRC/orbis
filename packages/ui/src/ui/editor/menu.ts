@@ -112,7 +112,7 @@ export function askText(
 		const box = document.createElement("div");
 		box.className = "cm-menu cm-ask";
 		const input = document.createElement("input");
-		input.className = "cm-ask-input";
+		input.className = "cm-ask-input framed";
 		input.value = value;
 		input.setAttribute("aria-label", label);
 		input.placeholder = label;

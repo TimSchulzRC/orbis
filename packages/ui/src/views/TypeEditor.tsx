@@ -79,11 +79,9 @@ import { NewTypeDialog } from "./Types";
 type Page = "general" | "props" | "caps";
 type Modal = null | "delete" | "fromTag" | "toTag";
 
-const INPUT =
-	"w-56 max-w-full rounded-md border border-line bg-bg px-2.5 py-1 text-sm outline-none focus:border-focus";
+const INPUT = "w-56 max-w-full rounded-md border border-line bg-bg px-2.5 py-1 text-sm";
 const SELECT = "rounded-md border border-line bg-bg px-2 py-1 pr-8 text-sm";
-const AREA =
-	"w-full resize-y rounded-lg border border-line bg-bg px-2.5 py-1.5 text-sm outline-none focus:border-focus";
+const AREA = "w-full resize-y rounded-lg border border-line bg-bg px-2.5 py-1.5 text-sm";
 
 export function TypeEditor({ item, onClose }: { item: Item; onClose: () => void }) {
 	const { t } = useT();
@@ -152,7 +150,7 @@ export function TypeEditor({ item, onClose }: { item: Item; onClose: () => void 
 							<Button
 								aria-current={page === id ? "page" : undefined}
 								className={cn(
-									"tap-y flex min-w-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-hover hover:text-fg focus-visible:ring-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-focus max-md:flex-auto max-md:justify-center max-md:px-2 md:w-full",
+									"tap-y flex min-w-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-hover hover:text-fg focus-visible:-outline-offset-2 max-md:flex-auto max-md:justify-center max-md:px-2 md:w-full",
 									page === id ? "bg-hover font-medium text-fg" : "text-muted-foreground",
 								)}
 								key={id}
@@ -247,7 +245,6 @@ function GeneralPage({ item, setDialog }: { item: Item; setDialog: (m: Modal) =>
 							defaultValue={schema.name}
 							key={schema.name}
 							onBlur={(e) => rename(e.target.value.trim())}
-							variant="bare"
 						/>
 					}
 					hint={t("type.nameHint")}
@@ -264,7 +261,6 @@ function GeneralPage({ item, setDialog }: { item: Item; setDialog: (m: Modal) =>
 								e.target.value.trim() !== plural &&
 								change((d) => setSchemaField(d, "plural", e.target.value.trim()))
 							}
-							variant="bare"
 						/>
 					}
 					hint={t("type.pluralHint")}
@@ -775,7 +771,6 @@ function PropPage({ item, prop }: { item: Item; prop: PropDef }) {
 							defaultValue={prop.name}
 							key={prop.name}
 							onBlur={(e) => rename(e.target.value.trim())}
-							variant="bare"
 						/>
 					}
 					title={t("props.name")}
@@ -1008,7 +1003,6 @@ function PropPage({ item, prop }: { item: Item; prop: PropDef }) {
 										key={`${prop.id}i`}
 										onBlur={(e) => set({ inverseName: e.target.value.trim() || null })}
 										placeholder={t("type.inverseOf", { name: prop.name })}
-										variant="bare"
 									/>
 								}
 								hint={t("type.inverseHint")}

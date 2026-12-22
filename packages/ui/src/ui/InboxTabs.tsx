@@ -951,7 +951,7 @@ function NewEntry({
 		"tap-y inline-flex max-w-48 items-center gap-1 rounded-full bg-surface-2 py-0.5 pl-2 pr-1.5 text-xs font-medium text-fg hover:bg-hover";
 	return (
 		<form
-			className="mx-1 mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-line px-3 py-2 focus-within:border-focus"
+			className="framed mx-1 mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-line px-3 py-2"
 			onSubmit={(e) => {
 				e.preventDefault();
 				if (onAdd(text, keep)) {
