@@ -609,3 +609,111 @@ test("the agent sees the inbox rule and a type's list name", () => {
 	ops.updateType("Karte", { plural: "Slips" }, A);
 	expect(ops.schema().types.find((x) => x.name === "Karte")!.list).toBe("Slips");
 });
+
+test("a reading list: progress from two numbers of the entry, the page read of the pages", () => {
+	ops.defineType(
+		{
+			name: "Book",
+			properties: [
+				{
+					name: "Reading",
+					kind: "status",
+					options: ["Later (todo)", "Now (active)", "Read (done)"],
+				},
+				{ name: "Pages", kind: "number" },
+				{ name: "Page", kind: "number" },
+				{ name: "Progress", kind: "computed", computed: "progress:Page/Pages" },
+			],
+		},
+		A,
+	);
+	const info = ops.schema().types.find((x) => x.name === "Book")!;
+	expect(info.properties.find((p) => p.name === "Progress")?.computed).toBe(
+		"progress: Page of Pages",
+	);
+	const b = ops.create(
+		{ title: "Middlemarch", type: "Book", properties: { Reading: "Now", Pages: 300, Page: 120 } },
+		A,
+	);
+	// two changes of one property: the later one keeps the computation the first one set
+	ops.updateType(
+		"Book",
+		{
+			change_properties: [
+				{ property: "Progress", computed: "progress:Pages/Page" },
+				{ property: "Progress", description: "How far I am" },
+			],
+		},
+		A,
+	);
+	const computed = () =>
+		ops
+			.schema()
+			.types.find((x) => x.name === "Book")!
+			.properties.find((p) => p.name === "Progress")?.computed;
+	expect(computed()).toBe("progress: Pages of Page");
+	ops.updateType(
+		"Book",
+		{ change_properties: [{ property: "Progress", computed: "progress:Page/Pages" }] },
+		A,
+	);
+	// entries below with a status don't count for it
+	ops.create({ title: "Chapter notes", type: "Task", parents: ["Middlemarch"] }, A);
+	expect(ops.get(b.id).progress).toBe("120/300");
+	expect(props(b.id).Progress).toBe("120/300");
+	expect(ops.query("type:Book Progress>39").items.map((i) => i.title)).toEqual(["Middlemarch"]);
+	expect(ops.query("type:Book Progress>40").items).toEqual([]);
+	// past the last page it is full; without the pages there is nothing to show
+	ops.update(b.id, { properties: { Page: 350 } }, A);
+	expect(ops.get(b.id).progress).toBe("300/300");
+	const c = ops.create({ title: "Unopened", type: "Book", properties: { Page: 10 } }, A);
+	expect(ops.get(c.id).progress).toBe("0/0");
+	expect(() =>
+		ops.updateType(
+			"Book",
+			{ change_properties: [{ property: "Progress", computed: "progress:Page/Title" }] },
+			A,
+		),
+	).toThrow(/"Title" is no number property/);
+	// a wrong name changes nothing, not even what comes before it in the same call
+	expect(() =>
+		ops.updateType(
+			"Book",
+			{
+				add_properties: [
+					{ name: "Chapters", kind: "number" },
+					{ name: "Read", kind: "computed", computed: "progress:Chapter/Chapters" },
+				],
+			},
+			A,
+		),
+	).toThrow(/"Chapter" is no number property/);
+	expect(ops.get(b.id).properties).not.toHaveProperty("Chapters");
+	// a text turned into a number in the same call counts
+	ops.updateType(
+		"Book",
+		{
+			add_properties: [{ name: "Chapter", kind: "text" }],
+		},
+		A,
+	);
+	ops.updateType(
+		"Book",
+		{
+			add_properties: [
+				{ name: "Chapters", kind: "number" },
+				{ name: "Read", kind: "computed", computed: "progress:Current chapter/Chapters" },
+			],
+			// two changes of one property: both count
+			change_properties: [
+				{ property: "Chapter", name: "Current chapter" },
+				{ property: "Chapter", kind: "number" },
+			],
+		},
+		A,
+	);
+	const book = ops.schema().types.find((x) => x.name === "Book")!;
+	expect(book.properties.find((p) => p.name === "Read")?.computed).toBe(
+		"progress: Current chapter of Chapters",
+	);
+});

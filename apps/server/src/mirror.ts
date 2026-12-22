@@ -170,7 +170,7 @@ export class Mirror {
 				const ids = ix.relValues(i, p);
 				if (ids.length) fm[p.name] = ids.map((x) => `[[${ix.get(x)?.title}]]`);
 			} else if (p.kind === "computed") {
-				const pr = ix.progress(i.id, p.computed?.of);
+				const pr = ix.progressFor(i, p.computed);
 				if (p.computed?.fn === "count") fm[p.name] = ix.countDescendants(i.id, p.computed.of);
 				else if (pr.total) fm[p.name] = `${pr.done}/${pr.total}`;
 			} else if (v !== undefined) fm[p.name] = p.options ? optionNames(p, v) : v;

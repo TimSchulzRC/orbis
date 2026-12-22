@@ -189,7 +189,9 @@ function RunningRow({ item, touched, space }: { item: Item; touched: number; spa
 			<span className="min-w-0 flex-1">
 				<span className="block truncate text-[15px] font-medium">{titleOf(item, t)}</span>
 				<span className="block truncate text-xs text-muted-foreground">
-					{counted && <>{t("today.open", { count: counted.total - counted.done })} · </>}
+					{counted && !counted.numbers && (
+						<>{t("today.open", { count: counted.total - counted.done })} · </>
+					)}
 					{t("today.touched")} <RelTime ts={touched} />
 					{space && <> · {space}</>}
 				</span>

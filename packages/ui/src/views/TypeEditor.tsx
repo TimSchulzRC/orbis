@@ -25,6 +25,7 @@ import { parseQuery, printQuery, runQuery } from "@orbis/core/query";
 import { keyBetween } from "@orbis/core/sortkey";
 import {
 	defaultStatusOptions,
+	fromNumbers,
 	isProgressProp,
 	kindPatch,
 	progressProp,
@@ -746,6 +747,9 @@ function PropPage({ item, prop }: { item: Item; prop: PropDef }) {
 				: {}),
 		});
 	const types = [...ix.types.values()];
+	// a progress from two numbers of the entry (pages read of pages) instead of the entries below
+	const byNumbers = fromNumbers(prop.computed);
+	const numbers = (item.schema?.properties ?? []).filter((p) => p.kind === "number");
 	const seg = (value: boolean, onChange: (many: boolean) => void, label: string) => (
 		<Seg
 			label={label}
@@ -862,7 +866,12 @@ function PropPage({ item, prop }: { item: Item; prop: PropDef }) {
 							control={
 								<Seg
 									label={t("type.computed")}
-									onChange={(fn) => set({ computed: { ...prop.computed, fn } })}
+									onChange={(fn) =>
+										set({
+											computed:
+												fn === "count" ? { fn, of: prop.computed?.of } : { ...prop.computed, fn },
+										})
+									}
 									options={[
 										{ value: "progress", label: t("type.fnProgress") },
 										{ value: "count", label: t("type.fnCount") },
@@ -881,31 +890,82 @@ function PropPage({ item, prop }: { item: Item; prop: PropDef }) {
 							}
 							title={t("type.computed")}
 						/>
-						<SettingRow
-							control={
-								<NativeSelect
-									aria-label={t("type.ofType")}
-									className={SELECT}
-									onChange={(e) =>
-										set({
-											computed: {
-												fn: prop.computed?.fn ?? "progress",
-												of: e.target.value || undefined,
-											},
-										})
+						{isProgressProp(prop) && (
+							<SettingRow
+								control={
+									<Seg
+										label={t("type.progressFrom")}
+										onChange={(from) =>
+											set({
+												computed:
+													from === "numbers"
+														? { fn: "progress", value: "", total: "" }
+														: { fn: "progress" },
+											})
+										}
+										options={[
+											{ value: "below", label: t("type.fromBelow") },
+											{ value: "numbers", label: t("type.fromNumbers") },
+										]}
+										value={byNumbers ? "numbers" : "below"}
+									/>
+								}
+								hint={t("type.progressFromHint")}
+								title={t("type.progressFrom")}
+							/>
+						)}
+						{byNumbers &&
+							(["value", "total"] as const).map((end) => (
+								<SettingRow
+									control={
+										<NativeSelect
+											aria-label={t(end === "value" ? "type.progressValue" : "type.progressTotal")}
+											className={SELECT}
+											onChange={(e) =>
+												set({ computed: { ...prop.computed!, [end]: e.target.value } })
+											}
+											value={prop.computed?.[end] ?? ""}
+										>
+											<option value="">{t("type.pickNumber")}</option>
+											{numbers.map((x) => (
+												<option key={x.id} value={x.id}>
+													{x.name}
+												</option>
+											))}
+										</NativeSelect>
 									}
-									value={prop.computed?.of ?? ""}
-								>
-									<option value="">{t("type.anyType")}</option>
-									{types.map((x) => (
-										<option key={x.id} value={x.id}>
-											{x.schema.name}
-										</option>
-									))}
-								</NativeSelect>
-							}
-							title={t("type.ofType")}
-						/>
+									hint={numbers.length ? undefined : t("type.noNumbers")}
+									key={end}
+									title={t(end === "value" ? "type.progressValue" : "type.progressTotal")}
+								/>
+							))}
+						{!byNumbers && (
+							<SettingRow
+								control={
+									<NativeSelect
+										aria-label={t("type.ofType")}
+										className={SELECT}
+										onChange={(e) =>
+											set({
+												computed: {
+													fn: prop.computed?.fn ?? "progress",
+													of: e.target.value || undefined,
+												},
+											})
+										}
+										value={prop.computed?.of ?? ""}
+									>
+										<option value="">{t("type.anyType")}</option>
+										{types.map((x) => (
+											<option key={x.id} value={x.id}>
+												{x.schema.name}
+											</option>
+										))}
+									</NativeSelect>
+								}
+								title={t("type.ofType")}
+							/>
+						)}
 					</>
 				)}
 			</SettingsGroup>

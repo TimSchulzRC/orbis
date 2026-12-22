@@ -5,7 +5,7 @@ import { matchOption } from "@orbis/core/input";
 import { type PropDef, removeProp, upsertProp } from "@orbis/core/model";
 import { runSetup, SYS } from "@orbis/core/setup";
 import { running } from "@orbis/core/today";
-import { progressSpec } from "@orbis/core/traits";
+import { hasValue, progressSpec } from "@orbis/core/traits";
 import { deleteType } from "@orbis/core/typeops";
 import { MemRepo } from "../support/helpers";
 
@@ -196,4 +196,43 @@ test("progress comes from the computed property", () => {
 	m.change("t_old", (doc) => removeProp(doc, "p_pr"));
 	s = m.index().types.get("t_old")!.schema;
 	expect(progressSpec(s)).toBeUndefined(); // removing it turns the bar off
+});
+
+test("a progress from two numbers of the entry: value of total, not the entries below", () => {
+	const m = ownTypes();
+	m.addType("t_book", {
+		name: "Book",
+		properties: [
+			{ id: "p_pages", name: "Pages", kind: "number" },
+			{ id: "p_at", name: "At page", kind: "number" },
+			{
+				id: "p_pr",
+				name: "Read",
+				kind: "computed",
+				computed: { fn: "progress", value: "p_at", total: "p_pages" },
+			},
+		],
+	});
+	const s = () => m.index().types.get("t_book")!.schema;
+	expect(progressSpec(s())).toEqual({ value: "p_at", total: "p_pages" });
+	const book = m.add({ title: "Dune", type: "t_book", props: { p_pages: 400, p_at: 100 } });
+	m.add({ title: "Notes", type: "t_step", parents: [book], props: { p_state: "s_ok" } });
+	const progress = () => m.index().progressOf(m.index().get(book)!);
+	expect(progress()).toEqual({ done: 100, total: 400, numbers: true });
+	const pr = s().properties.find((p) => p.id === "p_pr")!;
+	expect(hasValue(m.index().get(book)!, pr, m.index())).toBe(true);
+	// a number not picked yet, or a removed one, gives no value instead of counting the entries below
+	m.change("t_book", (doc) =>
+		upsertProp(doc, "p_pr", { computed: { fn: "progress", value: "p_at", total: "" } }),
+	);
+	expect(progress()).toEqual({ done: 0, total: 0, numbers: true });
+	m.change("t_book", (doc) =>
+		upsertProp(doc, "p_pr", { computed: { fn: "progress", value: "p_at", total: "p_pages" } }),
+	);
+	m.change("t_book", (doc) => removeProp(doc, "p_pages"));
+	expect(progress()).toEqual({ done: 0, total: 0, numbers: true });
+	expect(hasValue(m.index().get(book)!, pr, m.index())).toBe(false);
+	// back to counting: the entries below again
+	m.change("t_book", (doc) => upsertProp(doc, "p_pr", { computed: { fn: "progress" } }));
+	expect(progress()).toEqual({ done: 1, total: 1 });
 });

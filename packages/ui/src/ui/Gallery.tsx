@@ -57,7 +57,12 @@ function GalleryTile({ item, ctx }: { item: Item; ctx: EvalCtx }) {
 					<span className="flex items-center gap-2 text-xs text-muted-foreground">
 						{status && <StatusPill group={status.group} option={status.option} small />}
 						{hasProgress && (
-							<ProgressCount className="ml-auto" done={progress.done} total={progress.total} />
+							<ProgressCount
+								className="ml-auto"
+								done={progress.done}
+								numbers={progress.numbers}
+								total={progress.total}
+							/>
 						)}
 					</span>
 				)}

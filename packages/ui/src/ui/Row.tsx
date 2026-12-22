@@ -207,6 +207,7 @@ export function ItemRow({
 				<ProgressCount
 					className="w-10 shrink-0 text-right text-xs text-muted-foreground"
 					done={progress.done}
+					numbers={progress.numbers}
 					total={progress.total}
 				/>
 			)}
