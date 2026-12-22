@@ -153,8 +153,6 @@ async function pick(el: Element) {
 		await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null)));
 		const box = to.getBoundingClientRect();
 		await commands.mouse("move", box.x + 120, box.y + box.height * at, { steps: 4 });
-		// the first move onto an element only enters it
-		await commands.mouse("move", box.x + 121, box.y + box.height * at);
 	};
 }
 

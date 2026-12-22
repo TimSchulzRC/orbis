@@ -182,6 +182,14 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
 		const server = shown.find((s) => s.id === id)?.server;
 		return shown.filter((s) => s.server === server).map((s) => s.id);
 	};
+	// a workspace's block dragged by its name: anywhere in the list. On "enter" too, here and in the
+	// lists below: another row can slide under the pointer right before the drop, and the browser
+	// drops only on what has taken the drag
+	const overBlocks = (e: React.DragEvent) => {
+		if (!draggingSpace) return;
+		e.preventDefault();
+		blocks.over(e.clientY, draggingSpace, peers(draggingSpace));
+	};
 	let n = 0;
 	const inOrder = shown.map((s) =>
 		blocks.order?.includes(s.id) ? (shown.find((o) => o.id === blocks.order![n++]) ?? s) : s,
@@ -224,13 +232,9 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
 			{/* biome-ignore lint/a11y/noStaticElementInteractions: dropping a dragged workspace between the others; the workspace menu moves them by keyboard */}
 			<div
 				className="scroll-fade relative min-h-0 flex-1 overflow-y-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+				onDragEnter={overBlocks}
 				onDragLeave={(e) => left(e) && blocks.reset()}
-				// a workspace's block dragged by its name: anywhere here
-				onDragOver={(e) => {
-					if (!draggingSpace) return;
-					e.preventDefault();
-					blocks.over(e.clientY, draggingSpace, peers(draggingSpace));
-				}}
+				onDragOver={overBlocks}
 				onDrop={(e) => {
 					const id = draggingSpace;
 					if (!id) return;
@@ -776,6 +780,7 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 		// biome-ignore lint/a11y/noStaticElementInteractions: drop target for dragging pages in the tree; pinning works from each page's menu
 		<div
 			className="min-h-1"
+			onDragEnter={over}
 			onDragLeave={(e) => left(e) && back()}
 			onDragOver={over}
 			onDragStart={() => {
@@ -860,16 +865,18 @@ function TypeNav({ touch, here }: { touch?: boolean; here: boolean }) {
 			? route.path.startsWith("/files")
 			: route.parts[0] === "i" && route.parts[1] === id);
 	const ours = () => dragging?.from === "types" && dragging.space === space;
+	const over = (e: React.DragEvent) => {
+		if (!ours()) return;
+		e.preventDefault();
+		live.over(e.clientY, dragging!.id, ids);
+	};
 	return (
 		<nav
 			aria-label={t("nav.types")}
 			className="flex flex-col gap-px"
+			onDragEnter={over}
 			onDragLeave={(e) => left(e) && live.reset()}
-			onDragOver={(e) => {
-				if (!ours()) return;
-				e.preventDefault();
-				live.over(e.clientY, dragging!.id, ids);
-			}}
+			onDragOver={over}
 			onDrop={(e) => {
 				if (!ours()) return;
 				e.preventDefault();
