@@ -18,13 +18,30 @@ import {
 	updateFeed,
 } from "@orbis/core/updates";
 import { Bot, ChevronRight, History, MessageSquareText, Plus, Send, Trash2, X } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useId,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { Checkbox } from "../components/ui/checkbox";
 import { Dialog, DialogTitle, SheetContent } from "../components/ui/dialog";
 import { NativeSelect } from "../components/ui/native-select";
 import { Textarea } from "../components/ui/textarea";
-import { itemHref, useIndex, useMediaQuery, useOnChange, usePhone, useSpaceId } from "../hooks";
+import {
+	itemHref,
+	useIndex,
+	useLocalStorage,
+	useMediaQuery,
+	useOnChange,
+	usePhone,
+	useSpaceId,
+} from "../hooks";
 import { useT } from "../i18n";
 import { modName } from "../lib/platform";
 import { cn } from "../lib/utils";
@@ -36,6 +53,7 @@ import { useShelf } from "./inbox";
 import { ItemIcon, statusColor } from "./item-look";
 import { PageHistory } from "./PageHistory";
 import { Button, IconButton, Kbd, REVEAL, Seg } from "./primitives";
+import { ResizeHandle } from "./ResizeHandle";
 import { KEYS, readJSON, writeJSON } from "./storage";
 
 /** Entries shown in the panel at first, and added with "Show older". */
@@ -419,6 +437,43 @@ export function PagePanel({
 	);
 }
 
+/** How narrow dragging can make the panel, in px. */
+const PANEL_MIN = 280;
+
+/**
+ * The panel's left edge: dragged, it sets the panel's width, remembered per device. The width is a
+ * variable on the root, as the page beside the docked panel makes room by it (styles.css).
+ */
+function PanelEdge() {
+	const { t } = useT();
+	const [stored, setStored] = useLocalStorage<number | null>(KEYS.sidePanelWidth, null);
+	// while dragging: only on screen, stored when let go
+	const [live, setLive] = useState<number | null>(null);
+	const width = live ?? stored;
+	useLayoutEffect(() => {
+		const { style } = document.documentElement;
+		if (width === null) style.removeProperty("--side-panel-width");
+		else style.setProperty("--side-panel-width", `${Math.max(PANEL_MIN, width)}px`);
+	}, [width]);
+	return (
+		<ResizeHandle
+			// on phones the panel comes from the bottom, as wide as the screen
+			className="max-md:hidden"
+			label={t("updates.resize")}
+			min={PANEL_MIN}
+			onDone={(w) => {
+				setStored(w);
+				setLive(null);
+			}}
+			onReset={() => setStored(null)}
+			onWidth={setLive}
+			side="right"
+			// the default as in styles.css
+			width={width ?? Math.round(Math.min(440, Math.max(360, window.innerWidth * 0.3)))}
+		/>
+	);
+}
+
 function UpdatesSheet({
 	open,
 	docked,
@@ -706,6 +761,7 @@ function UpdatesSheet({
 						</Button>
 					)}
 				</div>
+				<PanelEdge />
 			</SheetContent>
 		</Dialog>
 	);

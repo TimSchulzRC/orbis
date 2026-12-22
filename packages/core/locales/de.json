@@ -1393,6 +1393,7 @@
 	"updates.post": "Posten",
 	"updates.posted": "Update gepostet.",
 	"updates.postHint": "Mit {key}+Enter posten, Enter macht eine neue Zeile.",
+	"updates.resize": "Breite der rechten Spalte ändern",
 	"updates.retry": "Erneut versuchen",
 	"updates.status": "Status ändern",
 	"updates.statusTo": "Status → {name}",

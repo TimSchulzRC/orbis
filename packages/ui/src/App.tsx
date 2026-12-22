@@ -269,7 +269,7 @@ function Main() {
 			</Button>
 			{wide && sidebar && <Sidebar onSearch={() => setPalette("")} />}
 
-			<div className="flex min-w-0 flex-1 flex-col" data-column>
+			<div className="relative flex flex-1 flex-col" data-column>
 				{!wide && (
 					// iOS 26 blurs the top edge of an installed app unless a sticky, opaque, full-width box covers it
 					<header className="titlebar titlebar-lights titlebar-end sticky top-0 flex items-center gap-2 border-b border-line bg-bg px-3 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))]">

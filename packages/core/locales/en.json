@@ -1393,6 +1393,7 @@
 	"updates.post": "Post",
 	"updates.posted": "Update posted.",
 	"updates.postHint": "Post with {key}+Enter; Enter starts a new line.",
+	"updates.resize": "Resize side panel",
 	"updates.retry": "Try again",
 	"updates.status": "Change status",
 	"updates.statusTo": "status → {name}",

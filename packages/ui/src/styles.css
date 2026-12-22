@@ -669,14 +669,34 @@ tr:hover .cell-tools button:not(.tap-y) {
 /* a side panel docked at the right (the updates, Updates.tsx): the page makes room for it, as fast
    as the panel slides in */
 :root {
-	--side-panel: clamp(360px, 30vw, 440px);
+	/* as wide as dragged (Updates.tsx sets --side-panel-width), but the page keeps a strip, and the
+	   sidebar beside it its narrowest width (SIDEBAR_WIDTH.min) */
+	--column-min: 3rem;
+	--side-panel: min(
+		var(--side-panel-width, clamp(360px, 30vw, 440px)),
+		100vw -
+		var(--column-min) -
+		var(--sidebar-min, 0px)
+	);
+}
+[data-column] {
+	min-width: var(--column-min);
 }
 /* the width from which it docks: DOCKED in Updates.tsx */
 @media (min-width: 1440px) {
+	:root:has([data-sidebar]) {
+		--sidebar-min: 200px;
+	}
 	[data-column] {
 		transition: padding-right 200ms ease;
 	}
+	/* while an edge is dragged, the page follows at once */
+	[data-resizing] [data-column] {
+		transition: none;
+	}
 	[data-side-panel] [data-column] {
+		--docked-panel: var(--side-panel);
+		min-width: calc(var(--side-panel) + var(--column-min));
 		padding-right: var(--side-panel);
 	}
 }

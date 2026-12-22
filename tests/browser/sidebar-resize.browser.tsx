@@ -40,13 +40,13 @@ test("dragging the edge sets the width and keeps it", async () => {
 	await commands.mouse("up");
 	await expect.poll(() => aside.getBoundingClientRect().width).toBe(SIDEBAR_WIDTH.initial + 100);
 	expect(JSON.parse(localStorage.getItem(KEYS.sidebarWidth)!)).toBe(SIDEBAR_WIDTH.initial + 100);
-	// no further than the limit
+	// as wide as dragged, no widest width
 	const r2 = handle.element().getBoundingClientRect();
 	await commands.mouse("move", r2.left + r2.width / 2, y);
 	await commands.mouse("down");
-	await commands.mouse("move", r2.left + 900, y, { steps: 5 });
+	await commands.mouse("move", r2.left + r2.width / 2 + 600, y, { steps: 5 });
 	await commands.mouse("up");
-	await expect.poll(() => aside.getBoundingClientRect().width).toBe(SIDEBAR_WIDTH.max);
+	await expect.poll(() => aside.getBoundingClientRect().width).toBe(SIDEBAR_WIDTH.initial + 700);
 });
 
 test("the edge shows a thin line while dragged", async () => {
@@ -58,8 +58,8 @@ test("the edge shows a thin line while dragged", async () => {
 	const y = r.top + r.height / 2;
 	await commands.mouse("move", r.left + r.width / 2, y);
 	await commands.mouse("down");
-	// past the widest width, so the pointer leaves the edge: the line shows the drag, not a hover
-	await commands.mouse("move", r.left + 900, y, { steps: 3 });
+	// past the narrowest width, so the pointer leaves the edge: the line shows the drag, not a hover
+	await commands.mouse("move", r.left - 200, y, { steps: 3 });
 	await expect.poll(() => line().backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
 	expect(line().width).toBe("2px");
 	await commands.mouse("up");
