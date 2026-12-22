@@ -58,13 +58,14 @@ import {
 	useSpaceId,
 } from "../hooks";
 import { getLang, useT } from "../i18n";
-import { dropZone, startPointerDrag } from "../lib/drag";
+import { dropZone } from "../lib/drag";
 import { shortcut } from "../lib/platform";
 import { cn, moveInArray } from "../lib/utils";
 import { DeleteDialog, deleteOrAsk } from "../views/ItemPage";
 import { DownloadFilesItem } from "./DownloadFiles";
 import { ItemIcon, TypeGlyph } from "./item-look";
 import { Button, IconButton, Kbd, MenuItem, MoreMenu, REVEAL, useContextMenu } from "./primitives";
+import { ResizeHandle } from "./ResizeHandle";
 import { moveTo, NewSpaceDialog, SpaceScope, SpaceSelector } from "./Spaces";
 import { StatusButton } from "./StatusButton";
 import { openSettings, openSpaceSettings } from "./settings-open";
@@ -162,66 +163,8 @@ function spaceGapAt(area: HTMLElement, clientY: number, dragged: string) {
 			index = i;
 	return { index, y: gaps[index]! - box.top + area.scrollTop };
 }
-/** Width of the sidebar in px: by default, and how narrow or wide dragging its edge can make it. */
-export const SIDEBAR_WIDTH = { initial: 256, min: 200, max: 480 };
-const clampWidth = (w: number) =>
-	Math.max(SIDEBAR_WIDTH.min, Math.min(SIDEBAR_WIDTH.max, Math.round(w)));
-
-/**
- * The sidebar's right edge: dragged, it sets the width, remembered per device. Arrow keys change it
- * in steps, a double click goes back to the default.
- */
-function ResizeHandle({
-	width,
-	onWidth,
-	onDone,
-}: {
-	width: number;
-	onWidth: (w: number) => void;
-	onDone: (w: number) => void;
-}) {
-	const { t } = useT();
-	const [dragging, setDragging] = useState(false);
-	return (
-		<hr
-			aria-label={t("nav.resize")}
-			aria-orientation="vertical"
-			aria-valuemax={SIDEBAR_WIDTH.max}
-			aria-valuemin={SIDEBAR_WIDTH.min}
-			aria-valuenow={width}
-			// a thin line over the border, shown after a short hover so passing the mouse by doesn't flash it
-			className="absolute inset-y-0 -right-1 z-20 h-auto w-2 cursor-col-resize touch-none border-0 outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-0.5 after:-translate-x-1/2 after:transition-colors after:duration-150 hover:after:bg-muted-foreground/35 hover:after:delay-150 focus-visible:after:bg-focus focus-visible:after:delay-0 data-dragging:after:bg-muted-foreground/60 data-dragging:after:delay-0"
-			data-dragging={dragging || undefined}
-			onDoubleClick={() => onDone(SIDEBAR_WIDTH.initial)}
-			onKeyDown={(e) => {
-				const step = e.key === "ArrowLeft" ? -16 : e.key === "ArrowRight" ? 16 : 0;
-				if (!step) return;
-				e.preventDefault();
-				onDone(clampWidth(width + step));
-			}}
-			onPointerDown={(e) => {
-				if (e.button !== 0) return;
-				e.preventDefault();
-				const x0 = e.clientX;
-				let w = width;
-				document.body.style.cursor = "col-resize";
-				setDragging(true);
-				startPointerDrag(
-					(ev) => {
-						w = clampWidth(width + ev.clientX - x0);
-						onWidth(w);
-					},
-					() => {
-						document.body.style.cursor = "";
-						setDragging(false);
-						onDone(w);
-					},
-				);
-			}}
-			tabIndex={0}
-		/>
-	);
-}
+/** Width of the sidebar in px: by default, and how narrow dragging its edge can make it. */
+export const SIDEBAR_WIDTH = { initial: 256, min: 200 };
 
 /** Can it go into another workspace? Items can (a move), type pages and rows of "Types" not. */
 const movable = (d: typeof dragging) => !!d && d.from !== "types" && !d.type && !d.link;
@@ -240,7 +183,7 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
 	);
 	// while dragging: only on screen, stored when let go
 	const [liveWidth, setLiveWidth] = useState<number | null>(null);
-	const width = liveWidth ?? clampWidth(storedWidth);
+	const width = liveWidth ?? Math.max(SIDEBAR_WIDTH.min, storedWidth);
 	const [spaceGap, setSpaceGap] = useState<{ index: number; y: number } | null>(null);
 	// a drag let go outside the sidebar (or broken off) leaves no line behind
 	useEffect(() => {
@@ -263,8 +206,10 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
 
 	return (
 		<aside
-			className="relative flex shrink-0 flex-col border-r border-line bg-sidebar pt-safe"
-			style={{ width }}
+			// gives way where the window has no room for its width (styles.css: data-column)
+			className="relative flex flex-col border-r border-line bg-sidebar pt-safe"
+			data-sidebar
+			style={{ width, minWidth: SIDEBAR_WIDTH.min }}
 		>
 			<div className="titlebar titlebar-lights flex items-center px-2 pb-px pt-2">
 				<SpaceSelector className="flex-1" onNew={() => setCreating(true)} />
@@ -361,11 +306,15 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
 				<StatusButton className="ml-auto" />
 			</div>
 			<ResizeHandle
+				label={t("nav.resize")}
+				min={SIDEBAR_WIDTH.min}
 				onDone={(w) => {
 					setStoredWidth(w);
 					setLiveWidth(null);
 				}}
+				onReset={() => setStoredWidth(SIDEBAR_WIDTH.initial)}
 				onWidth={setLiveWidth}
+				side="left"
 				width={width}
 			/>
 		</aside>

@@ -21,6 +21,8 @@ export const KEYS = {
 	timelineScale: "orbis.timeline.scale",
 	sidebarTree: "orbis.sidebar.tree",
 	sidebarWidth: "orbis.sidebar.width",
+	/** the side panel's width in px as dragged; none: the default, which follows the window */
+	sidePanelWidth: "orbis.sidePanel.width",
 	sidebarOpen: "orbis.sidebar.open",
 	/** false: the sidebar draws no lines along an open row's entries */
 	sidebarLines: "orbis.sidebar.lines",

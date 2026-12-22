@@ -1,5 +1,5 @@
-// The inbox tray below every page; on a desktop it floats over the page, centred in the window. The
-// tray opens its panel, the list and an entry to sort; the button beside it (on a phone the "+") the
+// The inbox tray below every page; on a desktop it floats over the page, centred in the window, or
+// beside the middle where a wide sidebar or side panel would lie over it. The tray opens its panel, the list and an entry to sort; the button beside it (on a phone the "+") the
 // panel at a new note.
 
 import { inboxSince } from "@orbis/core/inbox";
@@ -92,17 +92,18 @@ export function Tray({ desktop }: { desktop: boolean }) {
 				className={cn(
 					"z-40",
 					desktop
-						? "pointer-events-none fixed inset-x-0 bottom-0 px-6 pb-4"
+						? "pointer-events-none absolute inset-x-0 bottom-0 pb-4"
 						: "relative shrink-0 px-3 pb-2 pt-1",
 				)}
 			>
-				<div className={cn("mx-auto", desktop && "max-w-[1040px]")}>
+				<div>
 					{open && (
 						// on a phone an entry takes the whole screen, as a sheet
 						<div
 							className={cn(
 								desktop
-									? "pointer-events-auto absolute inset-x-6 bottom-full mx-auto max-w-[1040px] pb-10"
+									? // over the whole window, above the bar (44px high, 16px from the bottom)
+										"pointer-events-auto fixed inset-x-6 bottom-15 mx-auto max-w-[1040px] pb-10"
 									: at
 										? "fixed inset-x-0 bottom-0 top-3 z-50 pt-safe"
 										: "absolute inset-x-2 bottom-full pb-7",
@@ -113,21 +114,27 @@ export function Tray({ desktop }: { desktop: boolean }) {
 					)}
 					{desktop ? (
 						// the inbox, "Neu" and, all sorted, a word on it: side by side in one frame
-						<ButtonGroup className="pointer-events-auto mx-auto max-w-full rounded-xl shadow-[0_6px_24px_-12px_rgb(0_0_0/0.35)]">
-							{tray}
-							<Button
-								className={cn(
-									SEGMENT,
-									"tap-y flex min-h-11 items-center gap-2.5 py-1.5 pl-3 pr-2.5 text-sm font-semibold hover:bg-hover",
-								)}
-								onClick={() => newNote()}
-								variant="plain"
-							>
-								{t("tray.new")}
-								<Plus aria-hidden className="shrink-0 text-muted-foreground" size={16} />
-							</Button>
-							{empty}
-						</ButtonGroup>
+						// the room at the right starts with the sidebar's width (what the window has more than
+						// the column), which centres the bar in the window; it never gets below the docked panel's
+						<div className="flex overflow-x-clip">
+							<span className="min-w-3 flex-[1_1_0px]" />
+							<ButtonGroup className="pointer-events-auto shrink-0 rounded-xl shadow-[0_6px_24px_-12px_rgb(0_0_0/0.35)]">
+								{tray}
+								<Button
+									className={cn(
+										SEGMENT,
+										"tap-y flex min-h-11 items-center gap-2.5 py-1.5 pl-3 pr-2.5 text-sm font-semibold hover:bg-hover",
+									)}
+									onClick={() => newNote()}
+									variant="plain"
+								>
+									{t("tray.new")}
+									<Plus aria-hidden className="shrink-0 text-muted-foreground" size={16} />
+								</Button>
+								{empty}
+							</ButtonGroup>
+							<span className="min-w-[calc(var(--docked-panel,0px)+0.75rem)] flex-[1_1_calc(100vw-100%)]" />
+						</div>
 					) : (
 						<div className="flex items-center gap-2">
 							<div className="flex min-w-0 flex-[1_0_0%]">{tray}</div>
