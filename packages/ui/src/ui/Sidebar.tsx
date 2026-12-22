@@ -645,6 +645,12 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 		back();
 	});
 
+	/** Is the pointer below all rows? Told from the layout: a sliding row leaves a hole behind. */
+	const empty = (e: React.DragEvent) =>
+		![...e.currentTarget.children].some((el) => {
+			const box = el.getBoundingClientRect();
+			return e.clientY >= box.top && e.clientY < box.bottom;
+		});
 	/** What the tree shows with the pointer here. Where nothing can go, the slot stays as it is. */
 	const aim = (e: React.DragEvent, d: NonNullable<typeof dragging>): TreeDrag => {
 		const other = d.space !== space;
@@ -653,18 +659,18 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 		const copy = e.altKey || !!d.link;
 		if (stay.slot) stay.slot = { ...stay.slot, copy };
 		// the empty space of the tree: pinned at the end
-		if (e.target === e.currentTarget && !other)
+		if (!other && empty(e))
 			return { ...base, slot: { parent: null, before: null, copy }, inside: null };
 		// the row at this height as they lie, not the one drawn there on its way to another place
-		let hit: { key: string; y: number; height: number; open: boolean; gap: boolean } | undefined;
+		let hit: { key: string; y: number; height: number; room: boolean; gap: boolean } | undefined;
 		for (const el of e.currentTarget.querySelectorAll<HTMLElement>("[data-tree-row]")) {
 			const y = e.clientY - el.getBoundingClientRect().top;
 			if (y < 0 || y >= el.offsetHeight) continue;
 			const height = el.querySelector<HTMLElement>("[data-tree-slide]")!.offsetHeight;
 			const last = el.lastElementChild as HTMLElement;
-			const gap = "treeGap" in last.dataset && y >= el.offsetHeight - last.offsetHeight;
-			if (y < height || gap)
-				hit = { key: el.dataset.treeRow!, y, height, open: el.offsetHeight > height, gap };
+			const room = "treeGap" in last.dataset;
+			const gap = room && y >= el.offsetHeight - last.offsetHeight;
+			if (y < height || gap) hit = { key: el.dataset.treeRow!, y, height, room, gap };
 		}
 		if (!hit) return stay;
 		const [above, id] = hit.key.split(">") as [string, string];
@@ -675,8 +681,6 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 		// from another workspace only into this item (a move), never into a type page; a type
 		// page only changes its place among the pinned
 		if (other ? !movable(d) || isType : d.type && parent !== null) return stay;
-		// nothing goes below itself
-		if (!other && ix.wouldCycle(d.id, id)) return stay;
 		// below a parent the entries stand by group: one of another group only goes inside
 		const dragged = ix.get(d.id);
 		const group = treeGroupOf(item, ix);
@@ -689,8 +693,11 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 			zone = "after";
 		} else if (only) zone = "inside";
 		else if (d.type || isType) zone = hit.y < hit.height / 2 ? "before" : "after";
-		// after an open row is below its entries, far from the pointer: the lower part goes into it
-		else if (zone === "after" && hit.open) zone = "inside";
+		// after an open row is below its entries, where it has room for that: here it goes into it
+		else if (zone === "after" && hit.room) zone = "inside";
+		// nothing goes below itself
+		const into = zone === "inside" ? id : parent;
+		if (!other && into && ix.wouldCycle(d.id, into)) return stay;
 		if (zone === "inside") return { ...stay, inside: hit.key };
 		const rest = listOf(parent, group).filter((s) => s.id !== d.id);
 		const before =
@@ -707,8 +714,7 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 			pointer.current = at;
 			show(aim(e, d));
 		}
-		const empty = e.target === e.currentTarget && movable(d);
-		if (now.current?.slot || now.current?.inside || empty) e.preventDefault();
+		if (now.current?.slot || now.current?.inside || (movable(d) && empty(e))) e.preventDefault();
 	};
 
 	const dropInto = (d: NonNullable<typeof dragging>, key: string, copy: boolean) => {
@@ -787,7 +793,7 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 				back();
 				if (at?.inside) dropInto(d, at.inside, e.altKey || !!d.link);
 				else if (d.space !== space) {
-					if (e.target === e.currentTarget && movable(d)) void moveTo(d.id, d.space, space);
+					if (movable(d) && empty(e)) void moveTo(d.id, d.space, space);
 				} else if (at?.slot) dropAt(d, at.slot);
 			}}
 			ref={area}

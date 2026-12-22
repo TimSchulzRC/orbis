@@ -218,3 +218,36 @@ test("a type dragged in Types changes places at once", async () => {
 	await commands.mouse("up");
 	await expect.poll(() => typeRows(repo.index()).slice(0, 3)).toEqual([second, third, first]);
 });
+
+test("a row can go to the end of a list whose last entry is open", async () => {
+	const { repo, a } = await setup();
+	const one = repo.create({ title: "One", parents: [a] });
+	const two = repo.create({ title: "Two", parents: [a] });
+	repo.create({ title: "Deep", parents: [two] });
+	const link = (name: string) => page.getByRole("link", { name }).element().parentElement!;
+	await expect.poll(() => seen().length).toBe(5);
+	await userEvent.hover(page.elementLocator(link("Two")));
+	link("Two").querySelector<HTMLElement>("[aria-expanded]")!.click();
+	await expect.poll(seen).toEqual(["Alpha", "One", "Two", "Deep", "Beta", "Gamma"]);
+	const to = await pick(link("One"));
+	await to(link("Two"), 0.9);
+	await expect.poll(seen).toEqual(["Alpha", "Two", "Deep", "One", "Beta", "Gamma"]);
+	await commands.mouse("up");
+	await expect.poll(() => sidebarChildren(a, repo.index()).map((i) => i.id)).toEqual([two, one]);
+});
+
+test("a pinned row goes next to an entry of its own that is pinned too", async () => {
+	const { repo, a, b, row, pinned } = await setup();
+	repo.addParent(b, a);
+	await expect.poll(() => seen().length).toBe(4);
+	const to = await pick(row("Alpha").element());
+	await to(row("Alpha").element(), 0.9);
+	// Beta at the top, not the one below Alpha
+	const beta = [...document.querySelectorAll("[data-tree-row]")].find(
+		(el) => el.getAttribute("data-tree-row") === `>${b}`,
+	)!;
+	await expect.poll(() => seen().length).toBe(3); // Alpha is folded
+	await to(beta, 0.9);
+	await commands.mouse("up");
+	await expect.poll(pinned).toEqual(["Beta", "Alpha", "Gamma"]);
+});
