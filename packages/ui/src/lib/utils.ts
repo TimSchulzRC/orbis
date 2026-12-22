@@ -5,10 +5,6 @@ export function cn(...inputs: ClassValue[]) {
 	return twMerge(clsx(inputs));
 }
 
-/** Focus style for framed fields (input, textarea, select). */
-export const framedFocus =
-	"focus-visible:border-focus/80 focus-visible:ring-[3px] focus-visible:ring-focus/20";
-
 export function toggled<K>(set: ReadonlySet<K>, key: K): Set<K> {
 	const next = new Set(set);
 	if (!next.delete(key)) next.add(key);

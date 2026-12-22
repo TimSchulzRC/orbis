@@ -810,14 +810,14 @@ function Composer({
 		box.current?.focus();
 	};
 	return (
-		<div className="rounded-xl border border-line bg-bg px-3 py-2 focus-within:border-focus">
+		<div className="framed rounded-xl border border-line bg-bg px-3 py-2">
 			<Textarea
 				aria-describedby={phone ? undefined : hintId}
 				aria-keyshortcuts="Control+Enter Meta+Enter"
 				aria-label={t("updates.writeOn", { title: item.title || t("untitled") })}
 				autoFocus={autoFocus}
 				className={cn(
-					"w-full resize-none bg-transparent py-0.5 text-[15px] leading-6 max-md:text-base outline-none placeholder:text-muted-foreground",
+					"w-full resize-none bg-transparent py-0.5 text-[15px] leading-6 max-md:text-base placeholder:text-muted-foreground",
 					expanded ? "max-h-60 min-h-[78px]" : "h-7 overflow-hidden whitespace-nowrap",
 				)}
 				onChange={(e) => onDraft({ ...draft, text: e.target.value })}

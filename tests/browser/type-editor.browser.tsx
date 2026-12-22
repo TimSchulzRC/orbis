@@ -45,6 +45,8 @@ test("the editor opens on Allgemein", async () => {
 		.element(dialog.getByRole("navigation").getByRole("button", { name: "Allgemein" }))
 		.toHaveAttribute("aria-current", "page");
 	await expect.element(dialog.getByRole("textbox").first()).toHaveValue(schema().name);
+	// has a border, so it shows focus the way every such field does
+	await expect.element(dialog.getByRole("textbox").first()).toHaveClass("framed");
 });
 
 test("a property opens its page, and the arrow goes back to the list", async () => {

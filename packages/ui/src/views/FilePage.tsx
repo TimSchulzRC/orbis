@@ -181,7 +181,7 @@ export function FilePage({ item }: { item: Item }) {
 	const description = (
 		<Textarea
 			aria-label={t("file.description")}
-			className="field mt-4 w-full resize-y bg-transparent text-[15px] leading-[1.65] outline-none placeholder:text-faint max-md:text-base"
+			className="field mt-4 w-full resize-y bg-transparent text-[15px] leading-[1.65] placeholder:text-faint max-md:text-base"
 			defaultValue={item.body}
 			key={item.id}
 			onBlur={(e) => e.target.value !== item.body && repo.setBody(item.id, e.target.value)}

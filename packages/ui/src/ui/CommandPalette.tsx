@@ -163,7 +163,7 @@ export function CommandPalette({
 				<div className="flex max-h-[70vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
 					<Input
 						autoFocus
-						className="border-b border-line bg-transparent px-4 py-3.5 text-base outline-none placeholder:text-muted-foreground"
+						className="border-b border-line bg-transparent px-4 py-3.5 text-base placeholder:text-muted-foreground"
 						onChange={(e) => {
 							setQ(e.target.value);
 							setSel(0);

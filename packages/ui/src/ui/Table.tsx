@@ -77,12 +77,12 @@ let groupDrag: { id: string; table: string } | null = null;
  * the row it goes into.
  */
 const AIM: Record<DropZone, string> = {
-	before: "[&>td]:shadow-[inset_0_2px_0_0_var(--focus)]",
-	after: "[&>td]:shadow-[inset_0_-2px_0_0_var(--focus)]",
+	before: "[&>td]:shadow-[inset_0_2px_0_0_var(--marker)]",
+	after: "[&>td]:shadow-[inset_0_-2px_0_0_var(--marker)]",
 	inside: cn(
-		"[&>td]:shadow-[inset_0_2px_0_0_var(--focus),inset_0_-2px_0_0_var(--focus)]",
-		"[&>td:first-child]:shadow-[inset_2px_2px_0_0_var(--focus),inset_0_-2px_0_0_var(--focus)]",
-		"[&>td:last-child]:shadow-[inset_-2px_2px_0_0_var(--focus),inset_0_-2px_0_0_var(--focus)]",
+		"[&>td]:shadow-[inset_0_2px_0_0_var(--marker),inset_0_-2px_0_0_var(--marker)]",
+		"[&>td:first-child]:shadow-[inset_2px_2px_0_0_var(--marker),inset_0_-2px_0_0_var(--marker)]",
+		"[&>td:last-child]:shadow-[inset_-2px_2px_0_0_var(--marker),inset_0_-2px_0_0_var(--marker)]",
 	),
 };
 
@@ -543,13 +543,13 @@ export function GroupedTable({
 						aria-label={heads ? g.label || g.key || byLabel : undefined}
 						className={cn(
 							heads && "mb-5",
-							aim && "group" in aim && aim.group === g.key && "rounded-lg ring-2 ring-focus",
+							aim && "group" in aim && aim.group === g.key && "rounded-lg ring-2 ring-marker",
 							aim &&
 								"order" in aim &&
 								aim.order === g.key &&
 								(aim.zone === "before"
-									? "shadow-[inset_0_2px_0_0_var(--focus)]"
-									: "shadow-[inset_0_-2px_0_0_var(--focus)]"),
+									? "shadow-[inset_0_2px_0_0_var(--marker)]"
+									: "shadow-[inset_0_-2px_0_0_var(--marker)]"),
 						)}
 						key={g.key || "_"}
 						onDragLeave={(e) =>

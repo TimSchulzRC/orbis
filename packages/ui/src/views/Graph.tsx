@@ -308,7 +308,7 @@ export function GraphView() {
 				<div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface/90 px-2 py-1 shadow-sm backdrop-blur">
 					<Input
 						aria-label={t("graph.highlight")}
-						className="field w-32 bg-transparent text-xs outline-none"
+						className="field w-32 bg-transparent text-xs"
 						onChange={(e) => setQ(e.target.value)}
 						placeholder={t("graph.highlight")}
 						value={q}

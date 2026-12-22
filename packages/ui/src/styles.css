@@ -23,7 +23,6 @@
 	--color-destructive: var(--destructive);
 	--color-border: var(--border);
 	--color-input: var(--input);
-	--color-ring: var(--ring);
 	--radius-sm: calc(var(--radius) - 4px);
 	--radius-md: calc(var(--radius) - 2px);
 	--radius-lg: var(--radius);
@@ -42,6 +41,7 @@
 	--color-ink: var(--ink);
 	--color-ink-text: var(--ink-text);
 	--color-focus: var(--focus);
+	--color-marker: var(--marker);
 	--color-danger: var(--danger-text);
 	--color-warn: var(--warn-text);
 	--color-link: var(--link);
@@ -75,11 +75,17 @@ body {
 	-webkit-tap-highlight-color: transparent;
 	overscroll-behavior-y: none;
 }
-/* In the base layer so outline-none and cursor-* utilities win (one focus ring per field). */
+/*
+ * Focus, for the whole app. Components bring no focus colours or rings of their own:
+ * - buttons, links, switches …: an outline, only by keyboard (:focus-visible)
+ * - .framed – a field with a border, or the box around one: its border gets darker
+ * - .field, .field-within – text edited in place: a thin frame around it
+ * The outline is in the base layer, so outline-none wins where something else shows the focus.
+ */
 @layer base {
 	:focus-visible {
 		outline: 2px solid var(--focus);
-		outline-offset: 2px;
+		outline-offset: 1px;
 	}
 	button {
 		cursor: pointer;
@@ -113,13 +119,16 @@ body {
 	}
 }
 ::selection {
-	background: color-mix(in srgb, var(--focus) 28%, transparent);
+	background: color-mix(in srgb, var(--marker) 28%, transparent);
 }
 
-/* Fields that read like text get a ring while edited. Unlayered, so it wins over outline-none. */
+/* Unlayered, so they win over outline-none and border utilities. */
+.framed:focus-within {
+	border-color: var(--focus);
+}
 .field:focus,
 .field-within:focus-within {
-	outline: 1.5px solid color-mix(in srgb, var(--focus) 60%, transparent);
+	outline: 1px solid var(--focus);
 	outline-offset: 3px;
 	border-radius: 4px;
 }
@@ -234,7 +243,7 @@ body {
 .md a {
 	color: var(--link);
 	text-decoration: underline;
-	text-decoration-color: color-mix(in srgb, var(--focus) 40%, transparent);
+	text-decoration-color: color-mix(in srgb, var(--link) 40%, transparent);
 	text-underline-offset: 2px;
 }
 .md a.wikilink {
@@ -326,7 +335,7 @@ time,
 }
 .cm-selectionBackground,
 .cm-focused .cm-selectionBackground {
-	background: color-mix(in srgb, var(--focus) 25%, transparent) !important;
+	background: color-mix(in srgb, var(--marker) 25%, transparent) !important;
 }
 /* biome-ignore-end lint/complexity/noImportantStyles: CodeMirror injects its base theme at runtime, after this sheet and with higher specificity */
 /* A table in the editor: drawn like in read-only text; a click into it shows its Markdown. */
@@ -979,7 +988,7 @@ textarea.page-title.field:focus {
 	display: none;
 	height: 3px;
 	pointer-events: none;
-	background: color-mix(in srgb, var(--focus) 60%, transparent);
+	background: color-mix(in srgb, var(--marker) 60%, transparent);
 	border-radius: 2px;
 }
 .cm-drop.shown {
@@ -1013,7 +1022,8 @@ body.cm-dragging * {
 .cm-ask {
 	min-width: 280px;
 }
-.cm-ask-input {
+.cm-ask-input,
+.cm-toolbar-link input {
 	width: 100%;
 	padding: 5px 8px;
 	font-size: 14px;
@@ -1022,9 +1032,6 @@ body.cm-dragging * {
 	background: var(--bg);
 	border: 1px solid var(--border);
 	border-radius: 6px;
-}
-.cm-ask-input:focus {
-	border-color: var(--focus);
 }
 .cm-menu-title {
 	padding: 6px 8px 4px;
@@ -1117,8 +1124,8 @@ body.cm-dragging * {
 	background: var(--hover);
 }
 .cm-tb[aria-pressed="true"] {
-	color: var(--focus);
-	background: color-mix(in srgb, var(--focus) 12%, transparent);
+	color: var(--marker);
+	background: color-mix(in srgb, var(--marker) 12%, transparent);
 }
 .cm-tb.kind svg,
 .cm-tb.extract svg:last-child {
@@ -1137,19 +1144,6 @@ body.cm-dragging * {
 }
 .cm-toolbar.linking .cm-toolbar-link {
 	display: block;
-}
-.cm-toolbar-link input {
-	width: 100%;
-	padding: 5px 8px;
-	font-size: 14px;
-	color: var(--text);
-	outline: none;
-	background: var(--bg);
-	border: 1px solid var(--border);
-	border-radius: 6px;
-}
-.cm-toolbar-link input:focus {
-	border-color: var(--focus);
 }
 .cm-toolbar-results {
 	margin-top: 4px;
@@ -1394,10 +1388,10 @@ html.drawing-open #root aside {
 	position: absolute;
 	box-sizing: border-box;
 	pointer-events: none;
-	border: 2px solid var(--ring);
+	border: 2px solid var(--marker);
 }
 .xl-sel[data-range] {
-	background: color-mix(in srgb, var(--ring) 10%, transparent);
+	background: color-mix(in srgb, var(--marker) 10%, transparent);
 }
 
 /* A scrolling list fades out at an edge where more of it lies beyond, instead of being cut off

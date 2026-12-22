@@ -195,10 +195,7 @@ export function BodyDiff({
 				{open && diff && (
 					// its own scroll area, so reachable by keyboard
 					<DiffView
-						className={cn(
-							"mt-1 max-h-80 overflow-y-auto focus-visible:ring-2 focus-visible:ring-ring outline-none",
-							prose && "font-sans text-[13px]",
-						)}
+						className={cn("mt-1 max-h-80 overflow-y-auto", prose && "font-sans text-[13px]")}
 						diff={diff}
 						label={t("activity.diffLabel")}
 						tabIndex={0}

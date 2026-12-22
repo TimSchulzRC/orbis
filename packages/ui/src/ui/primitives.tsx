@@ -537,7 +537,6 @@ export function Dialog({
 					e.preventDefault();
 					if (previous.current?.isConnected) previous.current.focus({ preventScroll: true });
 				}}
-				showCloseButton={false}
 			>
 				<DialogHeader className="flex-row items-center gap-2 border-b border-line px-4 py-3 text-left">
 					<DialogTitle className="flex-1 text-base">{title}</DialogTitle>

@@ -63,7 +63,7 @@ export function ItemPicker({
 		<Dialog onClose={onClose} title={title}>
 			<Input
 				autoFocus
-				className="mb-2 focus:border-focus"
+				className="mb-2"
 				onChange={(e) => {
 					setQ(e.target.value);
 					setSel(0);

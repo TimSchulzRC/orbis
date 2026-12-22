@@ -191,8 +191,8 @@ function ListView({
 									className: cn(
 										aim?.id === groupId(g) &&
 											(aim.zone === "before"
-												? "shadow-[inset_0_2px_0_0_var(--focus)]"
-												: "shadow-[inset_0_-2px_0_0_var(--focus)]"),
+												? "shadow-[inset_0_2px_0_0_var(--marker)]"
+												: "shadow-[inset_0_-2px_0_0_var(--marker)]"),
 									),
 									onDragLeave: (e) =>
 										!e.currentTarget.contains(e.relatedTarget as Node | null) && setAim(null),

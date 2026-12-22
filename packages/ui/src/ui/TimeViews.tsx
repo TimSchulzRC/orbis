@@ -321,7 +321,7 @@ function Undated({ items, label }: { items: Item[]; label: string }) {
 }
 
 const SPAN =
-	"border-focus/40 bg-[color-mix(in_srgb,var(--focus)_14%,var(--surface))] hover:bg-[color-mix(in_srgb,var(--focus)_22%,var(--surface))]";
+	"border-marker/40 bg-[color-mix(in_srgb,var(--marker)_14%,var(--surface))] hover:bg-[color-mix(in_srgb,var(--marker)_22%,var(--surface))]";
 
 type Scale = "week" | "month";
 const PX: Record<Scale, number> = { week: 28, month: 7 }; // pixels per day

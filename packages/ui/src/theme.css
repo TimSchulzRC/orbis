@@ -12,7 +12,7 @@
 	--faint: #8a8a8a;
 	--primary: #1f1f1f;
 	--primary-foreground: #ffffff;
-	--ring: #3a6ff0;
+	--marker: #3a6ff0;
 	--t-inbox: #be780a;
 	--t-note: #8a8a8a;
 	--t-file: #706258;
@@ -58,7 +58,7 @@
 	--faint: #8a8a8a;
 	--primary: #ececec;
 	--primary-foreground: #121212;
-	--ring: #6f97ff;
+	--marker: #6f97ff;
 	--t-inbox: #f0b040;
 	--t-note: #8a8a8a;
 	--t-file: #c4b6aa;
@@ -98,7 +98,8 @@
 	--text: var(--foreground);
 	--ink: var(--primary);
 	--ink-text: var(--primary-foreground);
-	--focus: var(--ring);
+	/* what has the focus, is open or is chosen; --marker is where a drag lands and what is selected */
+	--focus: var(--faint);
 	--popover: var(--card);
 	--popover-foreground: var(--foreground);
 	--secondary-foreground: var(--foreground);

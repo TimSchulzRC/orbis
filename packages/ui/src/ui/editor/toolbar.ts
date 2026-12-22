@@ -145,6 +145,7 @@ class Toolbar {
 		this.linkBox = document.createElement("div");
 		this.linkBox.className = "cm-toolbar-link";
 		this.input = document.createElement("input");
+		this.input.className = "framed";
 		this.input.placeholder = tr("editor.fmt.linkPlaceholder");
 		this.input.setAttribute("aria-label", tr("editor.fmt.link"));
 		this.input.addEventListener("input", () => this.search());

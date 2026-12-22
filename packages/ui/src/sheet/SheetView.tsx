@@ -220,7 +220,7 @@ function BookView({ book, lang, fallback }: { book: Workbook; lang: Lang; fallba
 						<span className="ml-3 font-mono text-[12px] text-muted-foreground">={anchor.f}</span>
 					)}
 				</div>
-				<label className="flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-line px-2 text-[13px] focus-within:border-ring max-md:w-36">
+				<label className="framed flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-line px-2 text-[13px] max-md:w-36">
 					<Search className="shrink-0 text-muted-foreground" size={14} />
 					<input
 						aria-label={t("sheet.search")}

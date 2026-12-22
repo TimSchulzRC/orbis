@@ -75,7 +75,7 @@ const highlight = HighlightStyle.define([
 		padding: "0.15em 0.3em",
 	},
 	{ tag: [t.processingInstruction, t.meta], color: "var(--faint)" },
-	{ tag: t.link, color: "var(--focus)" },
+	{ tag: t.link, color: "var(--link)" },
 	{ tag: t.url, color: "var(--muted-foreground)" },
 	{ tag: t.quote, color: "inherit" },
 	{ tag: t.list, color: "inherit" },
