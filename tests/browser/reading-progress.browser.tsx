@@ -50,13 +50,8 @@ test("the page head shows the share of the two numbers and names the one it read
 	await expect.element(bar).toHaveAttribute("aria-valuenow", "40");
 });
 
-test("with the numbers next to the bar they have no rows and are edited there", async () => {
-	const { repo, book } = await books({
-		fn: "progress",
-		value: "p_at",
-		total: "p_pages",
-		hideNumbers: true,
-	});
+test("both numbers stand next to the bar, not as rows, and are edited there", async () => {
+	const { repo, book } = await books({ fn: "progress", value: "p_at", total: "p_pages" });
 	await render(<ItemPage id={book} isNew={false} />);
 	const bar = page.getByRole("progressbar");
 	await expect.element(bar).toHaveAttribute("aria-valuenow", "40");
@@ -106,10 +101,6 @@ test("Typ bearbeiten turns a progress into one from two numbers", async () => {
 	await dialog.getByRole("combobox", { name: "Stand" }).selectOptions("Aktuelle Seite");
 	await dialog.getByRole("combobox", { name: "Von" }).selectOptions("Seiten");
 	await expect.poll(computed).toEqual({ fn: "progress", value: "p_at", total: "p_pages" });
-	await dialog.getByRole("switch", { name: "Zahlen nur neben dem Balken" }).click();
-	await expect
-		.poll(computed)
-		.toEqual({ fn: "progress", value: "p_at", total: "p_pages", hideNumbers: true });
 	// "Nur Typ" belongs to counting the entries below
 	expect(dialog.getByRole("combobox", { name: "Nur Typ" }).query()).toBeNull();
 });

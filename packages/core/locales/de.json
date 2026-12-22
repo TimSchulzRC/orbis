@@ -1290,8 +1290,6 @@
 	"type.fromTagTitle": "Einträge aus Tag übernehmen",
 	"type.general": "Allgemein",
 	"type.group": "Gruppe",
-	"type.hideNumbers": "Zahlen nur neben dem Balken",
-	"type.hideNumbersHint": "Stand und Von stehen dann im Seitenkopf neben dem Balken und lassen sich dort ändern, ohne eigene Zeilen darunter.",
 	"type.hits": "{count} Treffer",
 	"type.icon": "Symbol und Farbe",
 	"type.inverse": "Name der Gegenrichtung",

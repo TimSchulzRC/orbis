@@ -78,12 +78,6 @@ export const propInput = z.object({
 		.describe(
 			'"progress", "progress:Type", "count:Type", or "progress:Value/Total" from two number properties of the entry itself (e.g. "progress:Current page/Pages")',
 		),
-	hide_numbers: z
-		.boolean()
-		.optional()
-		.describe(
-			'"progress:Value/Total": the page shows both numbers only next to the progress bar in its head, not as rows of their own too',
-		),
 	blocks: z
 		.boolean()
 		.optional()

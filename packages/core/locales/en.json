@@ -1290,8 +1290,6 @@
 	"type.fromTagTitle": "Take over items from a tag",
 	"type.general": "General",
 	"type.group": "Group",
-	"type.hideNumbers": "Numbers only next to the bar",
-	"type.hideNumbersHint": "Value and Of then show next to the bar in the page head, where you can change them, without rows of their own below.",
 	"type.hits": "{count} matches",
 	"type.icon": "Icon and colour",
 	"type.inverse": "Name of the other direction",
