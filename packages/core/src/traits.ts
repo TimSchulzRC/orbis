@@ -219,6 +219,22 @@ export function progressSpec(
 		: { of: p.computed?.of };
 }
 
+/**
+ * The two numbers a page shows only next to the bar in its head (ComputedDef.hideNumbers), where they
+ * can be edited. None while there is no bar (no total yet): then both stay rows to fill in.
+ */
+export function numbersInBar(
+	item: Item,
+	schema: TypeSchema | undefined,
+	ix: Pick<Index, "progressFor">,
+): { value: PropDef; total: PropDef } | undefined {
+	const c = progressProp(schema)?.computed;
+	if (!c?.hideNumbers || !fromNumbers(c) || !ix.progressFor(item, c).total) return undefined;
+	const value = propById(schema, c.value);
+	const total = propById(schema, c.total);
+	return value?.kind === "number" && total ? { value, total } : undefined;
+}
+
 export function template(
 	schema?: TypeSchema,
 ): { body?: string; values?: Record<string, Value> } | undefined {

@@ -939,6 +939,17 @@ function PropPage({ item, prop }: { item: Item; prop: PropDef }) {
 									title={t(end === "value" ? "type.progressValue" : "type.progressTotal")}
 								/>
 							))}
+						{byNumbers && progressProp(item.schema)?.id === prop.id && (
+							<SettingRow
+								control={check(
+									!!prop.computed?.hideNumbers,
+									(on) => set({ computed: { ...prop.computed!, hideNumbers: on ?? undefined } }),
+									t("type.hideNumbers"),
+								)}
+								hint={t("type.hideNumbersHint")}
+								title={t("type.hideNumbers")}
+							/>
+						)}
 						{!byNumbers && (
 							<SettingRow
 								control={

@@ -3,10 +3,10 @@
 
 import type { EditorView } from "@codemirror/view";
 import type { Index } from "@orbis/core/graph";
-import { type Item, META_TYPE } from "@orbis/core/model";
+import { type Item, META_TYPE, type PropDef } from "@orbis/core/model";
 import { canCheckOff, isInInbox } from "@orbis/core/placement";
 import { pluralOf } from "@orbis/core/plural";
-import { hasUpdates, isDone, progressSpec } from "@orbis/core/traits";
+import { hasUpdates, isDone, numbersInBar, progressSpec } from "@orbis/core/traits";
 import { movedItems } from "@orbis/core/transfer";
 import { onlyBelow } from "@orbis/core/trash";
 import { wouldBeInInbox } from "@orbis/core/typeops";
@@ -49,7 +49,7 @@ import {
 	TrashBanner,
 } from "../ui/PageParts";
 import { PlacePicker } from "../ui/Picker";
-import { PropertyBlock } from "../ui/Properties";
+import { NumberField, PropertyBlock } from "../ui/Properties";
 import { Button, Dialog, MenuItem, MoreMenu, PagePlaceholder, Popover } from "../ui/primitives";
 import { ProgressBand } from "../ui/progress";
 import { Below } from "../ui/Sections";
@@ -135,6 +135,7 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 
 	const cycles = ix.cycleEdgesOf(item.id);
 	const progress = progressSpec(schema) ? ix.progressOf(item) : undefined;
+	const inBar = numbersInBar(item, schema, ix);
 
 	// the top bar's place for the side panel's buttons, left of "…"
 	const [panelSlot, setPanelSlot] = useState<HTMLElement | null>(null);
@@ -302,8 +303,11 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 							desc={progressText(item, ix, progress.done, progress.total)}
 							done={progress.done}
 							total={progress.total}
-						/>
+						>
+							{inBar && <BarNumbers item={item} {...inBar} />}
+						</ProgressBand>
 					),
+					inProgress: inBar && [inBar.value.id, inBar.total.id],
 				}}
 				item={item}
 				schema={schema}
@@ -369,6 +373,23 @@ function progressText(item: Item, ix: Index, done: number, total: number): strin
 		total,
 		name: name && pluralOf(name, getLang()),
 	});
+}
+
+/** "Current page 120 of 300 Pages" next to the bar, both numbers to edit right there. */
+function BarNumbers({ item, value, total }: { item: Item; value: PropDef; total: PropDef }) {
+	const { t } = useT();
+	const field = (prop: PropDef) => (
+		<NumberField
+			className="w-auto min-w-6 max-w-full rounded-md px-1 text-center text-[13px] text-fg [field-sizing:content] hover:bg-hover"
+			item={item}
+			prop={prop}
+		/>
+	);
+	return (
+		<span className="flex flex-wrap items-center gap-x-0.5">
+			{value.name} {field(value)} {t("progress.of")} {field(total)} {total.name}
+		</span>
+	);
 }
 
 /** Zone 2: the page's text. */

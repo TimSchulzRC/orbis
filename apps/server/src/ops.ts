@@ -530,6 +530,7 @@ export class Ops {
 			blocks: p.blocks || undefined,
 			range: p.range || undefined,
 			computed: p.computed ? this.computedInfo(p.computed, type) : undefined,
+			hide_numbers: (fromNumbers(p.computed) && p.computed?.hideNumbers) || undefined,
 		};
 	}
 
@@ -1937,11 +1938,30 @@ export class Ops {
 			...added.map((a) => ({ id: a.id, name: a.input.name ?? "", kind: a.input.kind })),
 		].filter((p) => p.kind === "number");
 		// read before anything is written, so a wrong name changes nothing
-		const computedOf = new Map(
-			[...(input.add_properties ?? []), ...(input.change_properties ?? [])].flatMap((p) =>
-				p.computed ? [[p, this.toComputed(p.computed, numbers)] as const] : [],
-			),
-		);
+		const computedOf = new Map<PropInput, ComputedDef>();
+		const latest = new Map<string, ComputedDef | undefined>(); // several changes of one property build on each other
+		const readComputed = (p: PropInput, id: string, cur?: ComputedDef) => {
+			if (!p.computed && p.hide_numbers === undefined) return;
+			const was = latest.has(id) ? latest.get(id) : cur;
+			const c = p.computed ? this.toComputed(p.computed, numbers) : was;
+			if (!c || !fromNumbers(c)) {
+				if (p.hide_numbers)
+					throw new OpError(
+						'hide_numbers needs a progress from two numbers ("progress:Value/Total").',
+					);
+				if (!c) return;
+			}
+			const hide = fromNumbers(c) && (p.hide_numbers ?? was?.hideNumbers);
+			const { hideNumbers: _, ...rest } = c;
+			const next = hide ? { ...rest, hideNumbers: true } : rest;
+			latest.set(id, next);
+			computedOf.set(p, next);
+		};
+		for (const a of added) readComputed(a.input, a.id);
+		for (const c of input.change_properties ?? []) {
+			const cur = find(c.property);
+			readComputed(c, cur.id, cur.computed);
+		}
 		// a type has one status
 		let status = statusProp(s);
 		const toDef = (p: PropInput, cur?: PropDef): Patch<Omit<PropDef, "id">> => {
@@ -1971,8 +1991,6 @@ export class Ops {
 				if (!def)
 					throw new OpError(`Default "${p.default}" is not an option of "${p.name ?? cur?.name}".`);
 			}
-			let computed = cur?.computed;
-			if (p.computed) computed = computedOf.get(p);
 			const above =
 				p.above === undefined ? undefined : p.above ? this.resolveType(p.above).id : null;
 			const out = {
@@ -1987,7 +2005,7 @@ export class Ops {
 				inverseName: p.inverse,
 				symmetric: p.symmetric,
 				range: p.range,
-				computed,
+				computed: computedOf.get(p),
 				blocks: p.blocks,
 			};
 			if (kind === "status" && !status)

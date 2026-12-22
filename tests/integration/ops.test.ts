@@ -635,6 +635,26 @@ test("a reading list: progress from two numbers of the entry, the page read of t
 		{ title: "Middlemarch", type: "Book", properties: { Reading: "Now", Pages: 300, Page: 120 } },
 		A,
 	);
+	// the numbers can move next to the bar; another change of the same property keeps that
+	const pr = () =>
+		ops
+			.schema()
+			.types.find((x) => x.name === "Book")!
+			.properties.find((p) => p.name === "Progress")!;
+	expect(pr().hide_numbers).toBeUndefined();
+	const change = (
+		...change_properties: Parameters<typeof ops.updateType>[1]["change_properties"] & {}
+	) => ops.updateType("Book", { change_properties }, A);
+	change(
+		{ property: "Progress", hide_numbers: true },
+		{ property: "Progress", description: "Read" },
+	);
+	expect(pr()).toMatchObject({ computed: "progress: Page of Pages", hide_numbers: true });
+	change({ property: "Progress", computed: "progress:Page/Pages" });
+	expect(pr().hide_numbers).toBe(true);
+	change({ property: "Progress", hide_numbers: false });
+	expect(pr().hide_numbers).toBeUndefined();
+	expect(() => change({ property: "Pages", hide_numbers: true })).toThrow(/two numbers/);
 	// entries below with a status don't count for it
 	ops.create({ title: "Chapter notes", type: "Task", parents: ["Middlemarch"] }, A);
 	expect(ops.get(b.id).progress).toBe("120/300");

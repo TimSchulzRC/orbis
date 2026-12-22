@@ -85,6 +85,7 @@ export interface ComputedDef {
 	 */
 	value?: string;
 	total?: string;
+	hideNumbers?: boolean; // the page shows both only next to the bar, not as rows too (see numbersInBar)
 }
 
 /** A progress: done entries of those with a status below, or `value` of `total` (`numbers`). */

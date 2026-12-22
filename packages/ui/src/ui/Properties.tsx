@@ -19,6 +19,7 @@ import {
 	defaultOption,
 	doneAt,
 	hasValue,
+	isProgressProp,
 	isSingle,
 	isStatusProp,
 	optionIds,
@@ -116,16 +117,7 @@ export function PropertyField({
 				</span>
 			);
 		case "number":
-			return (
-				<InlineText
-					autoFocus={autoFocus}
-					className="text-sm tabular-nums"
-					label={prop.name}
-					onCommit={(x) => setValue(parseNumber(lang, x) ?? null)}
-					placeholder={t("props.empty")}
-					value={typeof value === "number" ? numberText(lang, value) : ""}
-				/>
-			);
+			return <NumberField autoFocus={autoFocus} className="text-sm" item={item} prop={prop} />;
 		case "date": {
 			const text = typeof value === "string" ? value : "";
 			if (!prop.range)
@@ -227,6 +219,31 @@ export function PropertyField({
 		}
 	}
 	return null;
+}
+
+export function NumberField({
+	item,
+	prop,
+	className,
+	autoFocus,
+}: {
+	item: Item;
+	prop: PropDef;
+	className?: string;
+	autoFocus?: boolean;
+}) {
+	const { t, lang } = useT();
+	const value = item.props[prop.id];
+	return (
+		<InlineText
+			autoFocus={autoFocus}
+			className={cn("tabular-nums", className)}
+			label={prop.name}
+			onCommit={(x) => repo.setProp(item.id, prop.id, parseNumber(lang, x) ?? null)}
+			placeholder={t("props.empty")}
+			value={typeof value === "number" ? numberText(lang, value) : ""}
+		/>
+	);
 }
 
 function MultiField({ item, prop }: { item: Item; prop: PropDef }) {
@@ -647,8 +664,9 @@ function BlockRow({
 
 /**
  * `first` goes before the badges, `afterTags` right after the tags, `end` at the right edge, `links`
- * in a row of its own below them (a divider follows), `progress` above the rows. `noEndLine`: what
- * follows sets itself apart (the update card), so the block ends without a line.
+ * in a row of its own below them (a divider follows), `progress` above the rows, `inProgress` the ids of the
+ * properties it shows, which then get no row. `noEndLine`: what follows sets itself apart (the update
+ * card), so the block ends without a line.
  */
 interface PageHead {
 	first?: React.ReactNode;
@@ -656,6 +674,7 @@ interface PageHead {
 	end?: React.ReactNode;
 	links?: React.ReactNode;
 	progress?: React.ReactNode;
+	inProgress?: string[];
 	noEndLine?: boolean;
 }
 
@@ -685,7 +704,7 @@ export function PropertyBlock({
 	const ix = useIndex();
 	const visible = schema
 		? visibleProps(item, schema, ix).filter(
-				(p) => !(p.kind === "computed" && p.computed?.fn !== "count"),
+				(p) => !isProgressProp(p) && !head.inProgress?.includes(p.id),
 			)
 		: [];
 	// a select with a default always shows one, stored or not

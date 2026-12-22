@@ -117,8 +117,18 @@ export function PercentBar({
 	);
 }
 
-/** Design rules § 2.3. */
-export function ProgressBand({ done, total, desc }: { done: number; total: number; desc: string }) {
+/** Design rules § 2.3. `children`: shown instead of `desc`, which still names the bar. */
+export function ProgressBand({
+	done,
+	total,
+	desc,
+	children,
+}: {
+	done: number;
+	total: number;
+	desc: string;
+	children?: React.ReactNode;
+}) {
 	const { lang } = useT();
 	if (!total) return null;
 	const share = done / total;
@@ -138,7 +148,11 @@ export function ProgressBand({ done, total, desc }: { done: number; total: numbe
 				/>
 			</div>
 			<span className="text-[15px] font-semibold tabular-nums">{fmtPercent(lang, share)}</span>
-			<span className="text-[13px] text-muted-foreground">{desc}</span>
+			<span
+				className={cn("min-w-0 text-[13px] text-muted-foreground", children && "max-md:basis-full")}
+			>
+				{children ?? desc}
+			</span>
 		</div>
 	);
 }
