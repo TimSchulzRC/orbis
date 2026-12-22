@@ -1,8 +1,9 @@
 // Fold state is remembered per device. In the tree, dragging replaces the parent you come from;
-// with Alt held a place is added. Dropping on a row's upper or lower edge reorders. A link to an
+// with Alt held a place is added. Over a row's upper or lower edge the dragged row goes before or
+// after it at once, and the drop keeps what is shown; over its middle it goes into it. A link to an
 // item dragged in from the page gets a place where it is dropped: below a row, or pinned. Dropped into
-// another workspace's block, an item moves there. Dragging a workspace's name to the nearest gap
-// reorders the blocks; the order is the account's, on every device.
+// another workspace's block, an item moves there. Dragging a workspace's name moves its block among
+// the others, also at once; the order is the account's, on every device.
 
 import {
 	type Item,
@@ -42,7 +43,7 @@ import {
 	Trash2,
 	Waypoints,
 } from "lucide-react";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { moveSpace, type Space, setShown, useAccounts } from "../accounts";
 import { createAndOpen } from "../actions";
 import { Tip } from "../components/ui/tooltip";
@@ -60,10 +61,11 @@ import {
 import { getLang, useT } from "../i18n";
 import { dropZone } from "../lib/drag";
 import { shortcut } from "../lib/platform";
-import { cn, moveInArray } from "../lib/utils";
+import { cn } from "../lib/utils";
 import { DeleteDialog, deleteOrAsk } from "../views/ItemPage";
 import { DownloadFilesItem } from "./DownloadFiles";
 import { ItemIcon, TypeGlyph } from "./item-look";
+import { left, useLiveOrder, useSlide } from "./live-order";
 import { Button, IconButton, Kbd, MenuItem, MoreMenu, REVEAL, useContextMenu } from "./primitives";
 import { ResizeHandle } from "./ResizeHandle";
 import { moveTo, NewSpaceDialog, SpaceScope, SpaceSelector } from "./Spaces";
@@ -139,30 +141,17 @@ function useLinkDrags(space: string, here: boolean, on: boolean) {
 		};
 	}, [repo, space, here, on]);
 }
+/** Calls `end` when any drag is over, wherever it was let go. */
+function useDragEnd(end: () => void) {
+	const onEnd = useEffectEvent(end);
+	useEffect(() => {
+		const ended = () => onEnd();
+		addEventListener("dragend", ended);
+		return () => removeEventListener("dragend", ended);
+	}, []);
+}
 /** The workspace whose block is being dragged to another place among the blocks. */
 let draggingSpace: string | null = null;
-/**
- * Where the block of workspace `dragged` goes: the gap between the blocks in `area` nearest to the
- * pointer (`index`: before that block; the number of blocks: at the end), and how far down in
- * `area` that gap is. Above the first block is the first gap, any empty space below the last one
- * the last. The gap just below the dragged block is none: its place is the one above it.
- */
-function spaceGapAt(area: HTMLElement, clientY: number, dragged: string) {
-	const box = area.getBoundingClientRect();
-	const els = [...area.querySelectorAll<HTMLElement>("[data-space-block]")];
-	const blocks = els.map((b) => b.getBoundingClientRect());
-	const below = els.findIndex((b) => b.dataset.spaceBlock === dragged) + 1;
-	// in the room above each block (between two); after the last, just below it
-	const gaps = [...blocks.map((b) => b.top - 8), blocks.at(-1)!.bottom + 6];
-	let index = -1;
-	for (let i = 0; i < gaps.length; i++)
-		if (
-			i !== below &&
-			(index < 0 || Math.abs(gaps[i]! - clientY) < Math.abs(gaps[index]! - clientY))
-		)
-			index = i;
-	return { index, y: gaps[index]! - box.top + area.scrollTop };
-}
 /** Width of the sidebar in px: by default, and how narrow dragging its edge can make it. */
 export const SIDEBAR_WIDTH = { initial: 256, min: 200 };
 
@@ -184,13 +173,19 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
 	// while dragging: only on screen, stored when let go
 	const [liveWidth, setLiveWidth] = useState<number | null>(null);
 	const width = liveWidth ?? Math.max(SIDEBAR_WIDTH.min, storedWidth);
-	const [spaceGap, setSpaceGap] = useState<{ index: number; y: number } | null>(null);
-	// a drag let go outside the sidebar (or broken off) leaves no line behind
-	useEffect(() => {
-		const end = () => setSpaceGap(null);
-		addEventListener("dragend", end);
-		return () => removeEventListener("dragend", end);
-	}, []);
+	// held by its name, in the middle of its height
+	const blocks = useLiveOrder<HTMLDivElement>("data-space-block", 14);
+	// a drag let go outside the sidebar (or broken off) leaves the blocks where they were
+	useDragEnd(blocks.reset);
+	/** The blocks `id` can change places with: each server's stay together. */
+	const peers = (id: string) => {
+		const server = shown.find((s) => s.id === id)?.server;
+		return shown.filter((s) => s.server === server).map((s) => s.id);
+	};
+	let n = 0;
+	const inOrder = shown.map((s) =>
+		blocks.order?.includes(s.id) ? (shown.find((o) => o.id === blocks.order![n++]) ?? s) : s,
+	);
 	const iconCls = (active: boolean) =>
 		cn(
 			"tap inline-flex size-8 shrink-0 items-center justify-center rounded-md",
@@ -229,38 +224,31 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
 			{/* biome-ignore lint/a11y/noStaticElementInteractions: dropping a dragged workspace between the others; the workspace menu moves them by keyboard */}
 			<div
 				className="scroll-fade relative min-h-0 flex-1 overflow-y-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-				onDragLeave={(e) =>
-					!e.currentTarget.contains(e.relatedTarget as Node | null) && setSpaceGap(null)
-				}
-				// a workspace's block dragged by its name: anywhere here, the nearest gap between the blocks
+				onDragLeave={(e) => left(e) && blocks.reset()}
+				// a workspace's block dragged by its name: anywhere here
 				onDragOver={(e) => {
 					if (!draggingSpace) return;
 					e.preventDefault();
-					setSpaceGap(spaceGapAt(e.currentTarget, e.clientY, draggingSpace));
+					blocks.over(e.clientY, draggingSpace, peers(draggingSpace));
 				}}
 				onDrop={(e) => {
 					const id = draggingSpace;
 					if (!id) return;
 					e.preventDefault();
 					draggingSpace = null;
-					const gap = spaceGapAt(e.currentTarget, e.clientY, id);
-					setSpaceGap(null);
-					const from = shown.findIndex((s) => s.id === id);
-					// its own place (the gap just above it): nothing changes
-					if (gap.index === from) return;
-					const last = gap.index >= shown.length;
-					void moveSpace(id, shown[last ? shown.length - 1 : gap.index]!.id, !last).catch(() =>
+					const ids = peers(id);
+					const order = blocks.over(e.clientY, id, ids);
+					blocks.reset();
+					const at = order.indexOf(id);
+					if (at === ids.indexOf(id)) return;
+					const next = order[at + 1];
+					void moveSpace(id, next ?? order[at - 1]!, !!next).catch(() =>
 						notify(t("account.offline")),
 					);
 				}}
+				ref={blocks.area}
 			>
-				{spaceGap && (
-					<span
-						className="pointer-events-none absolute inset-x-3 z-10 h-0.5 rounded bg-marker"
-						style={{ top: spaceGap.y - 1 }}
-					/>
-				)}
-				{shown.map((s) => (
+				{inOrder.map((s) => (
 					<SpaceScope id={s.id} key={s.id}>
 						<SpaceTree space={s} />
 					</SpaceScope>
@@ -574,6 +562,21 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 	);
 }
 
+/** A drag as the tree shows it, before anything is dropped. */
+interface TreeDrag {
+	id: string;
+	/** the place it comes from, as in `dragging` */
+	from: string | null;
+	link?: boolean;
+	/**
+	 * Where it stands now: below `parent` (null: at the top), before the entry `before` (null: last);
+	 * `copy`: it also keeps the place it comes from. null: it has not left its place.
+	 */
+	slot: { parent: string | null; before: string | null; copy: boolean } | null;
+	/** the key of the row it would go into */
+	inside: string | null;
+}
+
 /** The path to the open page unfolds by itself; nothing closes by itself. `here`: the open workspace. */
 function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 	const repo = useRepo();
@@ -609,44 +612,200 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 	const toggle = (key: string, depth: number) => setOpen({ ...open, [key]: !isOpen(key, depth) });
 	// done entries stay out of the tree – except the open page and the way to it
 	const keep = activeId ? [...ix.homePath(activeId), activeId] : [];
-	const tree = { isOpen, toggle, activeId, keep, touch };
+	/** The entries of one list of the tree: the pinned, or those of one group below `parent`. */
+	const listOf = (parent: string | null, group: string) =>
+		parent === null
+			? roots
+			: (sidebarGroups(parent, ix, keep).find((g) => g.key === group)?.items ?? []);
+
+	const area = useRef<HTMLDivElement>(null);
+	const slide = useSlide(area, "[data-tree-slide]");
+	const [drag, setDrag] = useState<TreeDrag | null>(null);
+	// what counts at the drop: the state can lag a render behind
+	const now = useRef<TreeDrag | null>(null);
+	const pointer = useRef("");
+	const show = (next: TreeDrag | null) => {
+		if (JSON.stringify(next) === JSON.stringify(now.current)) return;
+		slide();
+		now.current = next;
+		setDrag(next);
+	};
+	/** Back to where the drag began; the row stays folded until it ends. */
+	const back = () => {
+		pointer.current = "";
+		const d = dragging;
+		show(
+			d && !d.link && d.space === space && d.from !== "types"
+				? { id: d.id, from: d.from, slot: null, inside: null }
+				: null,
+		);
+	};
+	useDragEnd(() => {
+		dragging = null;
+		back();
+	});
+
+	/** What the tree shows with the pointer here. Where nothing can go, the slot stays as it is. */
+	const aim = (e: React.DragEvent, d: NonNullable<typeof dragging>): TreeDrag => {
+		const other = d.space !== space;
+		const base = { id: d.id, from: d.from, link: d.link };
+		const stay: TreeDrag = { ...base, slot: now.current?.slot ?? null, inside: null };
+		const copy = e.altKey || !!d.link;
+		if (stay.slot) stay.slot = { ...stay.slot, copy };
+		// the empty space of the tree: pinned at the end
+		if (e.target === e.currentTarget && !other)
+			return { ...base, slot: { parent: null, before: null, copy }, inside: null };
+		// the row at this height as they lie, not the one drawn there on its way to another place
+		let hit: { key: string; y: number; height: number; open: boolean; gap: boolean } | undefined;
+		for (const el of e.currentTarget.querySelectorAll<HTMLElement>("[data-tree-row]")) {
+			const y = e.clientY - el.getBoundingClientRect().top;
+			if (y < 0 || y >= el.offsetHeight) continue;
+			const height = el.querySelector<HTMLElement>("[data-tree-slide]")!.offsetHeight;
+			const last = el.lastElementChild as HTMLElement;
+			const gap = "treeGap" in last.dataset && y >= el.offsetHeight - last.offsetHeight;
+			if (y < height || gap)
+				hit = { key: el.dataset.treeRow!, y, height, open: el.offsetHeight > height, gap };
+		}
+		if (!hit) return stay;
+		const [above, id] = hit.key.split(">") as [string, string];
+		const parent = above || null;
+		const item = ix.get(id);
+		if (!item || id === d.id) return stay;
+		const isType = item.type === META_TYPE;
+		// from another workspace only into this item (a move), never into a type page; a type
+		// page only changes its place among the pinned
+		if (other ? !movable(d) || isType : d.type && parent !== null) return stay;
+		// nothing goes below itself
+		if (!other && ix.wouldCycle(d.id, id)) return stay;
+		// below a parent the entries stand by group: one of another group only goes inside
+		const dragged = ix.get(d.id);
+		const group = treeGroupOf(item, ix);
+		const only = other || (parent !== null && !!dragged && treeGroupOf(dragged, ix) !== group);
+		if (only && !other && (d.type || isType || item.kind !== "note")) return stay;
+		let zone = dropZone(hit.y, hit.height);
+		if (hit.gap) {
+			// the room below an open row's entries: after that row
+			if (only) return stay;
+			zone = "after";
+		} else if (only) zone = "inside";
+		else if (d.type || isType) zone = hit.y < hit.height / 2 ? "before" : "after";
+		// after an open row is below its entries, far from the pointer: the lower part goes into it
+		else if (zone === "after" && hit.open) zone = "inside";
+		if (zone === "inside") return { ...stay, inside: hit.key };
+		const rest = listOf(parent, group).filter((s) => s.id !== d.id);
+		const before =
+			zone === "before" ? id : (rest[rest.findIndex((s) => s.id === id) + 1]?.id ?? null);
+		return { ...base, slot: { parent, before, copy }, inside: null };
+	};
+	const over = (e: React.DragEvent) => {
+		const d = dragging;
+		if (!d || d.from === "types") return;
+		// the browser repeats this while the pointer rests: only its own way moves anything
+		const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
+		const at = `${e.clientX} ${y} ${e.altKey}`;
+		if (at !== pointer.current) {
+			pointer.current = at;
+			show(aim(e, d));
+		}
+		const empty = e.target === e.currentTarget && movable(d);
+		if (now.current?.slot || now.current?.inside || empty) e.preventDefault();
+	};
+
+	const dropInto = (d: NonNullable<typeof dragging>, key: string, copy: boolean) => {
+		const [parent, id] = key.split(">") as [string, string];
+		if (d.space !== space) return void moveTo(d.id, d.space, space, id);
+		if (copy) repo.addParent(d.id, id);
+		else if (d.from) repo.moveParent(d.id, d.from, id);
+		else if (repo.addParent(d.id, id)) repo.pin(d.id, false); // from the top: no longer pinned
+		const depth = parent ? 1 : 0;
+		if (!isOpen(key, depth)) toggle(key, depth);
+	};
+	const dropAt = (d: NonNullable<typeof dragging>, slot: NonNullable<TreeDrag["slot"]>) => {
+		const { parent, before, copy } = slot;
+		const item = ix.get(d.id);
+		if (!item) return;
+		const siblings = listOf(parent, treeGroupOf(item, ix));
+		const rest = siblings.filter((s) => s.id !== d.id);
+		const found = rest.findIndex((s) => s.id === before);
+		const at = found < 0 ? rest.length : found;
+		// a link dragged in does not say where it came from: is the item below this parent already?
+		const there = d.link && parent ? !!item.parents[parent] : d.from === parent;
+		// let go where it was
+		if (there && siblings[at]?.id === d.id) return;
+		const sortOf = (x: Item) => (parent ? (x.parents[parent]?.sort ?? "") : (x.pinned ?? ""));
+		// where two have the same key, all get fresh ones
+		const { key: sort, all } = keyAt(rest.map(sortOf), at);
+		if (parent) {
+			if (
+				!there &&
+				!(copy ? repo.addParent(d.id, parent, sort) : repo.moveParent(d.id, d.from, parent, sort))
+			)
+				return;
+			// from the top: no longer pinned
+			if (d.from === null && !copy) repo.pin(d.id, false);
+		} else if (d.from && !copy) repo.removeParent(d.id, d.from);
+		// also where it had a place here already: adding it again keeps that place's key
+		repo.setSort(d.id, parent, sort);
+		all?.forEach((k, i) => {
+			const s = i < at ? rest[i] : rest[i - 1];
+			if (i !== at && s && sortOf(s) !== k) repo.setSort(s.id, parent, k);
+		});
+	};
+
+	/** One list as the drag shows it: with the dragged entry at its slot. */
+	const arranged = (items: Item[], parent: string | null, group?: string): Item[] => {
+		const item = drag?.slot?.parent === parent && ix.get(drag.id);
+		if (!item || item.deleted || (parent && treeGroupOf(item, ix) !== group)) return items;
+		const rest = items.filter((i) => i.id !== item.id);
+		const at = rest.findIndex((i) => i.id === drag.slot!.before);
+		rest.splice(at < 0 ? rest.length : at, 0, item);
+		return rest;
+	};
+	// the place it leaves for another list: hidden, not gone, since it carries the drag
+	const leaving =
+		drag?.slot && !drag.slot.copy && drag.slot.parent !== drag.from ? drag.from : undefined;
+	const list = arranged(roots, null);
+	const tree = { isOpen, toggle, activeId, keep, touch, drag, arranged, leaving };
 	return (
-		// biome-ignore lint/a11y/noStaticElementInteractions: drop target for dragging pages to the top level; pinning works from each page's menu
+		// biome-ignore lint/a11y/noStaticElementInteractions: drop target for dragging pages in the tree; pinning works from each page's menu
 		<div
 			className="min-h-1"
-			onDragOver={(e) =>
-				dragging &&
-				dragging.from !== "types" &&
-				(dragging.space === space || movable(dragging)) &&
-				e.preventDefault()
-			}
-			onDrop={(e) => {
-				// dropped on empty space: pinned at the end (moving away from the parent it came from)
-				const dragged = dragging;
-				if (!dragged || dragged.from === "types" || e.defaultPrevented) return;
-				dragging = null;
-				if (dragged.space !== space)
-					return void (movable(dragged) && moveTo(dragged.id, dragged.space, space));
-				if (dragged.from && !e.altKey) repo.removeParent(dragged.id, dragged.from);
-				repo.setSort(dragged.id, null, keyBetween(roots.at(-1)?.pinned ?? null, null));
+			onDragLeave={(e) => left(e) && back()}
+			onDragOver={over}
+			onDragStart={() => {
+				// folds the dragged row; not at once, or the browser breaks the drag off
+				const d = dragging;
+				setTimeout(() => d && dragging === d && !now.current && back());
 			}}
+			onDrop={(e) => {
+				over(e);
+				const d = dragging;
+				const at = now.current;
+				if (!d || d.from === "types") return;
+				e.preventDefault();
+				dragging = null;
+				back();
+				if (at?.inside) dropInto(d, at.inside, e.altKey || !!d.link);
+				else if (d.space !== space) {
+					if (e.target === e.currentTarget && movable(d)) void moveTo(d.id, d.space, space);
+				} else if (at?.slot) dropAt(d, at.slot);
+			}}
+			ref={area}
 		>
-			{roots.map((root) => (
-				<TreeNode depth={0} item={root} key={root.id} parent={null} siblings={roots} {...tree} />
+			{list.map((root) => (
+				<TreeNode depth={0} item={root} key={root.id} parent={null} {...tree} />
 			))}
 		</div>
 	);
 }
 
 /**
- * Moves a row of "Types" (a type or FILES) before or after another: every row gets a fresh key,
- * written only where it changed. The order of the types below each place in the tree follows.
+ * Puts the rows of "Types" (types and FILES) in this order: every row gets a fresh key, written
+ * only where it changed. The order of the types below each place in the tree follows.
  */
-function moveTypeRow(repo: ReturnType<typeof useRepo>, id: string, to: string, before: boolean) {
+function orderTypeRows(repo: ReturnType<typeof useRepo>, order: string[]) {
 	const ix = repo.index();
 	const filesPos = ix.all.get(SETTINGS_ID)?.settings?.filesPos;
-	const rows = typeRows(ix);
-	const order = moveInArray(rows, rows.indexOf(id), rows.indexOf(to) + (before ? 0 : 1));
 	keysFor(order.length).forEach((pos, i) => {
 		const row = order[i]!;
 		if (row === FILES) {
@@ -663,8 +822,13 @@ function TypeNav({ touch, here }: { touch?: boolean; here: boolean }) {
 	const space = useSpaceId()!;
 	const ix = repo.index();
 	const route = useRoute();
-	const [drop, setDrop] = useState<{ id: string; before: boolean } | null>(null);
-	const rows = typeRows(ix).map((id) => {
+	const ids = typeRows(ix);
+	const live = useLiveOrder<HTMLElement>("data-type-row", 14);
+	useDragEnd(() => {
+		dragging = null;
+		live.reset();
+	});
+	const rows = (live.order ?? ids).map((id) => {
 		const schema = ix.get(id)?.schema;
 		return id === FILES
 			? {
@@ -689,30 +853,34 @@ function TypeNav({ touch, here }: { touch?: boolean; here: boolean }) {
 		(id === FILES
 			? route.path.startsWith("/files")
 			: route.parts[0] === "i" && route.parts[1] === id);
-	const move = (id: string, to: string, before: boolean) => moveTypeRow(repo, id, to, before);
 	const ours = () => dragging?.from === "types" && dragging.space === space;
 	return (
-		<nav aria-label={t("nav.types")} className="flex flex-col gap-px">
+		<nav
+			aria-label={t("nav.types")}
+			className="flex flex-col gap-px"
+			onDragLeave={(e) => left(e) && live.reset()}
+			onDragOver={(e) => {
+				if (!ours()) return;
+				e.preventDefault();
+				live.over(e.clientY, dragging!.id, ids);
+			}}
+			onDrop={(e) => {
+				if (!ours()) return;
+				e.preventDefault();
+				const order = live.over(e.clientY, dragging!.id, ids);
+				dragging = null;
+				live.reset();
+				if (order.join() !== ids.join()) orderTypeRows(repo, order);
+			}}
+			ref={live.area}
+		>
 			{rows.map((row) => (
 				<TypeRow
 					active={active(row.id)}
-					drop={drop?.id === row.id ? (drop.before ? "before" : "after") : null}
+					dragged={!!live.order && dragging?.id === row.id}
 					key={row.id}
 					mode={treeModeOf(row.id, ix)}
-					onDragLeave={() => setDrop(null)}
-					onDragOver={(e) => {
-						if (!ours() || dragging!.id === row.id) return;
-						e.preventDefault();
-						const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
-						setDrop({ id: row.id, before: e.clientY < box.top + box.height / 2 });
-					}}
 					onDragStart={(e) => startDrag(e, { id: row.id, from: "types", space }, row.label)}
-					onDrop={(e) => {
-						e.preventDefault();
-						if (ours() && drop) move(dragging!.id, row.id, drop.before);
-						dragging = null;
-						setDrop(null);
-					}}
 					row={row}
 					setMode={(mode) => setMode(row.id, mode)}
 					touch={touch}
@@ -731,21 +899,18 @@ function TypeRow({
 	row: r,
 	touch,
 	active,
-	drop,
+	dragged,
 	mode,
 	setMode,
-	...drag
+	onDragStart,
 }: {
 	row: { id: string; label: string; href: string; icon: React.ReactNode };
 	touch?: boolean;
 	active: boolean;
-	drop: "before" | "after" | null;
+	dragged: boolean;
 	mode: TreeMode | undefined;
 	setMode: (mode: TreeMode | undefined) => void;
 	onDragStart: (e: React.DragEvent) => void;
-	onDragOver: (e: React.DragEvent) => void;
-	onDragLeave: () => void;
-	onDrop: (e: React.DragEvent) => void;
 }) {
 	const { t } = useT();
 	const space = useSpaceId()!;
@@ -755,25 +920,19 @@ function TypeRow({
 	return (
 		// biome-ignore lint/a11y/noStaticElementInteractions: dragging and the right-click menu; the "…" button carries the menu for keys
 		<div
-			draggable={!touch}
-			onContextMenu={touch ? undefined : menu.onContextMenu}
-			{...drag}
 			className={cn(
 				"group/row relative flex items-center gap-2 rounded-lg pl-[30px] pr-1",
 				touch ? "py-2 text-[15px]" : "py-1 text-sm",
 				active
 					? "bg-hover font-medium text-fg"
 					: "text-muted-foreground hover:bg-hover hover:text-fg",
+				dragged && "opacity-40",
 			)}
+			data-type-row={r.id}
+			draggable={!touch}
+			onContextMenu={touch ? undefined : menu.onContextMenu}
+			onDragStart={onDragStart}
 		>
-			{drop && (
-				<span
-					className={cn(
-						"absolute inset-x-1 h-0.5 rounded bg-marker",
-						drop === "before" ? "-top-px" : "-bottom-px",
-					)}
-				/>
-			)}
 			{r.icon}
 			<a
 				aria-current={active ? "page" : undefined}
@@ -846,7 +1005,6 @@ function distinctLabel(title: string, parentTitle?: string): string {
 function TreeNode({
 	item,
 	parent,
-	siblings,
 	depth,
 	isOpen: opened,
 	toggle,
@@ -854,10 +1012,12 @@ function TreeNode({
 	keep,
 	touch,
 	guide,
+	drag,
+	arranged,
+	leaving,
 }: {
 	item: Item;
 	parent: string | null;
-	siblings: Item[];
 	depth: number;
 	/** the line of the open row above, at `left`, along this entry and its own; `last` where it ends */
 	guide?: { left: number; last: boolean };
@@ -866,6 +1026,10 @@ function TreeNode({
 	activeId?: string;
 	keep: string[];
 	touch?: boolean;
+	drag: TreeDrag | null;
+	arranged: (items: Item[], parent: string | null, group?: string) => Item[];
+	/** the list the dragged entry leaves for another one */
+	leaving: string | null | undefined;
 }) {
 	const { t } = useT();
 	const repo = useRepo();
@@ -874,11 +1038,14 @@ function TreeNode({
 	const isType = item.type === META_TYPE;
 	const key = `${parent ?? ""}>${item.id}`;
 	const groups = sidebarGroups(item.id, ix, keep);
-	const isOpen = opened(key, depth);
+	const held = drag?.id === item.id;
+	const atSlot = held && drag.slot?.parent === parent;
+	const atSource = held && !drag.link && drag.from === parent;
+	// a dragged row is folded: one row changes places, not all that lies below it
+	const isOpen = !atSlot && !atSource && opened(key, depth);
 	const home = ix.home(item.id);
 	// a second place of the same item: below a non-home parent, or at the top while it also has a parent
 	const secondary = parent !== null ? home !== parent : !!home;
-	const [drop, setDrop] = useState<"before" | "inside" | "after" | null>(null);
 	const [deleting, setDeleting] = useState(false);
 	const menu = useContextMenu();
 	const lines = useTreeLines();
@@ -887,78 +1054,6 @@ function TreeNode({
 		const title = item.title || t("untitled");
 		if (deleteOrAsk(repo, item.id, () => setDeleting(true), activeId === item.id))
 			notify.undo(t("item.trashed", { title }), () => repo.restore(item.id));
-	};
-
-	const sortOf = (x: Item) => (parent ? (x.parents[parent]?.sort ?? "") : (x.pinned ?? ""));
-	/** Where the item dragged would go, dropped at this point of the row; null: not here. */
-	const zoneAt = (e: React.DragEvent): "before" | "inside" | "after" | null => {
-		const dragged = dragging;
-		if (!dragged || dragged.id === item.id || dragged.from === "types") return null;
-		const other = dragged.space !== space;
-		// from another workspace only into this item (a move), never into a type page; a type
-		// page only changes its place among the pinned
-		if (other ? !movable(dragged) || isType : dragged.type && parent !== null) return null;
-		// below a parent the entries stand by group: one of another group only goes inside
-		const draggedItem = ix.get(dragged.id);
-		const inside =
-			other ||
-			(parent !== null && !!draggedItem && treeGroupOf(draggedItem, ix) !== treeGroupOf(item, ix));
-		if (inside && !other && (dragged.type || isType || item.kind !== "note")) return null;
-		const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
-		const y = e.clientY - box.top;
-		if (inside) return "inside";
-		if (dragged.type || isType) return y < box.height / 2 ? "before" : "after";
-		return dropZone(y, box.height);
-	};
-	const onDrop = (e: React.DragEvent) => {
-		e.preventDefault();
-		// from the drop itself, not from the line last shown: that state can lag a render behind
-		const zone = zoneAt(e);
-		const dragged = dragging;
-		dragging = null;
-		setDrop(null);
-		// nothing was offered here (the row refused the drag; the tree around it took it)
-		if (!dragged || !zone) return;
-		if (dragged.space !== space)
-			return void (
-				movable(dragged) &&
-				!isType &&
-				moveTo(dragged.id, dragged.space, space, item.id)
-			);
-		if (zone === "inside") {
-			if (e.altKey || dragged.link) repo.addParent(dragged.id, item.id);
-			else if (dragged.from) repo.moveParent(dragged.id, dragged.from, item.id);
-			else if (repo.addParent(dragged.id, item.id)) repo.pin(dragged.id, false); // from the top: no longer pinned
-			if (!isOpen) toggle(key, depth);
-			return;
-		}
-		// reorder among the siblings of this row; where two have the same key, all get fresh ones
-		const rest = siblings.filter((s) => s.id !== dragged.id);
-		const at = rest.findIndex((s) => s.id === item.id) + (zone === "before" ? 0 : 1);
-		const { key: sort, all } = keyAt(rest.map(sortOf), at);
-		const renumber = () =>
-			all?.forEach((k, i) => {
-				const s = i < at ? rest[i] : rest[i - 1];
-				if (i !== at && s && sortOf(s) !== k) repo.setSort(s.id, parent, k);
-			});
-		if (parent) {
-			// a link dragged in does not say where it came from: is the item below this parent already?
-			const there = dragged.link ? !!ix.get(dragged.id)?.parents[parent] : dragged.from === parent;
-			if (
-				!there &&
-				!(e.altKey || dragged.link
-					? repo.addParent(dragged.id, parent, sort)
-					: repo.moveParent(dragged.id, dragged.from, parent, sort))
-			)
-				return;
-			// also where it had a place here already: adding it again keeps that place's key
-			repo.setSort(dragged.id, parent, sort);
-		} else {
-			// to the top level: pinned at this position
-			if (dragged.from && !e.altKey) repo.removeParent(dragged.id, dragged.from);
-			repo.setSort(dragged.id, null, sort);
-		}
-		renumber();
 	};
 
 	const indent = rowIndent(depth, touch);
@@ -992,13 +1087,16 @@ function TreeNode({
 		const open = opened(fold, 0);
 		return [
 			{ heading: g.key, open, fold } as const,
-			...(open ? g.items.map((k) => ({ item: k, siblings: g.items })) : []),
+			...(open ? arranged(g.items, item.id, g.key).map((k) => ({ item: k })) : []),
 		];
 	});
 	const below = { left: indent + Math.floor(rowIconSize(touch) / 2) };
 
 	return (
-		<div className={cn(guide && "relative")}>
+		<div
+			className={cn(guide && "relative", held && parent === leaving && "hidden")}
+			data-tree-row={key}
+		>
 			{guide && lines && (
 				<span
 					aria-hidden
@@ -1015,31 +1113,18 @@ function TreeNode({
 					activeId === item.id
 						? "bg-hover font-medium text-fg"
 						: "text-muted-foreground hover:bg-hover hover:text-fg",
-					drop === "inside" && "ring-2 ring-marker",
+					drag?.inside === key && "ring-2 ring-marker",
+					(atSlot || (atSource && !drag.slot)) && "opacity-40",
 				)}
+				data-tree-slide
 				draggable={!touch}
 				onContextMenu={touch ? undefined : menu.onContextMenu}
-				onDragLeave={() => setDrop(null)}
-				onDragOver={(e) => {
-					const zone = zoneAt(e);
-					if (!zone) return;
-					e.preventDefault();
-					e.stopPropagation();
-					setDrop(zone);
-				}}
 				onDragStart={(e) => {
 					startDrag(e, { id: item.id, from: parent, space, type: isType }, item.title);
 					e.dataTransfer.effectAllowed = "copyMove";
 				}}
-				onDrop={onDrop}
 				style={{ paddingLeft: indent }}
 			>
-				{drop === "before" && (
-					<span className="absolute inset-x-1 -top-px h-0.5 rounded bg-marker" />
-				)}
-				{drop === "after" && (
-					<span className="absolute inset-x-1 -bottom-px h-0.5 rounded bg-marker" />
-				)}
 				{touch || !fold ? icon : fold}
 				{/* the row is dragged, not the link in it; the link covers the whole row (::after), only
             the buttons lie above it */}
@@ -1160,14 +1245,16 @@ function TreeNode({
 					) : (
 						<TreeNode
 							activeId={activeId}
+							arranged={arranged}
 							depth={depth + 1}
+							drag={drag}
 							guide={at}
 							isOpen={opened}
 							item={r.item}
 							keep={keep}
 							key={r.item.id}
+							leaving={leaving}
 							parent={item.id}
-							siblings={r.siblings}
 							toggle={toggle}
 							touch={touch}
 						/>
@@ -1175,10 +1262,7 @@ function TreeNode({
 				})}
 			{/* some room after an open row's entries, before the next row (after the last, the room of
 			    the row above follows) */}
-			{isOpen && rows.length > 0 && !guide?.last && (
-				// biome-ignore lint/a11y/noStaticElementInteractions: only keeps a drag from the top level's drop
-				<div className="h-4" data-tree-gap onDragOver={(e) => e.stopPropagation()} />
-			)}
+			{isOpen && rows.length > 0 && !guide?.last && <div className="h-4" data-tree-gap />}
 		</div>
 	);
 }
@@ -1189,7 +1273,7 @@ const groupKey = (parent: string, group: string) => `${parent}>@${group}`;
 /**
  * The name of a type (or "Files", "Notes") over its entries below a place, in small capitals like
  * a workspace's name, with some room above, and a short curved branch to it from the line of the row above. A click folds them; the chevron shows on hover, and
- * always while they are folded. Nothing is dropped on it.
+ * always while they are folded.
  */
 function TypeHeading({
 	group,
@@ -1218,9 +1302,8 @@ function TypeHeading({
 			aria-expanded={open}
 			className="group/head relative flex w-full items-center gap-1 pb-0.5 pr-1.5 pt-3 text-left text-[10px] font-semibold uppercase tracking-[0.06em] text-faint hover:text-muted-foreground"
 			data-tree-heading
+			data-tree-slide
 			onClick={onToggle}
-			// only keeps a drag over it from reaching the top level's drop
-			onDragOver={(e) => e.stopPropagation()}
 			// where the icons of the rows start
 			style={{ paddingLeft: indent }}
 			tabIndex={-1}

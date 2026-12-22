@@ -1,17 +1,22 @@
 // Dragging into the sidebar tree, with real drags: a link to an item from the page gets a place
 // where it is dropped, and the room between two rows is wide enough to reorder without nesting.
 // Below a place a row lands where it is dropped, also among entries filed there without an order.
+// While a row is dragged the tree already shows it where it would land.
 
-import { sidebarChildren, sidebarRoots } from "@orbis/core/placement";
+import { sidebarChildren, sidebarRoots, typeRows } from "@orbis/core/placement";
 import { afterEach, expect, test } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { commands, page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import type { Space } from "../../packages/ui/src/accounts";
 import { ScopeContext } from "../../packages/ui/src/scope";
 import { SpaceTree } from "../../packages/ui/src/ui/Sidebar";
 import { noFiles, workspace } from "./workspace";
 
-afterEach(() => cleanup());
+afterEach(async () => {
+	// a failed test leaves no drag behind for the next one
+	await commands.mouse("up");
+	await cleanup();
+});
 
 async function setup() {
 	const repo = await workspace(false);
@@ -131,4 +136,85 @@ test("a row dragged from one of its places to its other one lands where it is dr
 	await dropOn(fromBeta, "One", 0.1);
 	await expect.poll(below).toEqual(["Zeta", "One", "Two"]);
 	expect(Object.keys(repo.get(both)!.parents)).toEqual([a]);
+});
+
+/** The titles in the tree from top to bottom, as seen (the row a drag hides is left out). */
+const seen = () =>
+	[...document.querySelectorAll<HTMLElement>("[data-tree-row]")]
+		.filter((el) => el.offsetHeight)
+		.map((el) => el.querySelector("a")!.textContent);
+/** Takes a row by its middle; the returned function moves on to `at` of another one's height. */
+async function pick(el: Element) {
+	const middle = el.getBoundingClientRect();
+	await commands.mouse("move", middle.x + 120, middle.y + middle.height / 2);
+	await commands.mouse("down");
+	return async (to: Element, at: number) => {
+		// where it lies, not where it is drawn on its way there
+		await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null)));
+		const box = to.getBoundingClientRect();
+		await commands.mouse("move", box.x + 120, box.y + box.height * at, { steps: 4 });
+		// the first move onto an element only enters it
+		await commands.mouse("move", box.x + 121, box.y + box.height * at);
+	};
+}
+
+test("while a row is dragged the others make room, and nothing is written before the drop", async () => {
+	const { row, pinned } = await setup();
+	const to = await pick(row("Gamma").element());
+	await to(row("Alpha").element(), 0.2);
+	await expect.poll(seen).toEqual(["Gamma", "Alpha", "Beta"]);
+	expect(pinned()).toEqual(["Alpha", "Beta", "Gamma"]);
+	// let go outside: back to where it was
+	await to(page.getByTestId("card").element(), 0.5);
+	await expect.poll(seen).toEqual(["Alpha", "Beta", "Gamma"]);
+	await to(row("Beta").element(), 0.2);
+	await expect.poll(seen).toEqual(["Alpha", "Gamma", "Beta"]);
+	await commands.mouse("up");
+	await expect.poll(pinned).toEqual(["Alpha", "Gamma", "Beta"]);
+	expect(seen()).toEqual(["Alpha", "Gamma", "Beta"]);
+});
+
+test("a row dragged to another place is shown there and gone from the one it leaves", async () => {
+	const { repo, a, c, row, pinned } = await setup();
+	for (const title of ["One", "Two"]) repo.create({ title, parents: [a] });
+	await expect.poll(seen).toEqual(["Alpha", "One", "Two", "Beta", "Gamma"]);
+	const to = await pick(row("Gamma").element());
+	await to(row("Two").element(), 0.2);
+	await expect.poll(seen).toEqual(["Alpha", "One", "Gamma", "Two", "Beta"]);
+	await commands.mouse("up");
+	await expect.poll(() => Object.keys(repo.get(c)!.parents)).toEqual([a]);
+	expect(pinned()).toEqual(["Alpha", "Beta"]);
+	expect(seen()).toEqual(["Alpha", "One", "Gamma", "Two", "Beta"]);
+});
+
+test("the rows keep still under a resting pointer, whatever place it is over", async () => {
+	const { repo, a, b, row } = await setup();
+	for (const title of ["One", "Two"]) repo.create({ title, parents: [a] });
+	repo.create({ title: "Below Beta", parents: [b] });
+	await expect.poll(() => seen().length).toBe(6);
+	const tree = document.querySelector("[data-tree-row]")!.parentElement!.getBoundingClientRect();
+	await pick(row("Gamma").element());
+	for (let y = tree.bottom - 4; y > tree.top; y -= 5) {
+		await commands.mouse("move", tree.x + 120, y);
+		await new Promise((r) => setTimeout(r, 30));
+		const there = seen();
+		await commands.mouse("move", tree.x + 121, y);
+		await new Promise((r) => setTimeout(r, 30));
+		expect(seen(), `at ${y}`).toEqual(there);
+	}
+	expect(seen()[0]).toBe("Gamma");
+	await commands.mouse("up");
+});
+
+test("a type dragged in Types changes places at once", async () => {
+	const { repo } = await setup();
+	const nav = () => [...document.querySelectorAll<HTMLElement>("[data-type-row]")];
+	const shown = () => nav().map((el) => el.dataset.typeRow!);
+	const [first, second, third] = shown();
+	const to = await pick(nav()[0]!);
+	await to(nav()[2]!, 0.6);
+	await expect.poll(() => shown().slice(0, 3)).toEqual([second, third, first]);
+	expect(typeRows(repo.index())[0]).toBe(first);
+	await commands.mouse("up");
+	await expect.poll(() => typeRows(repo.index()).slice(0, 3)).toEqual([second, third, first]);
 });
