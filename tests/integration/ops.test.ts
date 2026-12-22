@@ -117,6 +117,10 @@ test("a to-do made into the inbox stays there sorted; the agent may change it, t
 	// done, it leaves the inbox
 	ops.update(t.id, { properties: { Status: "erledigt" } }, A);
 	expect(ops.query("eingang").items).toEqual([]);
+	// pinned, it leaves it too
+	const pinned = ops.create({ title: "Write Ben", type: "Task", inbox: true }, A);
+	expect(ops.place(pinned.id, { pin: true }, A).now.inbox).toBeUndefined();
+	expect(ops.query("eingang").items).toEqual([]);
 });
 
 test("a task the inbox rule took stays there when the agent sorts it", () => {

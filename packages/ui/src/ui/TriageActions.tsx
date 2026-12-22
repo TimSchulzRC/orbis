@@ -157,13 +157,13 @@ export function useTriageActions(spaceOf: (i: Item) => string, opts: { quiet?: b
 		for (const i of kept) repoOf(i).setInbox(i.id, false);
 		return u;
 	};
-	// a place of its own at the top of the sidebar; in the inbox it stays there
+	// a place of its own at the top of the sidebar, out of the inbox
 	const pin = (list: Item[]) => {
 		const fresh = list.filter((i) => !i.pinned);
 		if (!fresh.length) return;
 		const u = done({
 			label: label(fresh, "triage.pinned", { title: short(fresh[0]) }),
-			steps: fresh.map((i) => ({ space: spaceOf(i), id: i.id, pinned: true })),
+			steps: fresh.map((i) => ({ space: spaceOf(i), id: i.id, pinned: true, inbox: i.inbox })),
 		});
 		for (const i of fresh) repoOf(i).pin(i.id, true);
 		return u;

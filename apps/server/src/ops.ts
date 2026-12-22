@@ -72,6 +72,7 @@ import {
 	planRelation,
 	type RelError,
 	type RelWrite,
+	setPinned,
 } from "@orbis/core/placement";
 import type { ActivityEvent, FieldChange } from "@orbis/core/protocol";
 import { fromB64 } from "@orbis/core/protocol";
@@ -453,7 +454,7 @@ export class Ops {
 				note: "Binding. They apply to the owner and everything below it (all parents). Answers that touch items end with the ones that apply; get an owner for its full text.",
 			},
 			notes: [
-				"Items without a type, without a parent and not pinned land in the inbox (its query, see inbox.query, decides). Entries made in the inbox or sorted there stay in it with their type and place until the user marks them done; a done status takes them out too.",
+				"Items without a type, without a parent and not pinned land in the inbox (its query, see inbox.query, decides). Entries made in the inbox or sorted there stay in it with their type and place until the user marks them done; a done status or pinning takes them out too.",
 				"Every type has its page: a list of its entries with views as tabs (see views; change them with update_type).",
 				"Belonging comes from children (part of); [[links]] are only mentions.",
 				"Pinned items form the top of the sidebar and count as a place.",
@@ -1654,17 +1655,16 @@ export class Ops {
 			}
 		}
 		this.store.change(item.id, origin, (doc) => {
-			// sorting never takes an entry out of the inbox, as in the app
-			if (add.length || home || input.pin === true) keepInInbox(doc, item, ix);
+			// sorting never takes an entry out of the inbox, as in the app; pinning does
+			if (add.length || home) keepInInbox(doc, item, ix);
 			for (const p of add) addParent(doc, p.id);
 			for (const p of rem) removeParent(doc, p);
 			if (home) {
 				if (!doc.getMap("parents").has(home)) addParent(doc, home);
 				setHome(doc, home);
 			}
-			if (input.pin === true && !item.pinned)
-				setMeta(doc, { pinned: nextPinKey(this.store.live()) });
-			if (input.pin === false) setMeta(doc, { pinned: null });
+			if (input.pin === true && !item.pinned) setPinned(doc, nextPinKey(this.store.live()));
+			if (input.pin === false) setPinned(doc, null);
 			touch(doc);
 		});
 		this.store.flush();

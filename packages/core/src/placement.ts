@@ -1,6 +1,6 @@
 // Done items are hidden in the sidebar but stay in "Below", the type's page and search. Pinning
-// counts as a place: the inbox rule never takes a pinned item, but an entry kept in the inbox stays
-// there pinned too (see inbox.ts).
+// counts as a place: the inbox rule never takes a pinned item, and pinning takes an entry kept in the
+// inbox out of it (see inbox.ts).
 
 import type * as Y from "yjs";
 import type { Index } from "./graph";
@@ -45,12 +45,20 @@ export function laterItems(ix: Index, now = Date.now()): Item[] {
 
 /**
  * Sorting never takes an entry out of the inbox: one there by the rule alone (also one back
- * tomorrow) is kept from now on, since it was made. Call in the change that gives it a type, a
- * place or a pin, with the item as it was before.
+ * tomorrow) is kept from now on, since it was made. Call in the change that gives it a type or a
+ * place, with the item as it was before. Pinning is no sorting: it takes the entry out (setPinned).
  */
 export function keepInInbox(doc: Y.Doc, item: Item | undefined, ix: Index) {
 	if (item && !item.inbox && inboxable(item) && liesInInbox(item, { ix }))
 		setMeta(doc, { inbox: item.created });
+}
+
+/**
+ * Pins at `key`, or unpins with null. Pinning puts an entry at the top of the sidebar on purpose, so
+ * it leaves the inbox, also one kept there.
+ */
+export function setPinned(doc: Y.Doc, key: string | null) {
+	setMeta(doc, key ? { pinned: key, inbox: null } : { pinned: null });
 }
 
 /** Has a type, a place or a pin: it can be found outside the inbox. */

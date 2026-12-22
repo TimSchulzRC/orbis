@@ -778,6 +778,7 @@
 	"review.convertAction": "Typ",
 	"review.done.checkedOff": "erledigt",
 	"review.done.later": "morgen wieder",
+	"review.done.pinned": "angeheftet",
 	"review.done.trashed": "gelöscht",
 	"review.doneAction": "Erledigt",
 	"review.doneFirst": "Erst einsortieren oder einen Typ geben – sonst fände sich der Eintrag nirgends mehr.",
