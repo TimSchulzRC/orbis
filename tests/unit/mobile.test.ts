@@ -1,10 +1,13 @@
-// The iPhone app's plain logic (apps/mobile/src/lib): what it makes of a typed server address and
-// which checkbox a tap ticks.
+// The iPhone app's plain logic (apps/mobile/src/lib): what it makes of a typed server address,
+// which checkbox a tap ticks and what an entry's menu offers for the inbox.
 import { expect, test } from "bun:test";
-import { initItem } from "@orbis/core/model";
+import { initItem, setMeta, setProp } from "@orbis/core/model";
+import { runSetup, SYS } from "@orbis/core/setup";
 import * as Y from "yjs";
 import { serverUrl } from "../../apps/mobile/src/lib/api";
+import { inboxMove } from "../../apps/mobile/src/lib/inbox";
 import { toggleTask, writeBody } from "../../apps/mobile/src/lib/text";
+import { MemRepo } from "../support/helpers";
 
 test("a server address: https unless http is typed, only scheme and host, from a link too", () => {
 	expect(serverUrl("notes.example.org")).toBe("https://notes.example.org");
@@ -50,4 +53,18 @@ test("writing a page's text moves its changed time, as typing in the web app doe
 	writeBody(repo, "x", "nachher");
 	expect(doc.getText("body").toString()).toBe("nachher");
 	expect(doc.getMap("meta").get("updated")).toBeGreaterThan(1000);
+});
+
+test("a menu checks off a sorted entry kept in the inbox and puts an open one back, as the web app's does", () => {
+	const m = new MemRepo();
+	runSetup(m.writer, "de");
+	const move = (id: string) => inboxMove(m.index().get(id)!, m.index());
+	const task = m.add({ title: "Call Lena", type: SYS.task, inbox: 1000 });
+	expect(move(task)).toBe(false);
+	m.change(task, (d) => setMeta(d, { inbox: null }));
+	expect(move(task)).toBe(true);
+	// a loose note would be found nowhere else, a done task is out anyway
+	expect(move(m.add({ title: "Thought" }))).toBeNull();
+	m.change(task, (d) => setProp(d, "p_status", "st_done"));
+	expect(move(task)).toBeNull();
 });

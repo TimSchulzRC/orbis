@@ -1,8 +1,9 @@
-// The inbox of the workspaces the switcher shows, newest first. A long press sorts an entry: give it a type,
-// put it somewhere, bring it back tomorrow, pin it or delete it.
+// The inbox of the workspaces the switcher shows, newest first: what was made there or put there
+// last. A long press works on an entry: give it a type, put it somewhere, bring it back tomorrow,
+// check it off once it is sorted, pin it or delete it. Sorting keeps it here, as in the web app.
 
 import { fmtRelative } from "@orbis/core/i18n";
-import { tomorrow } from "@orbis/core/inbox";
+import { inboxSince, tomorrow } from "@orbis/core/inbox";
 import { type Item, setMeta } from "@orbis/core/model";
 import { inbox } from "@orbis/core/placement";
 import { plainText } from "@orbis/core/search";
@@ -23,7 +24,7 @@ export default function Inbox() {
 	const several = spaces.length > 1;
 	const entries = spaces
 		.flatMap((space) => (space.ix ? inbox(space.ix).map((item) => ({ space, item })) : []))
-		.sort((a, b) => b.item.created - a.item.created);
+		.sort((a, b) => inboxSince(b.item) - inboxSince(a.item));
 	const loading = spaces.some((s) => !s.ix);
 	return (
 		<>
@@ -92,7 +93,11 @@ export default function Inbox() {
 								}
 								repo={repo}
 								space={space.info.id}
-								subtitle={[fmtRelative(lang, item.created), several ? space.info.name : "", text]
+								subtitle={[
+									fmtRelative(lang, inboxSince(item)),
+									several ? space.info.name : "",
+									text,
+								]
 									.filter(Boolean)
 									.join(" · ")}
 							/>

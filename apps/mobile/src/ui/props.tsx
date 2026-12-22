@@ -148,7 +148,7 @@ function Control({
 				/>
 			);
 		case "relation": {
-			const targets = ix.items(ix.relValues(item, prop.id, prop.symmetric));
+			const targets = ix.items(ix.relValues(item, prop));
 			if (!targets.length) return <Text style={styles.value}>{t("props.empty")}</Text>;
 			return (
 				<Pressable

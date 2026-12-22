@@ -23,7 +23,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRepo } from "../../../../../lib/hooks";
 import { lang, t, titleOf } from "../../../../../lib/i18n";
 import { writeBody } from "../../../../../lib/text";
-import { confirmDelete, typeHref, useTab } from "../../../../../ui/item";
+import { confirmDelete, inboxAction, typeHref, useTab } from "../../../../../ui/item";
 import { Empty, Icon, Row, Screen, Section } from "../../../../../ui/list";
 import { lookOf, typeSymbol } from "../../../../../ui/look";
 import { Markdown } from "../../../../../ui/markdown";
@@ -65,6 +65,7 @@ function Page({ space, id, edit, repo }: { space: string; id: string; edit?: str
 	const props = { item, ix, repo, space, tab };
 	const types = ix.typesByName();
 	const isType = item.type === META_TYPE;
+	const inbox = inboxAction(item, ix);
 	return (
 		<>
 			{!preview && (
@@ -110,6 +111,14 @@ function Page({ space, id, edit, repo }: { space: string; id: string; edit?: str
 							>
 								{item.pinned ? t("item.unpin") : t("item.pin")}
 							</Stack.Toolbar.MenuAction>
+							{inbox && (
+								<Stack.Toolbar.MenuAction
+									icon={inbox.icon}
+									onPress={() => repo.ownStep(() => repo.setInbox(item.id, inbox.on))}
+								>
+									{inbox.title}
+								</Stack.Toolbar.MenuAction>
+							)}
 							{isType && (
 								<Stack.Toolbar.MenuAction
 									icon="list.bullet"

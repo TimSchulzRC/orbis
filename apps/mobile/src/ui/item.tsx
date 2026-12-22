@@ -19,7 +19,9 @@ import {
 } from "react";
 import { ActionSheetIOS, Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
+import type { SFSymbol } from "sf-symbols-typescript";
 import { lang, t, titleOf } from "../lib/i18n";
+import { inboxMove } from "../lib/inbox";
 import { Icon, Row } from "./list";
 import { lookOf } from "./look";
 import { C, palHex } from "./theme";
@@ -163,6 +165,18 @@ export function confirmDelete(repo: Repo, item: Item, after?: () => void) {
 	]);
 }
 
+/** The inbox entry of an entry's menus (inboxMove): its title and symbol, and where it puts it. */
+export function inboxAction(
+	item: Item,
+	ix: Index,
+): { on: boolean; title: string; icon: SFSymbol } | null {
+	const on = inboxMove(item, ix);
+	if (on === null) return null;
+	return on
+		? { on, title: t("item.toInbox"), icon: "tray.and.arrow.down" }
+		: { on, title: t("item.outOfInbox"), icon: "checkmark.circle" };
+}
+
 /** Menu entries without their fragments: Link.Menu keeps only its direct actions and submenus. */
 function menuItems(node: ReactNode): ReactNode[] {
 	return Children.toArray(node).flatMap((child) =>
@@ -173,8 +187,8 @@ function menuItems(node: ReactNode): ReactNode[] {
 }
 
 /**
- * An entry as a row. `menu` adds actions to its context menu (Open, Pin and Delete are always
- * there).
+ * An entry as a row. `menu` adds actions to its context menu (Open, the inbox, Pin and Delete are
+ * always there).
  */
 export function ItemRow({
 	space,
@@ -206,6 +220,7 @@ export function ItemRow({
 	const circle =
 		status && statusProp(schema) ? <StatusCircle item={item} ix={ix} repo={repo} /> : null;
 	const done = isDone(item, schema);
+	const inbox = inboxAction(item, ix);
 	return (
 		<Link asChild href={itemHref(tab, space, item.id)}>
 			<Link.Trigger>
@@ -222,6 +237,13 @@ export function ItemRow({
 			<Link.Preview />
 			<Link.Menu>
 				{menuItems(menu)}
+				{inbox && (
+					<Link.MenuAction
+						icon={inbox.icon}
+						onPress={() => repo.ownStep(() => repo.setInbox(item.id, inbox.on))}
+						title={inbox.title}
+					/>
+				)}
 				<Link.MenuAction
 					icon={item.pinned ? "pin.slash" : "pin"}
 					onPress={() => repo.ownStep(() => repo.pin(item.id, !item.pinned))}
