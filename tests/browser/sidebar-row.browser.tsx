@@ -1,5 +1,5 @@
 // A row of the sidebar tree opens its page wherever it is clicked (icon, empty space), except on
-// its buttons: fold (the icon of a row with entries below), "+" and "…".
+// its buttons: "+", "…" and the chevron that folds a row with entries below.
 
 import { setMeta } from "@orbis/core/model";
 import { sidebarChildren } from "@orbis/core/placement";
@@ -63,20 +63,10 @@ const clickIcon = (row: HTMLElement) => {
 	return clickAt(row, icon.left - row.getBoundingClientRect().left + icon.width / 2);
 };
 
-test("a click on the icon opens the page, or folds a row with entries below", async () => {
-	const { repo, row } = await setup();
-	// the icon of a row with entries below turns into its fold button
-	const folded = !!row.querySelector('button[aria-label="Aufklappen"]');
+test("a click on the icon opens the page, also of a row with entries below", async () => {
+	const { row, href } = await setup();
 	await clickIcon(row);
-	expect(location.hash).toBe("");
-	expect(!!row.querySelector('button[aria-label="Aufklappen"]')).toBe(!folded);
-	// as it was: the fold state stays for the next test
-	await clickIcon(row);
-	const loose = repo.create({ title: "Loose", pinned: "zz" });
-	const leaf = page.getByRole("link", { name: "Loose", exact: true });
-	await expect.element(leaf).toBeVisible();
-	await clickIcon(leaf.element().parentElement!);
-	expect(location.hash).toBe(`#/w/w1/i/${loose}`);
+	expect(location.hash).toBe(href);
 });
 
 test("a click on the empty space at the end opens the page", async () => {

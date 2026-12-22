@@ -172,6 +172,9 @@ const movable = (d: typeof dragging) => !!d && d.from !== "types" && !d.type && 
 const rowIconSize = (touch?: boolean) => (touch ? 17 : 15);
 /** Where a tree row's icon starts: per level under the title of the row above (icon and gap). */
 const rowIndent = (depth: number, touch?: boolean) => 4 + depth * (rowIconSize(touch) + 4);
+/** The column of the chevrons at the right edge, as wide in every row and heading, so they stand one below the other. */
+const chevronColumn = (touch?: boolean) =>
+	cn("grid shrink-0 place-items-center", touch ? "w-8 pointer-coarse:w-11" : "w-[17px]");
 export function Sidebar({ onSearch }: { onSearch: () => void }) {
 	const { t, lang } = useT();
 	const route = useRoute();
@@ -512,32 +515,30 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
               makes a new type or brings the default ones back */}
 					{/* biome-ignore lint/a11y/noStaticElementInteractions: right-click opens the menu that the "…" button beside it opens too */}
 					<div
-						className="group/types mt-2 flex items-center pr-1"
+						className="group/types relative mt-2 flex items-center gap-1 pr-1"
 						onContextMenu={touch ? undefined : typesMenu.onContextMenu}
 					>
 						<Button
 							aria-expanded={typesOpen}
 							className={cn(
 								// in small capitals like the headings of the types in the tree
-								"flex min-w-0 flex-1 items-center gap-1 pl-2.5 font-semibold uppercase tracking-[0.06em] text-muted-foreground hover:text-fg",
+								// it covers the whole line (::after), the chevron at the end too; only "…" lies above it
+								"min-w-0 flex-1 pl-2.5 text-left font-semibold uppercase tracking-[0.06em] text-muted-foreground after:absolute after:inset-0 hover:text-fg",
 								touch ? "py-1.5 text-[11px]" : "py-1 text-[10px]",
 							)}
 							onClick={() => setTypesOpen(!typesOpen)}
 							variant="plain"
 						>
-							<ChevronRight
-								className={cn("shrink-0 text-faint transition-transform", typesOpen && "rotate-90")}
-								size={12}
-							/>
 							{t("nav.types")}
 						</Button>
 						<MoreMenu
 							align="left"
-							className={
+							className={cn(
+								"relative z-10",
 								touch
 									? "p-1.5"
-									: "opacity-0 focus:opacity-100 group-hover/types:opacity-100 pointer-coarse:opacity-100"
-							}
+									: "opacity-0 focus:opacity-100 group-hover/types:opacity-100 pointer-coarse:opacity-100",
+							)}
 							iconSize={14}
 							label={t("types.menu")}
 							menu={touch ? undefined : typesMenu}
@@ -566,6 +567,12 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 								</>
 							)}
 						</MoreMenu>
+						<span className={cn(chevronColumn(touch), "pointer-events-none text-faint")}>
+							<ChevronRight
+								className={cn("transition-transform", typesOpen && "rotate-90")}
+								size={13}
+							/>
+						</span>
 					</div>
 					{typesOpen && <TypeNav here={here} touch={touch} />}
 				</div>
@@ -967,23 +974,21 @@ function TreeNode({
 	) : (
 		<ItemIcon item={item} size={rowIconSize(touch)} />
 	);
+	// at the end of the row, behind "…"
 	const fold = groups.length > 0 && (
 		<Button
 			aria-expanded={isOpen}
 			aria-label={isOpen ? t("tree.collapse") : t("tree.expand")}
 			className={cn(
-				"relative z-10 grid shrink-0 place-items-center rounded text-muted-foreground hover:bg-surface-2",
-				// on a phone at the end of the row; else in place of the icon, shown while the mouse is on the row
-				touch ? "tap -my-1.5 size-8" : "-m-0.5 p-0.5",
+				chevronColumn(touch),
+				"relative z-10 rounded text-muted-foreground hover:bg-surface-2",
+				touch ? "tap -my-1.5 h-8" : cn("h-[17px]", REVEAL.row),
 			)}
 			onClick={() => toggle(key, depth)}
 			tabIndex={-1}
 			variant="plain"
 		>
-			{!touch && <span className="[grid-area:1/1] group-hover/row:invisible">{icon}</span>}
-			<span className={cn("[grid-area:1/1]", !touch && "invisible group-hover/row:visible")}>
-				{isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-			</span>
+			{isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
 		</Button>
 	);
 	// below the row each type (and the notes without one) under its heading, which folds its entries
@@ -1040,7 +1045,7 @@ function TreeNode({
 				{drop === "after" && (
 					<span className="absolute inset-x-1 -bottom-px h-0.5 rounded bg-focus" />
 				)}
-				{touch || !fold ? icon : fold}
+				{icon}
 				{/* the row is dragged, not the link in it; the link covers the whole row (::after), only
             the buttons lie above it */}
 				<a
@@ -1064,7 +1069,6 @@ function TreeNode({
 						<Link2 size={12} />
 					</span>
 				)}
-				{touch && fold}
 				{/* on a phone there is no hover: no invisible buttons to hit by accident */}
 				{!touch && !isType && (
 					<Button
@@ -1140,6 +1144,8 @@ function TreeNode({
 						)}
 					</MoreMenu>
 				)}
+				{/* without entries below the column stays empty, so "+" and "…" keep their place */}
+				{fold || (!touch && <span className={chevronColumn()} />)}
 			</div>
 			{deleting && (
 				<DeleteDialog item={item} leave={activeId === item.id} onClose={() => setDeleting(false)} />
@@ -1216,7 +1222,7 @@ function TypeHeading({
 	return (
 		<Button
 			aria-expanded={open}
-			className="group/head relative flex w-full items-center gap-1 pb-0.5 pr-1.5 pt-3 text-left text-[10px] font-semibold uppercase tracking-[0.06em] text-faint hover:text-muted-foreground"
+			className="group/head relative flex w-full items-center gap-1 pb-0.5 pr-1 pt-3 text-left text-[10px] font-semibold uppercase tracking-[0.06em] text-faint hover:text-muted-foreground"
 			data-tree-heading
 			onClick={onToggle}
 			// only keeps a drag over it from reaching the top level's drop
@@ -1246,8 +1252,8 @@ function TypeHeading({
 				style={{ marginLeft: guide.left - indent, width: indent - guide.left - 4 }}
 			/>
 			<span className="min-w-0 flex-1 truncate">{label}</span>
-			<span className={cn("shrink-0", open && REVEAL.head)}>
-				{open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+			<span className={cn(chevronColumn(touch), open && REVEAL.head)}>
+				{open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
 			</span>
 		</Button>
 	);

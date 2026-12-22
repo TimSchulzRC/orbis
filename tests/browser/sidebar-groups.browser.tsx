@@ -148,6 +148,46 @@ test("every row of a level starts with its icon, and the line runs to the end of
 	);
 });
 
+test("the chevrons of rows, headings and Types stand one below the other, behind the …", async () => {
+	const { repo, tree, titles, openTypes } = await setup();
+	const sub = repo.live().find((i) => i.title === "Status")!;
+	repo.create({ title: "Detail", parents: [sub.id] });
+	await openTypes();
+	const row = (name: string) =>
+		tree.getByRole("link", { name, exact: true }).element().parentElement!;
+	const fold = (name: string) =>
+		row(name).querySelector("button[aria-expanded][aria-label$='klappen']");
+	await expect.poll(() => fold("Status")).not.toBeNull();
+	await page.elementLocator(fold("Status")!).click();
+	await expect.poll(titles).toContain("Detail");
+	const middle = (el: Element) => {
+		const r = el.getBoundingClientRect();
+		return r.left + r.width / 2;
+	};
+	const more = (name: string) => row(name).querySelector("button[aria-label='Mehr']")!;
+	const types = tree.getByRole("button", { name: "Typen", exact: true }).element().parentElement!;
+	const chevrons = [
+		fold("Work")!,
+		fold("Status")!,
+		...[...tree.element().querySelectorAll("[data-tree-heading]")].map(
+			(h) => h.querySelector("svg")!,
+		),
+		types.lastElementChild!,
+	];
+	expect(chevrons.length).toBeGreaterThan(6);
+	for (const c of chevrons) expect(middle(c)).toBeCloseTo(middle(chevrons[0]!), 0);
+	expect(middle(chevrons[0]!)).toBeGreaterThan(more("Work").getBoundingClientRect().right);
+	// a row with nothing below keeps its "…" in line too
+	expect(middle(more("Detail"))).toBeCloseTo(middle(more("Work")), 0);
+	// a click on the chevron of Types folds them
+	const box = types.getBoundingClientRect();
+	await page.elementLocator(types).click({
+		position: { x: middle(chevrons.at(-1)!) - box.left, y: box.height / 2 },
+	});
+	await expect.poll(() => page.getByRole("navigation", { name: "Typen" }).query()).toBeNull();
+	await openTypes();
+});
+
 test("a type's heading folds its entries", async () => {
 	const { repo, tree, titles } = await setup();
 	const tasks = tree.getByRole("button", { name: repo.index().typePlural(SYS.task) });
