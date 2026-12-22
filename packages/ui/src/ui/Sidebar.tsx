@@ -982,7 +982,10 @@ function TreeNode({
 			className={cn(
 				chevronColumn(touch),
 				"relative z-10 rounded text-muted-foreground hover:bg-surface-2",
-				touch ? "tap -my-1.5 h-8" : cn("h-[17px]", REVEAL.row),
+				// not on focus: after a click it would stay once the mouse has left
+				touch
+					? "tap -my-1.5 h-8"
+					: "h-[17px] opacity-0 group-hover/row:opacity-100 pointer-coarse:opacity-100",
 			)}
 			onClick={() => toggle(key, depth)}
 			tabIndex={-1}

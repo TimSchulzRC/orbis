@@ -69,6 +69,18 @@ test("a click on the icon opens the page, also of a row with entries below", asy
 	expect(location.hash).toBe(href);
 });
 
+test("the chevron goes after a click on it, once the mouse leaves the row", async () => {
+	const { row } = await setup();
+	const chevron = row.querySelector("button[aria-expanded][aria-label$='klappen']")!;
+	const opacity = () => getComputedStyle(chevron).opacity;
+	await page.elementLocator(chevron).click();
+	await expect.poll(opacity).toBe("1");
+	await userEvent.hover(page.getByRole("button", { name: "Typen", exact: true }));
+	await expect.poll(opacity).toBe("0");
+	// as it was: the fold state stays for the next test
+	await page.elementLocator(chevron).click();
+});
+
 test("a click on the empty space at the end opens the page", async () => {
 	const { item, row, href } = await setup();
 	// a short title leaves room between it and the buttons; the room left of the buttons
