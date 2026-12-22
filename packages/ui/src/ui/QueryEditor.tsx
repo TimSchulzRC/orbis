@@ -880,7 +880,7 @@ export function QueryEditor({
 						aria-label={t("query.label")}
 						autoFocus
 						className={cn(
-							"field min-w-0 flex-1 bg-transparent font-mono text-sm outline-none placeholder:text-muted-foreground",
+							"field min-w-0 flex-1 bg-transparent font-mono text-sm placeholder:text-muted-foreground",
 							errors.length > 0 && "text-warn",
 						)}
 						onBlur={() => {

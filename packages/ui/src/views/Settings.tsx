@@ -1231,7 +1231,6 @@ function SettingsDialog({
 						?.querySelector<HTMLElement>("[aria-current=page]")
 						?.focus({ focusVisible: false });
 				}}
-				showCloseButton={false}
 			>
 				<nav
 					aria-label={t("settings.sections")}

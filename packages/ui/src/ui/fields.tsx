@@ -47,10 +47,7 @@ export function InlineText({
 		onBlur: commit,
 		onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
 			setDraft(e.target.value),
-		className: cn(
-			"field w-full bg-transparent outline-none placeholder:text-muted-foreground",
-			className,
-		),
+		className: cn("field w-full bg-transparent placeholder:text-muted-foreground", className),
 	};
 	if (multiline)
 		return (
@@ -126,7 +123,7 @@ export function DateField({
 				autoFocus={autoFocus}
 				className={cn(
 					text.length > 10 ? "w-[9.2rem]" : "w-[6.6rem]",
-					"bg-transparent px-1 py-0.5 tabular-nums outline-none placeholder:text-muted-foreground",
+					"bg-transparent px-1 py-0.5 tabular-nums placeholder:text-muted-foreground",
 					bad && "text-danger",
 				)}
 				onBlur={commit}

@@ -123,7 +123,7 @@ body {
 }
 
 /* Unlayered, so they win over outline-none and border utilities. */
-.framed:focus-within:not([aria-invalid="true"]) {
+.framed:focus-within {
 	border-color: var(--focus);
 }
 .field:focus,
@@ -1022,7 +1022,8 @@ body.cm-dragging * {
 .cm-ask {
 	min-width: 280px;
 }
-.cm-ask-input {
+.cm-ask-input,
+.cm-toolbar-link input {
 	width: 100%;
 	padding: 5px 8px;
 	font-size: 14px;
@@ -1143,16 +1144,6 @@ body.cm-dragging * {
 }
 .cm-toolbar.linking .cm-toolbar-link {
 	display: block;
-}
-.cm-toolbar-link input {
-	width: 100%;
-	padding: 5px 8px;
-	font-size: 14px;
-	color: var(--text);
-	outline: none;
-	background: var(--bg);
-	border: 1px solid var(--border);
-	border-radius: 6px;
 }
 .cm-toolbar-results {
 	margin-top: 4px;

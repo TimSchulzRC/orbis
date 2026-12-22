@@ -1,7 +1,5 @@
-import { XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import * as React from "react";
-import { tr } from "../../i18n";
 import { cn } from "../../lib/utils";
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
@@ -43,12 +41,9 @@ const onToast = (e: Event) => !!(e.target as Element | null)?.closest?.("[data-s
 function DialogContent({
 	className,
 	children,
-	showCloseButton = true,
 	onInteractOutside,
 	...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & {
-	showCloseButton?: boolean;
-}) {
+}: React.ComponentProps<typeof DialogPrimitive.Content>) {
 	return (
 		<DialogPortal data-slot="dialog-portal">
 			<DialogOverlay />
@@ -65,15 +60,6 @@ function DialogContent({
 				{...props}
 			>
 				{children}
-				{showCloseButton && (
-					<DialogPrimitive.Close
-						className="absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
-						data-slot="dialog-close"
-					>
-						<XIcon />
-						<span className="sr-only">{tr("close")}</span>
-					</DialogPrimitive.Close>
-				)}
 			</DialogPrimitive.Content>
 		</DialogPortal>
 	);

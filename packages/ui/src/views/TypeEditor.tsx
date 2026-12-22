@@ -134,7 +134,6 @@ export function TypeEditor({ item, onClose }: { item: Item; onClose: () => void 
 					e.preventDefault();
 					if (previous.current?.isConnected) previous.current.focus({ preventScroll: true });
 				}}
-				showCloseButton={false}
 			>
 				<nav
 					aria-label={t("type.edit")}
@@ -1161,7 +1160,7 @@ function OptionGroups({
 			</Popover>
 			<Input
 				aria-label={t("type.optionName")}
-				className="field min-w-0 flex-1 rounded-md bg-transparent px-1 py-0.5 text-sm outline-none hover:bg-hover"
+				className="field min-w-0 flex-1 rounded-md bg-transparent px-1 py-0.5 text-sm hover:bg-hover"
 				defaultValue={o.name}
 				onBlur={(e) =>
 					e.target.value.trim() &&
@@ -1566,7 +1565,7 @@ function TargetField({
 	);
 	const [creating, setCreating] = useState(false);
 	const types = ix.typesByName();
-	const box = "w-full rounded-md border border-line bg-bg px-2 py-1 text-sm outline-none";
+	const box = "w-full rounded-md border border-line bg-bg px-2 py-1 text-sm";
 	return (
 		<div className="space-y-1.5">
 			<div className="flex items-center gap-2">
