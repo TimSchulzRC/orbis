@@ -17,10 +17,10 @@ import {
 	setTabs,
 	type ViewTab,
 } from "./model";
+import type { Cond } from "./query";
 import { keyBetween, keysFor } from "./sortkey";
 
 export const SYS = {
-	card: "sys:card",
 	project: "sys:project",
 	task: "sys:task",
 } as const;
@@ -66,14 +66,6 @@ export function defaultTypes(lang: Lang): Record<string, TypeSpec> {
 		blocks: true,
 	};
 	return {
-		[SYS.card]: {
-			name: t("card.name"),
-			icon: "sticky-note",
-			color: "blue",
-			description: t("card.description"),
-			capabilities: {},
-			properties: [],
-		},
 		[SYS.project]: {
 			name: t("project.name"),
 			icon: "folder-kanban",
@@ -178,7 +170,7 @@ export function restoreDefaultTypes(w: Writer, lang: Lang, origin?: string): str
 	return changed;
 }
 
-const DEFAULT_CAPTURE_TYPES = [SYS.card, SYS.task, SYS.project];
+const DEFAULT_CAPTURE_TYPES = [SYS.task, SYS.project];
 
 /**
  * Names and columns are in the setup language, like the type names. A view named like its kind
@@ -277,6 +269,24 @@ export function typeTabs(type: Item, lang: Lang): ViewTab[] {
 	];
 }
 
+/** What the "Notes" page lists: the notes without a type that are not in the inbox. */
+export const NOTES_WHERE: Cond = { and: [{ without: "type" }, { not: { inbox: true } }] };
+
+/** The views of the "Notes" page; without any stored, the notes that lie nowhere else. */
+export function notesTabs(settings: Item | undefined, lang: Lang): ViewTab[] {
+	return (
+		settings?.settings?.notesViews ?? [
+			{
+				id: "v_loose",
+				name: translate(lang, "setup.view.noPlace"),
+				kind: "table",
+				pos: keysFor(1)[0]!,
+				where: { and: [{ without: "parents" }, { not: { pinned: true } }] },
+			},
+		]
+	);
+}
+
 /**
  * Stores the current FORMAT, so an older app stays read-only even offline once it has synced this.
  * Runs when the server opens a workspace; a second run changes nothing.
@@ -298,7 +308,7 @@ export function runSetup(w: Writer, lang: Lang, origin?: string) {
 	restoreDefaultTypes(w, lang, origin);
 	// order under "Types" and in the phone's bar; projects and tasks are also tiles at the top
 	if (fresh) {
-		const order = [SYS.project, SYS.task, SYS.card];
+		const order = [SYS.project, SYS.task];
 		const pos = keysFor(order.length);
 		for (const [i, id] of order.entries()) w.change(id, (d) => setSchemaField(d, "pos", pos[i]!));
 		const pins = keysFor(2);

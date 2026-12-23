@@ -374,13 +374,11 @@ export function writeExamples(
 	const nf = ex("card.normalForms");
 	const btree = ex("card.btree");
 	put("ex-k-nf", {
-		type: SYS.card,
 		title: nf,
 		parents: [course],
 		body: ex("card.normalFormsBody", { btree }),
 	});
 	put("ex-k-btree", {
-		type: SYS.card,
 		title: btree,
 		parents: [course],
 		body: ex("card.btreeBody", { nf }),

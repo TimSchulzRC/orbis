@@ -39,7 +39,13 @@ import {
 	type Value,
 } from "@orbis/core/model";
 import { type Person, personOrigin } from "@orbis/core/origin";
-import { applyRelWrite, keepInInbox, planRelation, setPinned } from "@orbis/core/placement";
+import {
+	applyRelWrite,
+	checkOff,
+	keepInInbox,
+	planRelation,
+	setPinned,
+} from "@orbis/core/placement";
 import {
 	type ActivityEvent,
 	type ClientMsg,
@@ -900,8 +906,10 @@ export class Repo {
 
 	/** Into the inbox now (kept there until checked off; also one back tomorrow), or out of it ("Done"). */
 	setInbox(id: string, on: boolean) {
+		const item = this.records.get(id);
+		if (!item) return;
 		this.change(id, (doc) =>
-			setMeta(doc, on ? { inbox: Date.now(), later: null } : { inbox: null }),
+			on ? setMeta(doc, { inbox: Date.now(), later: null }) : checkOff(doc, item, this.index()),
 		);
 	}
 

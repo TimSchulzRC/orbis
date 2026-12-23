@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { isInInbox } from "@orbis/core/placement";
-import { runSetup, SYS } from "@orbis/core/setup";
+import { runSetup } from "@orbis/core/setup";
 import { visibleProps } from "@orbis/core/traits";
 import {
 	deleteType,
@@ -9,11 +9,12 @@ import {
 	typeUsage,
 	wouldBeInInbox,
 } from "@orbis/core/typeops";
-import { MemRepo } from "../support/helpers";
+import { addCard, CARD, MemRepo } from "../support/helpers";
 
 function books() {
 	const m = new MemRepo();
 	runSetup(m.writer, "de");
+	addCard(m.writer);
 	m.addType("t_person", { name: "Person", icon: "user", color: "pink" });
 	m.addType("t_book", {
 		name: "Book",
@@ -76,11 +77,11 @@ test("convert a type into another type maps same-named properties", () => {
 		m.writer,
 		m.index(),
 		"t_book",
-		{ mode: "type", target: SYS.card },
+		{ mode: "type", target: CARD },
 		"Book → Card",
 	);
 	const ix = m.index();
-	expect(ix.get(b1)!.type).toBe(SYS.card);
+	expect(ix.get(b1)!.type).toBe(CARD);
 	expect(ix.get(b1)!.extra.Rating).toEqual({ k: "number", v: 5 });
 	expect(m.get(op)!.kind).toBe("op");
 });
@@ -88,7 +89,7 @@ test("convert a type into another type maps same-named properties", () => {
 test("take over items from a tag: conflicts can be skipped, free properties become typed", () => {
 	const { m } = books();
 	const a = m.add({ title: "Book A", tags: ["book"], extra: { Rating: { k: "number", v: 4 } } });
-	const c = m.add({ title: "Card with tag", tags: ["book"], type: SYS.card });
+	const c = m.add({ title: "Card with tag", tags: ["book"], type: CARD });
 	let ix = m.index();
 	const p = previewTagToType(ix, "book", "t_book");
 	expect(p.untyped).toEqual([a]);
@@ -107,7 +108,7 @@ test("take over items from a tag: conflicts can be skipped, free properties beco
 	expect(ix.get(a)!.extra).toEqual({});
 	expect(ix.get(a)!.tags).toEqual([]);
 	expect(ix.get(a)!.props.p_read).toBe("o1"); // initial status
-	expect(ix.get(c)!.type).toBe(SYS.card);
+	expect(ix.get(c)!.type).toBe(CARD);
 });
 
 test("relations: inverse side via backlinks, symmetric relations stored once", () => {
@@ -149,7 +150,8 @@ test("delete preview: kept children without type land in the inbox, typed ones a
 	runSetup(m.writer, "de");
 	const p = m.add({ title: "Blog-Relaunch" });
 	const note = m.add({ title: "Thought", parents: [p] });
-	const card = m.add({ title: "Card", type: SYS.card, parents: [p] });
+	addCard(m.writer);
+	const card = m.add({ title: "Card", type: CARD, parents: [p] });
 	const other = m.add({ title: "Elsewhere", pinned: "a" });
 	const both = m.add({ title: "Two places", parents: [p, other] });
 	const ix = m.index();

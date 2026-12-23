@@ -386,13 +386,11 @@ test("a workspace no app has set up: schema says so, setup creates the default t
 	expect((await call("create", { items: [{ title: "X", type: "Projekt" }] })).error).toBe(true);
 	const r = await call("setup", { language: "en" });
 	expect(r.error).toBe(false);
-	expect(r.text).toMatch(
-		/^Set up in English\. Types: Project \(Projects\), Task \(Tasks\), Card \(Cards\)/,
-	);
+	expect(r.text).toMatch(/^Set up in English\. Types: Project \(Projects\), Task \(Tasks\)/);
 	const now = JSON.parse((await call("schema", {})).text);
 	expect(now.not_set_up).toBeUndefined();
 	expect(now.ui_language).toBe("en");
-	expect(now.types.map((t: { name: string }) => t.name)).toEqual(["Project", "Task", "Card"]);
+	expect(now.types.map((t: { name: string }) => t.name)).toEqual(["Project", "Task"]);
 	expect((await call("create", { items: [{ title: "Website", type: "Project" }] })).error).toBe(
 		false,
 	);
@@ -400,5 +398,5 @@ test("a workspace no app has set up: schema says so, setup creates the default t
 	const again = await call("setup", {});
 	expect(again.error).toBe(true);
 	expect(again.text).toMatch(/^Nothing changed\. This workspace is set up already \(language en\)/);
-	expect(bare.index().types.size).toBe(3);
+	expect(bare.index().types.size).toBe(2);
 });

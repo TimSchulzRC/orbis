@@ -7,10 +7,10 @@ import { notify } from "./feedback";
 const MAX_TITLE = 80;
 
 /**
- * The selected text becomes a new item of `type` and a link to it takes its place. Without a
+ * The selected text becomes a new item of `type` (null: a note) and a link to it takes its place. Without a
  * selection the paragraph at the cursor is used.
  */
-export function extractAs(view: EditorView, type: string) {
+export function extractAs(view: EditorView, type: string | null) {
 	const sel = view.state.selection.main;
 	let { from, to } = sel;
 	if (from === to) {
@@ -28,7 +28,8 @@ export function extractAs(view: EditorView, type: string) {
 	const ix = repo.index();
 	let unique = title;
 	for (let n = 2; ix.resolveTitle(unique); n++) unique = `${title} (${n})`;
-	repo.create({ title: unique, body, type });
+	// split off on purpose, so nothing to sort first: a note stays out of the inbox, like a typed entry
+	repo.create({ title: unique, body, type, inbox: type ? undefined : 0 });
 	const insert = `[[${unique}]]`;
 	view.dispatch({
 		changes: { from, to, insert },

@@ -47,10 +47,12 @@ export function laterItems(ix: Index, now = Date.now()): Item[] {
  * Sorting never takes an entry out of the inbox: one there by the rule alone (also one back
  * tomorrow) is kept from now on, since it was made. Call in the change that gives it a type or a
  * place, with the item as it was before. Pinning is no sorting: it takes the entry out (setPinned).
+ * One checked off while loose is sorted now: losing its place later, it is back in the inbox.
  */
 export function keepInInbox(doc: Y.Doc, item: Item | undefined, ix: Index) {
 	if (item && !item.inbox && inboxable(item) && liesInInbox(item, { ix }))
 		setMeta(doc, { inbox: item.created });
+	else if (item?.inbox === 0) setMeta(doc, { inbox: null });
 }
 
 /**
@@ -66,12 +68,9 @@ export function isSorted(item: Item, ix: Index): boolean {
 	return ix.typeOf(item) !== null || hasPlace(item, ix);
 }
 
-/**
- * "Done" takes a sorted entry kept in the inbox out of it. Not a loose note (it would be found
- * nowhere else), nor one the rule would take straight back.
- */
-export function canCheckOff(item: Item, ix: Index): boolean {
-	return !!item.inbox && isSorted(item, ix) && !liesInInbox({ ...item, inbox: undefined }, { ix });
+/** "Done": out of the inbox, also an entry its rule would take straight back (a note without a type and a place). */
+export function checkOff(doc: Y.Doc, item: Item, ix: Index) {
+	setMeta(doc, { inbox: liesInInbox({ ...item, inbox: undefined }, { ix }) ? 0 : null });
 }
 
 export function canPlaceIn(item: Item, target: Item, ix: Index): boolean {
@@ -203,23 +202,32 @@ export function sidebarChildren(id: string, ix: Index, keep: string[] = []): Ite
 
 /** The files' row among the types in the sidebar, and their group in the tree. */
 export const FILES = "files";
-/** The group of the notes without a type in the tree. */
+/** The same for the notes without a type: the base every type builds on, no type itself. */
 export const NOTES = "notes";
 
-/** Is a type (or FILES) pinned? Then it is also a tile at the top of the sidebar. */
+/** A row of "Types" that is no type: what is set on it lies in the settings, under its name. */
+export function isFixedRow(id: string): id is typeof FILES | typeof NOTES {
+	return id === FILES || id === NOTES;
+}
+
+/** Is a type (or NOTES, FILES) pinned? Then it is also a tile at the top of the sidebar. */
 export function isTypePinned(id: string, ix: Index): boolean {
-	return !!(id === FILES ? ix.all.get(SETTINGS_ID)?.settings?.filesPinned : ix.get(id)?.pinned);
+	return !!(isFixedRow(id)
+		? ix.all.get(SETTINGS_ID)?.settings?.[`${id}Pinned`]
+		: ix.get(id)?.pinned);
 }
 
 /**
- * The rows of "Types" in the sidebar: the type ids and FILES, in the order dragged there (stored
- * on each type and in the settings); a row never placed comes last, types by age before the files.
+ * The rows of "Types" in the sidebar: NOTES, the type ids and FILES, in the order dragged there
+ * (stored on each type and in the settings); never placed, the notes come first, a type and the
+ * files last, types by age before the files.
  */
 export function typeRows(ix: Index): string[] {
-	const filesPos = ix.all.get(SETTINGS_ID)?.settings?.filesPos;
+	const settings = ix.all.get(SETTINGS_ID)?.settings;
 	return [
+		{ id: NOTES, pos: settings?.notesPos ?? "" },
 		...ix.typesInOrder().map((t) => ({ id: t.id, pos: t.schema.pos })),
-		{ id: FILES, pos: filesPos },
+		{ id: FILES, pos: settings?.filesPos },
 	]
 		.sort((a, b) => cmpKey(a.pos ?? "~", b.pos ?? "~"))
 		.map((r) => r.id);
@@ -230,10 +238,10 @@ export function treeGroupOf(item: Item, ix: Index): string {
 	return item.kind === "file" ? FILES : (ix.typeOf(item) ?? NOTES);
 }
 
-/** Whether a group is hidden in the tree, set with the type's row in "Types"; notes without a type always show. */
+/** Whether a group is hidden in the tree, set with its row in "Types". */
 export function treeModeOf(group: string, ix: Index): TreeMode | undefined {
-	if (group === FILES) return ix.all.get(SETTINGS_ID)?.settings?.filesTree;
-	return group === NOTES ? undefined : ix.get(group)?.schema?.tree;
+	if (isFixedRow(group)) return ix.all.get(SETTINGS_ID)?.settings?.[`${group}Tree`];
+	return ix.get(group)?.schema?.tree;
 }
 
 export interface TreeGroup {
@@ -242,9 +250,9 @@ export interface TreeGroup {
 }
 
 /**
- * What the sidebar shows below an item (sidebarChildren), grouped: notes without a type first,
- * then the types in the order of "Types", each in the order dragged below the item. A hidden group
- * keeps only what lies in `keep`, so the way to the open page stays visible.
+ * What the sidebar shows below an item (sidebarChildren), grouped in the order of "Types", each
+ * in the order dragged below the item. A hidden group keeps only what lies in `keep`, so the way to
+ * the open page stays visible.
  */
 export function sidebarGroups(id: string, ix: Index, keep: string[] = []): TreeGroup[] {
 	const by = new Map<string, Item[]>();
@@ -253,7 +261,7 @@ export function sidebarGroups(id: string, ix: Index, keep: string[] = []): TreeG
 		(by.get(g) ?? by.set(g, []).get(g)!).push(c);
 	}
 	const out: TreeGroup[] = [];
-	for (const key of [NOTES, ...typeRows(ix)]) {
+	for (const key of typeRows(ix)) {
 		const all = by.get(key);
 		if (!all) continue;
 		const items = treeModeOf(key, ix) === "hide" ? all.filter((c) => keep.includes(c.id)) : all;

@@ -6,7 +6,6 @@
 // (InboxTabs) list what their filter matches, in the inbox or not, as lines across the whole panel.
 
 import type { Item } from "@orbis/core/model";
-import { canCheckOff } from "@orbis/core/placement";
 import { ArrowLeft, Check, ChevronDown, Layers, X } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { replica, spaceById, useAccounts } from "../accounts";
@@ -220,9 +219,8 @@ function Inbox({
 	const typeAs = (list: Item[], type: string) => sort.giveType(list, type);
 	const pick = usePickers(() => entry!.space, placeIn, typeAs);
 	const current = entry && (replica(entry.space).repo.get(entry.item.id) ?? entry.item);
-	const canDone = !!current && canCheckOff(current, replica(entry!.space).repo.index());
 	const checkOff = () =>
-		current && canDone && record(entry!, t("review.done.checkedOff"), act.checkOff([current]));
+		current && record(entry!, t("review.done.checkedOff"), act.checkOff([current]));
 	const later_ = () =>
 		entry &&
 		(waiting
@@ -377,7 +375,6 @@ function Inbox({
 				space={several ? spaceById(entry.space)?.name : undefined}
 			/>
 			<SortChoices
-				canDone={canDone}
 				className="mt-6"
 				item={entry.item}
 				keys={desktop}

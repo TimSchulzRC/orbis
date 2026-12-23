@@ -61,8 +61,8 @@ export interface Look {
 	key: string; // per-device state: folded groups, opened sub-items
 	tab?: ViewTab;
 	onLook?: (patch: Partial<ViewTab>) => void;
-	/** "+ Task" in each group: new entries of this type (with the group's value). */
-	add?: { type: string; init?: ItemInit };
+	/** "+ Task" in each group: new entries of this type, null: notes (with the group's value). */
+	add?: { type: string | null; init?: ItemInit };
 }
 
 /**
@@ -685,7 +685,7 @@ export function GroupedTable({
 										<NewRowButton
 											compact
 											init={init}
-											label={t("table.addIn", { name: ix.typeName(init.type ?? null) ?? "" })}
+											label={t("table.addIn", { name: ix.typeName(init.type) ?? t("kind.note") })}
 										/>
 									)}
 								</span>
@@ -705,7 +705,7 @@ export function GroupedTable({
 							<div className="sticky left-0 w-fit">
 								<NewRowButton
 									init={init}
-									label={t("table.addIn", { name: ix.typeName(init.type ?? null) ?? "" })}
+									label={t("table.addIn", { name: ix.typeName(init.type) ?? t("kind.note") })}
 								/>
 							</div>
 						)}
@@ -788,7 +788,7 @@ export function NewRowButton({
 }) {
 	const { t } = useT();
 	const ix = useIndex();
-	const aria = t("view.new", { name: ix.typeName(init.type ?? null) ?? "" });
+	const aria = t("view.new", { name: ix.typeName(init.type) ?? t("kind.note") });
 	const [typing, setTyping] = useState(false);
 	const [title, setTitle] = useState("");
 	const ref = useRef<HTMLInputElement>(null);

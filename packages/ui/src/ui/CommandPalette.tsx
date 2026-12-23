@@ -61,6 +61,7 @@ export function CommandPalette({
 			const ix = repos[n]!.index();
 			const of = (label: string) => (several ? `${label} · ${s.name}` : label);
 			return [
+				[of(t("below.untyped")), spaceHref(s.id, "/notes")],
 				...ix.typesInOrder().map((x) => [of(ix.typePlural(x.id)), spaceHref(s.id, itemPath(x.id))]),
 				[of(t("nav.files")), spaceHref(s.id, "/files")],
 				[of(t("nav.graph")), spaceHref(s.id, "/graph")],

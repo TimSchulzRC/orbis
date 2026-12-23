@@ -4,7 +4,7 @@
 import type { EditorView } from "@codemirror/view";
 import type { Index } from "@orbis/core/graph";
 import { type Item, META_TYPE, type PropDef } from "@orbis/core/model";
-import { canCheckOff, isInInbox } from "@orbis/core/placement";
+import { isInInbox } from "@orbis/core/placement";
 import { pluralOf } from "@orbis/core/plural";
 import { hasUpdates, isDone, numbersInBar, progressSpec } from "@orbis/core/traits";
 import { movedItems } from "@orbis/core/transfer";
@@ -180,17 +180,15 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 						{!item.deleted &&
 							!isDone(item, schema) &&
 							(isInInbox(item, ix) ? (
-								canCheckOff(item, ix) && (
-									<MenuItem
-										icon={<Check size={14} />}
-										onClick={() => {
-											close();
-											repo.setInbox(item.id, false);
-										}}
-									>
-										{t("item.outOfInbox")}
-									</MenuItem>
-								)
+								<MenuItem
+									icon={<Check size={14} />}
+									onClick={() => {
+										close();
+										repo.setInbox(item.id, false);
+									}}
+								>
+									{t("item.outOfInbox")}
+								</MenuItem>
 							) : (
 								<MenuItem
 									icon={<INBOX_ICON size={14} />}

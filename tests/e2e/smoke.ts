@@ -182,7 +182,7 @@ const ROUTES = [
 	"/#/nope",
 	"/#/i/sys%3Aproject",
 	"/#/i/sys%3Atask",
-	"/#/i/sys%3Acard",
+	"/#/notes",
 	"/#/i/ex-type-book",
 	"/#/files",
 	"/#/files?kind=image",
@@ -738,13 +738,13 @@ async function twoWorkspaces(browser: import("playwright").Browser, server: Serv
 		await panel.waitFor({ state: "detached", timeout: 3000 });
 		await toggle("Firma"); // on again
 	});
-	await check(page, label, `/#/w/${personal}/i/sys%3Acard`, errors, async (p) => {
+	await check(page, label, `/#/w/${personal}/i/ex-type-book`, errors, async (p) => {
 		await p.locator("main").getByRole("button", { name: "Mehr" }).first().click();
 		await p.getByText("Anheften", { exact: true }).click();
 		if (
 			!(await p
 				.locator("aside section[aria-label='Persönlich'] nav[aria-label='Angeheftete Typen']")
-				.getByRole("link", { name: "Karten", exact: true })
+				.getByRole("link", { name: "Bücher", exact: true })
 				.first()
 				.waitFor({ timeout: 3000 })
 				.then(

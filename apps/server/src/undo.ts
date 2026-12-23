@@ -9,6 +9,7 @@ import {
 	DOC_TEXTS,
 	type DocText,
 	metaMap,
+	NOTES_TABS,
 	replaceText,
 	touch,
 	type UpdateEntry,
@@ -94,7 +95,7 @@ function writeField(doc: Y.Doc, key: string, value: unknown) {
 	}
 	const map = doc.getMap<unknown>(area!);
 	if (value === undefined) map.delete(k);
-	else map.set(k, area === "tabs" ? toY(value) : value); // a tab is a map of its own
+	else map.set(k, area === "tabs" || area === NOTES_TABS ? toY(value) : value); // a tab is a map of its own
 }
 
 /** Takes back what `stepId` did to one document and notes it in `res`. */

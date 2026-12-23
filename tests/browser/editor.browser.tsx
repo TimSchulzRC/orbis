@@ -700,15 +700,16 @@ describe("the toolbar over selected text", () => {
 			"the menu opens below the bar",
 		).toBeGreaterThanOrEqual(bar.bottom);
 		const names = [...document.querySelectorAll(".cm-menu-row")].map((r) => r.textContent);
-		expect(names).toEqual(
-			repo
+		expect(names).toEqual([
+			"Notiz",
+			...repo
 				.index()
 				.typesInOrder()
 				.map((t) => t.schema.name),
-		);
-		const icons = [...document.querySelectorAll<HTMLElement>(".cm-menu-row .cm-menu-icon")].map(
-			(i) => getComputedStyle(i).color,
-		);
+		]);
+		const icons = [...document.querySelectorAll<HTMLElement>(".cm-menu-row .cm-menu-icon")]
+			.slice(1)
+			.map((i) => getComputedStyle(i).color);
 		expect(icons, "each icon in its type's colour, as in the sidebar").toEqual(
 			repo
 				.index()
@@ -742,7 +743,7 @@ describe("the toolbar over selected text", () => {
 		await expect.poll(() => document.querySelector(".cm-menu")).not.toBeNull();
 		const menu = document.querySelector<HTMLElement>(".cm-menu")!;
 		const rows = [...menu.querySelectorAll<HTMLElement>(".cm-menu-row")];
-		expect(rows.length).toBe(repo.index().typesInOrder().length);
+		expect(rows.length).toBe(repo.index().typesInOrder().length + 1);
 		expect(menu.scrollHeight, "the list is longer than the menu").toBeGreaterThan(
 			menu.clientHeight,
 		);

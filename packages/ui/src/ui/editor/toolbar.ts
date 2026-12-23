@@ -17,7 +17,7 @@ import { getLang, tr } from "../../i18n";
 import { shortcut } from "../../lib/platform";
 import { repo } from "../../repo";
 import { extractAs } from "../extract";
-import { ICON } from "../icons";
+import { ICON, NOTE_ICON } from "../icons";
 import { pal } from "../item-look";
 import { kindHint, placeHint, webHref } from "../text";
 import { KINDS, kindName, kindOfRange, markActive, setKindRange, toggleMark } from "./blocks";
@@ -117,15 +117,18 @@ class Toolbar {
 			`<span>${tr("editor.fmt.extract")}</span>${iconHTML(ChevronDown, 14)}`,
 		);
 		this.extractBtn.addEventListener("click", () => {
-			const entries = repo
-				.index()
-				.typesInOrder()
-				.map((t) => ({
-					label: t.schema.name,
-					icon: ICON[t.schema.icon] ?? ICON.circle,
-					color: pal(t.schema.color),
-					run: () => extractAs(view, t.id),
-				}));
+			const entries = [
+				{ label: tr("kind.note"), icon: NOTE_ICON, run: () => extractAs(view, null) },
+				...repo
+					.index()
+					.typesInOrder()
+					.map((t) => ({
+						label: t.schema.name,
+						icon: ICON[t.schema.icon] ?? ICON.circle,
+						color: pal(t.schema.color),
+						run: () => extractAs(view, t.id),
+					})),
+			];
 			this.openMenu(this.extractBtn, tr("editor.extractAs"), entries, EXTRACT_MENU_ROWS);
 		});
 		this.extractSep = sep();
@@ -197,8 +200,7 @@ class Toolbar {
 		this.linkBtn.hidden = this.linkSep.hidden = multi;
 		for (const { button, mark } of this.marks)
 			button.setAttribute("aria-pressed", String(markActive(view.state, mark)));
-		this.extractBtn.hidden = this.extractSep.hidden =
-			!view.state.facet(toolbarExtract) || !repo.index().typesInOrder().length;
+		this.extractBtn.hidden = this.extractSep.hidden = !view.state.facet(toolbarExtract);
 		view.requestMeasure({
 			read: () => {
 				// read the selection at measure time, a change may land first (extracting shortens the text)
