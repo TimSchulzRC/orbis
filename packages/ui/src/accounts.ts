@@ -101,15 +101,12 @@ export function useAccounts() {
 		},
 		() => version,
 	);
-	// no choice made ("All"), as opposed to every workspace picked one by one
-	const allSeen = !shown || !spaces.some((s) => shown!.includes(s.id));
 	return {
 		account,
 		remotes,
 		spaces,
 		active: spaces.find((s) => s.id === active),
 		shown: shownSpaces(),
-		allSeen,
 	};
 }
 
@@ -119,12 +116,9 @@ export function shownSpaces(): Space[] {
 	return list.length ? list : spaces;
 }
 
-/**
- * Picking every workspace is stored as "all" so new ones show too – unless `picked` (one by one via
- * the chips), which stays an explicit list.
- */
-export function setShown(ids: string[], picked = false) {
-	shown = !picked && spaces.every((s) => ids.includes(s.id)) ? null : ids;
+/** Picking every workspace is stored as "all" so new ones show too. */
+export function setShown(ids: string[]) {
+	shown = spaces.every((s) => ids.includes(s.id)) ? null : ids;
 	save();
 	const seen = shownSpaces();
 	if (!active || seen.some((s) => s.id === active)) return;

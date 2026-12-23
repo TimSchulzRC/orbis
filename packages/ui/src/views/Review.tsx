@@ -26,6 +26,7 @@ import {
 	tabEntries,
 	useDraftKey,
 	useInboxItems,
+	useInboxSpaces,
 	useInboxTabs,
 	useLaterItems,
 	useQuickFilters,
@@ -124,9 +125,10 @@ function Inbox({
 	panel: React.RefObject<HTMLDivElement | null>;
 }) {
 	const { t } = useT();
-	const entries = useInboxItems();
-	const later = useLaterItems();
 	const { shown } = useAccounts();
+	const { spaces } = useInboxSpaces();
+	const entries = useInboxItems(spaces);
+	const later = useLaterItems(spaces);
 	const drafting = useDraftKey();
 	const order = useRef<string[]>(session?.order ?? []);
 	// what arrives meanwhile joins the end, a new note the top
@@ -134,10 +136,10 @@ function Inbox({
 		if (!order.current.includes(e.key))
 			e.key === drafting ? order.current.unshift(e.key) : order.current.push(e.key);
 	const [stored, setSorted] = useState<Sorted[]>(storedSorted);
-	// what was sorted in a workspace no longer shown stays stored, out of sight, until it is shown again
-	const inShown = (s: Sorted) => shown.some((w) => s.key.startsWith(`${w.id}/`));
-	const sorted = stored.filter(inShown);
-	const hiddenSorted = () => stored.filter((s) => !inShown(s));
+	// what was sorted in a workspace not listed now stays stored, out of sight, until it is listed again
+	const listed = (s: Sorted) => spaces.some((w) => s.key.startsWith(`${w.id}/`));
+	const sorted = stored.filter(listed);
+	const hiddenSorted = () => stored.filter((s) => !listed(s));
 	const [chosen, setChosen] = useState<string | undefined>(at ?? session?.at);
 	// the inbox's own tabs: the one shown (null: "Inbox"), remembered on this device
 	const tabs = useInboxTabs();

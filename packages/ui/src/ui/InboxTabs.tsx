@@ -42,7 +42,7 @@ import {
 	X,
 } from "lucide-react";
 import { useRef, useState } from "react";
-import { replica, useAccounts } from "../accounts";
+import { replica } from "../accounts";
 import { Input } from "../components/ui/input";
 import { itemPath, spaceHref, useIndex, useRepo } from "../hooks";
 import { titleOf, useT } from "../i18n";
@@ -65,6 +65,7 @@ import {
 	setQuickFilter,
 	type TabPart,
 	type TabResult,
+	useInboxSpaces,
 	useQuickFilters,
 } from "./inbox";
 import { DueLabel, ItemIcon, StatusGlyph, statusColor, TypeGlyph } from "./item-look";
@@ -402,7 +403,7 @@ function freeName(name: string, tabs: InboxTab[]) {
 	return out;
 }
 
-/** A new tab: one per type of the workspaces shown, or one with a filter of its own. */
+/** A new tab: one per type of the workspaces listed, or one with a filter of its own. */
 function AddTab({
 	tabs,
 	onAdded,
@@ -411,9 +412,8 @@ function AddTab({
 	onAdded: (key: string, custom: boolean) => void;
 }) {
 	const { t } = useT();
-	const { shown } = useAccounts();
-	const spaces = shown.map((s) => s.id);
-	// the types of the workspaces shown, by name, each with its list name ("Tasks")
+	const spaces = useInboxSpaces().spaces.map((s) => s.id);
+	// the types of the workspaces listed, by name, each with its list name ("Tasks")
 	const types = new Map<string, { type: TypeItem; name: string }>();
 	for (const s of spaces) {
 		const ix = replica(s).repo.index();
