@@ -12,7 +12,7 @@ import { StyleSheet, Text } from "react-native";
 import { type Space, useShownSpaces } from "../../../lib/hooks";
 import { lang, t } from "../../../lib/i18n";
 import { refresh, useSession } from "../../../lib/session";
-import { DueText, ItemRow, placeOf, Ring } from "../../../ui/item";
+import { DueText, ItemRow, placeOf, Ring, searchHref, useTab } from "../../../ui/item";
 import { Icon, Row, Screen, Section } from "../../../ui/list";
 import { SpaceSwitcher } from "../../../ui/spaces";
 import { SessionNotice } from "../../../ui/status";
@@ -33,6 +33,7 @@ type Of<T> = { space: Space; value: T };
 export default function Home() {
 	const session = useSession();
 	const spaces = useShownSpaces();
+	const tab = useTab();
 	const [refreshing, setRefreshing] = useState(false);
 	const today = todayISO();
 	const ready = spaces.filter((s): s is Space & { ix: NonNullable<Space["ix"]> } => !!s.ix);
@@ -73,8 +74,8 @@ export default function Home() {
 			<Stack.Screen options={{ title: greeting }} />
 			<SpaceSwitcher />
 			<Stack.Toolbar placement="right">
-				<Stack.Toolbar.Button icon="square.and.pencil" onPress={() => router.push("/new")}>
-					{t("quick.title")}
+				<Stack.Toolbar.Button icon="magnifyingglass" onPress={() => router.push(searchHref(tab))}>
+					{t("nav.search")}
 				</Stack.Toolbar.Button>
 				<Stack.Toolbar.Button icon="person.crop.circle" onPress={() => router.push("/settings")}>
 					{t("nav.settings")}

@@ -1,17 +1,19 @@
-// Full-text search over the workspaces the switcher shows, on this phone (offline too). Before typing it lists what
-// was edited last.
+// Full-text search over the workspaces the switcher shows, on this phone (offline too), behind the
+// magnifying glass at the top of each tab. It opens with the keyboard up; before typing it lists
+// what was edited last.
 
 import { fmtRelative } from "@orbis/core/i18n";
 import { snippet } from "@orbis/core/search";
 import { recentlyChanged } from "@orbis/core/today";
-import { Stack } from "expo-router";
-import { useState } from "react";
+import { Stack, useNavigation } from "expo-router";
+import type { NativeStackNavigationProp } from "expo-router/native-stack";
+import { useEffect, useRef, useState } from "react";
+import type { SearchBarCommands } from "react-native-screens";
 import { useShownSpaces } from "../../../lib/hooks";
 import { lang, t } from "../../../lib/i18n";
 import { ItemRow, placeOf } from "../../../ui/item";
 import { Empty, Screen, Section } from "../../../ui/list";
 import { lookOf } from "../../../ui/look";
-import { SpaceSwitcher } from "../../../ui/spaces";
 
 const LIMIT = 40;
 const RECENT = 15;
@@ -19,6 +21,18 @@ const RECENT = 15;
 export default function Search() {
 	const spaces = useShownSpaces();
 	const [q, setQ] = useState("");
+	const bar = useRef<SearchBarCommands>(null);
+	const navigation = useNavigation<NativeStackNavigationProp<Record<string, undefined>>>();
+	// the field takes focus once the page has slid in (before that iOS has not placed it yet), and
+	// only then: back from a hit, the list stays in view
+	useEffect(() => {
+		const off = navigation.addListener("transitionEnd", (e) => {
+			if (e.data.closing) return;
+			off();
+			bar.current?.focus();
+		});
+		return off;
+	}, [navigation]);
 	const query = q.trim();
 	const several = spaces.length > 1;
 	const hits = query
@@ -34,8 +48,7 @@ export default function Search() {
 	return (
 		<>
 			<Stack.Screen options={{ title: t("nav.search") }} />
-			<SpaceSwitcher />
-			{/* the bar stays while searching, with the switcher at its left */}
+			{/* the bar stays while searching, with "back" at its left */}
 			<Stack.SearchBar
 				autoCapitalize="none"
 				hideNavigationBar={false}
@@ -43,6 +56,7 @@ export default function Search() {
 				onCancelButtonPress={() => setQ("")}
 				onChangeText={(e) => setQ(e.nativeEvent.text)}
 				placeholder={t("nav.searchPlaceholder")}
+				ref={bar}
 			/>
 			<Screen>
 				{query && !hits.length && <Empty symbol="magnifyingglass" title={t("mobile.noResults")} />}

@@ -45,6 +45,10 @@ export function typeHref(tab: string, space: string, id: string): Href {
 	return `/(tabs)/${tab}/type/${space}/${id}` as Href;
 }
 
+export function searchHref(tab: string): Href {
+	return `/(tabs)/${tab}/search` as Href;
+}
+
 export function DueText({ due, done }: { due?: string; done?: boolean }) {
 	if (!due) return null;
 	const today = todayISO();

@@ -1,8 +1,10 @@
 // The native tab bar (Liquid Glass on iOS 26): Home, the inbox with its count (of the workspaces the
-// switcher shows), Browse and Search, which iOS shows as its own round button and turns into the
-// search field. It stays full size while scrolling, so the tabs are always one tap away.
+// switcher shows), Browse, and "New note" as the main action. On iOS 27 that one gets its own round
+// button; it opens the sheet for a new note instead of a tab. Search sits at the top of each tab.
+// The bar stays full size while scrolling, so the tabs are always one tap away.
 
 import { inbox } from "@orbis/core/placement";
+import { router } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
 import { useShownSpaces } from "../../lib/hooks";
 import { t } from "../../lib/i18n";
@@ -29,9 +31,15 @@ export default function TabsLayout() {
 				/>
 				<NativeTabs.Trigger.Label>{t("mobile.browse")}</NativeTabs.Trigger.Label>
 			</NativeTabs.Trigger>
-			<NativeTabs.Trigger name="(search)" role="search">
-				<NativeTabs.Trigger.Icon sf="magnifyingglass" />
-				<NativeTabs.Trigger.Label>{t("nav.search")}</NativeTabs.Trigger.Label>
+			{/* never selected (disabled): a tap still reports tabPress, and that opens the sheet */}
+			<NativeTabs.Trigger
+				disabled
+				listeners={{ tabPress: () => router.push("/new") }}
+				name="compose"
+				prominent
+			>
+				<NativeTabs.Trigger.Icon sf="square.and.pencil" />
+				<NativeTabs.Trigger.Label>{t("quick.title")}</NativeTabs.Trigger.Label>
 			</NativeTabs.Trigger>
 		</NativeTabs>
 	);

@@ -7,10 +7,10 @@ What it does:
 - **Home**: what is due, what runs, what changed last
 - **Inbox**: everything not sorted yet; a long press gives a type, puts it somewhere, brings it back tomorrow, pins or deletes it
 - **Browse**: a workspace's pinned pages and types, each type as a list grouped by status
-- **Search**: full text, in the tab bar's search field
+- **Search**: full text, behind the magnifying glass at the top right of each tab
 - **Workspaces**: the switcher at the top left of each tab shows all workspaces or one of them, the same choice on every tab; its menu also starts a new workspace
 - **Pages**: path, title, properties with native pickers, the text as Markdown (checkboxes tick, `[[links]]` open, query blocks list their entries), below, updates, links to it; the pencil edits the text
-- **New note** and **new update** as sheets; **Settings** with each server, its account and the sync state of its workspaces, a new workspace on a server of your choice and another server to connect
+- **New note** from the tab bar's main button (its own round button on iOS 27), **new update** from a page, both as sheets; **Settings** with each server, its account and the sync state of its workspaces, a new workspace on a server of your choice and another server to connect
 
 ## Server
 

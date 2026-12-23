@@ -7,7 +7,7 @@ import { router, Stack } from "expo-router";
 import { StyleSheet, Text } from "react-native";
 import { type Space, useShownSpaces } from "../../../lib/hooks";
 import { t } from "../../../lib/i18n";
-import { ItemRow, LinkRow, typeHref, useTab } from "../../../ui/item";
+import { ItemRow, LinkRow, searchHref, typeHref, useTab } from "../../../ui/item";
 import { Icon, Screen, Section } from "../../../ui/list";
 import { typeSymbol } from "../../../ui/look";
 import { SpaceSwitcher } from "../../../ui/spaces";
@@ -16,6 +16,7 @@ import { C, GUTTER, pal } from "../../../ui/theme";
 
 export default function Browse() {
 	const spaces = useShownSpaces();
+	const tab = useTab();
 	const several = spaces.length > 1;
 	return (
 		<>
@@ -26,8 +27,8 @@ export default function Browse() {
 			/>
 			<SpaceSwitcher />
 			<Stack.Toolbar placement="right">
-				<Stack.Toolbar.Button icon="square.and.pencil" onPress={() => router.push("/new")}>
-					{t("quick.title")}
+				<Stack.Toolbar.Button icon="magnifyingglass" onPress={() => router.push(searchHref(tab))}>
+					{t("nav.search")}
 				</Stack.Toolbar.Button>
 			</Stack.Toolbar>
 			<Screen>
