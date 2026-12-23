@@ -6,7 +6,8 @@ import { fmtDate, fmtRecent, type T } from "@orbis/core/i18n";
 import { type Item, META_TYPE } from "@orbis/core/model";
 import { hasPlace, isInInbox } from "@orbis/core/placement";
 import { ChevronRight, Link2, Pin, PinOff, Plus, RotateCcw, X } from "lucide-react";
-import { useState } from "react";
+import { createContext, use, useState } from "react";
+import { createPortal } from "react-dom";
 import { rememberPlace } from "../actions";
 import { Tip } from "../components/ui/tooltip";
 import { itemHref, useIndex, usePhone } from "../hooks";
@@ -56,6 +57,10 @@ export function PlaceDialog({ item, onClose }: { item: Item; onClose: () => void
 	);
 }
 
+/** The row above the page (App.tsx) that takes its path and tools; null on a phone. */
+export const PageTop = createContext<HTMLElement | null>(null);
+
+/** The path and tools of a page: in the row above it, on a phone at its top. */
 export function Crumbs({
 	item,
 	tools,
@@ -69,6 +74,7 @@ export function Crumbs({
 	const { t } = useT();
 	const narrow = usePhone();
 	const path = ix.ancestors(item.id);
+	const top = use(PageTop);
 	const link = "max-w-[16rem] truncate hover:text-fg hover:underline";
 	let lead: React.ReactNode = null;
 	if (path.length) {
@@ -115,14 +121,21 @@ export function Crumbs({
 			</a>
 		);
 	}
-	return (
-		<div className="page-bar flex min-h-7 items-center gap-1 text-[13px] text-muted-foreground max-md:min-h-8">
+	const bar = (
+		<div
+			className={cn(
+				"flex min-h-7 items-center gap-1 text-[13px] text-muted-foreground max-md:min-h-8",
+				top ? "pl-2" : "page-bar",
+			)}
+			data-crumbs
+		>
 			<nav aria-label={t("item.path")} className="flex min-w-0 items-center gap-1">
 				{lead}
 			</nav>
 			<div className="ml-auto flex shrink-0 items-center">{tools}</div>
 		</div>
 	);
+	return top ? createPortal(bar, top) : bar;
 }
 
 export function TrashBanner({ onRestore }: { onRestore: () => void }) {

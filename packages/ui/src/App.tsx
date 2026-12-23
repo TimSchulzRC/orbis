@@ -27,7 +27,7 @@ import {
 } from "./hooks";
 import { useT } from "./i18n";
 import { cn } from "./lib/utils";
-import { desktop } from "./platform";
+import { desktop, macApp } from "./platform";
 import { globalPage } from "./scope";
 import { AgentNotice } from "./ui/AgentNotice";
 import { BrandLogo } from "./ui/BrandLogo";
@@ -38,6 +38,7 @@ import { HistoryButtons } from "./ui/HistoryButtons";
 import { ICON } from "./ui/icons";
 import { syncShelf, useInboxItems, useShelf } from "./ui/inbox";
 import { LightboxHost } from "./ui/Lightbox";
+import { PageTop } from "./ui/PageParts";
 import { Button, Dialog, IconButton, PagePlaceholder } from "./ui/primitives";
 import { Sidebar, SpaceTree } from "./ui/Sidebar";
 import { NewSpaceDialog, SpaceScope, SpaceSelector, useReplicas } from "./ui/Spaces";
@@ -177,6 +178,7 @@ function Main() {
 	const [palette, setPalette] = useState<string | null>(null); // the query it opens with; null: closed
 	const [menu, setMenu] = useState(false);
 	const [sidebar, setSidebar] = useLocalStorage(KEYS.sidebarOpen, true);
+	const [top, setTop] = useState<HTMLElement | null>(null); // where the page's path and tools go
 	useOnChange(route.path, () => setMenu(false));
 	// leaving the page closes the tray's panel, except for "#/inbox" and pages it was open at
 	useOnChange(route.path, syncShelf);
@@ -259,9 +261,21 @@ function Main() {
 	})();
 	const isGraph = route.parts[0] === "graph";
 	const tray = !!settings;
+	// not in the sidebar, so they are there when it is closed
+	const controls = (
+		<>
+			<IconButton
+				aria-expanded={sidebar}
+				icon={sidebar ? PanelLeftClose : PanelLeftOpen}
+				label={t(sidebar ? "nav.hideSidebar" : "nav.showSidebar")}
+				onClick={() => setSidebar(!sidebar)}
+			/>
+			<HistoryButtons forward />
+		</>
+	);
 
 	return (
-		<div className="flex h-full">
+		<div className="relative flex h-full">
 			<Button
 				className="sr-only z-50 rounded-lg border border-line bg-surface text-sm shadow-lg focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:px-3 focus:py-2"
 				onClick={() => document.querySelector("main")?.focus()}
@@ -269,6 +283,14 @@ function Main() {
 			>
 				{t("nav.skip")}
 			</Button>
+			{/* on a Mac one title bar across the whole window, over the sidebar and the page, which both
+          leave its height free: the buttons stay next to the traffic lights, sidebar open or not.
+          Only they take clicks, the page's part of the row lies below */}
+			{wide && macApp && (
+				<div className="titlebar titlebar-lights pointer-events-none absolute inset-x-0 top-0 z-10 flex px-2 *:pointer-events-auto">
+					{controls}
+				</div>
+			)}
 			{wide && sidebar && <Sidebar onSearch={() => setPalette("")} />}
 
 			<div className="relative flex flex-1 flex-col" data-column>
@@ -302,28 +324,23 @@ function Main() {
 						</Button>
 					</header>
 				)}
-				<SignedOut />
-				<TooNew />
-				{/* a row of their own above the page, where a browser has its arrows: pages fill their
-            width, so there is no free corner to put them in. The sidebar's button is here, not in
-            the sidebar, so it stays where it is when the sidebar is closed. In the desktop app it is
-            the window's title bar, next to the sidebar's top row (styles.css: titlebar) */}
+				{/* a row of its own above the page: the buttons, then the page's path and tools (Crumbs).
+            In the desktop app it is the window's title bar (styles.css: titlebar); on a Mac the
+            buttons lie over it once the sidebar is closed, and it leaves them their room */}
 				{wide && (
 					<div
 						className={cn(
-							"titlebar titlebar-end flex shrink-0 px-2 pt-2",
-							!sidebar && "titlebar-lights",
+							"page-top flex shrink-0 items-center px-2",
+							macApp ? "h-11" : "titlebar titlebar-end pt-2",
+							macApp && !sidebar && "titlebar-lights",
 						)}
 					>
-						<IconButton
-							aria-expanded={sidebar}
-							icon={sidebar ? PanelLeftClose : PanelLeftOpen}
-							label={t(sidebar ? "nav.hideSidebar" : "nav.showSidebar")}
-							onClick={() => setSidebar(!sidebar)}
-						/>
-						<HistoryButtons forward />
+						{macApp ? !sidebar && <div className="w-[84px] shrink-0" /> : controls}
+						<div className="min-w-0 flex-1" ref={setTop} />
 					</div>
 				)}
+				<SignedOut />
+				<TooNew />
 				<main
 					className={cn(
 						"@container min-h-0 flex-1 outline-none",
@@ -334,11 +351,13 @@ function Main() {
 					tabIndex={-1}
 				>
 					{/* keyed by workspace so a switch remounts the page on the other replica */}
-					<PageBoundary
-						key={`${global ? "" : active?.id}${route.path === "/inbox" || route.path === "/review" ? "/" : route.path}`}
-					>
-						{page}
-					</PageBoundary>
+					<PageTop value={wide ? top : null}>
+						<PageBoundary
+							key={`${global ? "" : active?.id}${route.path === "/inbox" || route.path === "/review" ? "/" : route.path}`}
+						>
+							{page}
+						</PageBoundary>
+					</PageTop>
 				</main>
 				{tray && <Tray desktop={wide} />}
 				{!wide && <MobileNav />}

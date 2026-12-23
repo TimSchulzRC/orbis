@@ -57,6 +57,7 @@ import { useT } from "../i18n";
 import { dropZone } from "../lib/drag";
 import { shortcut } from "../lib/platform";
 import { cn } from "../lib/utils";
+import { macApp } from "../platform";
 import { DeleteDialog, deleteOrAsk } from "../views/ItemPage";
 import { DownloadFilesItem } from "./DownloadFiles";
 import { NOTE_ICON, spaceIcon } from "./icons";
@@ -211,7 +212,8 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
 			data-sidebar
 			style={{ width, minWidth: SIDEBAR_WIDTH.min }}
 		>
-			<div className="titlebar titlebar-lights flex items-center px-2 pb-px pt-2">
+			{/* on a Mac the window's title bar lies over the top (App.tsx), the workspaces are below it */}
+			<div className={cn("flex items-center px-2 pb-px", macApp ? "pt-11" : "titlebar pt-2")}>
 				<SpaceSelector className="flex-1" onNew={() => setCreating(true)} />
 			</div>
 			{/* search and home stay at the top; only the workspaces below scroll */}

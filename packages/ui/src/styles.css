@@ -717,9 +717,9 @@ tr:hover .cell-tools button:not(.tap-y) {
 	padding-inline: 24px;
 	padding-bottom: 24px;
 }
-/* the page bar stays on top while scrolling */
-.page-read:has(> .page-bar),
-.page-full:has(> .page-bar) {
+/* the page's path and tools are above it (PageParts.tsx: Crumbs): on a phone the page bar, which
+   stays on top while scrolling, else the row over the page */
+[data-column]:has([data-crumbs]) :is(.page-read, .page-full) {
 	padding-top: 0;
 }
 @media (max-width: 767px) {
@@ -739,15 +739,16 @@ tr:hover .cell-tools button:not(.tap-y) {
 }
 
 /* The desktop app (platform.ts sets data-desktop): the top row is the window's title bar. It moves
-   the window; on a Mac the traffic lights sit at its start (apps/desktop: trafficLightPosition),
-   elsewhere the window's buttons are drawn over its end (titleBarOverlay, 44px high). */
+   the window; on a Mac it is one bar over sidebar and page (App.tsx) and the traffic lights sit at
+   its start (apps/desktop: trafficLightPosition), elsewhere the window's buttons are drawn over
+   its end (titleBarOverlay, 44px high). */
 [data-desktop] .titlebar {
 	min-height: 44px;
 	padding-block: 0;
 	align-items: center;
 	-webkit-app-region: drag;
 }
-[data-desktop] .titlebar :is(a, button, input, select, [role="button"]),
+[data-desktop] :is(.titlebar, .page-top) :is(a, button, input, select, [role="button"]),
 [data-desktop]
 	:is([role="dialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]) {
 	-webkit-app-region: no-drag;

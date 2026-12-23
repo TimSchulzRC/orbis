@@ -730,7 +730,7 @@ async function twoWorkspaces(browser: import("playwright").Browser, server: Serv
 		await toggle("Firma"); // on again
 	});
 	await check(page, label, `/#/w/${personal}/i/ex-type-book`, errors, async (p) => {
-		await p.locator("main").getByRole("button", { name: "Mehr" }).first().click();
+		await p.locator("[data-column]").getByRole("button", { name: "Mehr" }).first().click();
 		await p.getByText("Anheften", { exact: true }).click();
 		if (
 			!(await p
@@ -746,7 +746,7 @@ async function twoWorkspaces(browser: import("playwright").Browser, server: Serv
 			failures.push(`${label}: the pinned type page is not in the sidebar`);
 	});
 	await check(page, label, `/#/w/${personal}/i/ex-work`, errors, async (p) => {
-		await p.locator("main").getByRole("button", { name: "Mehr" }).first().click();
+		await p.locator("[data-column]").getByRole("button", { name: "Mehr" }).first().click();
 		await p.getByText("In anderen Workspace verschieben").click();
 		await p.getByRole("dialog").getByRole("button", { name: "Firma" }).click();
 		const ask = p.getByRole("dialog").getByRole("button", { name: "Verschieben" });
