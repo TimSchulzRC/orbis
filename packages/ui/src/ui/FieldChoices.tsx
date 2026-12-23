@@ -2,7 +2,7 @@
 // below a pill of the query editor.
 
 import { type Item, titleKey } from "@orbis/core/model";
-import { type Cond, type FieldValue, fieldOf, runQuery } from "@orbis/core/query";
+import { type Cond, type FieldValue, fieldOf, type Ref, runQuery } from "@orbis/core/query";
 import { Check, ChevronDown, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import {
@@ -74,7 +74,10 @@ function Choice({
 }
 
 /** A text field in the menu keeps its keys; the arrow down leads on to the choices. */
-function MenuInput(props: React.ComponentProps<typeof Input>) {
+function MenuInput({
+	onEnter,
+	...props
+}: React.ComponentProps<typeof Input> & { onEnter?: () => void }) {
 	return (
 		<div className="p-1">
 			<Input
@@ -83,6 +86,7 @@ function MenuInput(props: React.ComponentProps<typeof Input>) {
 				onKeyDown={(e) => {
 					if (e.key === "Escape") return;
 					e.stopPropagation();
+					if (e.key === "Enter") onEnter?.();
 					if (e.key !== "ArrowDown") return;
 					e.preventDefault();
 					e.currentTarget
@@ -112,22 +116,24 @@ function SearchChoices({
 	show,
 	others,
 	onChange,
+	onClear,
 }: {
 	counts: Map<string, number>;
 	chosen: string[];
 	unset: boolean;
 	show: (value: string) => { label: string; icon?: ReactNode };
-	/** What else there is, offered when no value of the entries matches. */
+	/** What else there is, offered after the values of the entries once there is a search. */
 	others?: (search: string) => string[];
 	onChange: (chosen: string[]) => void;
+	onClear: () => void;
 }) {
 	const { t } = useT();
 	const narrow = useNarrow();
 	const [search, setSearch] = useState("");
-	let found = [...new Set([...counts.keys(), ...chosen])].filter((v) =>
+	const listed = [...counts.keys(), ...chosen].filter((v) =>
 		titleKey(show(v).label).includes(titleKey(search)),
 	);
-	if (!found.length && search) found = others?.(search) ?? [];
+	const found = [...new Set([...listed, ...((search && others?.(search)) || [])])];
 	return (
 		<>
 			<MenuInput
@@ -138,7 +144,7 @@ function SearchChoices({
 				value={search}
 			/>
 			{!search && (
-				<Choice on={unset} onPick={() => onChange([])} quiet>
+				<Choice on={unset} onPick={onClear} quiet>
 					{t("filter.all")}
 				</Choice>
 			)}
@@ -181,6 +187,7 @@ export function TagChoices({
 			chosen={tags}
 			counts={counted(runQuery({ where: base }, { ix }).items, (i) => i.tags)}
 			onChange={onChange}
+			onClear={() => onChange([])}
 			show={(tag) => ({ label: `#${tag}` })}
 			unset={!tags.length}
 		/>
@@ -188,7 +195,7 @@ export function TagChoices({
 }
 
 /** Pages: those the entries name in this field, and by search any other. */
-export function PageChoices({
+export function PageChoices<V extends FieldValue>({
 	base,
 	pagesOf,
 	values,
@@ -197,8 +204,8 @@ export function PageChoices({
 }: {
 	base: Cond | undefined;
 	pagesOf: (i: Item) => string[];
-	values: FieldValue[];
-	onChange: (values: { ref: { id: string } }[]) => void;
+	values: V[];
+	onChange: (values: (V | { ref: Ref })[]) => void;
 	ctx: Ctx;
 }) {
 	const repo = useRepo();
@@ -210,11 +217,19 @@ export function PageChoices({
 		if (typeof v === "object") return "id" in v.ref ? [v.ref.id] : [];
 		return [...counts.keys()].filter((id) => titleKey(ix.get(id)!.title) === titleKey(v));
 	};
+	const chosen = values.flatMap(idsOf);
 	return (
 		<SearchChoices
-			chosen={values.flatMap(idsOf)}
+			chosen={chosen}
 			counts={counts}
-			onChange={(ids) => onChange(ids.map((id) => ({ ref: { id } })))}
+			// what is not one of these pages ("this page") stays as it is
+			onChange={(ids) =>
+				onChange([
+					...values.filter((v) => !idsOf(v).length || idsOf(v).some((id) => ids.includes(id))),
+					...ids.filter((id) => !chosen.includes(id)).map((id) => ({ ref: { id } })),
+				])
+			}
+			onClear={() => onChange([])}
 			others={(search) =>
 				repo
 					.search(search, MAX_CHOICES)
@@ -239,7 +254,9 @@ export function FieldChoices({
 	base,
 	ctx,
 	onChange,
+	groups,
 	onMore,
+	onEnter,
 }: {
 	field: ViewField;
 	part: Cond | undefined;
@@ -247,8 +264,12 @@ export function FieldChoices({
 	base: Cond | undefined;
 	ctx: Ctx;
 	onChange: SetCond;
+	/** A status offers its groups too ("open"). */
+	groups?: boolean;
 	/** One more condition on this field ("from … until …"). */
 	onMore?: () => void;
+	/** Enter after typing a value. */
+	onEnter?: () => void;
 }) {
 	const { t, ix } = ctx;
 	const narrow = useNarrow();
@@ -305,7 +326,7 @@ export function FieldChoices({
 			return (
 				<>
 					{all}
-					{field.kind === "status" && (
+					{groups && field.kind === "status" && (
 						<>
 							{(["open", "active", "done"] as const).map((s) => (
 								<Choice
@@ -347,7 +368,7 @@ export function FieldChoices({
 		}
 		if (shape === "ref")
 			return (
-				<PageChoices
+				<PageChoices<FieldValue>
 					base={base}
 					ctx={ctx}
 					onChange={setValues}
@@ -382,6 +403,7 @@ export function FieldChoices({
 					autoFocus={!narrow}
 					inputMode={shape === "number" ? "decimal" : undefined}
 					onChange={(e) => setValues(e.target.value ? [e.target.value] : [])}
+					onEnter={onEnter}
 					placeholder={t("filter.value")}
 					value={text}
 				/>

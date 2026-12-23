@@ -144,6 +144,15 @@ test("a new pill of the query editor opens the same choices, also in a dialog", 
 	expect(where).toEqual({ type: SYS.task });
 });
 
+test("a page chosen beside 'this page' leaves it in", async () => {
+	const here: Cond = { prop: "Projekt", op: ":", value: { ref: { this: true } } };
+	await setup(here);
+	await button("Filter, 1 aktiv").click();
+	await line("Projekt diese Seite").click();
+	await page.getByRole("menuitemcheckbox").nth(1).click();
+	expect(where).toMatchObject({ or: [here, { value: { ref: { id: expect.any(String) } } }] });
+});
+
 test("a relation offers the pages the entries name, with a search", async () => {
 	await setup();
 	await button("Filter").click();

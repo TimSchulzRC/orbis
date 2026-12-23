@@ -199,11 +199,12 @@ function FieldPill({
 	onToggle: () => void;
 }) {
 	const { t } = ctx;
+	const [open, setOpen] = useState(!!startOpen);
 	const { prop, mode } = readField(part)!;
 	const field = fieldFor(prop, ctx);
 	const text = condText(field, part, ctx);
 	return (
-		<DropdownMenu defaultOpen={startOpen} modal={false}>
+		<DropdownMenu modal={false} onOpenChange={setOpen} open={open}>
 			<DropdownMenuTrigger asChild>
 				<Button
 					className={cn(PILL, off && "line-through opacity-50")}
@@ -228,6 +229,7 @@ function FieldPill({
 							field={field}
 							// without a value the pill stays, and filters nothing
 							onChange={(c) => onChange(c ?? { prop, op: ":" })}
+							onEnter={() => setOpen(false)}
 							part={part}
 						/>
 						<DropdownMenuSeparator />

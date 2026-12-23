@@ -96,6 +96,7 @@ function MenuRows({
 						base={base}
 						ctx={ctx}
 						field={f}
+						groups
 						onChange={set}
 						onMore={
 							part && ["date", "number"].includes(shapeOf(f))
