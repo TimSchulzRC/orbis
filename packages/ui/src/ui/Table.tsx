@@ -542,7 +542,7 @@ export function GroupedTable({
 					<section
 						aria-label={heads ? g.label || g.key || byLabel : undefined}
 						className={cn(
-							heads && "mb-5",
+							heads && (isFolded ? "mb-0.5" : "mb-3"),
 							aim && "group" in aim && aim.group === g.key && "rounded-lg ring-2 ring-marker",
 							aim &&
 								"order" in aim &&
