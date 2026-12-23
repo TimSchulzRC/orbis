@@ -191,13 +191,3 @@ export function installedChanges(
 	const items = changeItems(own?.body);
 	return items.length ? [{ version: current, items }] : [];
 }
-
-/** The versions kept in desktop.json: the one that ran last, and the one it replaced. */
-export interface Versions {
-	version?: string;
-	previous?: string;
-}
-
-/** `saved` once `current` has started: a different version than last time replaced that one. */
-export const versionsAfterStart = (saved: Versions, current: string): Versions =>
-	saved.version === current ? saved : { version: current, previous: saved.version };

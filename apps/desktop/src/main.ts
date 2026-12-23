@@ -34,8 +34,6 @@ import {
 	RELEASES,
 	type Release,
 	type Update,
-	type Versions,
-	versionsAfterStart,
 } from "./updates";
 
 const SCHEME = "orbis";
@@ -98,9 +96,9 @@ const helper = app.isPackaged
 
 // ---------- dictation and the menu bar ----------
 
-/** What the app itself remembers: its language and versions (updates.ts). */
+/** What the app itself remembers: its language, the version that ran last and the one it replaced. */
 const prefsFile = join(userData, "desktop.json");
-let prefs: { lang?: string } & Versions = (() => {
+let prefs: { lang?: string; version?: string; previous?: string } = (() => {
 	try {
 		return JSON.parse(readFileSync(prefsFile, "utf8"));
 	} catch {
@@ -113,7 +111,7 @@ function savePrefs(patch: typeof prefs) {
 }
 // not a second start, which quits right away: an older copy would count as the version replaced
 if (version !== "dev" && prefs.version !== version && app.hasSingleInstanceLock())
-	savePrefs(versionsAfterStart(prefs, version));
+	savePrefs({ version, previous: prefs.version });
 
 /** The app's language as the page last said (orbis:language); the system's until then. */
 let uiLang: Lang = LANGS.find((l) => l === prefs.lang) ?? lang();

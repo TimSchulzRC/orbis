@@ -8,7 +8,6 @@ import {
 	isInstallerFor,
 	pickUpdate,
 	type Release,
-	versionsAfterStart,
 } from "../../apps/desktop/src/updates";
 
 test("versions in semver order, a release after its nightlies", () => {
@@ -143,12 +142,4 @@ test("the installed version shows all since the version it replaced", () => {
 	expect(installedChanges(releases, c, "0.0.1")).toEqual([third]);
 	expect(installedChanges(releases, a, c)).toEqual([{ version: a, items: ["first"] }]);
 	expect(installedChanges([], c, a)).toEqual([]);
-});
-
-test("the version an update replaced stays known until the next update", () => {
-	const first = versionsAfterStart({}, "0.0.1");
-	expect(first).toEqual({ version: "0.0.1", previous: undefined });
-	const updated = versionsAfterStart(first, "0.0.2");
-	expect(updated).toEqual({ version: "0.0.2", previous: "0.0.1" });
-	expect(versionsAfterStart(updated, "0.0.2")).toEqual(updated);
 });
