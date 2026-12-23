@@ -122,10 +122,9 @@ test("the workspace's … menu leads to the graph and no longer to a types page"
 	expect(location.hash).toBe("#/w/w1/graph");
 });
 
-test("the … next to Typen opens a new type for this workspace", async () => {
+test("the + next to Typen opens a new type for this workspace", async () => {
 	await setup();
-	await page.getByRole("button", { name: "Aktionen für Typen" }).click({ force: true });
-	await page.getByRole("button", { name: "Neuer Typ", exact: true }).click();
+	await page.getByRole("button", { name: "Neuer Typ", exact: true }).click({ force: true });
 	expect(newTypeOpen()).toBe("w1");
 	closeNewType();
 });

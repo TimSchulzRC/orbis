@@ -1374,7 +1374,6 @@
 	"type.values": "Values",
 	"type.valuesKept": "Values are kept as free properties, relations become refs. The operation shows in Activity and can be undone.",
 	"types.create": "Create",
-	"types.menu": "Actions for types",
 	"types.new": "New type",
 	"untitled": "Untitled",
 	"updates.all": "All {count}",

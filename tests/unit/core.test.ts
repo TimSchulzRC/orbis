@@ -185,17 +185,14 @@ describe("inbox and sidebar", () => {
 			pinned: "X",
 		});
 		const ix = m.index();
-		// among them the two types the setup pins, projects first
-		expect(
-			sidebarRoots(ix)
-				.map((i) => i.id)
-				.filter((id) => id.startsWith("sys:")),
-		).toEqual([SYS.project, SYS.task]);
-		expect(
-			sidebarRoots(ix)
-				.filter((i) => !i.id.startsWith("sys:"))
-				.map((i) => i.title),
-		).toEqual(["Work", "Business", "Tax return 2025"]);
+		// first the two types the setup pins, then the entries
+		expect(sidebarRoots(ix).map((i) => i.title)).toEqual([
+			"Projekt",
+			"Task",
+			"Work",
+			"Business",
+			"Tax return 2025",
+		]);
 		expect(isInInbox(ix.get(business)!, ix)).toBe(false);
 		// all children, whatever the type; done ones not, except the open page; pinned items also below their parent
 		expect(
@@ -205,13 +202,6 @@ describe("inbox and sidebar", () => {
 		).toEqual([clients, open, card].sort());
 		expect(sidebarChildren(work, ix, [work, done]).map((i) => i.id)).toContain(done);
 		expect(sidebarChildren(clients, ix).map((i) => i.id)).toEqual([taxes]);
-		// a type's page can be pinned too: it joins the top level, in its own order (German setup, so "Projekt")
-		m.change(SYS.project, (d) => setMeta(d, { pinned: "z" }));
-		expect(
-			sidebarRoots(m.index())
-				.map((i) => i.title)
-				.at(-1),
-		).toBe("Projekt");
 	});
 
 	test("below a place the sidebar groups the entries notes first, then the types in the order of Types", () => {

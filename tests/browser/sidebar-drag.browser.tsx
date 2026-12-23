@@ -213,22 +213,29 @@ const openTypes = async () => {
 		await page.getByRole("button", { name: "Typen", exact: true }).click();
 };
 
-test("a type or the files dragged from Types up among the notes is pinned there and stays in Types", async () => {
-	const { repo, dropOn, pinned } = await setup();
+test("types and the files dragged up from Types are pinned above the notes, which keep below them", async () => {
+	const { repo, row, dropOn } = await setup();
 	await openTypes();
-	const rows = () =>
-		[...document.querySelectorAll<HTMLElement>("[data-type-row]")].map((el) => el.dataset.typeRow!);
 	const inTypes = (id: string) =>
 		page.elementLocator(document.querySelector(`[data-type-row="${id}"] > *`)!);
+	const top = () => sidebarRoots(repo.index()).map((r) => r.title || r.id);
+	const task = repo.get(SYS.task)!.title;
 	await dropOn(inTypes(SYS.task), "Beta", 0.2);
-	await expect.poll(pinned).toEqual(["Alpha", repo.get(SYS.task)!.title, "Beta", "Gamma"]);
-	await dropOn(inTypes("files"), "Alpha", 0.2);
-	await expect.poll(() => sidebarRoots(repo.index())[0]!.id).toBe("files");
-	expect(rows()).toEqual([SYS.project, SYS.task, SYS.card, "files"]);
-	// pinned, it goes on to another place among them, but into no note
-	await dropOn(page.getByRole("link", { name: "Dateien" }).first(), "Gamma", 0.5);
-	await expect.poll(() => sidebarRoots(repo.index())[0]!.title).toBe("Alpha");
-	expect(sidebarRoots(repo.index()).map((r) => r.id)).toContain("files");
+	await expect.poll(top).toEqual([task, "Alpha", "Beta", "Gamma"]);
+	await dropOn(inTypes("files"), "Gamma", 0.5);
+	await expect.poll(top).toEqual([task, "files", "Alpha", "Beta", "Gamma"]);
+	// among each other
+	const pinned = (id: string) =>
+		page.elementLocator(document.querySelector(`[data-tree-row=">${id}"] > *`)!);
+	await userEvent.dragAndDrop(pinned("files"), pinned(SYS.task), {
+		targetPosition: { x: 120, y: 4 },
+	});
+	await expect.poll(top).toEqual(["files", task, "Alpha", "Beta", "Gamma"]);
+	// a note dropped on a type goes first among the notes
+	await userEvent.dragAndDrop(row("Gamma"), pinned("files"), {
+		targetPosition: { x: 120, y: 4 },
+	});
+	await expect.poll(top).toEqual(["files", task, "Gamma", "Alpha", "Beta"]);
 });
 
 test("a type dragged in Types changes places at once", async () => {

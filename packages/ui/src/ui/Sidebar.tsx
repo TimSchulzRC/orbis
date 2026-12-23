@@ -5,10 +5,10 @@
 // another workspace's block, an item moves there. Dragging a workspace's name moves its block among
 // the others, also at once; the order is the account's, on every device.
 
-import type { Index } from "@orbis/core/graph";
 import { type Item, META_TYPE, SETTINGS_ID, setSchemaField, setSettings } from "@orbis/core/model";
 import {
 	FILES,
+	isTypeRow,
 	NOTES,
 	sidebarGroups,
 	sidebarRoots,
@@ -317,7 +317,6 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 	const [typesOpen, setTypesOpen] = useLocalStorage<boolean>(KEYS.sidebarTypes(space.id), false);
 	const [over, setOver] = useState(false);
 	const menu = useContextMenu();
-	const typesMenu = useContextMenu();
 	useLinkDrags(space.id, here, !touch);
 	const ix = repo.index();
 	const roots = sidebarRoots(ix);
@@ -487,12 +486,8 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 				<div className={cn(!touch && "px-2")}>
 					<PinnedTree here={here} touch={touch} />
 					{/* a label over the types, starting where the pinned rows start: small
-              capitals, no hover; its "…" makes a new type */}
-					{/* biome-ignore lint/a11y/noStaticElementInteractions: right-click opens the menu that the "…" button beside it opens too */}
-					<div
-						className="group/types mt-2 flex items-center pr-1"
-						onContextMenu={touch ? undefined : typesMenu.onContextMenu}
-					>
+              capitals, no hover; its "+" makes a new type */}
+					<div className="group/types mt-2 flex items-center pr-1">
 						<Button
 							aria-expanded={typesOpen}
 							className={cn(
@@ -510,30 +505,18 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 							/>
 							{t("nav.types")}
 						</Button>
-						<MoreMenu
-							align="left"
+						<IconButton
 							className={
 								touch
 									? "p-1.5"
 									: "opacity-0 focus:opacity-100 group-hover/types:opacity-100 pointer-coarse:opacity-100"
 							}
+							icon={Plus}
 							iconSize={14}
-							label={t("types.menu")}
-							menu={touch ? undefined : typesMenu}
+							label={t("types.new")}
+							onClick={() => openNewType(space.id)}
 							size="xs"
-						>
-							{(close) => (
-								<MenuItem
-									icon={<Plus size={14} />}
-									onClick={() => {
-										close();
-										openNewType(space.id);
-									}}
-								>
-									{t("types.new")}
-								</MenuItem>
-							)}
-						</MoreMenu>
+						/>
 					</div>
 					{typesOpen && <TypeNav here={here} touch={touch} />}
 				</div>
@@ -544,8 +527,6 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 
 /** A row at the top of the tree: a pinned entry, a type or "Files". */
 type TopRow = ReturnType<typeof sidebarRoots>[number];
-/** Is this row a type or "Files"? */
-const isTypeRow = (id: string, ix: Index) => id === FILES || ix.types.has(id);
 
 /** A drag as the tree shows it, before anything is dropped. */
 interface TreeDrag {
@@ -597,10 +578,15 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 	const toggle = (key: string, depth: number) => setOpen({ ...open, [key]: !isOpen(key, depth) });
 	// done entries stay out of the tree – except the open page and the way to it
 	const keep = activeId ? [...ix.homePath(activeId), activeId] : [];
-	/** The entries of one list of the tree: the pinned, or those of one group below `parent`. */
-	const listOf = (parent: string | null, group: string): TopRow[] =>
+	/** The pinned types and "Files" stand above the pinned entries, apart from them. */
+	const pinnedTypes = roots.filter((r) => isTypeRow(r.id, ix));
+	const pinnedEntries = roots.filter((r) => !isTypeRow(r.id, ix));
+	/** The list `id` has a place in: the pinned types or entries, or those of one group below `parent`. */
+	const listOf = (parent: string | null, group: string, id: string): TopRow[] =>
 		parent === null
-			? roots
+			? isTypeRow(id, ix)
+				? pinnedTypes
+				: pinnedEntries
 			: (sidebarGroups(parent, ix, keep).find((g) => g.key === group)?.items ?? []);
 
 	const area = useRef<HTMLDivElement>(null);
@@ -664,9 +650,15 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 		const item = ix.get(id);
 		const isType = isTypeRow(id, ix);
 		if ((!item && !isType) || id === d.id) return stay;
-		// from another workspace only into this item (a move), never into a type page; a type
-		// page only changes its place among the pinned
-		if (other ? !movable(d) || isType : d.type && parent !== null) return stay;
+		// from another workspace only into this item (a move), never into a type page
+		if (other && (!movable(d) || isType)) return stay;
+		// types and entries keep to their own part of the top: over the other part a type goes last
+		// among the types, an entry first among the entries
+		if (!!d.type !== isType) {
+			const first = pinnedEntries.find((r) => r.id !== d.id)?.id ?? null;
+			if (d.type) return { ...base, slot: { parent: null, before: null, copy }, inside: null };
+			if (isType) return { ...base, slot: { parent: null, before: first, copy }, inside: null };
+		}
 		// below a parent the entries stand by group: one of another group only goes inside
 		const dragged = ix.get(d.id);
 		const group = item ? treeGroupOf(item, ix) : FILES;
@@ -685,7 +677,7 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 		const into = zone === "inside" ? id : parent;
 		if (!other && into && ix.wouldCycle(d.id, into)) return stay;
 		if (zone === "inside") return { ...stay, inside: hit.key };
-		const rest = listOf(parent, group).filter((s) => s.id !== d.id);
+		const rest = listOf(parent, group, d.id).filter((s) => s.id !== d.id);
 		const before =
 			zone === "before" ? id : (rest[rest.findIndex((s) => s.id === id) + 1]?.id ?? null);
 		return { ...base, slot: { parent, before, copy }, inside: null };
@@ -716,7 +708,7 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 		const { parent, before, copy } = slot;
 		const item = ix.get(d.id);
 		if (!item && d.id !== FILES) return;
-		const siblings: TopRow[] = listOf(parent, item ? treeGroupOf(item, ix) : FILES);
+		const siblings: TopRow[] = listOf(parent, item ? treeGroupOf(item, ix) : FILES, d.id);
 		const rest = siblings.filter((s) => s.id !== d.id);
 		const found = rest.findIndex((s) => s.id === before);
 		const at = found < 0 ? rest.length : found;
@@ -768,7 +760,9 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 	const leaving =
 		drag?.slot && !drag.slot.copy && drag.slot.parent !== drag.from ? drag.from : undefined;
 	const top = onTop();
-	const list = top ? atSlot(roots, top) : roots;
+	const topType = top && isTypeRow(top.id, ix);
+	const types = topType ? atSlot(pinnedTypes, top) : pinnedTypes;
+	const entries = top && !topType ? atSlot(pinnedEntries, top) : pinnedEntries;
 	const tree = { isOpen, toggle, activeId, keep, touch, drag, arranged, leaving };
 	return (
 		// biome-ignore lint/a11y/noStaticElementInteractions: drop target for dragging pages in the tree; pinning works from each page's menu
@@ -797,20 +791,23 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 			}}
 			ref={area}
 		>
-			{list.map((root) =>
-				!("kind" in root) || root.type === META_TYPE ? (
-					<div data-tree-row={`>${root.id}`} key={root.id}>
-						<TypeRow
-							dragged={drag?.id === root.id && (!!drag.slot || !drag.link)}
-							from={null}
-							here={here}
-							id={root.id}
-							touch={touch}
-						/>
-					</div>
-				) : (
-					<TreeNode depth={0} item={root} key={root.id} parent={null} {...tree} />
-				),
+			{types.map(({ id }) => (
+				<div data-tree-row={`>${id}`} key={id}>
+					<TypeRow
+						dragged={drag?.id === id && (!!drag.slot || !drag.link)}
+						from={null}
+						here={here}
+						id={id}
+						touch={touch}
+					/>
+				</div>
+			))}
+			{types.length > 0 && entries.length > 0 && <div className="h-2.5" />}
+			{entries.map(
+				(root) =>
+					"kind" in root && (
+						<TreeNode depth={0} item={root} key={root.id} parent={null} {...tree} />
+					),
 			)}
 		</div>
 	);
@@ -832,7 +829,7 @@ function orderTypeRows(repo: ReturnType<typeof useRepo>, order: string[]) {
 	});
 }
 
-/** Every type of a workspace and the files, pinned or not, in an order of their own (synced); a new type comes last. New types are made from the "…" next to "Types". */
+/** Every type of a workspace and the files, pinned or not, in an order of their own (synced); a new type comes last. New types are made from the "+" next to "Types". */
 function TypeNav({ touch, here }: { touch?: boolean; here: boolean }) {
 	const { t } = useT();
 	const repo = useRepo();

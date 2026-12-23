@@ -193,13 +193,21 @@ export interface FilesRow {
 	pinned: string;
 }
 
-/** The pinned, in their order: entries, types and "Files". */
+/** Is this row of the sidebar a type or "Files"? */
+export const isTypeRow = (id: string, ix: Index) => id === FILES || ix.types.has(id);
+
+/** The pinned: the types and "Files" first, then the entries, each in their order. */
 export function sidebarRoots(ix: Index): (Item | FilesRow)[] {
 	const files = ix.all.get(SETTINGS_ID)?.settings?.filesPinned;
 	return [
 		...ix.live.filter((i) => i.pinned),
 		...(files ? [{ id: FILES, title: "", pinned: files } satisfies FilesRow] : []),
-	].sort((a, b) => cmpKey(a.pinned!, b.pinned!) || a.title.localeCompare(b.title));
+	].sort(
+		(a, b) =>
+			Number(isTypeRow(b.id, ix)) - Number(isTypeRow(a.id, ix)) ||
+			cmpKey(a.pinned!, b.pinned!) ||
+			a.title.localeCompare(b.title),
+	);
 }
 
 /** "Below": what sits below an item. */

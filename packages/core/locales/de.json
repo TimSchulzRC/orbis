@@ -1374,7 +1374,6 @@
 	"type.values": "Werte",
 	"type.valuesKept": "Werte bleiben als freie Eigenschaften erhalten, Relationen werden zu Refs. Der Vorgang steht in der Aktivität und lässt sich rückgängig machen.",
 	"types.create": "Anlegen",
-	"types.menu": "Aktionen für Typen",
 	"types.new": "Neuer Typ",
 	"untitled": "Ohne Titel",
 	"updates.all": "Alle {count}",
