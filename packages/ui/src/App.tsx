@@ -344,7 +344,7 @@ function Main() {
 				{!wide && <MobileNav />}
 			</div>
 
-			{palette !== null && <CommandPalette onClose={() => setPalette(null)} query={palette} />}
+			<CommandPalette onClose={() => setPalette(null)} query={palette} />
 			{menu && (
 				<Backdrop
 					onClick={(e) => {

@@ -133,7 +133,7 @@ export {
 	SheetContent,
 };
 
-/** Layout-preserving modal for the command palette, mobile sheets and media viewer. */
+/** Layout-preserving modal for mobile sheets and media viewer. */
 function ModalSurface({
 	children,
 	title,
