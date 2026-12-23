@@ -118,9 +118,7 @@ test("the workspace's … menu leads to the graph and no longer to a types page"
 	await openSpaceMenu();
 	await expect.element(page.getByRole("button", { name: "Graph", exact: true })).toBeVisible();
 	// only the label that folds the types
-	expect(page.getByRole("button", { name: "Weitere Typen", exact: true }).elements()).toHaveLength(
-		1,
-	);
+	expect(page.getByRole("button", { name: "Typen", exact: true }).elements()).toHaveLength(1);
 	await page.getByRole("button", { name: "Graph", exact: true }).click();
 	expect(location.hash).toBe("#/w/w1/graph");
 });
@@ -146,7 +144,8 @@ test('a type\'s pencil in the sidebar opens "Typ bearbeiten" in one click, over 
 	const { repo, href } = await setup();
 	location.hash = href;
 	const plural = repo.index().typePlural(SYS.task);
-	const row = page.getByRole("link", { name: plural, exact: true }).element().parentElement!;
+	const row = page.getByRole("link", { name: plural, exact: true }).first().element()
+		.parentElement!;
 	await page
 		.elementLocator(row)
 		.getByRole("button", { name: "Typ bearbeiten", exact: true })
@@ -167,65 +166,26 @@ test("the workspace's + and … go again after a click on its name, once the mou
 	await name.click();
 	expect(room()).toBeGreaterThan(0);
 	// elsewhere: over "Types" further down
-	await userEvent.hover(page.getByRole("button", { name: "Weitere Typen", exact: true }));
+	await userEvent.hover(page.getByRole("button", { name: "Typen", exact: true }));
 	await expect.poll(room).toBe(0);
 	// by keys they come: from the name on to "+"
 	await userEvent.keyboard("{Tab}");
 	await expect.poll(room).toBeGreaterThan(0);
 });
 
-test("the … of a type, a right click on it and the … on its page are one menu, which pins it", async () => {
+test("a right click on a type pins it: it stands among the notes too and stays in Types", async () => {
 	const { repo } = await setup();
-	const plural = repo.index().typePlural(SYS.card);
-	const heading = page.getByRole("button", { name: "Weitere Typen", exact: true });
+	const heading = page.getByRole("button", { name: "Typen", exact: true });
 	if (heading.element().getAttribute("aria-expanded") === "false") await heading.click();
 	const nav = page.getByRole("navigation", { name: "Typen" });
-	const row = (name: string) =>
-		page.elementLocator(page.getByRole("link", { name, exact: true }).element().parentElement!);
-	const entries = async () => {
-		const pin = page.getByRole("button", { name: /^(Anheften|Lösen)$/ });
-		await expect.element(pin).toBeVisible();
-		return [...pin.element().parentElement!.querySelectorAll("button")].map((b) => b.textContent);
-	};
-	const closed = () =>
-		expect
-			.element(page.getByRole("button", { name: /^(Anheften|Lösen)$/ }))
-			.not.toBeInTheDocument();
-	await row(plural).getByRole("button", { name: "Mehr" }).click({ force: true });
-	const all = ["Anheften", "Typ bearbeiten", "Im Baum ausblenden"];
-	expect(await entries()).toEqual(all);
-	await userEvent.keyboard("{Escape}");
-	await closed();
-	await row(plural).click({ button: "right" });
-	expect(await entries()).toEqual(all);
-	await page.getByRole("button", { name: "Anheften", exact: true }).click();
-	await closed();
-	expect(repo.get(SYS.card)!.pinned).toBeTruthy();
-	expect(nav.getByRole("link", { name: plural, exact: true }).query()).toBeNull();
-	// pinned the same menu, now to unpin
-	await row(plural).click({ button: "right" });
-	expect(await entries()).toEqual(["Lösen", ...all.slice(1)]);
-	await page.getByRole("button", { name: "Lösen", exact: true }).click();
-	await closed();
-	await expect.element(nav.getByRole("link", { name: plural, exact: true })).toBeVisible();
-	// the files too, without a type to edit
-	await row("Dateien").click({ button: "right" });
-	expect(await entries()).toEqual(["Anheften", "Im Baum ausblenden"]);
-	await page.getByRole("button", { name: "Anheften", exact: true }).click();
-	await closed();
-	expect(nav.getByRole("link", { name: "Dateien", exact: true }).query()).toBeNull();
-	await expect.element(page.getByRole("link", { name: "Dateien", exact: true })).toBeVisible();
-});
-
-test("the types and their heading start where the pinned notes start", async () => {
-	const { repo, row } = await setup();
-	const heading = page.getByRole("button", { name: "Weitere Typen", exact: true });
-	if (heading.element().getAttribute("aria-expanded") === "false") await heading.click();
-	const left = (el: Element) => el.querySelector("svg")!.getBoundingClientRect().left;
-	const link = (id: string) =>
-		page.getByRole("link", { name: repo.index().typePlural(id), exact: true }).element()
-			.parentElement!;
-	expect(left(heading.element())).toBeCloseTo(left(row), 0);
-	expect(left(link(SYS.task))).toBeCloseTo(left(row), 0);
-	expect(left(link(SYS.card))).toBeCloseTo(left(row), 0);
+	for (const name of [repo.index().typePlural(SYS.card), "Dateien"]) {
+		const links = page.getByRole("link", { name, exact: true });
+		expect(links.elements()).toHaveLength(1);
+		await links.click({ button: "right" });
+		const pin = page.getByRole("button", { name: "Anheften", exact: true });
+		await pin.click();
+		await expect.element(pin).not.toBeInTheDocument();
+		await expect.poll(() => links.elements().length).toBe(2);
+		expect(nav.getByRole("link", { name, exact: true }).elements()).toHaveLength(1);
+	}
 });

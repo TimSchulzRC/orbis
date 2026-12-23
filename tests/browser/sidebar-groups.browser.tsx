@@ -44,13 +44,12 @@ async function setup() {
 		[...tree.element().querySelectorAll("a")]
 			.filter((a) => !a.closest("nav"))
 			.map((a) => a.textContent);
-	// pinned or under "Types"
 	const typeRow = (name: string) =>
 		page.elementLocator(tree.getByRole("link", { name, exact: true }).element().parentElement!);
 	// "Types" stays as it was left in the test before
 	const openTypes = async () => {
 		if (!page.getByRole("navigation", { name: "Typen" }).query())
-			await page.getByRole("button", { name: /^(Weitere )?Typen$/ }).click();
+			await page.getByRole("button", { name: "Typen", exact: true }).click();
 	};
 	/** Clicks an entry of a menu opened by `opener`, and waits for the menu to go. */
 	const choose = async (opener: ReturnType<typeof page.getByRole>, entry: string) => {

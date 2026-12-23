@@ -210,10 +210,10 @@ test("the rows keep still under a resting pointer, whatever place it is over", a
 /** Unfolds "Types", unless the test before left it open. */
 const openTypes = async () => {
 	if (!page.getByRole("navigation", { name: "Typen" }).query())
-		await page.getByRole("button", { name: /^(Weitere )?Typen$/ }).click();
+		await page.getByRole("button", { name: "Typen", exact: true }).click();
 };
 
-test("a type or the files dragged from Types up among the notes is pinned there and leaves Types", async () => {
+test("a type or the files dragged from Types up among the notes is pinned there and stays in Types", async () => {
 	const { repo, dropOn, pinned } = await setup();
 	await openTypes();
 	const rows = () =>
@@ -222,13 +222,11 @@ test("a type or the files dragged from Types up among the notes is pinned there 
 		page.elementLocator(document.querySelector(`[data-type-row="${id}"] > *`)!);
 	await dropOn(inTypes(SYS.task), "Beta", 0.2);
 	await expect.poll(pinned).toEqual(["Alpha", repo.get(SYS.task)!.title, "Beta", "Gamma"]);
-	expect(rows()).toEqual([SYS.project, SYS.card, "files"]);
-	await expect.element(page.getByRole("button", { name: "Weitere Typen" })).toBeVisible();
 	await dropOn(inTypes("files"), "Alpha", 0.2);
 	await expect.poll(() => sidebarRoots(repo.index())[0]!.id).toBe("files");
-	expect(rows()).toEqual([SYS.project, SYS.card]);
+	expect(rows()).toEqual([SYS.project, SYS.task, SYS.card, "files"]);
 	// pinned, it goes on to another place among them, but into no note
-	await dropOn(page.getByRole("link", { name: "Dateien" }), "Gamma", 0.5);
+	await dropOn(page.getByRole("link", { name: "Dateien" }).first(), "Gamma", 0.5);
 	await expect.poll(() => sidebarRoots(repo.index())[0]!.title).toBe("Alpha");
 	expect(sidebarRoots(repo.index()).map((r) => r.id)).toContain("files");
 });

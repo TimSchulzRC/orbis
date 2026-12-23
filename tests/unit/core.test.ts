@@ -26,7 +26,6 @@ import {
 	sidebarGroups,
 	sidebarRoots,
 	typeRows,
-	unpinnedTypeRows,
 } from "@orbis/core/placement";
 import { parseQuery, printQuery, runQuery } from "@orbis/core/query";
 import { resetInbox, restoreDefaultTypes, runSetup, SYS } from "@orbis/core/setup";
@@ -235,15 +234,10 @@ describe("inbox and sidebar", () => {
 			[SYS.task, "Ask,Test"],
 			["files", "Offer.pdf"],
 		]);
-		// the pinned types first, as they stand among the pinned; "Files" can be pinned too
-		expect(unpinnedTypeRows(m.index())).toEqual([SYS.card, "files"]);
+		// "Files" can be pinned like a type
 		m.change(SETTINGS_ID, (d) => setSettings(d, { filesPinned: "A" }));
 		expect(sidebarRoots(m.index())[0]?.id).toBe("files");
-		expect(shape().map((g) => g[0])).toEqual(["notes", "files", SYS.project, SYS.task]);
-		expect(unpinnedTypeRows(m.index())).toEqual([SYS.card]);
-		m.change(SETTINGS_ID, (d) => setSettings(d, { filesPinned: null }));
-		for (const id of [SYS.project, SYS.task]) m.change(id, (d) => setMeta(d, { pinned: null }));
-		// none pinned, dragged under "Types": files first, tasks before projects
+		// dragged under "Types": files first, tasks before projects
 		m.change(SETTINGS_ID, (d) => setSettings(d, { filesPos: "A" }));
 		m.change(SYS.task, (d) => setSchemaField(d, "pos", "B"));
 		expect(shape().map((g) => g[0])).toEqual(["notes", "files", SYS.task, SYS.project]);

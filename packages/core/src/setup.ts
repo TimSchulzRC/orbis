@@ -296,7 +296,7 @@ export function resetInbox(w: Writer) {
 export function runSetup(w: Writer, lang: Lang, origin?: string) {
 	const fresh = !w.get(SYS.project);
 	restoreDefaultTypes(w, lang, origin);
-	// order under "Types"; projects and tasks are pinned: at the top, and in the phone's bar
+	// order under "Types" and in the phone's bar; projects and tasks are pinned too
 	if (fresh) {
 		const order = [SYS.project, SYS.task, SYS.card];
 		const pos = keysFor(order.length);

@@ -216,24 +216,17 @@ export function sidebarChildren(id: string, ix: Index, keep: string[] = []): Ite
 }
 
 /**
- * The type ids and FILES in the order of the sidebar: the pinned ones as they stand among the
- * pinned, then the rows of "Types" as dragged there (stored on each type and in the settings); a row
- * never placed comes last, types by age before the files.
+ * The rows of "Types" in the sidebar: the type ids and FILES, in the order dragged there (stored
+ * on each type and in the settings); a row never placed comes last, types by age before the files.
  */
 export function typeRows(ix: Index): string[] {
-	const s = ix.all.get(SETTINGS_ID)?.settings;
+	const filesPos = ix.all.get(SETTINGS_ID)?.settings?.filesPos;
 	return [
-		...ix.typesInOrder().map((t) => ({ id: t.id, pinned: t.pinned, pos: t.schema.pos })),
-		{ id: FILES, pinned: s?.filesPinned, pos: s?.filesPos },
+		...ix.typesInOrder().map((t) => ({ id: t.id, pos: t.schema.pos })),
+		{ id: FILES, pos: filesPos },
 	]
-		.sort((a, b) => cmpKey(a.pinned ?? "~", b.pinned ?? "~") || cmpKey(a.pos ?? "~", b.pos ?? "~"))
+		.sort((a, b) => cmpKey(a.pos ?? "~", b.pos ?? "~"))
 		.map((r) => r.id);
-}
-
-/** The rows of "Types" in the sidebar: those of typeRows that are not pinned. */
-export function unpinnedTypeRows(ix: Index): string[] {
-	const pinned = new Set<string>(sidebarRoots(ix).map((r) => r.id));
-	return typeRows(ix).filter((id) => !pinned.has(id));
 }
 
 /** The group of an entry in the tree: a file is a file, whatever its type; a note its type or NOTES. */

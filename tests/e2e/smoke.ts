@@ -282,7 +282,7 @@ async function pages(
 		await check(page, label, "/", errors, async (p) => {
 			await p
 				.locator("aside section[aria-label='Persönlich']")
-				.getByRole("button", { name: "Weitere Typen", exact: true })
+				.getByRole("button", { name: "Typen", exact: true })
 				.waitFor({ timeout: 8000 });
 			if (await p.locator("aside a[href$='/i/ex-welcome']").count())
 				failures.push(`${label}: the examples came along`);
@@ -511,7 +511,7 @@ async function signInPage(browser: import("playwright").Browser, server: { url: 
 		if (
 			!(await p
 				.locator("aside section[aria-label='Persönlich']")
-				.getByRole("button", { name: "Weitere Typen", exact: true })
+				.getByRole("button", { name: "Typen", exact: true })
 				.waitFor({ timeout: 8000 })
 				.then(
 					() => true,
@@ -668,7 +668,7 @@ async function twoWorkspaces(browser: import("playwright").Browser, server: Serv
 		await dialog.getByRole("button", { name: "Workspace anlegen" }).click();
 		if (
 			!(await firma(p)
-				.getByRole("button", { name: "Weitere Typen", exact: true })
+				.getByRole("button", { name: "Typen", exact: true })
 				.waitFor({ timeout: 8000 })
 				.then(
 					() => true,

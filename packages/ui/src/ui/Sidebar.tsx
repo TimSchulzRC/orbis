@@ -14,7 +14,7 @@ import {
 	sidebarRoots,
 	treeGroupOf,
 	treeModeOf,
-	unpinnedTypeRows,
+	typeRows,
 } from "@orbis/core/placement";
 import { restoreDefaultTypes } from "@orbis/core/setup";
 import { keyAt, keyBetween, keysFor } from "@orbis/core/sortkey";
@@ -323,7 +323,6 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 	useLinkDrags(space.id, here, !touch);
 	const ix = repo.index();
 	const roots = sidebarRoots(ix);
-	const typesPinned = roots.some((r) => isTypeRow(r.id, ix));
 	// missing or deleted default types come back; the others stay as they are
 	const restoreTypes = () => {
 		const changed = restoreDefaultTypes(repo.writer, getLang(), repo.origin);
@@ -494,7 +493,7 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 			{open && ready && (
 				<div className={cn(!touch && "px-2")}>
 					<PinnedTree here={here} touch={touch} />
-					{/* a label over the types that are not pinned, starting where the pinned rows start: small
+					{/* a label over the types, starting where the pinned rows start: small
               capitals, no hover; its "…" makes a new type or brings the default ones back */}
 					{/* biome-ignore lint/a11y/noStaticElementInteractions: right-click opens the menu that the "…" button beside it opens too */}
 					<div
@@ -516,7 +515,7 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 								// as wide as the icons of the rows, so the names stand below each other
 								size={rowIconSize(touch)}
 							/>
-							{t(typesPinned ? "types.more" : "nav.types")}
+							{t("nav.types")}
 						</Button>
 						<MoreMenu
 							align="left"
@@ -836,7 +835,7 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 }
 
 /**
- * Puts the rows of "Types" (types and FILES that are not pinned) in this order: every row gets a fresh key, written
+ * Puts the rows of "Types" (types and FILES) in this order: every row gets a fresh key, written
  * only where it changed. The order of the types below each place in the tree follows.
  */
 function orderTypeRows(repo: ReturnType<typeof useRepo>, order: string[]) {
@@ -851,12 +850,12 @@ function orderTypeRows(repo: ReturnType<typeof useRepo>, order: string[]) {
 	});
 }
 
-/** The types of a workspace and the files, as far as they are not pinned, in an order of their own (synced); a new type comes last. New types are made from the "…" next to "Types". */
+/** Every type of a workspace and the files, pinned or not, in an order of their own (synced); a new type comes last. New types are made from the "…" next to "Types". */
 function TypeNav({ touch, here }: { touch?: boolean; here: boolean }) {
 	const { t } = useT();
 	const repo = useRepo();
 	const space = useSpaceId()!;
-	const ids = unpinnedTypeRows(repo.index());
+	const ids = typeRows(repo.index());
 	const live = useLiveOrder<HTMLElement>("data-type-row", 14);
 	useDragEnd(() => {
 		dragging = null;
@@ -868,12 +867,6 @@ function TypeNav({ touch, here }: { touch?: boolean; here: boolean }) {
 		e.preventDefault();
 		live.over(e.clientY, dragging!.id, ids);
 	};
-	if (!ids.length)
-		return (
-			<p className={cn("pl-6 text-muted-foreground", touch ? "py-2 text-[15px]" : "py-1 text-sm")}>
-				{t("types.allPinned")}
-			</p>
-		);
 	return (
 		<nav
 			aria-label={t("nav.types")}
@@ -908,7 +901,7 @@ function TypeNav({ touch, here }: { touch?: boolean; here: boolean }) {
 
 /**
  * A type or "Files", pinned (`from` null) or under "Types": looks like the other rows of the tree.
- * Dragged to reorder, and from "Types" up among the pinned to pin it. The pencil opens "Edit type" in
+ * Dragged to reorder, and from "Types" up among the pinned to pin it (it stays in "Types"). The pencil opens "Edit type" in
  * one click, "…" or a right click the menu. A type hidden in the tree says so with an icon. The link
  * covers the whole row (::after), only the buttons lie above it.
  */
