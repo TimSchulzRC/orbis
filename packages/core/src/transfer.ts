@@ -175,7 +175,7 @@ export function copyToWorkspace(
 				if (place.parent) addParent(doc, place.parent, undefined, now);
 				if (place.pinned) setMeta(doc, { pinned: place.pinned }, now);
 				// waiting in the inbox here, it waits there too, also with a type or set aside until tomorrow
-				if (!place.parent && !place.pinned && liesInInbox(r, { ix: src }))
+				if (!place.parent && !place.pinned && liesInInbox(r, src))
 					setMeta(doc, { inbox: r.inbox || r.created, later: r.later }, now);
 			} else {
 				for (const [p, link] of Object.entries(r.parents))

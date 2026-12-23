@@ -297,11 +297,6 @@ export function upgradeSetup(w: Writer) {
 		w.change(SETTINGS_ID, (doc) => setSettings(doc, { format: FORMAT }));
 }
 
-/** "Restore default" of the inbox. */
-export function resetInbox(w: Writer) {
-	w.change(SETTINGS_ID, (doc) => setSettings(doc, { inbox: null }));
-}
-
 /** Safe to run twice (fixed ids merge). */
 export function runSetup(w: Writer, lang: Lang, origin?: string) {
 	const fresh = !w.get(SYS.project);

@@ -8,7 +8,6 @@ import { textDiff, unifiedDiff } from "@orbis/core/diff";
 import { findDrawings } from "@orbis/core/drawing";
 import type { Index } from "@orbis/core/graph";
 import { type Lang, translate } from "@orbis/core/i18n";
-import { inboxWhere } from "@orbis/core/inbox";
 import {
 	DATE_HELP,
 	InputError,
@@ -445,7 +444,6 @@ export class Ops {
 						}
 					: {}),
 			types,
-			inbox: { query: printQuery({ where: inboxWhere(ix) }, this.store.lang(), ix) },
 			rules_for_agents: {
 				workspace: workspaceRules(ix)?.text,
 				owners: ruleOwners(ix).map((i) => ({
@@ -457,7 +455,7 @@ export class Ops {
 				note: "Binding. They apply to the owner and everything below it (all parents). Answers that touch items end with the ones that apply; get an owner for its full text.",
 			},
 			notes: [
-				"Items without a type, without a parent and not pinned land in the inbox (its query, see inbox.query, decides). Entries made in the inbox or sorted there stay in it with their type and place until the user marks them done; a done status or pinning takes them out too. A note done there without a type and a place stays out and is listed on the page Notes.",
+				"Items without a type, without a parent and not pinned land in the inbox, and so do files without a parent that no note uses. Entries made in the inbox or sorted there stay in it with their type and place until the user marks them done; a done status or pinning takes them out too. A note done there without a type and a place stays out and is listed on the page Notes.",
 				"Every type has its page: a list of its entries with views as tabs (see views; change them with update_type).",
 				"Belonging comes from children (part of); [[links]] are only mentions.",
 				"Pinned items form the top of the sidebar and count as a place.",
@@ -1396,8 +1394,6 @@ export class Ops {
 			if ("move" in w && w.id !== fresh) this.guardInbox(ix.get(w.id)!, "placing it");
 		for (const w of writes)
 			this.store.change(w.id, origin, (doc) => {
-				// placing never takes an entry out of the inbox, as in the app
-				if ("move" in w && w.move.home) keepInInbox(doc, ix.get(w.id), ix);
 				applyRelWrite(doc, w);
 				touch(doc);
 			});

@@ -28,7 +28,7 @@ import {
 	typeRows,
 } from "@orbis/core/placement";
 import { parseQuery, printQuery, runQuery } from "@orbis/core/query";
-import { resetInbox, restoreDefaultTypes, runSetup, SYS } from "@orbis/core/setup";
+import { restoreDefaultTypes, runSetup, SYS } from "@orbis/core/setup";
 import { keyAt, keyBetween, keysFor } from "@orbis/core/sortkey";
 import { dueBy, recentlyChanged, running } from "@orbis/core/today";
 import { initialProps, kindPatch, optionIds, statusProp } from "@orbis/core/traits";
@@ -264,44 +264,8 @@ describe("inbox and sidebar", () => {
 	});
 });
 
-describe("the inbox", () => {
-	test("follows its stored rule; changing it changes membership everywhere", () => {
-		const m = new MemRepo();
-		runSetup(m.writer, "de");
-		const lone = m.add({ title: "Task without project", type: SYS.task });
-		const idea = m.add({ title: "Idea" });
-		let ix = m.index();
-		expect(inbox(ix).map((i) => i.id)).toEqual([idea]);
-		// "| typ:Task ohne:eltern" – tasks without a project land in the inbox too
-		const { def } = parseQuery(
-			"ohne:typ ohne:eltern | datei ohne:eltern ohne:verwendung | typ:Task ohne:eltern",
-			ix,
-		);
-		m.change(SETTINGS_ID, (d) => setSettings(d, { inbox: def.where! }));
-		ix = m.index();
-		expect(isInInbox(ix.get(lone)!, ix)).toBe(true);
-		expect(runQuery(parseQuery("eingang", ix).def, { ix }).items.length).toBe(2);
-		resetInbox(m.writer);
-		ix = m.index();
-		expect(isInInbox(ix.get(lone)!, ix)).toBe(false);
-	});
-
-	test("a rule that names the inbox itself does not loop", () => {
-		const m = new MemRepo();
-		runSetup(m.writer, "en");
-		m.add({ title: "Book", tags: ["book"] });
-		m.change(SETTINGS_ID, (d) =>
-			setSettings(d, { inbox: { or: [{ tag: "book" }, { inbox: true }] } }),
-		);
-		const ix = m.index();
-		expect(runQuery(parseQuery("inbox", ix).def, { ix }).items.map((i) => i.title)).toEqual([
-			"Book",
-		]);
-	});
-});
-
 describe("set aside", () => {
-	test("pinned leaves the inbox, later until its time – whatever the rule says", () => {
+	test("pinned leaves the inbox, later until its time", () => {
 		const m = new MemRepo();
 		runSetup(m.writer, "de");
 		const pinned = m.add({ title: "Thought" });
@@ -310,8 +274,6 @@ describe("set aside", () => {
 		m.change(pinned, (d) => setMeta(d, { pinned: "a0" }));
 		m.change(later, (d) => setMeta(d, { later: Date.now() + 60_000 }));
 		m.change(back, (d) => setMeta(d, { later: Date.now() - 1 }));
-		// a rule that would take them all: set aside still wins
-		m.change(SETTINGS_ID, (d) => setSettings(d, { inbox: { or: [{ without: "type" }] } }));
 		const ix = m.index();
 		expect(
 			inbox(ix)
@@ -324,7 +286,7 @@ describe("set aside", () => {
 				.sort(),
 		).toEqual(["Back again"]);
 		expect(setAside(ix.get(later)!, Date.now() + 120_000)).toBe(false);
-		// the "later" list in the panel: what the rule takes and waits, not the pinned one
+		// the "later" list in the panel: what waits, not the pinned one
 		expect(laterItems(ix).map((i) => i.title)).toEqual(["Tomorrow"]);
 		// unpinned: back in the inbox
 		m.change(pinned, (d) => setMeta(d, { pinned: null }));

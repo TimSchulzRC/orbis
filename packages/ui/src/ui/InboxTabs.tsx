@@ -1,6 +1,6 @@
 // The inbox panel's own tabs beside "Inbox": each lists all its filter matches, whether it lies in
 // the inbox or not, one line per entry to tick off (setup brings "To-dos", all tasks). A tab is data
-// in the workspace's settings, like the inbox rule; the app gives no type a role here. Its filter,
+// in the workspace's settings; the app gives no type a role here. Its filter,
 // sorting, grouping, the properties a line shows and the statuses it folds are the user's to change.
 // Open entries come first; below, folded, the statuses it sets aside ("Paused") and the done ones.
 // A quick filter on top narrows by status or select options. A line opens in place with its
