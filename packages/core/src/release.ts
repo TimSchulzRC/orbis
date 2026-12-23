@@ -17,8 +17,20 @@ export function appStage(version: string): string {
 /** "Orbis (Alpha)" */
 export const appName = (version: string) => `Orbis (${appStage(version)})`;
 
+/** The release page of a version on GitHub; a dev build has none. */
+export const releasePage = (version: string): string | undefined =>
+	appStage(version) === "Dev"
+		? undefined
+		: `https://github.com/TimSchulzRC/orbis/releases/tag/v${version}`;
+
 /** What a release changes, by its notes on GitHub: one point per pull request. */
 export interface ReleaseChanges {
 	version: string;
 	items: string[];
+}
+
+/** What one or more releases change, newest first, and the release page of the newest. */
+export interface ReleaseNotes {
+	page?: string;
+	changes: ReleaseChanges[];
 }

@@ -11,7 +11,7 @@ import type {
 import { listExamples, removeExamples, restoreExamples } from "@orbis/core/examples";
 import { ENDONYMS, fmtBytes, fmtDate, fmtDateTime, LANGS, type T } from "@orbis/core/i18n";
 import { SETTINGS_ID, setSettings } from "@orbis/core/model";
-import { appName } from "@orbis/core/release";
+import { appName, releasePage } from "@orbis/core/release";
 import { resetInbox } from "@orbis/core/setup";
 import {
 	ArrowLeft,
@@ -110,6 +110,7 @@ import {
 	SectionAction,
 	Seg,
 } from "../ui/primitives";
+import { ReleaseNotesList } from "../ui/ReleaseNotesList";
 import { SettingRow, SettingsGroup } from "../ui/SettingRows";
 import { NewSpaceDialog, SpaceScope, useServers } from "../ui/Spaces";
 import {
@@ -129,6 +130,7 @@ import {
 	useSettingsOpen,
 } from "../ui/settings-open";
 import { setTreeLines, useTreeLines } from "../ui/tree-lines";
+import { useInstalledNotes } from "../update";
 import { ConnectServer, SignIn } from "./Account";
 import { DictationGroup, DictationHistoryGroup, DictionaryGroup } from "./DictationSettings";
 
@@ -1071,9 +1073,13 @@ function DeviceFilesMeter({
 	);
 }
 
-/** Which build the server runs, to tell the dev, nightly and stable instances apart. */
-function Version() {
+/**
+ * Which build the server runs, to tell the dev, nightly and stable instances apart. A click shows
+ * what it brought: in the desktop app here, in a browser on its release page.
+ */
+export function Version() {
 	const { t } = useT();
+	const notes = useInstalledNotes();
 	const [info, setInfo] = useState<{ version: string; commit: string }>();
 	useEffect(() => {
 		serverInfo().then(setInfo, () => {
@@ -1085,9 +1091,29 @@ function Version() {
 	const build = [info.version !== "dev" && info.version, info.commit && `(${info.commit})`]
 		.filter(Boolean)
 		.join(" ");
+	const text = t("settings.version", { name: appName(info.version), version: build }).trim();
+	const page = releasePage(info.version);
 	return (
 		<p className="text-center text-xs text-muted-foreground">
-			{t("settings.version", { name: appName(info.version), version: build }).trim()}
+			{notes?.changes.length ? (
+				<Popover
+					trigger={(p) => (
+						<Button className="hover:text-fg hover:underline" variant="plain" {...p}>
+							{text}
+						</Button>
+					)}
+				>
+					<div className="w-80 max-w-[calc(100vw-32px)] p-2 text-[13px]">
+						<ReleaseNotesList notes={notes} />
+					</div>
+				</Popover>
+			) : page ? (
+				<a className="hover:text-fg hover:underline" href={page} rel="noreferrer" target="_blank">
+					{text}
+				</a>
+			) : (
+				text
+			)}
 		</p>
 	);
 }

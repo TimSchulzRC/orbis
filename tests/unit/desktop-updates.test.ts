@@ -4,9 +4,11 @@ import {
 	changeItems,
 	changesSince,
 	compareVersions,
+	installedNotes,
 	isInstallerFor,
 	pickUpdate,
 	type Release,
+	versionsAfterStart,
 } from "../../apps/desktop/src/updates";
 
 test("versions in semver order, a release after its nightlies", () => {
@@ -125,4 +127,31 @@ test("an update shows the changes of every release it skips, newest first, each 
 	expect(changesSince(releases, "0.0.1", "0.0.2")).toEqual([
 		{ version: "0.0.2", items: ["stable"] },
 	]);
+});
+
+test("the installed version shows all since the version it replaced", () => {
+	const withNotes = (v: string, point: string): Release => ({
+		...release(v),
+		body: notes(`${point} by @me`),
+	});
+	const [a, b, c] = [1, 2, 3].map((n) => `0.0.2-nightly.2026110${n}.1`) as [string, string, string];
+	const releases = [withNotes(c, "third"), withNotes(b, "second"), withNotes(a, "first")];
+	const third = { version: c, items: ["third"] };
+	expect(installedNotes(releases, c, a)).toEqual({
+		page: `https://github.com/TimSchulzRC/orbis/releases/tag/v${c}`,
+		changes: [third, { version: b, items: ["second"] }],
+	});
+	// a new installation, a change of channel, a downgrade: only its own
+	expect(installedNotes(releases, c, undefined).changes).toEqual([third]);
+	expect(installedNotes(releases, c, "0.0.1").changes).toEqual([third]);
+	expect(installedNotes(releases, a, c).changes).toEqual([{ version: a, items: ["first"] }]);
+	expect(installedNotes([], c, a).changes).toEqual([]);
+});
+
+test("the version an update replaced stays known until the next update", () => {
+	const first = versionsAfterStart({}, "0.0.1");
+	expect(first).toEqual({ version: "0.0.1", previous: undefined });
+	const updated = versionsAfterStart(first, "0.0.2");
+	expect(updated).toEqual({ version: "0.0.2", previous: "0.0.1" });
+	expect(versionsAfterStart(updated, "0.0.2")).toEqual(updated);
 });
