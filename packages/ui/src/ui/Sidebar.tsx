@@ -156,6 +156,9 @@ const movable = (d: typeof dragging) => !!d && d.from !== "types" && !d.link;
 const rowIconSize = (touch?: boolean) => (touch ? 17 : 15);
 /** Where a tree row's icon starts: per level under the title of the row above (icon and gap). */
 const rowIndent = (depth: number, touch?: boolean) => 4 + depth * (rowIconSize(touch) + 4);
+/** The line above and below the scrolling list, always there: strongest in the middle, running out to the sides. */
+const EDGE_LINE =
+	"h-px bg-faint opacity-55 [mask-image:linear-gradient(90deg,transparent,#000,transparent)]";
 export function Sidebar({ onSearch }: { onSearch: () => void }) {
 	const { t, lang } = useT();
 	const route = useRoute();
@@ -213,7 +216,7 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
 				<SpaceSelector className="flex-1" onNew={() => setCreating(true)} />
 			</div>
 			{/* search and home stay at the top; only the workspaces below scroll */}
-			<nav aria-label={t("nav.main")} className="flex flex-col gap-px px-2 pb-1">
+			<nav aria-label={t("nav.main")} className="flex flex-col gap-px px-2">
 				<Button className={cn(navCls(false), "group/search")} onClick={onSearch} variant="plain">
 					<Search size={16} /> <span className="flex-1 text-left">{t("nav.search")}</span>
 					<span className="opacity-0 transition-opacity group-hover/search:opacity-100">
@@ -223,6 +226,7 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
 				<a className={navCls(route.path === "/")} href="#/">
 					<House size={16} /> {t("nav.home")}
 				</a>
+				<div className={cn(EDGE_LINE, "mt-1")} />
 			</nav>
 			{/* biome-ignore lint/a11y/noStaticElementInteractions: dropping a dragged workspace between the others; the workspace menu moves them by keyboard */}
 			<div
@@ -254,9 +258,10 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
 				))}
 				{creating && <NewSpaceDialog onClose={() => setCreating(false)} />}
 			</div>
+			{/* outside the list, so that its fade leaves the line alone */}
+			<div className={cn(EDGE_LINE, "mx-2")} />
 			{/* below, as icons: the settings and the pages about all workspaces seen (activity, trash) –
-          on those pages the way back instead; at the right how sync and version stand. No line above:
-          the list fades out where more of it lies below */}
+          on those pages the way back instead; at the right how sync and version stand */}
 			<div className="flex items-center gap-1 p-2">
 				{route.parts[0] === "activity" || route.parts[0] === "trash" ? (
 					<Button
