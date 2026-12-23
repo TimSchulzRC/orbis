@@ -1,8 +1,8 @@
 // The one menu of a type (or "Files"): behind the "…" and the right click on its row in the
-// sidebar, pinned or under "Types", and behind the "…" on its page.
+// sidebar, and behind the "…" on its page.
 
 import { SETTINGS_ID, setSchemaField, setSettings } from "@orbis/core/model";
-import { FILES, treeModeOf } from "@orbis/core/placement";
+import { FILES, isTypePinned, treeModeOf } from "@orbis/core/placement";
 import { EyeOff, Pencil, Pin, PinOff } from "lucide-react";
 import type { ComponentProps } from "react";
 import { useRepo, useSpaceId } from "../hooks";
@@ -20,8 +20,12 @@ export function TypeMenu({
 	const space = useSpaceId();
 	const ix = repo.index();
 	const files = id === FILES;
-	const pinned = !!(files ? ix.all.get(SETTINGS_ID)?.settings?.filesPinned : ix.get(id)?.pinned);
+	const pinned = isTypePinned(id, ix);
 	const hidden = treeModeOf(id, ix) === "hide";
+	const togglePinned = () =>
+		files
+			? repo.change(SETTINGS_ID, (d) => setSettings(d, { filesPinned: pinned ? null : true }))
+			: repo.pin(id, !pinned);
 	const toggleHidden = () =>
 		files
 			? repo.change(SETTINGS_ID, (d) => setSettings(d, { filesTree: hidden ? null : "hide" }))
@@ -34,7 +38,7 @@ export function TypeMenu({
 						icon={pinned ? <PinOff size={14} /> : <Pin size={14} />}
 						onClick={() => {
 							close();
-							repo.pin(id, !pinned);
+							togglePinned();
 						}}
 					>
 						{pinned ? t("item.unpin") : t("item.pin")}

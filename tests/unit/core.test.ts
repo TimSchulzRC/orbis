@@ -185,14 +185,7 @@ describe("inbox and sidebar", () => {
 			pinned: "X",
 		});
 		const ix = m.index();
-		// first the two types the setup pins, then the entries
-		expect(sidebarRoots(ix).map((i) => i.title)).toEqual([
-			"Projekt",
-			"Task",
-			"Work",
-			"Business",
-			"Tax return 2025",
-		]);
+		expect(sidebarRoots(ix).map((i) => i.title)).toEqual(["Work", "Business", "Tax return 2025"]);
 		expect(isInInbox(ix.get(business)!, ix)).toBe(false);
 		// all children, whatever the type; done ones not, except the open page; pinned items also below their parent
 		expect(
@@ -224,9 +217,9 @@ describe("inbox and sidebar", () => {
 			[SYS.task, "Ask,Test"],
 			["files", "Offer.pdf"],
 		]);
-		// "Files" can be pinned like a type
-		m.change(SETTINGS_ID, (d) => setSettings(d, { filesPinned: "A" }));
-		expect(sidebarRoots(m.index())[0]?.id).toBe("files");
+		// pinned ones first: the setup's projects and tasks, then also the files
+		m.change(SETTINGS_ID, (d) => setSettings(d, { filesPinned: true }));
+		expect(typeRows(m.index())).toEqual([SYS.project, SYS.task, "files", SYS.card]);
 		// dragged under "Types": files first, tasks before projects
 		m.change(SETTINGS_ID, (d) => setSettings(d, { filesPos: "A" }));
 		m.change(SYS.task, (d) => setSchemaField(d, "pos", "B"));

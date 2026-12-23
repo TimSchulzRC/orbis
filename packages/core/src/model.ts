@@ -243,7 +243,8 @@ export interface SettingsRecord {
 	captureTypes: string[]; // pinned types in the capture type picker
 	inbox?: Cond; // what lands in the inbox; unset: the default
 	filesPos?: string; // where "Files" stands among the types in the sidebar
-	filesPinned?: string; // "Files" pinned in the sidebar: its key among the pinned
+	filesPinned?: boolean; // "Files" shows while the types in the sidebar are folded
+	typesBelow?: boolean; // the types in the sidebar stand below the notes; unset: above
 	filesTree?: TreeMode; // files hidden in the sidebar tree; unset: shown
 	/** The inbox panel's own tabs beside "Inbox", each a view of its own filter: the settings doc's `tabs` (setTab). */
 	inboxTabs: ViewTab[];
@@ -500,7 +501,8 @@ export function readItem(id: string, doc: Y.Doc): Item | null {
 			captureTypes: s.captureTypes ?? [],
 			inbox: s.inbox ?? undefined,
 			filesPos: s.filesPos ?? undefined,
-			filesPinned: s.filesPinned ?? undefined,
+			filesPinned: s.filesPinned === true || undefined,
+			typesBelow: s.typesBelow === true || undefined,
 			filesTree: treeMode(s.filesTree),
 			inboxTabs: readTabs(doc),
 		};

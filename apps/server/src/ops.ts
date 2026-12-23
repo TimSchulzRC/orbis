@@ -75,7 +75,6 @@ import {
 	type RelError,
 	type RelWrite,
 	setPinned,
-	sidebarRoots,
 } from "@orbis/core/placement";
 import type { ActivityEvent, FieldChange } from "@orbis/core/protocol";
 import { fromB64 } from "@orbis/core/protocol";
@@ -1496,7 +1495,7 @@ export class Ops {
 		this.noSelfLink(body, id, title);
 		let later: { p: PropDef; ids: string[] }[] = [];
 		this.store.change(id, origin, (doc) => {
-			const pinned = input.pin ? nextPinKey(sidebarRoots(this.store.index())) : undefined;
+			const pinned = input.pin ? nextPinKey(this.store.live()) : undefined;
 			initItem(doc, {
 				title,
 				type: type?.id ?? null,
@@ -1676,8 +1675,7 @@ export class Ops {
 				if (!doc.getMap("parents").has(home)) addParent(doc, home);
 				setHome(doc, home);
 			}
-			if (input.pin === true && !item.pinned)
-				setPinned(doc, nextPinKey(sidebarRoots(this.store.index())));
+			if (input.pin === true && !item.pinned) setPinned(doc, nextPinKey(this.store.live()));
 			if (input.pin === false) setPinned(doc, null);
 			touch(doc);
 		});

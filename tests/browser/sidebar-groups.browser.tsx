@@ -22,8 +22,6 @@ afterEach(() => {
 
 async function setup() {
 	const repo = await workspace(false);
-	// the notes alone at the top
-	for (const type of [SYS.project, SYS.task]) repo.pin(type, false);
 	const work = repo.create({ title: "Work", pinned: "a" });
 	// filed in a muddle
 	repo.create({ kind: "file", title: "Offer.pdf", parents: [work] });
@@ -45,7 +43,12 @@ async function setup() {
 			.filter((a) => !a.closest("nav"))
 			.map((a) => a.textContent);
 	const typeRow = (name: string) =>
-		page.elementLocator(tree.getByRole("link", { name, exact: true }).element().parentElement!);
+		page.elementLocator(
+			page
+				.getByRole("navigation", { name: "Typen" })
+				.getByRole("link", { name, exact: true })
+				.element().parentElement!,
+		);
 	// "Types" stays as it was left in the test before
 	const openTypes = async () => {
 		if (!page.getByRole("navigation", { name: "Typen" }).query())

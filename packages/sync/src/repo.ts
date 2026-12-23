@@ -35,19 +35,11 @@ import {
 	setProp,
 	setRel,
 	setRules,
-	setSettings,
 	touch,
 	type Value,
 } from "@orbis/core/model";
 import { type Person, personOrigin } from "@orbis/core/origin";
-import {
-	applyRelWrite,
-	FILES,
-	keepInInbox,
-	planRelation,
-	setPinned,
-	sidebarRoots,
-} from "@orbis/core/placement";
+import { applyRelWrite, keepInInbox, planRelation, setPinned } from "@orbis/core/placement";
 import {
 	type ActivityEvent,
 	type ClientMsg,
@@ -894,7 +886,6 @@ export class Repo {
 	}
 	/** parent null: the position among pinned items (pinning one dragged there leaves the inbox). */
 	setSort(id: string, parent: string | null, sort: string) {
-		if (id === FILES) return this.pinFiles(sort);
 		this.change(id, (doc) => {
 			if (parent) setParentSort(doc, parent, sort);
 			else if (metaMap(doc).get("pinned")) setMeta(doc, { pinned: sort });
@@ -902,14 +893,9 @@ export class Repo {
 		});
 	}
 
-	/** Pins an entry, a type or FILES after everything pinned so far, out of the inbox. */
+	/** Pins after everything pinned so far, out of the inbox. */
 	pin(id: string, on: boolean) {
-		const key = on ? nextPinKey(sidebarRoots(this.index())) : null;
-		if (id === FILES) this.pinFiles(key);
-		else this.change(id, (doc) => setPinned(doc, key));
-	}
-	private pinFiles(key: string | null) {
-		this.change(SETTINGS_ID, (doc) => setSettings(doc, { filesPinned: key }));
+		this.change(id, (doc) => setPinned(doc, on ? nextPinKey(this.live()) : null));
 	}
 
 	/** Into the inbox now (kept there until checked off; also one back tomorrow), or out of it ("Done"). */

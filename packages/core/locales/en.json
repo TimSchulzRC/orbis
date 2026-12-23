@@ -1373,6 +1373,8 @@
 	"type.usedInRelations": "Relations: {list}",
 	"type.values": "Values",
 	"type.valuesKept": "Values are kept as free properties, relations become refs. The operation shows in Activity and can be undone.",
+	"types.above": "Show types above notes",
+	"types.below": "Show types below notes",
 	"types.create": "Create",
 	"types.new": "New type",
 	"untitled": "Untitled",

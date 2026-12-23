@@ -181,33 +181,11 @@ export function applyRelWrite(doc: Y.Doc, w: RelWrite) {
 	else setRel(doc, w.prop, w.target, w.on);
 }
 
-/** The files' row among the types in the sidebar, and their group in the tree. */
-export const FILES = "files";
-/** The group of the notes without a type in the tree. */
-export const NOTES = "notes";
-
-/** "Files" among the pinned: a row without an item of its own, so the app names it. */
-export interface FilesRow {
-	id: typeof FILES;
-	title: "";
-	pinned: string;
-}
-
-/** Is this row of the sidebar a type or "Files"? */
-export const isTypeRow = (id: string, ix: Index) => id === FILES || ix.types.has(id);
-
-/** The pinned: the types and "Files" first, then the entries, each in their order. */
-export function sidebarRoots(ix: Index): (Item | FilesRow)[] {
-	const files = ix.all.get(SETTINGS_ID)?.settings?.filesPinned;
-	return [
-		...ix.live.filter((i) => i.pinned),
-		...(files ? [{ id: FILES, title: "", pinned: files } satisfies FilesRow] : []),
-	].sort(
-		(a, b) =>
-			Number(isTypeRow(b.id, ix)) - Number(isTypeRow(a.id, ix)) ||
-			cmpKey(a.pinned!, b.pinned!) ||
-			a.title.localeCompare(b.title),
-	);
+/** The top of the tree: the pinned entries. A pinned type stands among the types (typeRows). */
+export function sidebarRoots(ix: Index): Item[] {
+	return ix.live
+		.filter((i) => i.pinned && i.type !== META_TYPE)
+		.sort((a, b) => cmpKey(a.pinned!, b.pinned!) || a.title.localeCompare(b.title));
 }
 
 /** "Below": what sits below an item. */
@@ -223,18 +201,33 @@ export function sidebarChildren(id: string, ix: Index, keep: string[] = []): Ite
 		.filter((c) => keep.includes(c.id) || !isDone(c, ix.schemaOf(c)));
 }
 
+/** The files' row among the types in the sidebar, and their group in the tree. */
+export const FILES = "files";
+/** The group of the notes without a type in the tree. */
+export const NOTES = "notes";
+
+/** Is a type (or FILES) pinned? Then it also shows while the types in the sidebar are folded. */
+export function isTypePinned(id: string, ix: Index): boolean {
+	return !!(id === FILES ? ix.all.get(SETTINGS_ID)?.settings?.filesPinned : ix.get(id)?.pinned);
+}
+
 /**
- * The rows of "Types" in the sidebar: the type ids and FILES, in the order dragged there (stored
- * on each type and in the settings); a row never placed comes last, types by age before the files.
+ * The rows of "Types" in the sidebar: the type ids and FILES, the pinned ones first, both parts in the
+ * order dragged there (stored on each type and in the settings); a row never placed comes last, types
+ * by age before the files.
  */
 export function typeRows(ix: Index): string[] {
 	const filesPos = ix.all.get(SETTINGS_ID)?.settings?.filesPos;
-	return [
+	const rows = [
 		...ix.typesInOrder().map((t) => ({ id: t.id, pos: t.schema.pos })),
 		{ id: FILES, pos: filesPos },
 	]
 		.sort((a, b) => cmpKey(a.pos ?? "~", b.pos ?? "~"))
 		.map((r) => r.id);
+	return [
+		...rows.filter((id) => isTypePinned(id, ix)),
+		...rows.filter((id) => !isTypePinned(id, ix)),
+	];
 }
 
 /** The group of an entry in the tree: a file is a file, whatever its type; a note its type or NOTES. */

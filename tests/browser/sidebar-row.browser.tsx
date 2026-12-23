@@ -162,19 +162,43 @@ test("the workspace's + and … go again after a click on its name, once the mou
 	await expect.poll(room).toBeGreaterThan(0);
 });
 
-test("a right click on a type pins it: it stands among the notes too and stays in Types", async () => {
+test("folded, Types shows the pinned types only; a right click on one pins it", async () => {
 	const { repo } = await setup();
 	const heading = page.getByRole("button", { name: "Typen", exact: true });
-	if (heading.element().getAttribute("aria-expanded") === "false") await heading.click();
-	const nav = page.getByRole("navigation", { name: "Typen" });
-	for (const name of [repo.index().typePlural(SYS.card), "Dateien"]) {
-		const links = page.getByRole("link", { name, exact: true });
-		expect(links.elements()).toHaveLength(1);
-		await links.click({ button: "right" });
+	const plural = (id: string) => repo.index().typePlural(id);
+	const rows = () =>
+		[...document.querySelectorAll("nav [data-type-row] a")].map((a) => a.textContent);
+	const pinned = [plural(SYS.project), plural(SYS.task)];
+	expect(rows()).toEqual(pinned);
+	await heading.click();
+	await expect.poll(() => rows().length).toBeGreaterThan(4);
+	for (const name of [plural(SYS.card), "Dateien"]) {
+		await page.getByRole("link", { name, exact: true }).click({ button: "right" });
 		const pin = page.getByRole("button", { name: "Anheften", exact: true });
 		await pin.click();
 		await expect.element(pin).not.toBeInTheDocument();
-		await expect.poll(() => links.elements().length).toBe(2);
-		expect(nav.getByRole("link", { name, exact: true }).elements()).toHaveLength(1);
+	}
+	await heading.click();
+	await expect.poll(rows).toEqual([...pinned, plural(SYS.card), "Dateien"]);
+});
+
+test("the workspace's … menu puts the types below the notes and back", async () => {
+	const { row } = await setup();
+	const above = () => {
+		const nav = page.getByRole("navigation", { name: "Typen" }).element();
+		return !!(nav.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING);
+	};
+	expect(above()).toBe(true);
+	for (const [entry, now] of [
+		["Typen unter den Notizen anzeigen", false],
+		["Typen über den Notizen anzeigen", true],
+	] as const) {
+		await openSpaceMenu();
+		await page.getByRole("button", { name: entry, exact: true }).click();
+		// its text changes while the menu fades out: gone only when neither is there
+		await expect
+			.element(page.getByRole("button", { name: /^Typen (unter|über) den Notizen/ }))
+			.not.toBeInTheDocument();
+		await expect.poll(above).toBe(now);
 	}
 });

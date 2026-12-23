@@ -3,6 +3,7 @@
 // Below a place a row lands where it is dropped, also among entries filed there without an order.
 // While a row is dragged the tree already shows it where it would land.
 
+import { SETTINGS_ID, setSettings } from "@orbis/core/model";
 import { sidebarChildren, sidebarRoots, typeRows } from "@orbis/core/placement";
 import { SYS } from "@orbis/core/setup";
 import { afterEach, expect, test } from "vitest";
@@ -21,8 +22,8 @@ afterEach(async () => {
 
 async function setup() {
 	const repo = await workspace(false);
-	// only the notes at the top, all types under "Types"
-	for (const type of [SYS.project, SYS.task]) repo.pin(type, false);
+	// the notes at the top: from the page the pointer comes to them straight from the side
+	repo.change(SETTINGS_ID, (d) => setSettings(d, { typesBelow: true }));
 	const a = repo.create({ title: "Alpha", pinned: "a" });
 	const b = repo.create({ title: "Beta", pinned: "b" });
 	const c = repo.create({ title: "Gamma", pinned: "c" });
@@ -207,49 +208,22 @@ test("the rows keep still under a resting pointer, whatever place it is over", a
 	await commands.mouse("up");
 });
 
-/** Unfolds "Types", unless the test before left it open. */
-const openTypes = async () => {
-	if (!page.getByRole("navigation", { name: "Typen" }).query())
-		await page.getByRole("button", { name: "Typen", exact: true }).click();
-};
-
-test("types and the files dragged up from Types are pinned above the notes, which keep below them", async () => {
-	const { repo, row, dropOn } = await setup();
-	await openTypes();
-	const inTypes = (id: string) =>
-		page.elementLocator(document.querySelector(`[data-type-row="${id}"] > *`)!);
-	const top = () => sidebarRoots(repo.index()).map((r) => r.title || r.id);
-	const task = repo.get(SYS.task)!.title;
-	await dropOn(inTypes(SYS.task), "Beta", 0.2);
-	await expect.poll(top).toEqual([task, "Alpha", "Beta", "Gamma"]);
-	await dropOn(inTypes("files"), "Gamma", 0.5);
-	await expect.poll(top).toEqual([task, "files", "Alpha", "Beta", "Gamma"]);
-	// among each other
-	const pinned = (id: string) =>
-		page.elementLocator(document.querySelector(`[data-tree-row=">${id}"] > *`)!);
-	await userEvent.dragAndDrop(pinned("files"), pinned(SYS.task), {
-		targetPosition: { x: 120, y: 4 },
-	});
-	await expect.poll(top).toEqual(["files", task, "Alpha", "Beta", "Gamma"]);
-	// a note dropped on a type goes first among the notes
-	await userEvent.dragAndDrop(row("Gamma"), pinned("files"), {
-		targetPosition: { x: 120, y: 4 },
-	});
-	await expect.poll(top).toEqual(["files", task, "Gamma", "Alpha", "Beta"]);
-});
-
-test("a type dragged in Types changes places at once", async () => {
+test("a pinned type dragged changes places with the pinned ones at once, and stays among them", async () => {
 	const { repo } = await setup();
-	await openTypes();
+	const heading = page.getByRole("button", { name: "Typen", exact: true });
 	const nav = () => [...document.querySelectorAll<HTMLElement>("[data-type-row]")];
 	const shown = () => nav().map((el) => el.dataset.typeRow!);
-	const [first, second, third] = shown();
+	await heading.click();
+	await expect.poll(shown).toEqual([SYS.project, SYS.task, SYS.card, "files"]);
 	const to = await pick(nav()[0]!);
-	await to(nav()[2]!, 0.6);
-	await expect.poll(() => shown().slice(0, 3)).toEqual([second, third, first]);
-	expect(typeRows(repo.index())[0]).toBe(first);
+	// down to the last row: only as far as the pinned ones reach
+	await to(nav()[3]!, 0.5);
+	const after = [SYS.task, SYS.project, SYS.card, "files"];
+	await expect.poll(shown).toEqual(after);
+	expect(typeRows(repo.index())[0]).toBe(SYS.project);
 	await commands.mouse("up");
-	await expect.poll(() => typeRows(repo.index()).slice(0, 3)).toEqual([second, third, first]);
+	await expect.poll(() => typeRows(repo.index())).toEqual(after);
+	await heading.click();
 });
 
 test("a row can go to the end of a list whose last entry is open", async () => {
