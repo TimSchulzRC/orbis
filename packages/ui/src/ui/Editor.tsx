@@ -338,10 +338,7 @@ export function acceptFileDrops(view: EditorView, area: HTMLElement) {
 	};
 }
 
-export function insertFilesAtCursor(view: EditorView, list: File[]) {
-	return insertFiles(view, list, view.state.selection.main.head, true);
-}
-onSlashFiles(insertFilesAtCursor);
+onSlashFiles((view, list) => insertFiles(view, list, view.state.selection.main.head, true));
 
 function endQuote(view: EditorView) {
 	const { state } = view;

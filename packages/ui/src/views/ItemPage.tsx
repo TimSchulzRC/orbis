@@ -19,7 +19,6 @@ import {
 	FilePlus,
 	FolderInput,
 	FolderMinus,
-	ImagePlus,
 	Pin,
 	PinOff,
 	Trash2,
@@ -27,14 +26,13 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAccounts } from "../accounts";
 import { createAndOpen, isBlank, rememberPlace } from "../actions";
-import { Input } from "../components/ui/input";
 import { Tip } from "../components/ui/tooltip";
 import { leavePage, setParams, showTitle, useDocumentTitle, useIndex, useRepo } from "../hooks";
 import { getLang, titleOf, tr, useT } from "../i18n";
 import { cn } from "../lib/utils";
 import type { repo } from "../repo";
 import { AgentRulesDialog } from "../ui/AgentRules";
-import { acceptFileDrops, insertFilesAtCursor } from "../ui/Editor";
+import { acceptFileDrops } from "../ui/Editor";
 import { INBOX_ICON, NOTE_ICON } from "../ui/icons";
 import { ItemIcon, TypeChip, TypeGlyph } from "../ui/item-look";
 import { NoteEditor } from "../ui/NoteEditor";
@@ -111,7 +109,6 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 	const [moving, setMoving] = useState(false);
 	const others = useAccounts().spaces.length > 1;
 	const [rulesOpen, setRulesOpen] = useState(false);
-	const fileInput = useRef<HTMLInputElement>(null);
 
 	// An item created with "New …" and left empty is discarded, not left as "Untitled".
 	useEffect(() => {
@@ -170,15 +167,6 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 									{t("place.removeFrom", { place: titleOf(ix.get(p) ?? { title: "" }, t) })}
 								</MenuItem>
 							))}
-						<MenuItem
-							icon={<ImagePlus size={14} />}
-							onClick={() => {
-								close();
-								fileInput.current?.click();
-							}}
-						>
-							{t("editor.addFile")}
-						</MenuItem>
 						<MenuItem
 							icon={item.pinned ? <PinOff size={14} /> : <Pin size={14} />}
 							onClick={() => {
@@ -321,14 +309,6 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 				isNew={isNew}
 				item={item}
 				onView={setView}
-			/>
-			<Input
-				className="hidden"
-				multiple
-				onChange={(e) => view && insertFilesAtCursor(view, [...(e.target.files ?? [])])}
-				ref={fileInput}
-				type="file"
-				variant="bare"
 			/>
 
 			{/* a line between the text one writes and what the page adds below it;
