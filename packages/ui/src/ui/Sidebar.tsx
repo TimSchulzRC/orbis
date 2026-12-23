@@ -16,7 +16,6 @@ import {
 	treeModeOf,
 	typeRows,
 } from "@orbis/core/placement";
-import { restoreDefaultTypes } from "@orbis/core/setup";
 import { keyAt, keyBetween, keysFor } from "@orbis/core/sortkey";
 import { filesBelow } from "@orbis/core/zip";
 import {
@@ -32,7 +31,6 @@ import {
 	Paperclip,
 	Pencil,
 	Plus,
-	RotateCcw,
 	Search,
 	Settings,
 	Trash2,
@@ -53,7 +51,7 @@ import {
 	useRoute,
 	useSpaceId,
 } from "../hooks";
-import { getLang, useT } from "../i18n";
+import { useT } from "../i18n";
 import { dropZone } from "../lib/drag";
 import { shortcut } from "../lib/platform";
 import { cn } from "../lib/utils";
@@ -323,11 +321,6 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 	useLinkDrags(space.id, here, !touch);
 	const ix = repo.index();
 	const roots = sidebarRoots(ix);
-	// missing or deleted default types come back; the others stay as they are
-	const restoreTypes = () => {
-		const changed = restoreDefaultTypes(repo.writer, getLang(), repo.origin);
-		notify(t("types.restored", { count: changed.length }));
-	};
 	const ready = !!repo.get(SETTINGS_ID);
 	const row = cn(
 		"flex items-center gap-2 rounded-lg pr-2",
@@ -494,7 +487,7 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 				<div className={cn(!touch && "px-2")}>
 					<PinnedTree here={here} touch={touch} />
 					{/* a label over the types, starting where the pinned rows start: small
-              capitals, no hover; its "…" makes a new type or brings the default ones back */}
+              capitals, no hover; its "…" makes a new type */}
 					{/* biome-ignore lint/a11y/noStaticElementInteractions: right-click opens the menu that the "…" button beside it opens too */}
 					<div
 						className="group/types mt-2 flex items-center pr-1"
@@ -530,26 +523,15 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 							size="xs"
 						>
 							{(close) => (
-								<>
-									<MenuItem
-										icon={<Plus size={14} />}
-										onClick={() => {
-											close();
-											openNewType(space.id);
-										}}
-									>
-										{t("types.new")}
-									</MenuItem>
-									<MenuItem
-										icon={<RotateCcw size={14} />}
-										onClick={() => {
-											close();
-											restoreTypes();
-										}}
-									>
-										{t("types.restore")}
-									</MenuItem>
-								</>
+								<MenuItem
+									icon={<Plus size={14} />}
+									onClick={() => {
+										close();
+										openNewType(space.id);
+									}}
+								>
+									{t("types.new")}
+								</MenuItem>
 							)}
 						</MoreMenu>
 					</div>

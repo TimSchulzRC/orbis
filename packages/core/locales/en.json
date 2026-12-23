@@ -1376,8 +1376,6 @@
 	"types.create": "Create",
 	"types.menu": "Actions for types",
 	"types.new": "New type",
-	"types.restore": "Restore default types",
-	"types.restored": "{count, plural, =0 {All default types are already there.} one {Restored # default type.} other {Restored # default types.}}",
 	"untitled": "Untitled",
 	"updates.all": "All {count}",
 	"updates.delete": "Delete update",

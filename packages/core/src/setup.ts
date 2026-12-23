@@ -1,5 +1,5 @@
 // Default types and settings. After setup the default types are ordinary data; their fixed ids
-// (sys:*) only serve "restore default types".
+// (sys:*) only make it safe to run the setup twice.
 import type * as Y from "yjs";
 import { type Lang, translate, words } from "./i18n";
 import {

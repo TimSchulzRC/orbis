@@ -1,7 +1,6 @@
 // A row of the sidebar tree opens its page wherever it is clicked (icon, empty space), except on
 // its buttons: fold (the icon of a row with entries below), "+" and "…".
 
-import { setMeta } from "@orbis/core/model";
 import { sidebarChildren } from "@orbis/core/placement";
 import { SYS } from "@orbis/core/setup";
 import { afterEach, expect, test } from "vitest";
@@ -129,15 +128,6 @@ test("the … next to Typen opens a new type for this workspace", async () => {
 	await page.getByRole("button", { name: "Neuer Typ", exact: true }).click();
 	expect(newTypeOpen()).toBe("w1");
 	closeNewType();
-});
-
-test("the … next to Typen brings back a deleted default type", async () => {
-	const { repo } = await setup();
-	repo.change(SYS.task, (d) => setMeta(d, { deleted: true }));
-	await expect.poll(() => repo.get(SYS.task)?.deleted).toBe(true);
-	await page.getByRole("button", { name: "Aktionen für Typen" }).click({ force: true });
-	await page.getByRole("button", { name: "Standardtypen wiederherstellen", exact: true }).click();
-	await expect.poll(() => repo.get(SYS.task)?.deleted).toBe(false);
 });
 
 test('a type\'s pencil in the sidebar opens "Typ bearbeiten" in one click, over the page that is open', async () => {
