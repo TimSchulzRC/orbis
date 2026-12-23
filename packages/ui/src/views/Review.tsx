@@ -28,7 +28,7 @@ import {
 } from "../ui/inbox";
 import { NoteCard } from "../ui/NoteCard";
 import { Button, Empty, IconButton, MenuItem, Popover } from "../ui/primitives";
-import { backNow, InboxHead, InboxList } from "../ui/Shelf";
+import { backNow, HEAD_LINE, InboxHead, InboxList, InboxSpaces } from "../ui/Shelf";
 import { SortChoices } from "../ui/SortChoices";
 import { moveTo, SpaceScope } from "../ui/Spaces";
 import { KEYS, readJSON, writeJSON } from "../ui/storage";
@@ -292,11 +292,19 @@ function Inbox({
 	const total = sorted.length + left.length;
 	const several = shown.length > 1;
 	const touchX = useRef<number | null>(null);
-	// on a desktop the head spans the whole panel, on a phone it tops the list
 	const list = (
 		<InboxList
 			current={desktop ? key : undefined}
-			head={desktop ? null : <InboxHead count={entries.length} />}
+			head={
+				<>
+					<InboxHead count={entries.length} />
+					{!desktop && (
+						<div className="shrink-0 px-5 pt-3 empty:hidden">
+							<InboxSpaces className="mb-1" />
+						</div>
+					)}
+				</>
+			}
 			later={waitingLater}
 			onClear={() => setSorted(hiddenSorted())}
 			onPick={choose}
@@ -371,12 +379,24 @@ function Inbox({
 		);
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
-			<InboxHead count={entries.length} onClose={dismissShelf} />
 			<div className="flex min-h-0 flex-1">
 				<div className="flex w-[280px] shrink-0 flex-col border-r border-line">{list}</div>
-				<div className="flex min-w-0 flex-1 flex-col p-6">
-					{head}
-					<div className="mt-5 flex min-h-0 flex-1 flex-col">{body}</div>
+				<div className="flex min-w-0 flex-1 flex-col">
+					<div className={cn(HEAD_LINE, "pl-6")}>
+						<InboxSpaces className="m-0 min-w-0 px-0" />
+						<IconButton
+							className="ml-auto shrink-0"
+							icon={X}
+							iconSize={16}
+							label={t("review.close")}
+							onClick={dismissShelf}
+							title={t("review.close")}
+						/>
+					</div>
+					<div className="flex min-h-0 flex-1 flex-col p-6">
+						{head}
+						<div className="mt-5 flex min-h-0 flex-1 flex-col">{body}</div>
+					</div>
 				</div>
 			</div>
 			{pick.node}

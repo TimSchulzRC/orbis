@@ -1,9 +1,9 @@
 // The inbox tray below every page; on a desktop it floats over the page, centred in the window, or
-// beside the middle where a wide sidebar or side panel would lie over it. The tray opens its panel, the list and an entry to sort; the button beside it (on a phone the "+") the
+// beside the middle where a wide sidebar or side panel would lie over it. The tray opens its panel, the list and an entry to sort; the button beside it (on a phone the pen) the
 // panel at a new note.
 
 import { inboxSince } from "@orbis/core/inbox";
-import { Check, ChevronDown, ChevronUp, Inbox, Plus } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Inbox, SquarePen } from "lucide-react";
 import { useRef } from "react";
 import { ButtonGroup } from "../components/ui/button-group";
 import { Backdrop } from "../components/ui/dialog";
@@ -129,7 +129,7 @@ export function Tray({ desktop }: { desktop: boolean }) {
 									variant="plain"
 								>
 									{t("tray.new")}
-									<Plus aria-hidden className="shrink-0 text-muted-foreground" size={16} />
+									<SquarePen aria-hidden className="shrink-0 text-muted-foreground" size={16} />
 								</Button>
 								{empty}
 							</ButtonGroup>
@@ -144,7 +144,7 @@ export function Tray({ desktop }: { desktop: boolean }) {
 								onClick={() => newNote()}
 								variant="plain"
 							>
-								<Plus size={20} />
+								<SquarePen size={20} />
 							</Button>
 						</div>
 					)}

@@ -1,4 +1,4 @@
-// A new note: the tray's "Neu" and the "+" in the inbox's head open the inbox panel at a new empty
+// A new note: the tray's "Neu" and the pen in the inbox's head open the inbox panel at a new empty
 // note, the caret in its title. Left empty, it goes when the panel closes or moves on to another entry.
 
 import type { Repo } from "@orbis/sync";
@@ -57,7 +57,7 @@ test("left empty, the note goes when the panel closes", async () => {
 	await expect.poll(() => repo.live().length).toBe(before);
 });
 
-test('the "+" in the inbox\'s head starts a new note; on to another entry, the empty one goes', async () => {
+test("the pen in the inbox's head starts a new note; on to another entry, the empty one goes", async () => {
 	const before = repo.live().length;
 	await page.getByRole("button", { name: /^Eingang: / }).click();
 	await panel().getByRole("button", { name: "Neue Notiz" }).click();
