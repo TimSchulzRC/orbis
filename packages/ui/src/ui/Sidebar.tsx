@@ -60,7 +60,7 @@ import { shortcut } from "../lib/platform";
 import { cn } from "../lib/utils";
 import { DeleteDialog, deleteOrAsk } from "../views/ItemPage";
 import { DownloadFilesItem } from "./DownloadFiles";
-import { NOTE_ICON } from "./icons";
+import { NOTE_ICON, spaceIcon } from "./icons";
 import { ItemIcon, TypeGlyph } from "./item-look";
 import { left, useLiveOrder, useSlide } from "./live-order";
 import { Button, IconButton, Kbd, MenuItem, MoreMenu, REVEAL, useContextMenu } from "./primitives";
@@ -325,6 +325,13 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 	const ix = repo.index();
 	const roots = sidebarRoots(ix);
 	const ready = !!repo.get(SETTINGS_ID);
+	const Icon = spaceIcon(repo.get(SETTINGS_ID)?.settings?.icon);
+	const chevron = (
+		<ChevronRight
+			className={cn("shrink-0 text-faint transition-transform", open && "rotate-90")}
+			size={13}
+		/>
+	);
 	const row = cn(
 		"flex items-center gap-2 rounded-lg pr-2",
 		touch ? "py-2 text-[15px]" : "py-1 text-sm",
@@ -370,17 +377,29 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 			>
 				<Button
 					aria-expanded={open}
-					className="-ml-1 flex min-w-0 flex-1 items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground hover:text-fg"
+					className="group/fold -ml-1 flex min-w-0 flex-1 items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground hover:text-fg"
 					onClick={() => setOpen(!open)}
 					variant="plain"
 				>
-					<ChevronRight
-						className={cn("shrink-0 text-faint transition-transform", open && "rotate-90")}
-						size={13}
-					/>
+					{/* with the mouse on the icon, or by keys, the chevron takes its place; a phone has it at the end */}
+					<span className="group/icon -m-1 grid shrink-0 place-items-center p-1" data-space-icon>
+						<Icon
+							className={cn(
+								"[grid-area:1/1]",
+								!touch && "group-hover/icon:invisible group-focus-visible/fold:invisible",
+							)}
+							size={14}
+						/>
+						{!touch && (
+							<span className="invisible [grid-area:1/1] group-hover/icon:visible group-focus-visible/fold:visible">
+								{chevron}
+							</span>
+						)}
+					</span>
 					<span className="min-w-0 truncate">{space.name}</span>
 					{/* the divider between the workspaces runs on from the name */}
 					<span className="ml-1 h-px min-w-4 flex-1 bg-line" data-space-divider />
+					{touch && chevron}
 				</Button>
 				{/* on hover, by keys (not after a click) or with the menu open the divider makes room for them;
 				    on a phone always there */}

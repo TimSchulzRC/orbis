@@ -100,5 +100,8 @@ export const FILE_ICONS: Record<string, LucideIcon> = {
 	document: File,
 	other: File,
 };
+export const DEFAULT_SPACE_ICON = "layers";
+/** A workspace's icon in the sidebar (`settings.icon`), or the default one. */
+export const spaceIcon = (name?: string): LucideIcon => ICON[name ?? DEFAULT_SPACE_ICON] ?? Layers;
 export const FILES_ICON = Paperclip;
 export const DRAWING_ICON = PenTool;

@@ -242,6 +242,7 @@ export const FORMAT = 5;
 export interface SettingsRecord {
 	setupLang?: string;
 	format?: number;
+	icon?: string; // the workspace's icon in the sidebar (ICONS); unset: the default one
 	captureTypes: string[]; // pinned types in the capture type picker
 	inbox?: Cond; // what lands in the inbox; unset: the default
 	filesPos?: string; // where "Files" stands among the types in the sidebar
@@ -506,6 +507,7 @@ export function readItem(id: string, doc: Y.Doc): Item | null {
 		item.settings = {
 			setupLang: s.setupLang,
 			format: typeof s.format === "number" ? s.format : undefined,
+			icon: typeof s.icon === "string" ? s.icon : undefined,
 			captureTypes: s.captureTypes ?? [],
 			inbox: s.inbox ?? undefined,
 			filesPos: s.filesPos ?? undefined,
