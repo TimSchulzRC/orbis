@@ -2,10 +2,10 @@ import type { Item } from "@orbis/core/model";
 import { snippet } from "@orbis/core/search";
 import { statusOf } from "@orbis/core/traits";
 import { ChevronRight, CornerDownLeft, Plus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { useAccounts } from "../accounts";
 import { createAndOpen } from "../actions";
-import { Backdrop, ModalSurface } from "../components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "../components/ui/dialog";
 import { Input } from "../components/ui/input";
 import { itemPath, openItem, spaceHref } from "../hooks";
 import { getLang, setLang, titleOf, useT } from "../i18n";
@@ -38,11 +38,52 @@ const keyOf = (it: Entry) => {
 	return `cmd:${it.label}`;
 };
 
-export function CommandPalette({
-	query: initial = "",
+/** Always rendered, so it can fade out: `query` is the text it opens with, null closes it. */
+export function CommandPalette({ query, onClose }: { query: string | null; onClose: () => void }) {
+	const { t } = useT();
+	const open = query !== null;
+	const input = useRef<HTMLInputElement>(null);
+	const previous = useRef<Element | null>(null);
+	return (
+		<Dialog
+			onOpenChange={(o) => {
+				if (!o) onClose();
+			}}
+			open={open}
+		>
+			<DialogContent
+				aria-describedby={undefined}
+				// at a fixed height from the top: centred, it would move as the list of hits grows and shrinks
+				className="top-[10vh] flex max-h-[70vh] translate-y-0 flex-col gap-0 overflow-hidden rounded-2xl border-line bg-surface p-0 shadow-2xl sm:max-w-xl"
+				onCloseAutoFocus={(e) => {
+					e.preventDefault();
+					// comes after the fade: what the chosen entry opened may have the focus by now
+					if (document.activeElement !== document.body) return;
+					const el = previous.current;
+					if (el instanceof HTMLElement && el.isConnected) el.focus({ preventScroll: true });
+				}}
+				onOpenAutoFocus={(e) => {
+					e.preventDefault();
+					previous.current = document.activeElement;
+					input.current?.focus();
+				}}
+			>
+				<DialogTitle className="sr-only">{t("palette.label")}</DialogTitle>
+				<PaletteBody initial={query ?? ""} input={input} onClose={onClose} open={open} />
+			</DialogContent>
+		</Dialog>
+	);
+}
+
+function PaletteBody({
+	initial,
+	input,
+	open,
 	onClose,
 }: {
-	query?: string;
+	initial: string;
+	input: RefObject<HTMLInputElement | null>;
+	open: boolean;
 	onClose: () => void;
 }) {
 	const { t, lang } = useT();
@@ -144,6 +185,7 @@ export function CommandPalette({
 	}, [sel]);
 
 	const run = (it: Entry) => {
+		if (!open) return; // a second Enter or click while it fades out
 		onClose();
 		if (it.kind === "item") openItem(it.id, { space: it.space });
 		else if (it.kind === "create")
@@ -153,128 +195,118 @@ export function CommandPalette({
 	};
 
 	return (
-		<ModalSurface onClose={onClose} title={t("palette.label")}>
-			<Backdrop
-				className="flex items-start justify-center p-3 pt-[10vh]"
-				onMouseDown={(e) => {
-					// only a press beside the panel closes it
-					if (e.target === e.currentTarget) onClose();
+		<>
+			<Input
+				className="border-b border-line bg-transparent px-4 py-3.5 text-base placeholder:text-muted-foreground"
+				onChange={(e) => {
+					setQ(e.target.value);
+					setSel(0);
 				}}
-			>
-				<div className="flex max-h-[70vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
-					<Input
-						autoFocus
-						className="border-b border-line bg-transparent px-4 py-3.5 text-base placeholder:text-muted-foreground"
-						onChange={(e) => {
-							setQ(e.target.value);
-							setSel(0);
-						}}
-						onKeyDown={(e) => {
-							if (e.key === "ArrowDown") {
-								e.preventDefault();
-								setSel((s) => Math.min(items.length - 1, s + 1));
-							} else if (e.key === "ArrowUp") {
-								e.preventDefault();
-								setSel((s) => Math.max(0, s - 1));
-							} else if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && q.trim()) {
-								e.preventDefault();
-								run({ kind: "create", type: null, title: q.trim() });
-							} else if (e.key === "Enter" && items[sel]) {
-								e.preventDefault();
-								run(items[sel]!);
-							}
-						}}
-						placeholder={t("palette.placeholder")}
-						value={q}
-						variant="bare"
-					/>
-					<div className="min-h-0 flex-1 overflow-y-auto p-1.5" ref={listRef}>
-						{items.map((it, i) => {
-							const active = i === sel;
-							const common = {
-								"data-i": i,
-								onMouseEnter: () => setSel(i),
-								onClick: () => run(it),
-								className: cn(
-									"flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm",
-									active && "bg-selected",
-								),
-							};
-							const key = keyOf(it);
-							if (it.kind === "item") {
-								const ix = repoOf(it.space).index();
-								const item = ix.get(it.id)!;
-								const status = statusOf(item, ix.schemaOf(item));
-								const home = ix.homePath(item.id);
-								return (
-									<Button key={key} variant="plain" {...common}>
-										<ItemIcon item={item} />
-										<span className="min-w-0 flex-1">
-											<span className="block truncate">{titleOf(item, t)}</span>
-											{home.length > 0 ? (
-												<span className="block truncate text-xs text-muted-foreground">
-													{shortPath(home)}
-												</span>
-											) : (
-												q.trim() &&
-												item.body && (
-													<span className="block truncate text-xs text-muted-foreground">
-														{snippet(item.body, q, 90)}
-													</span>
-												)
-											)}
+				onKeyDown={(e) => {
+					if (e.key === "ArrowDown") {
+						e.preventDefault();
+						setSel((s) => Math.min(items.length - 1, s + 1));
+					} else if (e.key === "ArrowUp") {
+						e.preventDefault();
+						setSel((s) => Math.max(0, s - 1));
+					} else if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && q.trim()) {
+						e.preventDefault();
+						run({ kind: "create", type: null, title: q.trim() });
+					} else if (e.key === "Enter" && items[sel]) {
+						e.preventDefault();
+						run(items[sel]!);
+					}
+				}}
+				placeholder={t("palette.placeholder")}
+				ref={input}
+				value={q}
+				variant="bare"
+			/>
+			<div className="min-h-0 flex-1 overflow-y-auto p-1.5" ref={listRef}>
+				{items.map((it, i) => {
+					const active = i === sel;
+					const common = {
+						"data-i": i,
+						onMouseEnter: () => setSel(i),
+						onClick: () => run(it),
+						className: cn(
+							"flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm",
+							active && "bg-selected",
+						),
+					};
+					const key = keyOf(it);
+					if (it.kind === "item") {
+						const ix = repoOf(it.space).index();
+						const item = ix.get(it.id)!;
+						const status = statusOf(item, ix.schemaOf(item));
+						const home = ix.homePath(item.id);
+						return (
+							<Button key={key} variant="plain" {...common}>
+								<ItemIcon item={item} />
+								<span className="min-w-0 flex-1">
+									<span className="block truncate">{titleOf(item, t)}</span>
+									{home.length > 0 ? (
+										<span className="block truncate text-xs text-muted-foreground">
+											{shortPath(home)}
 										</span>
-										<InTray item={item} ix={ix} />
-										{status && <StatusPill group={status.group} option={status.option} small />}
-										{several && (
-											<span className="max-w-28 shrink-0 truncate text-xs text-muted-foreground">
-												{nameOf(it.space)}
+									) : (
+										q.trim() &&
+										item.body && (
+											<span className="block truncate text-xs text-muted-foreground">
+												{snippet(item.body, q, 90)}
 											</span>
-										)}
-										{active && <CornerDownLeft className="text-muted-foreground" size={14} />}
-									</Button>
-								);
-							}
-							if (it.kind === "create")
-								return (
-									<Button key={key} variant="plain" {...common}>
-										<Plus className="text-muted-foreground" size={16} />
-										<span className="flex-1 truncate">
-											{it.type
-												? t("palette.newTyped", { name: ix.typeName(it.type) })
-												: t("palette.new")}{" "}
-											<span className="font-medium">{t("palette.quoted", { text: it.title })}</span>
-										</span>
-										{it.type && <TypeGlyph schema={ix.types.get(it.type)?.schema} size={14} />}
-										{several && (
-											<span className="max-w-28 shrink-0 truncate text-xs text-muted-foreground">
-												{nameOf(captureIn)}
-											</span>
-										)}
-									</Button>
-								);
-							if (it.kind === "cmd")
-								return (
-									<Button key={key} variant="plain" {...common}>
-										<ChevronRight className="text-muted-foreground" size={16} />
-										<span className="flex-1">{it.label}</span>
-									</Button>
-								);
-							return (
-								<Button key={key} variant="plain" {...common}>
-									<span className="w-4" />
-									<span className="flex-1 text-muted-foreground">
-										{t("palette.goTo", { label: it.label })}
+										)
+									)}
+								</span>
+								<InTray item={item} ix={ix} />
+								{status && <StatusPill group={status.group} option={status.option} small />}
+								{several && (
+									<span className="max-w-28 shrink-0 truncate text-xs text-muted-foreground">
+										{nameOf(it.space)}
 									</span>
-								</Button>
-							);
-						})}
-					</div>
-					<div className="flex gap-3 border-t border-line px-4 py-2 text-[11px] text-muted-foreground">
-						<span>{t("palette.keys", { mod: modName(lang) })}</span>
-					</div>
-				</div>
-			</Backdrop>
-		</ModalSurface>
+								)}
+								{active && <CornerDownLeft className="text-muted-foreground" size={14} />}
+							</Button>
+						);
+					}
+					if (it.kind === "create")
+						return (
+							<Button key={key} variant="plain" {...common}>
+								<Plus className="text-muted-foreground" size={16} />
+								<span className="flex-1 truncate">
+									{it.type
+										? t("palette.newTyped", { name: ix.typeName(it.type) })
+										: t("palette.new")}{" "}
+									<span className="font-medium">{t("palette.quoted", { text: it.title })}</span>
+								</span>
+								{it.type && <TypeGlyph schema={ix.types.get(it.type)?.schema} size={14} />}
+								{several && (
+									<span className="max-w-28 shrink-0 truncate text-xs text-muted-foreground">
+										{nameOf(captureIn)}
+									</span>
+								)}
+							</Button>
+						);
+					if (it.kind === "cmd")
+						return (
+							<Button key={key} variant="plain" {...common}>
+								<ChevronRight className="text-muted-foreground" size={16} />
+								<span className="flex-1">{it.label}</span>
+							</Button>
+						);
+					return (
+						<Button key={key} variant="plain" {...common}>
+							<span className="w-4" />
+							<span className="flex-1 text-muted-foreground">
+								{t("palette.goTo", { label: it.label })}
+							</span>
+						</Button>
+					);
+				})}
+			</div>
+			<div className="flex gap-3 border-t border-line px-4 py-2 text-[11px] text-muted-foreground">
+				<span>{t("palette.keys", { mod: modName(lang) })}</span>
+			</div>
+		</>
 	);
 }
