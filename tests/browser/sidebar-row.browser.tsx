@@ -192,4 +192,14 @@ test("a pinned type is a tile above the notes and stays in Types; a right click 
 	await expect.element(list.getByRole("link", { name: "Dateien" })).toBeVisible();
 	await choose(page.getByRole("link", { name: "Dateien" }).first(), "Lösen");
 	await expect.poll(tiles).toEqual(pinned);
+	// all at once, from the menu of "Types"
+	const all = list.getByRole("link").elements().length;
+	const menu = page.getByRole("button", { name: "Aktionen für Typen" });
+	await menu.click({ force: true });
+	await page.getByRole("button", { name: "Alle anheften", exact: true }).click();
+	await expect.poll(() => tiles().length).toBe(all);
+	await expect.element(page.getByRole("button", { name: /^Alle / })).not.toBeInTheDocument();
+	await menu.click({ force: true });
+	await page.getByRole("button", { name: "Alle lösen", exact: true }).click();
+	await expect.poll(() => tiles().length).toBe(0);
 });

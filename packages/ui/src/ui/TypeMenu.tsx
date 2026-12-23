@@ -10,6 +10,13 @@ import { useT } from "../i18n";
 import { MenuItem, MoreMenu } from "./primitives";
 import { editType } from "./type-edit";
 
+/** Pins or unpins a type or FILES: a tile at the top of the sidebar. */
+export function pinType(repo: ReturnType<typeof useRepo>, id: string, on: boolean) {
+	if (id === FILES)
+		repo.change(SETTINGS_ID, (d) => setSettings(d, { filesPinned: on ? true : null }));
+	else repo.pin(id, on);
+}
+
 /** `id`: a type's id or FILES. Takes MoreMenu's props; `menu` opens it on a right click too. */
 export function TypeMenu({
 	id,
@@ -22,10 +29,6 @@ export function TypeMenu({
 	const files = id === FILES;
 	const pinned = isTypePinned(id, ix);
 	const hidden = treeModeOf(id, ix) === "hide";
-	const togglePinned = () =>
-		files
-			? repo.change(SETTINGS_ID, (d) => setSettings(d, { filesPinned: pinned ? null : true }))
-			: repo.pin(id, !pinned);
 	const toggleHidden = () =>
 		files
 			? repo.change(SETTINGS_ID, (d) => setSettings(d, { filesTree: hidden ? null : "hide" }))
@@ -38,7 +41,7 @@ export function TypeMenu({
 						icon={pinned ? <PinOff size={14} /> : <Pin size={14} />}
 						onClick={() => {
 							close();
-							togglePinned();
+							pinType(repo, id, !pinned);
 						}}
 					>
 						{pinned ? t("item.unpin") : t("item.pin")}

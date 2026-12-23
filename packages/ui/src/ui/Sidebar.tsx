@@ -30,6 +30,8 @@ import {
 	Link2,
 	Paperclip,
 	Pencil,
+	Pin,
+	PinOff,
 	Plus,
 	Search,
 	Settings,
@@ -65,7 +67,7 @@ import { moveTo, NewSpaceDialog, SpaceScope, SpaceSelector } from "./Spaces";
 import { StatusButton } from "./StatusButton";
 import { openSettings, openSpaceSettings } from "./settings-open";
 import { KEYS } from "./storage";
-import { TypeMenu } from "./TypeMenu";
+import { pinType, TypeMenu } from "./TypeMenu";
 import { notify } from "./toasts";
 import { useTreeLines } from "./tree-lines";
 import { editType, openNewType } from "./type-edit";
@@ -835,12 +837,17 @@ function TypeNav({ touch, here }: { touch?: boolean; here: boolean }) {
 	const space = useSpaceId()!;
 	const ix = repo.index();
 	const [open, setOpen] = useLocalStorage<boolean>(KEYS.sidebarTypes(space), false);
+	const menu = useContextMenu();
 	const ids = typeRows(ix);
 	const live = useLiveOrder<HTMLElement>("data-type-row", 14);
 	useDragEnd(() => {
 		dragging = null;
 		live.reset();
 	});
+	const pinned = ids.filter((id) => isTypePinned(id, ix));
+	const pinAll = (on: boolean) => {
+		for (const id of ids) if (isTypePinned(id, ix) !== on) pinType(repo, id, on);
+	};
 	const ours = () => dragging?.from === "types" && dragging.space === space;
 	const over = (e: React.DragEvent) => {
 		if (!ours()) return;
@@ -850,7 +857,11 @@ function TypeNav({ touch, here }: { touch?: boolean; here: boolean }) {
 	return (
 		<div>
 			{/* small capitals, no hover, starting where the rows start */}
-			<div className="group/types flex items-center pr-1">
+			{/* biome-ignore lint/a11y/noStaticElementInteractions: right-click opens the menu that the "…" button beside it opens too */}
+			<div
+				className="group/types flex items-center pr-1"
+				onContextMenu={touch ? undefined : menu.onContextMenu}
+			>
 				<Button
 					aria-expanded={open}
 					className={cn(
@@ -879,6 +890,45 @@ function TypeNav({ touch, here }: { touch?: boolean; here: boolean }) {
 					onClick={() => openNewType(space)}
 					size="xs"
 				/>
+				<MoreMenu
+					align="left"
+					className={
+						touch
+							? "p-1.5"
+							: "opacity-0 focus:opacity-100 group-hover/types:opacity-100 pointer-coarse:opacity-100"
+					}
+					iconSize={14}
+					label={t("types.menu")}
+					menu={touch ? undefined : menu}
+					size="xs"
+				>
+					{(close) => (
+						<>
+							{pinned.length < ids.length && (
+								<MenuItem
+									icon={<Pin size={14} />}
+									onClick={() => {
+										close();
+										pinAll(true);
+									}}
+								>
+									{t("types.pinAll")}
+								</MenuItem>
+							)}
+							{pinned.length > 0 && (
+								<MenuItem
+									icon={<PinOff size={14} />}
+									onClick={() => {
+										close();
+										pinAll(false);
+									}}
+								>
+									{t("types.unpinAll")}
+								</MenuItem>
+							)}
+						</>
+					)}
+				</MoreMenu>
 			</div>
 			{open && (
 				<nav
