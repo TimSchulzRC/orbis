@@ -30,7 +30,7 @@ function Tools({ start }: { start?: Cond }) {
 	return (
 		<>
 			<FilterMenu base={{ type: SYS.task }} fields={fields} onChange={setCond} where={cond} />
-			<ViewSettings fields={fields} onLook={(p) => setTab({ ...tab, ...p })} tab={tab} />
+			<ViewSettings fields={fields} lines onLook={(p) => setTab({ ...tab, ...p })} tab={tab} />
 		</>
 	);
 }
@@ -118,7 +118,7 @@ test("a relation offers the pages the entries name, with a search", async () => 
 	await expect.element(line(`Projekt ${name}`)).toBeVisible();
 });
 
-test("the view's menu leads to grouping and sorting", async () => {
+test("the menu of an inbox tab leads to grouping and sorting", async () => {
 	await setup();
 	await button(/Gruppieren/).click();
 	await button("Priorität").click();
@@ -163,4 +163,8 @@ test("a click on a column's head sorts by it: ascending, descending, not at all"
 	expect(titles()).not.toEqual(up);
 	await head("Titel").getByRole("button").click();
 	expect(sort() ?? []).toEqual([]);
+	// sorting has its own button here, so the view's menu leaves it out
+	await button("Ansicht einrichten").click();
+	await expect.element(button(/^Gruppieren/)).toBeVisible();
+	expect(button(/^Sortieren/).elements()).toHaveLength(1);
 });

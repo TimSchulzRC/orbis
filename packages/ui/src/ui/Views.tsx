@@ -410,7 +410,7 @@ export function ViewSettings({
 	onLook: (patch: Partial<ViewTab>) => void;
 	kinds?: ViewKind[];
 	part?: "sort" | "group" | "more";
-	/** A list whose lines show chosen properties too (the inbox's tabs). */
+	/** A list whose lines show chosen properties too, without a sort button beside this menu (the inbox's tabs). */
 	lines?: boolean;
 }) {
 	const { t } = useT();
@@ -713,7 +713,7 @@ export function ViewSettings({
 					value={t("view.shownCount", { count: shown.length })}
 				/>
 			)}
-			{tab.kind !== "triage" && (
+			{lines && (
 				<MenuRow
 					icon={ArrowUpDown}
 					label={t("view.sort")}
