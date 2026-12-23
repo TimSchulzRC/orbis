@@ -1439,9 +1439,3 @@ html.drawing-open #root aside {
 		0 24px,
 		calc(100% - 24px) 100%;
 }
-/* where a browser cannot fade by scrolling, the line between the list and what is below stays */
-@supports not (animation-timeline: scroll()) {
-	.scroll-fade {
-		border-bottom: 1px solid var(--color-line);
-	}
-}
