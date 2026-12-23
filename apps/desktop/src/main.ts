@@ -111,7 +111,9 @@ function savePrefs(patch: typeof prefs) {
 	prefs = { ...prefs, ...patch };
 	writeFileSync(prefsFile, JSON.stringify(prefs));
 }
-if (version !== "dev" && prefs.version !== version) savePrefs(versionsAfterStart(prefs, version));
+// not a second start, which quits right away: an older copy would count as the version replaced
+if (version !== "dev" && prefs.version !== version && app.hasSingleInstanceLock())
+	savePrefs(versionsAfterStart(prefs, version));
 
 /** The app's language as the page last said (orbis:language); the system's until then. */
 let uiLang: Lang = LANGS.find((l) => l === prefs.lang) ?? lang();
