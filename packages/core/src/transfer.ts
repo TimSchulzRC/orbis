@@ -33,6 +33,7 @@ import {
 	type TypeSchema,
 	titleKey,
 } from "./model";
+import { liesInInbox } from "./query";
 import type { Writer } from "./setup";
 import { statusProp } from "./traits";
 import { onlyBelow } from "./trash";
@@ -173,6 +174,9 @@ export function copyToWorkspace(
 			if (r.id === root) {
 				if (place.parent) addParent(doc, place.parent, undefined, now);
 				if (place.pinned) setMeta(doc, { pinned: place.pinned }, now);
+				// waiting in the inbox here, it waits there too, also with a type or set aside until tomorrow
+				if (!place.parent && !place.pinned && liesInInbox(r, { ix: src }))
+					setMeta(doc, { inbox: r.inbox || r.created, later: r.later }, now);
 			} else {
 				for (const [p, link] of Object.entries(r.parents))
 					if (ids.has(p)) addParent(doc, ids.get(p)!, link.sort, link.at);

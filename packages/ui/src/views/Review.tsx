@@ -240,6 +240,11 @@ function Inbox({
 		setChosen(k);
 		if (!desktop) openShelf(k);
 	};
+	// moved to another workspace it has a new key: it keeps its position and stays open
+	const moved = (from: string, to: string) => {
+		order.current = order.current.filter((k) => k !== to).map((k) => (k === from ? to : k));
+		openShelf(to);
+	};
 	const step = (direction: 1 | -1) => {
 		const index = key ? left.indexOf(key) : -1;
 		const next = left[index + direction];
@@ -371,6 +376,7 @@ function Inbox({
 				entry={entry}
 				fresh={entry.key === drafting}
 				key={entry.key}
+				onMoved={(to) => moved(entry.key, to)}
 				scroller={card}
 				space={several ? spaceById(entry.space)?.name : undefined}
 			/>
@@ -527,17 +533,19 @@ function Steps({ total, done }: { total: number; done: number }) {
 
 /**
  * The entry's card, as tall as the panel leaves, the same for every entry, so the choices below never
- * move. `fresh`: the new note, the caret in its title, its workspace to choose.
+ * move. `fresh`: the new note, the caret in its title. `space`: its workspace, if there are several.
  */
 function Entry({
 	entry,
 	fresh,
 	space,
+	onMoved,
 	scroller,
 }: {
 	entry: InboxEntry;
 	fresh: boolean;
 	space?: string;
+	onMoved: (key: string) => void;
 	scroller: React.RefObject<HTMLDivElement | null>;
 }) {
 	const item = useRepo().get(entry.item.id) ?? entry.item;
@@ -547,25 +555,37 @@ function Entry({
 			className="flex-1"
 			item={item}
 			live={fresh}
-			meta={space && (fresh ? <SpaceChoice entry={entry} name={space} /> : <span>{space}</span>)}
+			meta={space && <SpaceChoice entry={entry} fresh={fresh} name={space} onMoved={onMoved} />}
 			scroller={scroller}
 		/>
 	);
 }
 
-/** Which workspace the new note goes to. Already written in, it moves there. */
-function SpaceChoice({ entry, name }: { entry: InboxEntry; name: string }) {
+/** The entry's workspace; another one chosen, it moves there. New notes then go where the `fresh` one went. */
+function SpaceChoice({
+	entry,
+	fresh,
+	name,
+	onMoved,
+}: {
+	entry: InboxEntry;
+	fresh: boolean;
+	name: string;
+	onMoved: (key: string) => void;
+}) {
 	const { t } = useT();
 	const { shown } = useAccounts();
 	const choose = async (to: string) => {
 		if (to === entry.space) return;
-		writeJSON(KEYS.captureSpace, to);
-		const from = replica(entry.space).repo;
-		const item = from.get(entry.item.id);
-		if (!item || isBlank(item, from.index())) return newNote(to);
+		if (fresh) {
+			writeJSON(KEYS.captureSpace, to);
+			const from = replica(entry.space).repo;
+			const item = from.get(entry.item.id);
+			if (!item || isBlank(item, from.index())) return newNote(to);
+		}
 		(document.activeElement as HTMLElement | null)?.blur();
-		const moved = await moveTo(item.id, entry.space, to);
-		if (moved) openShelf(entryKey(to, moved));
+		const moved = await moveTo(entry.item.id, entry.space, to);
+		if (moved) onMoved(entryKey(to, moved));
 	};
 	return (
 		<Popover
