@@ -7,7 +7,7 @@ import {
 	setDrawingState,
 	writeElements,
 } from "@orbis/core/drawing";
-import { initItem, newId } from "@orbis/core/model";
+import { initItem, newId, setMeta } from "@orbis/core/model";
 import { runSetup, SYS } from "@orbis/core/setup";
 import { copyToWorkspace, movedItems, planMove } from "@orbis/core/transfer";
 import { MemRepo } from "../support/helpers";
@@ -214,4 +214,19 @@ test("a note's drawings move with it, images included", () => {
 	expect(scene.files.img?.hash).toBe("h1");
 	expect(scene.state).toEqual({ viewBackgroundColor: "#fafafa" });
 	expect(moved.hashes).toEqual(["h1"]);
+});
+
+test("what waits in the inbox waits there after a move too, with a type or set aside; the rest does not", () => {
+	const a = workspace();
+	const b = workspace();
+	const move = (id: string) => {
+		const place = { w: b.writer, ix: b.index() };
+		const moved = copyToWorkspace(a.index(), id, place, {}, "web:test");
+		return b.get(moved.ids.get(id)!)!;
+	};
+	const later = Date.now() + 86_400_000;
+	const waiting = a.add({ title: "Offer", type: SYS.task, inbox: 5 });
+	a.change(waiting, (d) => setMeta(d, { later }));
+	expect(move(waiting)).toMatchObject({ inbox: 5, later });
+	expect(move(a.add({ title: "Sorted", type: SYS.task })).inbox).toBeUndefined();
 });
