@@ -482,7 +482,7 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 			)}
 			{open && ready && (
 				<div className={cn("flex flex-col gap-2.5", !touch && "px-2")}>
-					<TypeTiles here={here} touch={touch} />
+					<TypeTiles divided={roots.length > 0} here={here} touch={touch} />
 					<PinnedTree here={here} touch={touch} />
 					<TypeNav here={here} touch={touch} />
 				</div>
@@ -759,21 +759,27 @@ function useTypeOpen(id: string, here: boolean) {
 const typeHref = (space: string, id: string) =>
 	spaceHref(space, id === FILES ? "/files" : itemPath(id));
 
-/** The pinned types (and "Files") as tiles above the notes, in the order of "Types". */
-function TypeTiles({ touch, here }: { touch?: boolean; here: boolean }) {
+/** The pinned types (and "Files") as tiles above the notes, in the order of "Types"; `divided`: with a line below. */
+function TypeTiles({ touch, here, divided }: { touch?: boolean; here: boolean; divided: boolean }) {
 	const { t } = useT();
 	const ix = useRepo().index();
 	const ids = typeRows(ix).filter((id) => isTypePinned(id, ix));
 	if (!ids.length) return null;
 	return (
-		<nav
-			aria-label={t("types.pinned")}
-			className="grid grid-cols-[repeat(auto-fit,minmax(3rem,1fr))] gap-1.5 pt-1"
-		>
-			{ids.map((id) => (
-				<TypeTile here={here} id={id} key={id} touch={touch} />
-			))}
-		</nav>
+		<>
+			<nav
+				aria-label={t("types.pinned")}
+				className="grid grid-cols-[repeat(auto-fit,minmax(3rem,1fr))] gap-1.5 pt-1"
+			>
+				{ids.map((id) => (
+					<TypeTile here={here} id={id} key={id} touch={touch} />
+				))}
+			</nav>
+			{/* dashed and fading out from the middle, unlike the line beside the workspace's name */}
+			{divided && (
+				<div className="h-px bg-[repeating-linear-gradient(90deg,var(--faint)_0_4px,transparent_4px_8px)] opacity-55 [mask-image:linear-gradient(90deg,transparent,#000,transparent)]" />
+			)}
+		</>
 	);
 }
 
