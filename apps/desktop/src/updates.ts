@@ -5,7 +5,7 @@
 import { type ReleaseChanges, type ReleaseNotes, releasePage } from "@orbis/core/release";
 import { channelOf } from "../../server/src/icons";
 
-export const RELEASES = "https://api.github.com/repos/TimSchulzRC/orbis/releases?per_page=50";
+export const RELEASES = "https://api.github.com/repos/TimSchulzRC/orbis/releases?per_page=100";
 
 /** What the GitHub API says about a release (only what is used here). */
 export interface Release {
