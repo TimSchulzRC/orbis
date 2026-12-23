@@ -1,22 +1,20 @@
 // A type is a note with a schema; changing it is editing, not programming.
 
 import type { Item } from "@orbis/core/model";
-import { Pencil, Pin } from "lucide-react";
 import { useEffect } from "react";
-import { useDocumentTitle, useIndex, useRepo, useSpaceId } from "../hooks";
+import { useDocumentTitle, useIndex, useRepo } from "../hooks";
 import { useT } from "../i18n";
 import { TypeGlyph } from "../ui/item-look";
-import { MenuItem, MoreMenu, PagePlaceholder } from "../ui/primitives";
+import { PagePlaceholder } from "../ui/primitives";
 import { SpaceScope } from "../ui/Spaces";
-import { closeTypeEditor, editType, useTypeEditing } from "../ui/type-edit";
+import { TypeMenu } from "../ui/TypeMenu";
+import { closeTypeEditor, useTypeEditing } from "../ui/type-edit";
 import { TypeList } from "./Lists";
 import { TypeEditor } from "./TypeEditor";
 
 export function TypePage({ item }: { item: Item }) {
-	const repo = useRepo();
 	const { t } = useT();
 	const ix = useIndex();
-	const space = useSpaceId();
 	const plural = ix.typePlural(item.id);
 	useDocumentTitle(plural);
 	if (item.deleted)
@@ -31,30 +29,7 @@ export function TypePage({ item }: { item: Item }) {
 						{ix.itemsOfType(item.id).length}
 					</span>
 				</div>
-				<MoreMenu>
-					{(close) => (
-						<>
-							<MenuItem
-								icon={<Pencil size={14} />}
-								onClick={() => {
-									close();
-									editType(item.id, space);
-								}}
-							>
-								{t("type.edit")}
-							</MenuItem>
-							<MenuItem
-								icon={<Pin size={14} />}
-								onClick={() => {
-									close();
-									repo.pin(item.id, !item.pinned);
-								}}
-							>
-								{item.pinned ? t("item.unpin") : t("item.pin")}
-							</MenuItem>
-						</>
-					)}
-				</MoreMenu>
+				<TypeMenu id={item.id} />
 			</div>
 			<TypeList type={item} />
 		</div>

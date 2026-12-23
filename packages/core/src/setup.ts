@@ -296,11 +296,14 @@ export function resetInbox(w: Writer) {
 export function runSetup(w: Writer, lang: Lang, origin?: string) {
 	const fresh = !w.get(SYS.project);
 	restoreDefaultTypes(w, lang, origin);
-	// order under "Types" and in the phone's bar
+	// order under "Types"; projects and tasks are pinned: at the top, and in the phone's bar
 	if (fresh) {
 		const order = [SYS.project, SYS.task, SYS.card];
 		const pos = keysFor(order.length);
 		for (const [i, id] of order.entries()) w.change(id, (d) => setSchemaField(d, "pos", pos[i]!));
+		const pins = keysFor(2);
+		w.change(SYS.project, (d) => setMeta(d, { pinned: pins[0]! }));
+		w.change(SYS.task, (d) => setMeta(d, { pinned: pins[1]! }));
 	}
 	if (!w.get(SETTINGS_ID))
 		w.change(SETTINGS_ID, (doc) => {

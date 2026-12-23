@@ -22,6 +22,8 @@ afterEach(() => {
 
 async function setup() {
 	const repo = await workspace(false);
+	// the notes alone at the top
+	for (const type of [SYS.project, SYS.task]) repo.pin(type, false);
 	const work = repo.create({ title: "Work", pinned: "a" });
 	// filed in a muddle
 	repo.create({ kind: "file", title: "Offer.pdf", parents: [work] });
@@ -42,17 +44,13 @@ async function setup() {
 		[...tree.element().querySelectorAll("a")]
 			.filter((a) => !a.closest("nav"))
 			.map((a) => a.textContent);
+	// pinned or under "Types"
 	const typeRow = (name: string) =>
-		page.elementLocator(
-			page
-				.getByRole("navigation", { name: "Typen" })
-				.getByRole("link", { name, exact: true })
-				.element().parentElement!,
-		);
+		page.elementLocator(tree.getByRole("link", { name, exact: true }).element().parentElement!);
 	// "Types" stays as it was left in the test before
 	const openTypes = async () => {
 		if (!page.getByRole("navigation", { name: "Typen" }).query())
-			await page.getByRole("button", { name: "Typen", exact: true }).click();
+			await page.getByRole("button", { name: /^(Weitere )?Typen$/ }).click();
 	};
 	/** Clicks an entry of a menu opened by `opener`, and waits for the menu to go. */
 	const choose = async (opener: ReturnType<typeof page.getByRole>, entry: string) => {

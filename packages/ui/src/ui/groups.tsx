@@ -1,5 +1,5 @@
 import type { T } from "@orbis/core/i18n";
-import { type Item, type StatusGroup, titleKey, type ViewTab } from "@orbis/core/model";
+import { type Item, META_TYPE, type StatusGroup, titleKey, type ViewTab } from "@orbis/core/model";
 import {
 	type EvalCtx,
 	FIELDS,
@@ -51,7 +51,10 @@ export function AreaChip({ id }: { id: string }) {
 	const ix = useIndex();
 	const item = ix.get(id);
 	if (!item) return null;
-	const pinned = ix.live.filter((i) => i.pinned).sort((a, b) => cmpKey(a.pinned!, b.pinned!));
+	// a pinned type is no area: pinning one leaves the colours as they are
+	const pinned = ix.live
+		.filter((i) => i.pinned && i.type !== META_TYPE)
+		.sort((a, b) => cmpKey(a.pinned!, b.pinned!));
 	const position = Math.max(
 		0,
 		pinned.findIndex((p) => p.id === id),

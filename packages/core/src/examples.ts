@@ -223,7 +223,8 @@ export function writeExamples(
 		ex("article.plural"),
 	);
 
-	const [k0, k1, k2, k3, k4] = keysFor(5);
+	// after the two types the setup pins
+	const [k0, k1, k2, k3, k4] = keysFor(7).slice(2);
 	const relaunchTitle = ex("relaunch.title");
 	const weekTitle = ex("week.title");
 	const customerTitle = "Studio Nordlicht";

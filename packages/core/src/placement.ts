@@ -181,10 +181,25 @@ export function applyRelWrite(doc: Y.Doc, w: RelWrite) {
 	else setRel(doc, w.prop, w.target, w.on);
 }
 
-export function sidebarRoots(ix: Index): Item[] {
-	return ix.live
-		.filter((i) => i.pinned)
-		.sort((a, b) => cmpKey(a.pinned!, b.pinned!) || a.title.localeCompare(b.title));
+/** The files' row among the types in the sidebar, and their group in the tree. */
+export const FILES = "files";
+/** The group of the notes without a type in the tree. */
+export const NOTES = "notes";
+
+/** "Files" among the pinned: a row without an item of its own, so the app names it. */
+export interface FilesRow {
+	id: typeof FILES;
+	title: "";
+	pinned: string;
+}
+
+/** The pinned, in their order: entries, types and "Files". */
+export function sidebarRoots(ix: Index): (Item | FilesRow)[] {
+	const files = ix.all.get(SETTINGS_ID)?.settings?.filesPinned;
+	return [
+		...ix.live.filter((i) => i.pinned),
+		...(files ? [{ id: FILES, title: "", pinned: files } satisfies FilesRow] : []),
+	].sort((a, b) => cmpKey(a.pinned!, b.pinned!) || a.title.localeCompare(b.title));
 }
 
 /** "Below": what sits below an item. */
@@ -200,23 +215,25 @@ export function sidebarChildren(id: string, ix: Index, keep: string[] = []): Ite
 		.filter((c) => keep.includes(c.id) || !isDone(c, ix.schemaOf(c)));
 }
 
-/** The files' row among the types in the sidebar, and their group in the tree. */
-export const FILES = "files";
-/** The group of the notes without a type in the tree. */
-export const NOTES = "notes";
-
 /**
- * The rows of "Types" in the sidebar: the type ids and FILES, in the order dragged there (stored
- * on each type and in the settings); a row never placed comes last, types by age before the files.
+ * The type ids and FILES in the order of the sidebar: the pinned ones as they stand among the
+ * pinned, then the rows of "Types" as dragged there (stored on each type and in the settings); a row
+ * never placed comes last, types by age before the files.
  */
 export function typeRows(ix: Index): string[] {
-	const filesPos = ix.all.get(SETTINGS_ID)?.settings?.filesPos;
+	const s = ix.all.get(SETTINGS_ID)?.settings;
 	return [
-		...ix.typesInOrder().map((t) => ({ id: t.id, pos: t.schema.pos })),
-		{ id: FILES, pos: filesPos },
+		...ix.typesInOrder().map((t) => ({ id: t.id, pinned: t.pinned, pos: t.schema.pos })),
+		{ id: FILES, pinned: s?.filesPinned, pos: s?.filesPos },
 	]
-		.sort((a, b) => cmpKey(a.pos ?? "~", b.pos ?? "~"))
+		.sort((a, b) => cmpKey(a.pinned ?? "~", b.pinned ?? "~") || cmpKey(a.pos ?? "~", b.pos ?? "~"))
 		.map((r) => r.id);
+}
+
+/** The rows of "Types" in the sidebar: those of typeRows that are not pinned. */
+export function unpinnedTypeRows(ix: Index): string[] {
+	const pinned = new Set<string>(sidebarRoots(ix).map((r) => r.id));
+	return typeRows(ix).filter((id) => !pinned.has(id));
 }
 
 /** The group of an entry in the tree: a file is a file, whatever its type; a note its type or NOTES. */

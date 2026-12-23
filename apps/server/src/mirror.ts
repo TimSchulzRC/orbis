@@ -89,8 +89,8 @@ export class Mirror {
 		const folderOf = (i: Item): string => {
 			const path = ix.homePath(i.id).map((id) => safe(ix.get(id)!.title));
 			if (path.length) return path.join("/");
+			if (i.type === META_TYPE) return `_${translate(lang, "nav.types")}`; // pinned or not
 			if (i.pinned) return "."; // pinned items without a parent sit at the top of the mirror
-			if (i.type === META_TYPE) return `_${translate(lang, "nav.types")}`;
 			if (isInInbox(i, ix)) return translate(lang, "nav.inbox");
 			const tn = ix.typeName(i.type);
 			if (tn) return safe(tn);

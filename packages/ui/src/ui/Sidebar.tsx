@@ -5,14 +5,8 @@
 // another workspace's block, an item moves there. Dragging a workspace's name moves its block among
 // the others, also at once; the order is the account's, on every device.
 
-import {
-	type Item,
-	META_TYPE,
-	SETTINGS_ID,
-	setSchemaField,
-	setSettings,
-	type TreeMode,
-} from "@orbis/core/model";
+import type { Index } from "@orbis/core/graph";
+import { type Item, META_TYPE, SETTINGS_ID, setSchemaField, setSettings } from "@orbis/core/model";
 import {
 	FILES,
 	NOTES,
@@ -20,7 +14,7 @@ import {
 	sidebarRoots,
 	treeGroupOf,
 	treeModeOf,
-	typeRows,
+	unpinnedTypeRows,
 } from "@orbis/core/placement";
 import { restoreDefaultTypes } from "@orbis/core/setup";
 import { keyAt, keyBetween, keysFor } from "@orbis/core/sortkey";
@@ -36,6 +30,7 @@ import {
 	House,
 	Link2,
 	Paperclip,
+	Pencil,
 	Plus,
 	RotateCcw,
 	Search,
@@ -72,14 +67,15 @@ import { moveTo, NewSpaceDialog, SpaceScope, SpaceSelector } from "./Spaces";
 import { StatusButton } from "./StatusButton";
 import { openSettings, openSpaceSettings } from "./settings-open";
 import { KEYS } from "./storage";
+import { TypeMenu } from "./TypeMenu";
 import { notify } from "./toasts";
 import { useTreeLines } from "./tree-lines";
 import { editType, openNewType } from "./type-edit";
 
 /**
- * What is being dragged in the sidebar: an item (from below `from`, null: pinned; `type`: a pinned
- * type page, which only changes its place among the pinned) or a row of "Types", and from which
- * workspace. `link`: an item dragged in from the page; it keeps the places it has and gets one more.
+ * What is being dragged in the sidebar: an item (from below `from`, null: pinned) and from which
+ * workspace. `type`: a type or "Files", pinned or a row of "Types" (`from` "types"), which only has a
+ * place among the pinned. `link`: an item dragged in from the page; it keeps the places it has and gets one more.
  */
 let dragging: {
 	id: string;
@@ -155,8 +151,8 @@ let draggingSpace: string | null = null;
 /** Width of the sidebar in px: by default, and how narrow dragging its edge can make it. */
 export const SIDEBAR_WIDTH = { initial: 256, min: 200 };
 
-/** Can it go into another workspace? Items can (a move), type pages and rows of "Types" not. */
-const movable = (d: typeof dragging) => !!d && d.from !== "types" && !d.type && !d.link;
+/** Can it go into another workspace? Items can (a move), types and "Files" not. */
+const movable = (d: typeof dragging) => !!d && !d.type && !d.link;
 /** Icons of tree rows: larger in the phone menu. */
 const rowIconSize = (touch?: boolean) => (touch ? 17 : 15);
 /** Where a tree row's icon starts: per level under the title of the row above (icon and gap). */
@@ -320,16 +316,14 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 	const { active, shown } = useAccounts();
 	const here = active?.id === space.id;
 	const [open, setOpen] = useLocalStorage<boolean>(KEYS.sidebarSpace(space.id), true);
-	const [typesOpen, setTypesOpen] = useLocalStorage<boolean>(
-		KEYS.sidebarTypes(space.id),
-		shown.length === 1,
-	);
+	const [typesOpen, setTypesOpen] = useLocalStorage<boolean>(KEYS.sidebarTypes(space.id), false);
 	const [over, setOver] = useState(false);
 	const menu = useContextMenu();
 	const typesMenu = useContextMenu();
 	useLinkDrags(space.id, here, !touch);
 	const ix = repo.index();
 	const roots = sidebarRoots(ix);
+	const typesPinned = roots.some((r) => isTypeRow(r.id, ix));
 	// missing or deleted default types come back; the others stay as they are
 	const restoreTypes = () => {
 		const changed = restoreDefaultTypes(repo.writer, getLang(), repo.origin);
@@ -500,8 +494,8 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 			{open && ready && (
 				<div className={cn(!touch && "px-2")}>
 					<PinnedTree here={here} touch={touch} />
-					{/* a label over the types, not a row like the pinned: small capitals, no hover; its "…"
-              makes a new type or brings the default ones back */}
+					{/* a label over the types that are not pinned, starting where the pinned rows start: small
+              capitals, no hover; its "…" makes a new type or brings the default ones back */}
 					{/* biome-ignore lint/a11y/noStaticElementInteractions: right-click opens the menu that the "…" button beside it opens too */}
 					<div
 						className="group/types mt-2 flex items-center pr-1"
@@ -511,7 +505,7 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 							aria-expanded={typesOpen}
 							className={cn(
 								// in small capitals like the headings of the types in the tree
-								"flex min-w-0 flex-1 items-center gap-1 pl-2.5 font-semibold uppercase tracking-[0.06em] text-muted-foreground hover:text-fg",
+								"flex min-w-0 flex-1 items-center gap-1 pl-1 font-semibold uppercase tracking-[0.06em] text-muted-foreground hover:text-fg",
 								touch ? "py-1.5 text-[11px]" : "py-1 text-[10px]",
 							)}
 							onClick={() => setTypesOpen(!typesOpen)}
@@ -519,9 +513,10 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 						>
 							<ChevronRight
 								className={cn("shrink-0 text-faint transition-transform", typesOpen && "rotate-90")}
-								size={12}
+								// as wide as the icons of the rows, so the names stand below each other
+								size={rowIconSize(touch)}
 							/>
-							{t("nav.types")}
+							{t(typesPinned ? "types.more" : "nav.types")}
 						</Button>
 						<MoreMenu
 							align="left"
@@ -565,6 +560,11 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 		</section>
 	);
 }
+
+/** A row at the top of the tree: a pinned entry, a type or "Files". */
+type TopRow = ReturnType<typeof sidebarRoots>[number];
+/** Is this row a type or "Files"? */
+const isTypeRow = (id: string, ix: Index) => id === FILES || ix.types.has(id);
 
 /** A drag as the tree shows it, before anything is dropped. */
 interface TreeDrag {
@@ -617,7 +617,7 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 	// done entries stay out of the tree – except the open page and the way to it
 	const keep = activeId ? [...ix.homePath(activeId), activeId] : [];
 	/** The entries of one list of the tree: the pinned, or those of one group below `parent`. */
-	const listOf = (parent: string | null, group: string) =>
+	const listOf = (parent: string | null, group: string): TopRow[] =>
 		parent === null
 			? roots
 			: (sidebarGroups(parent, ix, keep).find((g) => g.key === group)?.items ?? []);
@@ -639,6 +639,7 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 		pointer.current = "";
 		const d = dragging;
 		show(
+			// a row of "Types" keeps its place there
 			d && !d.link && d.space === space && d.from !== "types"
 				? { id: d.id, from: d.from, slot: null, inside: null }
 				: null,
@@ -680,16 +681,16 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 		const [above, id] = hit.key.split(">") as [string, string];
 		const parent = above || null;
 		const item = ix.get(id);
-		if (!item || id === d.id) return stay;
-		const isType = item.type === META_TYPE;
+		const isType = isTypeRow(id, ix);
+		if ((!item && !isType) || id === d.id) return stay;
 		// from another workspace only into this item (a move), never into a type page; a type
 		// page only changes its place among the pinned
 		if (other ? !movable(d) || isType : d.type && parent !== null) return stay;
 		// below a parent the entries stand by group: one of another group only goes inside
 		const dragged = ix.get(d.id);
-		const group = treeGroupOf(item, ix);
+		const group = item ? treeGroupOf(item, ix) : FILES;
 		const only = other || (parent !== null && !!dragged && treeGroupOf(dragged, ix) !== group);
-		if (only && !other && (d.type || isType || item.kind !== "note")) return stay;
+		if (only && !other && item?.kind !== "note") return stay;
 		let zone = dropZone(hit.y, hit.height);
 		if (hit.gap) {
 			// the room below an open row's entries: after that row
@@ -710,7 +711,7 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 	};
 	const over = (e: React.DragEvent) => {
 		const d = dragging;
-		if (!d || d.from === "types") return;
+		if (!d) return;
 		// the browser repeats this while the pointer rests: only its own way moves anything
 		const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
 		const at = `${e.clientX} ${y} ${e.altKey}`;
@@ -733,16 +734,17 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 	const dropAt = (d: NonNullable<typeof dragging>, slot: NonNullable<TreeDrag["slot"]>) => {
 		const { parent, before, copy } = slot;
 		const item = ix.get(d.id);
-		if (!item) return;
-		const siblings = listOf(parent, treeGroupOf(item, ix));
+		if (!item && d.id !== FILES) return;
+		const siblings: TopRow[] = listOf(parent, item ? treeGroupOf(item, ix) : FILES);
 		const rest = siblings.filter((s) => s.id !== d.id);
 		const found = rest.findIndex((s) => s.id === before);
 		const at = found < 0 ? rest.length : found;
 		// a link dragged in does not say where it came from: is the item below this parent already?
-		const there = d.link && parent ? !!item.parents[parent] : d.from === parent;
+		const there = d.link && parent ? !!item?.parents[parent] : d.from === parent;
 		// let go where it was
 		if (there && siblings[at]?.id === d.id) return;
-		const sortOf = (x: Item) => (parent ? (x.parents[parent]?.sort ?? "") : (x.pinned ?? ""));
+		const sortOf = (x: TopRow) =>
+			parent ? ("parents" in x ? (x.parents[parent]?.sort ?? "") : "") : (x.pinned ?? "");
 		// where two have the same key, all get fresh ones
 		const { key: sort, all } = keyAt(rest.map(sortOf), at);
 		if (parent) {
@@ -753,7 +755,7 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 				return;
 			// from the top: no longer pinned
 			if (d.from === null && !copy) repo.pin(d.id, false);
-		} else if (d.from && !copy) repo.removeParent(d.id, d.from);
+		} else if (d.from && !d.type && !copy) repo.removeParent(d.id, d.from);
 		// also where it had a place here already: adding it again keeps that place's key
 		repo.setSort(d.id, parent, sort);
 		all?.forEach((k, i) => {
@@ -763,18 +765,29 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 	};
 
 	/** One list as the drag shows it: with the dragged entry at its slot. */
-	const arranged = (items: Item[], parent: string | null, group?: string): Item[] => {
+	const arranged = (items: Item[], parent: string, group: string): Item[] => {
 		const item = drag?.slot?.parent === parent && ix.get(drag.id);
-		if (!item || item.deleted || (parent && treeGroupOf(item, ix) !== group)) return items;
-		const rest = items.filter((i) => i.id !== item.id);
-		const at = rest.findIndex((i) => i.id === drag.slot!.before);
-		rest.splice(at < 0 ? rest.length : at, 0, item);
+		if (!item || item.deleted || treeGroupOf(item, ix) !== group) return items;
+		return atSlot(items, item);
+	};
+	const atSlot = <T extends TopRow>(items: T[], row: T): T[] => {
+		const rest = items.filter((i) => i.id !== row.id);
+		const at = rest.findIndex((i) => i.id === drag!.slot!.before);
+		rest.splice(at < 0 ? rest.length : at, 0, row);
 		return rest;
+	};
+	/** The dragged row while its slot is at the top; "Files" from "Types" has no pin yet. */
+	const onTop = (): TopRow | undefined => {
+		if (drag?.slot?.parent !== null) return;
+		if (drag.id === FILES) return { id: FILES, title: "", pinned: "" };
+		const item = ix.get(drag.id);
+		return item?.deleted ? undefined : item;
 	};
 	// the place it leaves for another list: hidden, not gone, since it carries the drag
 	const leaving =
 		drag?.slot && !drag.slot.copy && drag.slot.parent !== drag.from ? drag.from : undefined;
-	const list = arranged(roots, null);
+	const top = onTop();
+	const list = top ? atSlot(roots, top) : roots;
 	const tree = { isOpen, toggle, activeId, keep, touch, drag, arranged, leaving };
 	return (
 		// biome-ignore lint/a11y/noStaticElementInteractions: drop target for dragging pages in the tree; pinning works from each page's menu
@@ -792,7 +805,7 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 				over(e);
 				const d = dragging;
 				const at = now.current;
-				if (!d || d.from === "types") return;
+				if (!d) return;
 				e.preventDefault();
 				dragging = null;
 				back();
@@ -803,15 +816,27 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 			}}
 			ref={area}
 		>
-			{list.map((root) => (
-				<TreeNode depth={0} item={root} key={root.id} parent={null} {...tree} />
-			))}
+			{list.map((root) =>
+				!("kind" in root) || root.type === META_TYPE ? (
+					<div data-tree-row={`>${root.id}`} key={root.id}>
+						<TypeRow
+							dragged={drag?.id === root.id && (!!drag.slot || !drag.link)}
+							from={null}
+							here={here}
+							id={root.id}
+							touch={touch}
+						/>
+					</div>
+				) : (
+					<TreeNode depth={0} item={root} key={root.id} parent={null} {...tree} />
+				),
+			)}
 		</div>
 	);
 }
 
 /**
- * Puts the rows of "Types" (types and FILES) in this order: every row gets a fresh key, written
+ * Puts the rows of "Types" (types and FILES that are not pinned) in this order: every row gets a fresh key, written
  * only where it changed. The order of the types below each place in the tree follows.
  */
 function orderTypeRows(repo: ReturnType<typeof useRepo>, order: string[]) {
@@ -826,54 +851,33 @@ function orderTypeRows(repo: ReturnType<typeof useRepo>, order: string[]) {
 	});
 }
 
-/** The page of every type of a workspace and the files, in an order of their own (synced); a new type comes last. New types are made from the "…" next to "Types". */
+/** The types of a workspace and the files, as far as they are not pinned, in an order of their own (synced); a new type comes last. New types are made from the "…" next to "Types". */
 function TypeNav({ touch, here }: { touch?: boolean; here: boolean }) {
 	const { t } = useT();
 	const repo = useRepo();
 	const space = useSpaceId()!;
-	const ix = repo.index();
-	const route = useRoute();
-	const ids = typeRows(ix);
+	const ids = unpinnedTypeRows(repo.index());
 	const live = useLiveOrder<HTMLElement>("data-type-row", 14);
 	useDragEnd(() => {
 		dragging = null;
 		live.reset();
 	});
-	const rows = (live.order ?? ids).map((id) => {
-		const schema = ix.get(id)?.schema;
-		return id === FILES
-			? {
-					id,
-					label: t("nav.files"),
-					href: spaceHref(space, "/files"),
-					icon: <Paperclip className="shrink-0" size={rowIconSize(touch)} />,
-				}
-			: {
-					id,
-					label: ix.typePlural(id),
-					href: spaceHref(space, itemPath(id)),
-					icon: <TypeGlyph schema={schema} size={rowIconSize(touch)} />,
-				};
-	});
-	const setMode = (id: string, mode: TreeMode | undefined) =>
-		id === FILES
-			? repo.change(SETTINGS_ID, (d) => setSettings(d, { filesTree: mode ?? null }))
-			: repo.change(id, (d) => setSchemaField(d, "tree", mode ?? ""));
-	const active = (id: string) =>
-		here &&
-		(id === FILES
-			? route.path.startsWith("/files")
-			: route.parts[0] === "i" && route.parts[1] === id);
 	const ours = () => dragging?.from === "types" && dragging.space === space;
 	const over = (e: React.DragEvent) => {
 		if (!ours()) return;
 		e.preventDefault();
 		live.over(e.clientY, dragging!.id, ids);
 	};
+	if (!ids.length)
+		return (
+			<p className={cn("pl-6 text-muted-foreground", touch ? "py-2 text-[15px]" : "py-1 text-sm")}>
+				{t("types.allPinned")}
+			</p>
+		);
 	return (
 		<nav
 			aria-label={t("nav.types")}
-			className="flex flex-col gap-px"
+			className="flex flex-col"
 			onDragEnter={over}
 			onDragLeave={(e) => left(e) && live.reset()}
 			onDragOver={over}
@@ -887,75 +891,81 @@ function TypeNav({ touch, here }: { touch?: boolean; here: boolean }) {
 			}}
 			ref={live.area}
 		>
-			{rows.map((row) => (
-				<TypeRow
-					active={active(row.id)}
-					dragged={!!live.order && dragging?.id === row.id}
-					key={row.id}
-					mode={treeModeOf(row.id, ix)}
-					onDragStart={(e) => startDrag(e, { id: row.id, from: "types", space }, row.label)}
-					row={row}
-					setMode={(mode) => setMode(row.id, mode)}
-					touch={touch}
-				/>
+			{(live.order ?? ids).map((id) => (
+				<div data-type-row={id} key={id}>
+					<TypeRow
+						dragged={!!live.order && dragging?.id === id}
+						from="types"
+						here={here}
+						id={id}
+						touch={touch}
+					/>
+				</div>
 			))}
 		</nav>
 	);
 }
 
 /**
- * A type (or the files) under a workspace: dragged to reorder; a type's gear opens "Edit type" in
- * one click. Its menu ("…" or a right click) hides its entries in the tree; a hidden type says so
- * with an icon. The link covers the whole row (::after), only the buttons lie above it.
+ * A type or "Files", pinned (`from` null) or under "Types": looks like the other rows of the tree.
+ * Dragged to reorder, and from "Types" up among the pinned to pin it. The pencil opens "Edit type" in
+ * one click, "…" or a right click the menu. A type hidden in the tree says so with an icon. The link
+ * covers the whole row (::after), only the buttons lie above it.
  */
 function TypeRow({
-	row: r,
+	id,
+	from,
 	touch,
-	active,
+	here,
 	dragged,
-	mode,
-	setMode,
-	onDragStart,
 }: {
-	row: { id: string; label: string; href: string; icon: React.ReactNode };
+	id: string;
+	from: "types" | null;
 	touch?: boolean;
-	active: boolean;
+	here: boolean;
 	dragged: boolean;
-	mode: TreeMode | undefined;
-	setMode: (mode: TreeMode | undefined) => void;
-	onDragStart: (e: React.DragEvent) => void;
 }) {
 	const { t } = useT();
+	const ix = useRepo().index();
 	const space = useSpaceId()!;
+	const route = useRoute();
 	const menu = useContextMenu();
-	const isType = r.id !== FILES;
-	const hidden = mode === "hide";
+	const files = id === FILES;
+	const label = files ? t("nav.files") : ix.typePlural(id);
+	const active =
+		here &&
+		(files ? route.path.startsWith("/files") : route.parts[0] === "i" && route.parts[1] === id);
 	return (
 		// biome-ignore lint/a11y/noStaticElementInteractions: dragging and the right-click menu; the "…" button carries the menu for keys
 		<div
 			className={cn(
-				"group/row relative flex items-center gap-2 rounded-lg pl-[30px] pr-1",
+				"group/row relative flex items-center gap-1 rounded-lg pr-1",
 				touch ? "py-2 text-[15px]" : "py-1 text-sm",
 				active
 					? "bg-hover font-medium text-fg"
 					: "text-muted-foreground hover:bg-hover hover:text-fg",
 				dragged && "opacity-40",
 			)}
-			data-type-row={r.id}
+			data-tree-slide
 			draggable={!touch}
 			onContextMenu={touch ? undefined : menu.onContextMenu}
-			onDragStart={onDragStart}
+			onDragStart={(e) => startDrag(e, { id, from, space, type: true }, label)}
+			style={{ paddingLeft: rowIndent(0, touch) }}
 		>
-			{r.icon}
+			{files ? (
+				<Paperclip className="shrink-0" size={rowIconSize(touch)} />
+			) : (
+				<TypeGlyph schema={ix.get(id)?.schema} size={rowIconSize(touch)} />
+			)}
 			<a
 				aria-current={active ? "page" : undefined}
 				className="min-w-0 flex-1 truncate after:absolute after:inset-0 after:rounded-lg"
 				draggable={false}
-				href={r.href}
+				href={spaceHref(space, files ? "/files" : itemPath(id))}
 			>
-				{r.label}
+				{label}
 			</a>
-			{hidden && (
+			{treeModeOf(id, ix) === "hide" && (
 				<span
 					className="pointer-events-none shrink-0 text-muted-foreground"
 					title={t("tree.hidden")}
@@ -963,38 +973,26 @@ function TypeRow({
 					<EyeOff aria-label={t("tree.hidden")} size={13} />
 				</span>
 			)}
-			{!touch && isType && (
+			{!touch && !files && (
 				<IconButton
 					className={cn("relative z-10 hover:bg-surface-2", REVEAL.row)}
-					icon={Settings}
+					icon={Pencil}
 					iconSize={14}
 					label={t("type.edit")}
-					onClick={() => editType(r.id, space)}
+					onClick={() => editType(id, space)}
 					size="xs"
 					tabIndex={-1}
 				/>
 			)}
 			{!touch && (
-				<MoreMenu
+				<TypeMenu
 					className={cn("relative z-10 hover:bg-surface-2", REVEAL.row)}
 					iconSize={14}
+					id={id}
 					menu={menu}
 					size="xs"
 					tabIndex={-1}
-				>
-					{(close) => (
-						<MenuItem
-							active={hidden}
-							icon={<EyeOff size={14} />}
-							onClick={() => {
-								close();
-								setMode(hidden ? undefined : "hide");
-							}}
-						>
-							{t("tree.hide")}
-						</MenuItem>
-					)}
-				</MoreMenu>
+				/>
 			)}
 		</div>
 	);
@@ -1040,7 +1038,7 @@ function TreeNode({
 	keep: string[];
 	touch?: boolean;
 	drag: TreeDrag | null;
-	arranged: (items: Item[], parent: string | null, group?: string) => Item[];
+	arranged: (items: Item[], parent: string, group: string) => Item[];
 	/** the list the dragged entry leaves for another one */
 	leaving: string | null | undefined;
 }) {
@@ -1048,7 +1046,6 @@ function TreeNode({
 	const repo = useRepo();
 	const space = useSpaceId()!;
 	const ix = repo.index();
-	const isType = item.type === META_TYPE;
 	const key = `${parent ?? ""}>${item.id}`;
 	const groups = sidebarGroups(item.id, ix, keep);
 	const held = drag?.id === item.id;
@@ -1070,11 +1067,7 @@ function TreeNode({
 	};
 
 	const indent = rowIndent(depth, touch);
-	const icon = isType ? (
-		<TypeGlyph schema={item.schema} size={rowIconSize(touch)} />
-	) : (
-		<ItemIcon item={item} size={rowIconSize(touch)} />
-	);
+	const icon = <ItemIcon item={item} size={rowIconSize(touch)} />;
 	const fold = groups.length > 0 && (
 		<Button
 			aria-expanded={isOpen}
@@ -1133,7 +1126,7 @@ function TreeNode({
 				draggable={!touch}
 				onContextMenu={touch ? undefined : menu.onContextMenu}
 				onDragStart={(e) => {
-					startDrag(e, { id: item.id, from: parent, space, type: isType }, item.title);
+					startDrag(e, { id: item.id, from: parent, space }, item.title);
 					e.dataTransfer.effectAllowed = "copyMove";
 				}}
 				style={{ paddingLeft: indent }}
@@ -1152,10 +1145,7 @@ function TreeNode({
 							: item.title
 					}
 				>
-					{isType
-						? ix.typePlural(item.id)
-						: distinctLabel(item.title, parent ? ix.get(parent)?.title : undefined) ||
-							t("untitled")}
+					{distinctLabel(item.title, parent ? ix.get(parent)?.title : undefined) || t("untitled")}
 				</a>
 				{secondary && (
 					<span className="pointer-events-none text-muted-foreground">
@@ -1164,7 +1154,7 @@ function TreeNode({
 				)}
 				{touch && fold}
 				{/* on a phone there is no hover: no invisible buttons to hit by accident */}
-				{!touch && !isType && (
+				{!touch && (
 					<Button
 						aria-label={t("tree.newBelow")}
 						className="relative z-10 rounded p-0.5 text-muted-foreground opacity-0 hover:bg-surface-2 hover:text-fg group-hover/row:opacity-100 focus:opacity-100"
@@ -1189,16 +1179,6 @@ function TreeNode({
 					>
 						{(close) => (
 							<>
-								{isType && (
-									<MenuItem
-										onClick={() => {
-											close();
-											editType(item.id, space);
-										}}
-									>
-										{t("type.edit")}
-									</MenuItem>
-								)}
 								<MenuItem
 									onClick={() => {
 										close();
@@ -1222,18 +1202,15 @@ function TreeNode({
 									files={filesBelow(item.id, ix)}
 									title={item.title || t("untitled")}
 								/>
-								{/* types are deleted on their page, with the preview of what becomes of the values */}
-								{!isType && (
-									<MenuItem
-										danger
-										onClick={() => {
-											close();
-											toTrash();
-										}}
-									>
-										{t("item.delete")}
-									</MenuItem>
-								)}
+								<MenuItem
+									danger
+									onClick={() => {
+										close();
+										toTrash();
+									}}
+								>
+									{t("item.delete")}
+								</MenuItem>
 							</>
 						)}
 					</MoreMenu>

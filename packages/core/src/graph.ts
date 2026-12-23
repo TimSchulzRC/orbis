@@ -119,10 +119,13 @@ export class Index {
 		return s.plural || pluralOf(s.name, this.all.get(SETTINGS_ID)?.settings?.setupLang ?? "de");
 	}
 
-	/** Sidebar order; types without a pos come last. */
+	/** Sidebar order: the pinned types first, then the others; those without a pos come last. */
 	typesInOrder(): TypeItem[] {
 		return [...this.types.values()].sort(
-			(a, b) => cmpKey(a.schema.pos ?? "~", b.schema.pos ?? "~") || a.created - b.created,
+			(a, b) =>
+				cmpKey(a.pinned ?? "~", b.pinned ?? "~") ||
+				cmpKey(a.schema.pos ?? "~", b.schema.pos ?? "~") ||
+				a.created - b.created,
 		);
 	}
 

@@ -282,7 +282,7 @@ async function pages(
 		await check(page, label, "/", errors, async (p) => {
 			await p
 				.locator("aside section[aria-label='Persönlich']")
-				.getByRole("button", { name: "Typen", exact: true })
+				.getByRole("button", { name: "Weitere Typen", exact: true })
 				.waitFor({ timeout: 8000 });
 			if (await p.locator("aside a[href$='/i/ex-welcome']").count())
 				failures.push(`${label}: the examples came along`);
@@ -511,7 +511,7 @@ async function signInPage(browser: import("playwright").Browser, server: { url: 
 		if (
 			!(await p
 				.locator("aside section[aria-label='Persönlich']")
-				.getByRole("button", { name: "Typen", exact: true })
+				.getByRole("button", { name: "Weitere Typen", exact: true })
 				.waitFor({ timeout: 8000 })
 				.then(
 					() => true,
@@ -668,7 +668,7 @@ async function twoWorkspaces(browser: import("playwright").Browser, server: Serv
 		await dialog.getByRole("button", { name: "Workspace anlegen" }).click();
 		if (
 			!(await firma(p)
-				.getByRole("button", { name: "Typen", exact: true })
+				.getByRole("button", { name: "Weitere Typen", exact: true })
 				.waitFor({ timeout: 8000 })
 				.then(
 					() => true,
@@ -738,13 +738,13 @@ async function twoWorkspaces(browser: import("playwright").Browser, server: Serv
 		await panel.waitFor({ state: "detached", timeout: 3000 });
 		await toggle("Firma"); // on again
 	});
-	await check(page, label, `/#/w/${personal}/i/sys%3Aproject`, errors, async (p) => {
+	await check(page, label, `/#/w/${personal}/i/sys%3Acard`, errors, async (p) => {
 		await p.locator("main").getByRole("button", { name: "Mehr" }).first().click();
 		await p.getByText("Anheften", { exact: true }).click();
 		if (
 			!(await p
-				.locator("aside section[aria-label='Persönlich']")
-				.getByText("Projekte", { exact: true })
+				.locator("aside section[aria-label='Persönlich'] [data-tree-row]")
+				.getByText("Karten", { exact: true })
 				.first()
 				.waitFor({ timeout: 3000 })
 				.then(

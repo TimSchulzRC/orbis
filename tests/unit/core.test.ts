@@ -26,6 +26,7 @@ import {
 	sidebarGroups,
 	sidebarRoots,
 	typeRows,
+	unpinnedTypeRows,
 } from "@orbis/core/placement";
 import { parseQuery, printQuery, runQuery } from "@orbis/core/query";
 import { resetInbox, restoreDefaultTypes, runSetup, SYS } from "@orbis/core/setup";
@@ -185,7 +186,17 @@ describe("inbox and sidebar", () => {
 			pinned: "X",
 		});
 		const ix = m.index();
-		expect(sidebarRoots(ix).map((i) => i.title)).toEqual(["Work", "Business", "Tax return 2025"]);
+		// among them the two types the setup pins, projects first
+		expect(
+			sidebarRoots(ix)
+				.map((i) => i.id)
+				.filter((id) => id.startsWith("sys:")),
+		).toEqual([SYS.project, SYS.task]);
+		expect(
+			sidebarRoots(ix)
+				.filter((i) => !i.id.startsWith("sys:"))
+				.map((i) => i.title),
+		).toEqual(["Work", "Business", "Tax return 2025"]);
 		expect(isInInbox(ix.get(business)!, ix)).toBe(false);
 		// all children, whatever the type; done ones not, except the open page; pinned items also below their parent
 		expect(
@@ -196,7 +207,7 @@ describe("inbox and sidebar", () => {
 		expect(sidebarChildren(work, ix, [work, done]).map((i) => i.id)).toContain(done);
 		expect(sidebarChildren(clients, ix).map((i) => i.id)).toEqual([taxes]);
 		// a type's page can be pinned too: it joins the top level, in its own order (German setup, so "Projekt")
-		m.change(SYS.project, (d) => setMeta(d, { pinned: "Y" }));
+		m.change(SYS.project, (d) => setMeta(d, { pinned: "z" }));
 		expect(
 			sidebarRoots(m.index())
 				.map((i) => i.title)
@@ -224,7 +235,15 @@ describe("inbox and sidebar", () => {
 			[SYS.task, "Ask,Test"],
 			["files", "Offer.pdf"],
 		]);
-		// dragged under "Types": files first, tasks before projects
+		// the pinned types first, as they stand among the pinned; "Files" can be pinned too
+		expect(unpinnedTypeRows(m.index())).toEqual([SYS.card, "files"]);
+		m.change(SETTINGS_ID, (d) => setSettings(d, { filesPinned: "A" }));
+		expect(sidebarRoots(m.index())[0]?.id).toBe("files");
+		expect(shape().map((g) => g[0])).toEqual(["notes", "files", SYS.project, SYS.task]);
+		expect(unpinnedTypeRows(m.index())).toEqual([SYS.card]);
+		m.change(SETTINGS_ID, (d) => setSettings(d, { filesPinned: null }));
+		for (const id of [SYS.project, SYS.task]) m.change(id, (d) => setMeta(d, { pinned: null }));
+		// none pinned, dragged under "Types": files first, tasks before projects
 		m.change(SETTINGS_ID, (d) => setSettings(d, { filesPos: "A" }));
 		m.change(SYS.task, (d) => setSchemaField(d, "pos", "B"));
 		expect(shape().map((g) => g[0])).toEqual(["notes", "files", SYS.task, SYS.project]);

@@ -4,6 +4,7 @@
 // While a row is dragged the tree already shows it where it would land.
 
 import { sidebarChildren, sidebarRoots, typeRows } from "@orbis/core/placement";
+import { SYS } from "@orbis/core/setup";
 import { afterEach, expect, test } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
@@ -20,6 +21,8 @@ afterEach(async () => {
 
 async function setup() {
 	const repo = await workspace(false);
+	// only the notes at the top, all types under "Types"
+	for (const type of [SYS.project, SYS.task]) repo.pin(type, false);
 	const a = repo.create({ title: "Alpha", pinned: "a" });
 	const b = repo.create({ title: "Beta", pinned: "b" });
 	const c = repo.create({ title: "Gamma", pinned: "c" });
@@ -204,8 +207,35 @@ test("the rows keep still under a resting pointer, whatever place it is over", a
 	await commands.mouse("up");
 });
 
+/** Unfolds "Types", unless the test before left it open. */
+const openTypes = async () => {
+	if (!page.getByRole("navigation", { name: "Typen" }).query())
+		await page.getByRole("button", { name: /^(Weitere )?Typen$/ }).click();
+};
+
+test("a type or the files dragged from Types up among the notes is pinned there and leaves Types", async () => {
+	const { repo, dropOn, pinned } = await setup();
+	await openTypes();
+	const rows = () =>
+		[...document.querySelectorAll<HTMLElement>("[data-type-row]")].map((el) => el.dataset.typeRow!);
+	const inTypes = (id: string) =>
+		page.elementLocator(document.querySelector(`[data-type-row="${id}"] > *`)!);
+	await dropOn(inTypes(SYS.task), "Beta", 0.2);
+	await expect.poll(pinned).toEqual(["Alpha", repo.get(SYS.task)!.title, "Beta", "Gamma"]);
+	expect(rows()).toEqual([SYS.project, SYS.card, "files"]);
+	await expect.element(page.getByRole("button", { name: "Weitere Typen" })).toBeVisible();
+	await dropOn(inTypes("files"), "Alpha", 0.2);
+	await expect.poll(() => sidebarRoots(repo.index())[0]!.id).toBe("files");
+	expect(rows()).toEqual([SYS.project, SYS.card]);
+	// pinned, it goes on to another place among them, but into no note
+	await dropOn(page.getByRole("link", { name: "Dateien" }), "Gamma", 0.5);
+	await expect.poll(() => sidebarRoots(repo.index())[0]!.title).toBe("Alpha");
+	expect(sidebarRoots(repo.index()).map((r) => r.id)).toContain("files");
+});
+
 test("a type dragged in Types changes places at once", async () => {
 	const { repo } = await setup();
+	await openTypes();
 	const nav = () => [...document.querySelectorAll<HTMLElement>("[data-type-row]")];
 	const shown = () => nav().map((el) => el.dataset.typeRow!);
 	const [first, second, third] = shown();
