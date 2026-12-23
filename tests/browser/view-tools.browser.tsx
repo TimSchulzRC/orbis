@@ -95,6 +95,13 @@ test("what a view is filtered by already stands on its line, whatever it is stor
 			{ prop: "Fällig", op: "<=", value: "+7d" },
 		],
 	});
+	// a status group is always "is": a comparison chosen before does not come back after it
+	await line("Status offen").click();
+	await line("Vergleich ändern").click();
+	await choice("ist nicht").click();
+	await choice("aktiv").click();
+	await choice("Pausiert").click();
+	await expect.element(line("Status Pausiert")).toBeVisible();
 	await line("Alle Filter entfernen").click();
 	expect(where).toBeUndefined();
 });

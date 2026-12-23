@@ -301,7 +301,14 @@ function FieldChoices({
 					{field.kind === "status" && (
 						<>
 							{(["open", "active", "done"] as const).map((s) => (
-								<Choice key={s} on={group === s} onPick={() => onChange({ status: s })}>
+								<Choice
+									key={s}
+									on={group === s}
+									onPick={() => {
+										setNextMode(":"); // a group has no "is not"
+										onChange({ status: s });
+									}}
+								>
 									{t(`query.status.${s}`)}
 								</Choice>
 							))}

@@ -429,10 +429,16 @@ export function ViewSettings({
 			.filter((f) => f.prop && (f.kind === "select" || f.kind === "relation"))
 			.map((f) => f.key),
 	];
-	const sortable = [
+	const sorts = tab.sort ?? [];
+	const known = [
 		"title",
 		...(hasStatus && !fields.some((f) => f.builtin === "status") ? ["status"] : []),
 		...fields.filter((f) => f.kind !== "tags").map((f) => f.key),
+	];
+	// and what the view is sorted by that is no field of it (set by an agent, "progress")
+	const sortable = [
+		...known,
+		...sorts.map((s) => s.key).filter((key) => !known.some((k) => sameField(k, key, fields))),
 	];
 	const dates = fields.filter((f) => f.kind === "date" || f.kind === "builtin-date");
 	const shown = tab.columns ?? columns ?? []; // none chosen yet: the ones shown by default
@@ -440,7 +446,6 @@ export function ViewSettings({
 	const groupedKind = tab.kind !== "triage" && tab.kind !== "calendar";
 	const hasProps = tab.kind === "table" || tab.kind === "board" || !!lines;
 	const hasDate = tab.kind === "calendar" || tab.kind === "timeline";
-	const sorts = tab.sort ?? [];
 	const name = (key: string) => fieldLabel(key, t, fields);
 	const kindOf = (key: string): ViewField["kind"] =>
 		fields.find((f) => titleKey(f.key) === titleKey(key))?.kind ?? BUILTIN_KIND[key] ?? "item";
