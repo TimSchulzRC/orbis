@@ -110,8 +110,6 @@ declare global {
 
 export const desktop: DesktopBridge | undefined =
 	typeof window !== "undefined" ? window.orbisDesktop : undefined;
-/** The Mac app: the window's buttons (traffic lights) are at the start of the top row. */
-export const macApp = desktop?.os === "darwin";
 
 // the app's top row is the window's title bar there (styles.css: titlebar)
 if (desktop) document.documentElement.dataset.desktop = desktop.os;

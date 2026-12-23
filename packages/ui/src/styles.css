@@ -739,7 +739,7 @@ tr:hover .cell-tools button:not(.tap-y) {
 }
 
 /* The desktop app (platform.ts sets data-desktop): the top row is the window's title bar. It moves
-   the window; on a Mac it is one bar over sidebar and page (App.tsx) and the traffic lights sit at
+   the window, one bar over sidebar and page (App.tsx). On a Mac the traffic lights sit at
    its start (apps/desktop: trafficLightPosition), elsewhere the window's buttons are drawn over
    its end (titleBarOverlay, 44px high). */
 [data-desktop] .titlebar {

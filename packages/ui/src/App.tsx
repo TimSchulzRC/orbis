@@ -27,7 +27,7 @@ import {
 } from "./hooks";
 import { useT } from "./i18n";
 import { cn } from "./lib/utils";
-import { desktop, macApp } from "./platform";
+import { desktop } from "./platform";
 import { globalPage } from "./scope";
 import { AgentNotice } from "./ui/AgentNotice";
 import { BrandLogo } from "./ui/BrandLogo";
@@ -261,18 +261,6 @@ function Main() {
 	})();
 	const isGraph = route.parts[0] === "graph";
 	const tray = !!settings;
-	// not in the sidebar, so they are there when it is closed
-	const controls = (
-		<>
-			<IconButton
-				aria-expanded={sidebar}
-				icon={sidebar ? PanelLeftClose : PanelLeftOpen}
-				label={t(sidebar ? "nav.hideSidebar" : "nav.showSidebar")}
-				onClick={() => setSidebar(!sidebar)}
-			/>
-			<HistoryButtons forward />
-		</>
-	);
 
 	return (
 		<div className="relative flex h-full">
@@ -283,12 +271,19 @@ function Main() {
 			>
 				{t("nav.skip")}
 			</Button>
-			{/* on a Mac one title bar across the whole window, over the sidebar and the page, which both
-          leave its height free: the buttons stay next to the traffic lights, sidebar open or not.
-          Only they take clicks, the page's part of the row lies below */}
-			{wide && macApp && (
-				<div className="titlebar titlebar-lights pointer-events-none absolute inset-x-0 top-0 z-10 flex px-2 *:pointer-events-auto">
-					{controls}
+			{/* one row across the whole window, over the sidebar and the page, which both leave its height
+          free: the buttons stay where they are, sidebar open or not. In the desktop app it is the
+          window's title bar (styles.css: titlebar). Only the buttons take clicks, the page's part of
+          the row lies below */}
+			{wide && (
+				<div className="titlebar titlebar-lights pointer-events-none absolute inset-x-0 top-[env(safe-area-inset-top)] z-10 flex h-11 items-center px-2 *:pointer-events-auto">
+					<IconButton
+						aria-expanded={sidebar}
+						icon={sidebar ? PanelLeftClose : PanelLeftOpen}
+						label={t(sidebar ? "nav.hideSidebar" : "nav.showSidebar")}
+						onClick={() => setSidebar(!sidebar)}
+					/>
+					<HistoryButtons forward />
 				</div>
 			)}
 			{wide && sidebar && <Sidebar onSearch={() => setPalette("")} />}
@@ -324,18 +319,16 @@ function Main() {
 						</Button>
 					</header>
 				)}
-				{/* a row of its own above the page: the buttons, then the page's path and tools (Crumbs).
-            In the desktop app it is the window's title bar (styles.css: titlebar); on a Mac the
-            buttons lie over it once the sidebar is closed, and it leaves them their room */}
+				{/* the page's part of the top row: its path and tools (Crumbs), right of the buttons once
+            the sidebar is closed */}
 				{wide && (
 					<div
 						className={cn(
-							"page-top flex shrink-0 items-center px-2",
-							macApp ? "h-11" : "titlebar titlebar-end pt-2",
-							macApp && !sidebar && "titlebar-lights",
+							"page-top titlebar-end mt-[env(safe-area-inset-top)] flex h-11 shrink-0 items-center px-2",
+							!sidebar && "titlebar-lights",
 						)}
 					>
-						{macApp ? !sidebar && <div className="w-[84px] shrink-0" /> : controls}
+						{!sidebar && <div className="w-[84px] shrink-0" />}
 						<div className="min-w-0 flex-1" ref={setTop} />
 					</div>
 				)}
