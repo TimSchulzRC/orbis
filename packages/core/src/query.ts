@@ -398,7 +398,7 @@ function joinParts(parts: Cond[], op: "and" | "or"): Cond | null {
 }
 
 /** The top-level AND parts of a condition; any other condition is its own single part. */
-function conjuncts(c: Cond): Cond[] {
+export function conjuncts(c: Cond): Cond[] {
 	return "and" in c ? c.and : [c];
 }
 

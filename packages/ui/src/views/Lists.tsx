@@ -12,25 +12,24 @@ import {
 	type ViewTab,
 } from "@orbis/core/model";
 import { NOTES } from "@orbis/core/placement";
-import { andWhere, type Cond, type QueryDef, tabDef } from "@orbis/core/query";
+import { type Cond, type QueryDef, tabDef } from "@orbis/core/query";
 import { NOTES_WHERE, notesTabs, typeTabs } from "@orbis/core/setup";
 import { keyBetween } from "@orbis/core/sortkey";
-import { ArrowUpDown, ListFilter, Plus, SlidersHorizontal, Upload } from "lucide-react";
+import { ArrowUpDown, Plus, SlidersHorizontal, Upload } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { createAndOpen } from "../actions";
 import { Input } from "../components/ui/input";
 import { setParams, useDocumentTitle, useFiles, useRepo, useRoute } from "../hooks";
 import { tr, useT } from "../i18n";
 import { cn } from "../lib/utils";
+import { FilterMenu } from "../ui/FilterMenu";
 import { notify } from "../ui/feedback";
 import { viewGroups } from "../ui/groups";
 import { NOTE_ICON } from "../ui/icons";
 import { Button, DraftBar, Empty, IconButton, Popover } from "../ui/primitives";
-import { AddFilter, QueryEditor } from "../ui/QueryEditor";
 import { defaultColumns, Results, useQuery } from "../ui/Results";
 import { SpaceEyebrow } from "../ui/Spaces";
 import {
-	SortPill,
 	type TabEdit,
 	tabName,
 	useTabChoice,
@@ -38,6 +37,9 @@ import {
 	ViewSettings,
 	ViewTabs,
 } from "../ui/Views";
+
+/** A toolbar button while its menu is open. */
+const OPEN = "aria-expanded:bg-hover aria-expanded:text-fg";
 
 type TabPatch = Parameters<typeof setTab>[2];
 
@@ -181,8 +183,6 @@ function EntryList({
 	};
 	const { items, ctx } = useQuery(def);
 	const [settingsOpen, setSettingsOpen] = useState(false);
-	// a filter added from the toolbar: its pill in the line below starts open, to take its value
-	const [added, setAdded] = useState(false);
 	const shownTab = { ...tab, where: tabWhere };
 	const settings = (part?: "sort") => (
 		<ViewSettings
@@ -211,29 +211,14 @@ function EntryList({
 				onPick={pick}
 				right={
 					<>
-						<AddFilter
-							fields={fields}
-							onAdd={(c) => {
-								setTabFilter(andWhere(tabWhere, c));
-								setAdded(true);
-								setTimeout(() => setAdded(false));
-							}}
-							trigger={(p) => (
-								<IconButton
-									{...p}
-									className={tabWhere ? "text-fg" : undefined}
-									icon={ListFilter}
-									label={t("view.addFilter")}
-								/>
-							)}
-						/>
+						<FilterMenu base={base} fields={fields} onChange={setTabFilter} where={tabWhere} />
 						{tab.kind !== "triage" && (
 							<Popover
 								align="right"
 								trigger={(p) => (
 									<IconButton
 										{...p}
-										className={tab.sort?.length ? "text-fg" : undefined}
+										className={cn(OPEN, tab.sort?.length && "text-fg")}
 										icon={ArrowUpDown}
 										label={t("view.sort")}
 									/>
@@ -247,7 +232,12 @@ function EntryList({
 							onOpenChange={setSettingsOpen}
 							open={settingsOpen}
 							trigger={(p) => (
-								<IconButton {...p} icon={SlidersHorizontal} label={t("view.settings")} />
+								<IconButton
+									{...p}
+									className={OPEN}
+									icon={SlidersHorizontal}
+									label={t("view.settings")}
+								/>
 							)}
 						>
 							{settings()}
@@ -263,19 +253,6 @@ function EntryList({
 				}
 				tabs={tabs}
 			/>
-			{/* how the view is sorted and filtered: only when it is, as pills under the tabs (like Notion) */}
-			{(tabWhere || !!tab.sort?.length) && (
-				<div className="mb-3">
-					<QueryEditor
-						bare
-						before={<SortPill fields={fields} onLook={saveLook} tab={shownTab} />}
-						def={{ where: tabWhere }}
-						fields={fields}
-						onChange={(d) => setTabFilter(d.where)}
-						openLast={added}
-					/>
-				</div>
-			)}
 			{dirty && (
 				<DraftBar
 					className="sticky top-0 z-10 mb-3 rounded-xl bg-surface px-3 py-2"
