@@ -1,6 +1,6 @@
-// The inbox panel's head (its tabs, see InboxTabs) and list (left of the entry on a desktop, the
-// panel itself on a phone): what waits, what was done with its undo (kept until cleared), and folded
-// below what comes back tomorrow ("Back tomorrow").
+// The inbox panel's head and list (left of the entry on a desktop, the panel itself on a phone):
+// what waits, what was done with its undo (kept until cleared), and folded below what comes back
+// tomorrow ("Back tomorrow").
 
 import { fmtBytes, type Lang, type T } from "@orbis/core/i18n";
 import { inboxSince } from "@orbis/core/inbox";
@@ -44,16 +44,18 @@ export interface SortedRow {
 }
 
 /**
- * The panel's head: its tabs (`bar`), a new note, and `onClose` where the panel has no other way to
- * close. Below it, several workspaces: which of them.
+ * The panel's head: how many wait (`count`), a new note, and `onClose` where the panel has no other
+ * way to close. Below it, several workspaces: which of them.
  */
-export function InboxHead({ bar, onClose }: { bar: React.ReactNode; onClose?: () => void }) {
+export function InboxHead({ count, onClose }: { count: number; onClose?: () => void }) {
 	const { t } = useT();
 	const { only } = useInboxSpaces();
 	return (
 		<>
 			<div className="flex shrink-0 items-center gap-1 border-b border-line py-2.5 pl-5 pr-2.5">
-				{bar}
+				<h2 className="text-[15px] font-semibold">
+					{t("tray.title")} <span className="tabular-nums text-warn">{count}</span>
+				</h2>
 				<span className="flex-1" />
 				<IconButton
 					className="shrink-0"

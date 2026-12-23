@@ -237,6 +237,12 @@ describe("query language", () => {
 	});
 });
 
+test("a negated AND keeps its brackets when printed", () => {
+	const { ix } = world();
+	const where = { not: { and: [{ type: SYS.task }, { tag: "dringend" }] } };
+	expect(parseQuery(printQuery({ where }, "de", ix), ix).def.where).toEqual(where);
+});
+
 test("a block with in:this in the text hides those children from the automatic Below list", () => {
 	const w = world();
 	w.m.change(w.work, (d) => d.getText("body").insert(0, "```query in:diese typ:Projekt```"));

@@ -1,9 +1,8 @@
-// The inbox panel, where the user works. "Inbox": the list on the left, the chosen entry on the
+// The inbox panel, where the user works: the list on the left, the chosen entry on the
 // right to read, edit and sort; on a phone the list, and the entry as a sheet over it. Sorting and
 // typing happen in place, the entry stays. "Done", "Tomorrow", "Pin" and "Delete" move on to
 // the next entry and the one left down under "Done" in the list, with its undo. The entry's card
-// keeps one height, so the choices below it never move. Beside "Inbox", the panel's own tabs
-// (InboxTabs) list what their filter matches, in the inbox or not, as lines across the whole panel.
+// keeps one height, so the choices below it never move.
 
 import type { Item } from "@orbis/core/model";
 import { ArrowLeft, Check, ChevronDown, Layers, X } from "lucide-react";
@@ -13,7 +12,6 @@ import { isBlank } from "../actions";
 import { openItem, useOnChange, useRepo } from "../hooks";
 import { titleOf, useT } from "../i18n";
 import { cn } from "../lib/utils";
-import { InboxTabsBar, TabView } from "../ui/InboxTabs";
 import {
 	closeShelf,
 	dismissShelf,
@@ -22,13 +20,10 @@ import {
 	type InboxEntry,
 	newNote,
 	openShelf,
-	tabEntries,
 	useDraftKey,
 	useInboxItems,
 	useInboxSpaces,
-	useInboxTabs,
 	useLaterItems,
-	useQuickFilters,
 	useShelf,
 } from "../ui/inbox";
 import { NoteCard } from "../ui/NoteCard";
@@ -62,7 +57,7 @@ const OVERLAY_OPEN =
 
 export function InboxPanel({ desktop }: { desktop: boolean }) {
 	const { t } = useT();
-	const { at, asked } = useShelf();
+	const { at } = useShelf();
 	const self = useRef<HTMLDivElement>(null);
 	// take the keys from the button that opened the panel (a new note keeps the caret in its title)
 	const focusOnOpen = useEffectEvent(() => {
@@ -99,7 +94,7 @@ export function InboxPanel({ desktop }: { desktop: boolean }) {
 			{!desktop && (
 				<div aria-hidden className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-line" />
 			)}
-			<Inbox at={at} desktop={desktop} panel={self} request={asked} />
+			<Inbox at={at} desktop={desktop} panel={self} />
 		</div>
 	);
 }
@@ -111,15 +106,13 @@ function othersKey(el: Element) {
 	return !!layer && !layer.hasAttribute("data-shelf-panel");
 }
 
-/** `at`: the entry asked for, "<workspace>/<id>" (a row on a phone); `request`: which time it was asked for. */
+/** `at`: the entry asked for, "<workspace>/<id>" (a row on a phone). */
 function Inbox({
 	at,
-	request,
 	desktop,
 	panel,
 }: {
 	at?: string;
-	request?: number;
 	desktop: boolean;
 	panel: React.RefObject<HTMLDivElement | null>;
 }) {
@@ -140,36 +133,12 @@ function Inbox({
 	const sorted = stored.filter(listed);
 	const hiddenSorted = () => stored.filter((s) => !listed(s));
 	const [chosen, setChosen] = useState<string | undefined>(at ?? session?.at);
-	// the inbox's own tabs: the one shown (null: "Inbox"), remembered on this device
-	const tabs = useInboxTabs().filter((x) => x.listed.length);
-	const filters = useQuickFilters();
-	const results = tabs.map((x) => tabEntries(x, filters[x.key]));
-	const [chosenTab, setTabNow] = useState<string | null>(
-		() => readJSON<string>(KEYS.inboxView, "") || null,
-	);
-	const tab = tabs.find((x) => x.key === chosenTab);
-	const result = tab && results[tabs.indexOf(tab)];
-	const setTab = (key: string | null) => {
-		setTabNow(key);
-		writeJSON(KEYS.inboxView, key ?? "");
-	};
-	const tabKeys = useRef<((e: KeyboardEvent) => boolean) | null>(null);
 	// another entry asked for while open
 	useEffect(() => {
 		if (at) setChosen(at);
 	}, [at]);
 	const card = useRef<HTMLDivElement>(null);
 	const byKey = new Map([...entries, ...later].map((e) => [e.key, e]));
-	// an entry asked for that is not in the tab shown, and a new note always (its card is for writing),
-	// shows in "Inbox", once it is there
-	const askedSeen = useRef<number | undefined>(undefined);
-	useEffect(() => {
-		const asked = at ? byKey.get(at) : undefined;
-		if (!asked || request === askedSeen.current) return;
-		askedSeen.current = request;
-		const elsewhere = !result?.entries.some((e) => e.key === asked.key);
-		if (result && (asked.key === drafting || elsewhere)) setTab(null);
-	});
 	// back in the inbox (tomorrow has come, put in again on its page): waiting again, no longer done
 	const due = sorted.filter((s) => entries.some((e) => e.key === s.key));
 	useOnChange(due.length, () => {
@@ -268,15 +237,6 @@ function Inbox({
 		if ((pressed === "Enter" && el.closest("button, a")) || pressed === "Tab") return;
 		// a menu or popover open above (a tooltip aside) gets its own Esc
 		if (pressed === "Escape" && document.querySelector(OVERLAY_OPEN)) return;
-		// a tab's list takes its keys; Esc it leaves closes the panel. Space on a button is the button's
-		if (tab) {
-			if (pressed === " " && el.closest("button, a")) return;
-			if (tabKeys.current?.(e)) e.preventDefault();
-			else if (pressed === "Escape") dismissShelf();
-			else return;
-			e.stopPropagation();
-			return;
-		}
 		if (listOnly && pressed !== "Escape") return;
 		e.stopPropagation();
 		const isNote = entry?.item.kind === "note";
@@ -332,27 +292,11 @@ function Inbox({
 	const total = sorted.length + left.length;
 	const several = shown.length > 1;
 	const touchX = useRef<number | null>(null);
-	const bar = (
-		<InboxTabsBar
-			active={tab?.key ?? null}
-			counts={results.map((r) => r.entries.length)}
-			inboxCount={entries.length}
-			onPick={setTab}
-			tabs={tabs}
-		/>
-	);
-	if (tab && result)
-		return (
-			<div className="flex min-h-0 flex-1 flex-col">
-				<InboxHead bar={bar} onClose={dismissShelf} />
-				<TabView key={tab.key} keys={tabKeys} result={result} tab={tab} />
-			</div>
-		);
-	// on a desktop the head spans the whole panel, as over a tab; on a phone it tops the list
+	// on a desktop the head spans the whole panel, on a phone it tops the list
 	const list = (
 		<InboxList
 			current={desktop ? key : undefined}
-			head={desktop ? null : <InboxHead bar={bar} />}
+			head={desktop ? null : <InboxHead count={entries.length} />}
 			later={waitingLater}
 			onClear={() => setSorted(hiddenSorted())}
 			onPick={choose}
@@ -427,7 +371,7 @@ function Inbox({
 		);
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
-			<InboxHead bar={bar} onClose={dismissShelf} />
+			<InboxHead count={entries.length} onClose={dismissShelf} />
 			<div className="flex min-h-0 flex-1">
 				<div className="flex w-[280px] shrink-0 flex-col border-r border-line">{list}</div>
 				<div className="flex min-w-0 flex-1 flex-col p-6">

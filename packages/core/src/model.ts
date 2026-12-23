@@ -18,8 +18,7 @@
 //                    (see rules.ts); in the settings doc: the rules of the whole workspace
 //   updates  Y.Array { id, at, text, by, status? }
 //   schema   Y.Map   types only; capabilities and each property are nested Y.Maps
-//   tabs     Y.Map   types: tabId -> Y.Map (ViewTab), empty means the default views; in the settings
-//                    doc: the inbox's own tabs beside "Inbox"
+//   tabs     Y.Map   types only: tabId -> Y.Map (ViewTab); empty means the default views
 //   notesTabs  Y.Map  settings doc only: the tabs of the "Notes" page, like a type's `tabs`
 //   file     Y.Map   files only: hash, name, mime, filetype, size, width, height, pages, duration,
 //                    display, thumb, text, extracted, history
@@ -252,8 +251,6 @@ export interface SettingsRecord {
 	notesTree?: TreeMode;
 	/** The views of the "Notes" page (NOTES_TABS); unset: the default one. */
 	notesViews?: ViewTab[];
-	/** The inbox panel's own tabs beside "Inbox", each a view of its own filter: the settings doc's `tabs` (setTab). */
-	inboxTabs: ViewTab[];
 }
 
 /**
@@ -276,7 +273,6 @@ export interface ViewTab {
 	columns?: string[]; // shown properties in this order (table columns, card lines)
 	widths?: Record<string, number>; // table column widths in px
 	date?: string; // calendar and timeline: the date property
-	aside?: string[]; // views of the inbox panel: status options folded below the list, as done ones are
 }
 
 /** The tab a query block with a single view is read as. */
@@ -441,7 +437,7 @@ export function readSchema(doc: Y.Doc): TypeSchema {
  * Bump when readItem returns something else for the same document. Server and devices store
  * readItem's result next to each document's state, and read every document again once this changes.
  */
-export const RECORD_VERSION = 4;
+export const RECORD_VERSION = 5;
 
 export function readItem(id: string, doc: Y.Doc): Item | null {
 	const meta = metaMap(doc);
@@ -514,7 +510,6 @@ export function readItem(id: string, doc: Y.Doc): Item | null {
 			notesPos: s.notesPos ?? undefined,
 			notesPinned: s.notesPinned === true || undefined,
 			notesTree: treeMode(s.notesTree),
-			inboxTabs: readTabs(doc),
 		};
 		const views = readTabs(doc, NOTES_TABS);
 		if (views.length) item.settings.notesViews = views;
@@ -1020,10 +1015,7 @@ function toMap(o: Record<string, unknown>): Y.Map<unknown> {
 	return m;
 }
 
-export function setSettings(
-	doc: Y.Doc,
-	patch: Patch<Omit<SettingsRecord, "inboxTabs" | "notesViews">>,
-) {
+export function setSettings(doc: Y.Doc, patch: Patch<Omit<SettingsRecord, "notesViews">>) {
 	const s = doc.getMap<unknown>("settings");
 	for (const [k, v] of Object.entries(patch)) {
 		if (v === null) s.delete(k);
