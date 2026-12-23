@@ -212,7 +212,9 @@ export function BoardView({
 												<NewRowButton
 													card
 													init={init}
-													label={t("table.addIn", { name: ix.typeName(init.type ?? null) ?? "" })}
+													label={t("table.addIn", {
+														name: ix.typeName(init.type) ?? t("kind.note"),
+													})}
 												/>
 											)}
 										</li>

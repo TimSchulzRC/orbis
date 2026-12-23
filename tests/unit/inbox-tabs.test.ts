@@ -15,11 +15,12 @@ import { initFromWhere, parseQuery, printQuery } from "@orbis/core/query";
 import { runSetup, SYS } from "@orbis/core/setup";
 import { columnChoices, type QuickFilter, splitTab } from "@orbis/core/tabs";
 import { deleteType } from "@orbis/core/typeops";
-import { MemRepo } from "../support/helpers";
+import { addCard, CARD, MemRepo } from "../support/helpers";
 
 const setup = () => {
 	const m = new MemRepo();
 	runSetup(m.writer, "de");
+	addCard(m.writer);
 	return m;
 };
 const tabs = (m: MemRepo) => m.index().all.get(SETTINGS_ID)!.settings!.inboxTabs;
@@ -107,8 +108,8 @@ describe("setup", () => {
 describe("the tab is data, not a role of a type", () => {
 	test("a status for notes does not make them to-dos", () => {
 		const m = setup();
-		m.add({ title: "A thought", type: SYS.card, inbox: 1 });
-		m.change(SYS.card, (d) =>
+		m.add({ title: "A thought", type: CARD, inbox: 1 });
+		m.change(CARD, (d) =>
 			upsertProp(d, "p_state", {
 				name: "Stand",
 				kind: "status",
@@ -241,7 +242,7 @@ describe("options a new entry gets", () => {
 
 	test("a type without a status: status means its property of that name", () => {
 		const m = setup();
-		m.change(SYS.card, (d) =>
+		m.change(CARD, (d) =>
 			upsertProp(d, "p_state", {
 				name: "Status",
 				kind: "select",
@@ -249,7 +250,7 @@ describe("options a new entry gets", () => {
 			}),
 		);
 		const init = initFromWhere(
-			{ and: [{ type: SYS.card }, { prop: "status", op: ":", value: "Veröffentlicht" }] },
+			{ and: [{ type: CARD }, { prop: "status", op: ":", value: "Veröffentlicht" }] },
 			m.index(),
 		);
 		expect(init?.props).toEqual({ p_state: "o_pub" });

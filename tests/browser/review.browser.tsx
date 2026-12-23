@@ -5,7 +5,8 @@
 // new one typed in at the top, each ticked off right there or opened in place.
 
 import { addDaysISO, metaMap, SETTINGS_ID, setMeta, setTab, upsertProp } from "@orbis/core/model";
-import { queryFence } from "@orbis/core/query";
+import { queryFence, runQuery } from "@orbis/core/query";
+import { NOTES_WHERE } from "@orbis/core/setup";
 import { deleteType } from "@orbis/core/typeops";
 import type { Repo } from "@orbis/sync";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
@@ -77,16 +78,16 @@ describe("sorting", () => {
 		expect(entryNow().pinned).toBeUndefined();
 	});
 
-	test('"Erledigt" waits for a type or a place; then it moves on, the undo brings it back up', async () => {
+	test('"Erledigt" files a note without a type and a place under Notes, the undo brings it back up', async () => {
 		await expect.element(card()).toBeVisible();
 		const title = titleNow();
-		await expect.element(doneButton()).toBeDisabled();
-		await giveType();
 		await expect.element(doneButton()).toBeEnabled();
 		await commands.keys("press", "d");
 		await expect.poll(titleNow).not.toBe(title);
 		await expect.poll(() => sortedBelow(title)).toBe(true);
-		expect(repo.index().live.find((i) => i.title === title)!.inbox).toBeUndefined();
+		expect(
+			runQuery({ where: NOTES_WHERE }, { ix: repo.index() }).items.map((i) => i.title),
+		).toContain(title);
 		await page.getByRole("button", { name: `„${title}“ rückgängig machen` }).click();
 		await expect.poll(titleNow).toBe(title);
 		await expect.poll(() => sortedBelow(title)).toBe(false);

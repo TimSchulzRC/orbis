@@ -2,10 +2,17 @@
 // off, pinned or done; sorting one that lies there by the rule alone keeps it too.
 import { describe, expect, test } from "bun:test";
 import { inboxSince } from "@orbis/core/inbox";
-import { SETTINGS_ID, setMeta, setProp, setSettings } from "@orbis/core/model";
-import { canCheckOff, inbox, isInInbox, keepInInbox, laterItems } from "@orbis/core/placement";
+import {
+	addParent,
+	removeParent,
+	SETTINGS_ID,
+	setMeta,
+	setProp,
+	setSettings,
+} from "@orbis/core/model";
+import { checkOff, inbox, isInInbox, keepInInbox, laterItems } from "@orbis/core/placement";
 import { parseQuery, runQuery } from "@orbis/core/query";
-import { runSetup, SYS } from "@orbis/core/setup";
+import { NOTES_WHERE, runSetup, SYS } from "@orbis/core/setup";
 import { type ReplicaStorage, Repo } from "@orbis/sync";
 import { MemRepo } from "../support/helpers";
 
@@ -50,36 +57,30 @@ describe("kept in the inbox", () => {
 		expect(laterItems(m.index()).map((i) => i.title)).toEqual(["Later"]);
 	});
 
-	test("only an entry with a type or a place can be checked off", () => {
+	test("a loose note checked off is under Notes; sorted and loose again, it is back in the inbox", () => {
 		const m = new MemRepo();
 		runSetup(m.writer, "de");
 		const project = m.add({ title: "Relaunch", type: SYS.project });
 		const loose = m.add({ title: "Loose", inbox: 1 });
-		const typed = m.add({ title: "Typed", type: SYS.card, inbox: 1 });
-		const placed = m.add({ title: "Placed", parents: [project], inbox: 1 });
 		const byRule = m.add({ title: "By the rule" });
+		const notes = () => {
+			const ix = m.index();
+			return runQuery({ where: NOTES_WHERE }, { ix }).items.map((i) => i.title);
+		};
+		expect(notes()).toEqual([]);
+		for (const id of [loose, byRule]) {
+			const ix = m.index();
+			m.change(id, (d) => checkOff(d, ix.get(id)!, ix));
+		}
+		expect(titles(m)).toEqual([]);
+		expect(notes().sort()).toEqual(["By the rule", "Loose"]);
 		const ix = m.index();
-		expect(canCheckOff(ix.get(loose)!, ix)).toBe(false);
-		expect(canCheckOff(ix.get(typed)!, ix)).toBe(true);
-		expect(canCheckOff(ix.get(placed)!, ix)).toBe(true);
-		expect(canCheckOff(ix.get(byRule)!, ix)).toBe(false);
-	});
-
-	test("with a rule of its own: a loose note stays, a task the rule takes leaves once done", () => {
-		const m = new MemRepo();
-		runSetup(m.writer, "de");
-		// only tasks without a project land in this inbox by themselves
-		m.change(SETTINGS_ID, (d) =>
-			setSettings(d, { inbox: { and: [{ type: SYS.task }, { without: "parents" }] } }),
-		);
-		const loose = m.add({ title: "Loose", inbox: 1 });
-		const task = m.add({ title: "Task", type: SYS.task });
-		let ix = m.index();
-		expect(canCheckOff(ix.get(loose)!, ix)).toBe(false);
-		expect(canCheckOff(ix.get(task)!, ix)).toBe(false);
-		expect(titles(m)).toEqual(["Loose", "Task"]);
-		m.change(task, (d) => setProp(d, "p_status", "st_done"));
-		ix = m.index();
+		m.change(loose, (d) => {
+			keepInInbox(d, ix.get(loose), ix);
+			addParent(d, project);
+		});
+		expect(titles(m)).toEqual([]);
+		m.change(loose, (d) => removeParent(d, project));
 		expect(titles(m)).toEqual(["Loose"]);
 	});
 
@@ -91,7 +92,7 @@ describe("kept in the inbox", () => {
 		let ix = m.index();
 		m.change(idea, (d) => {
 			keepInInbox(d, ix.get(idea), ix);
-			setMeta(d, { type: SYS.card });
+			setMeta(d, { type: SYS.project });
 		});
 		m.change(task, (d) => keepInInbox(d, ix.get(task), ix));
 		ix = m.index();

@@ -714,12 +714,12 @@ function matchField(
 }
 
 /**
- * In the inbox, "Back tomorrow" aside: kept there until checked off or pinned, else by the rule,
+ * In the inbox, "Back tomorrow" aside: kept there or checked off (meta.inbox), else by the rule,
  * where pinning counts as a place. A done status takes it out either way.
  */
 export function liesInInbox(item: Item, ctx: EvalCtx): boolean {
 	if (isDone(item, ctx.ix.schemaOf(item))) return false;
-	if (item.inbox) return true;
+	if (item.inbox !== undefined) return item.inbox > 0;
 	return (
 		!item.pinned && matches(item, inboxWhere(ctx.ix), { ...ctx, thisId: undefined, inInbox: true })
 	);

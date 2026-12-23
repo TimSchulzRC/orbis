@@ -8,7 +8,7 @@ import {
 	placeCandidates,
 } from "@orbis/core/capture";
 import { runSetup, SYS } from "@orbis/core/setup";
-import { MemRepo } from "../support/helpers";
+import { addCard, CARD, MemRepo } from "../support/helpers";
 
 // a Wednesday
 const today = "2026-12-09";
@@ -139,6 +139,7 @@ describe("in a workspace", () => {
 	const setup = () => {
 		const m = new MemRepo();
 		runSetup(m.writer, "de");
+		addCard(m.writer);
 		return m;
 	};
 
@@ -152,12 +153,12 @@ describe("in a workspace", () => {
 		m.add({ title: "Unteraufgabe woanders", type: SYS.task });
 		// where only cards lie is no place for a task
 		const books = m.add({ title: "Bücher" });
-		m.add({ title: "Ein Buch", type: SYS.card, parents: [books] });
+		m.add({ title: "Ein Buch", type: CARD, parents: [books] });
 		const titles = placeCandidates(m.index(), { type: SYS.task })
 			.map((i) => i.title)
 			.sort();
 		expect(titles).toEqual(["Anrufen", "Garten", "Haushalt", "Umzug"]);
-		expect(placeCandidates(m.index(), { type: SYS.card }).map((i) => i.id)).toEqual([books]);
+		expect(placeCandidates(m.index(), { type: CARD }).map((i) => i.id)).toEqual([books]);
 	});
 
 	test("a line becomes what the view asks for, with its place as home and its due date", () => {
@@ -178,7 +179,7 @@ describe("in a workspace", () => {
 			props: { p_due: "2026-12-10" },
 		});
 		// a type without a due date keeps the date as text
-		const card = captureInit(m.index(), { type: SYS.card }, "Lesen morgen", undefined, today)!;
-		expect(card.init).toMatchObject({ type: SYS.card, title: "Lesen morgen", parents: [] });
+		const card = captureInit(m.index(), { type: CARD }, "Lesen morgen", undefined, today)!;
+		expect(card.init).toMatchObject({ type: CARD, title: "Lesen morgen", parents: [] });
 	});
 });

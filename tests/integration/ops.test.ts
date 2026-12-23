@@ -19,7 +19,7 @@ import { capInput } from "@orbis/server/schemas";
 import { storeWriter } from "@orbis/server/setup";
 import type { Store } from "@orbis/server/store";
 import * as Y from "yjs";
-import { removeTempDirs } from "../support/helpers";
+import { addCard, CARD, removeTempDirs } from "../support/helpers";
 import { setupStore } from "../support/store";
 
 afterAll(removeTempDirs);
@@ -28,7 +28,11 @@ let dir: string;
 let s: Store;
 let ops: Ops;
 const A = "agent:test";
-beforeEach(() => ({ dir, s, ops } = setupStore("orbis-ops-")));
+beforeEach(() => {
+	({ dir, s, ops } = setupStore("orbis-ops-"));
+	addCard(storeWriter(s, A));
+	s.flush();
+});
 const props = (ref: string) => ops.get(ref).properties as Record<string, unknown>;
 
 test("progress report: status, update and follow-up task, all through names", () => {
@@ -99,7 +103,7 @@ test("the agent suggests for inbox items instead of sorting them", () => {
 	expect(() => ops.update(i.id, { type: "Karte" }, A)).toThrow(/inbox/);
 	ops.suggest(i.id, { type: "Karte", parents: ["Knowledge"], note: "Book" }, "test", A);
 	const it = s.records.get(i.id)!;
-	expect(it.suggestion?.type).toBe(SYS.card);
+	expect(it.suggestion?.type).toBe(CARD);
 	expect(it.type).toBeNull();
 });
 
@@ -470,7 +474,7 @@ test("delete asks what happens to children that hang only below; restore brings 
 test("types are never deleted or changed through the item tools; only update_type previews", () => {
 	ops.create({ title: "Website", type: "Projekt", properties: { Status: "aktiv" } }, A);
 	const seq = s.seq;
-	for (const ref of [SYS.project, SYS.task, SYS.card]) {
+	for (const ref of [SYS.project, SYS.task]) {
 		expect(() => ops.remove(ref, undefined, A)).toThrow(/update_type with delete_preview/);
 		expect(() => ops.remove(ref, "trash", A)).toThrow(/is a type/);
 		expect(() => ops.update(ref, { title: "Gone", type: null }, A)).toThrow(/update_type/);

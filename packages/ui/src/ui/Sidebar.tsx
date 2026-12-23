@@ -8,6 +8,7 @@
 import { type Item, META_TYPE, SETTINGS_ID, setSchemaField, setSettings } from "@orbis/core/model";
 import {
 	FILES,
+	isFixedRow,
 	isTypePinned,
 	NOTES,
 	sidebarGroups,
@@ -59,6 +60,7 @@ import { shortcut } from "../lib/platform";
 import { cn } from "../lib/utils";
 import { DeleteDialog, deleteOrAsk } from "../views/ItemPage";
 import { DownloadFilesItem } from "./DownloadFiles";
+import { NOTE_ICON } from "./icons";
 import { ItemIcon, TypeGlyph } from "./item-look";
 import { left, useLiveOrder, useSlide } from "./live-order";
 import { Button, IconButton, Kbd, MenuItem, MoreMenu, REVEAL, useContextMenu } from "./primitives";
@@ -740,33 +742,45 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 }
 
 /**
- * Puts the rows of "Types" (types and FILES) in this order: every row gets a fresh key, written
+ * Puts the rows of "Types" (NOTES, types and FILES) in this order: every row gets a fresh key, written
  * only where it changed. The order of the types below each place in the tree follows.
  */
 function orderTypeRows(repo: ReturnType<typeof useRepo>, order: string[]) {
 	const ix = repo.index();
-	const filesPos = ix.all.get(SETTINGS_ID)?.settings?.filesPos;
+	const settings = ix.all.get(SETTINGS_ID)?.settings;
 	keysFor(order.length).forEach((pos, i) => {
 		const row = order[i]!;
-		if (row === FILES) {
-			if (filesPos !== pos) repo.change(SETTINGS_ID, (d) => setSettings(d, { filesPos: pos }));
+		if (isFixedRow(row)) {
+			if (settings?.[`${row}Pos`] !== pos)
+				repo.change(SETTINGS_ID, (d) => setSettings(d, { [`${row}Pos`]: pos }));
 		} else if (ix.get(row)?.schema?.pos !== pos)
 			repo.change(row, (d) => setSchemaField(d, "pos", pos));
 	});
 }
 
-/** Is the page of this type (or "Files") open, in this workspace? */
+/** Is the page of this type (or "Notes", "Files") open, in this workspace? */
 function useTypeOpen(id: string, here: boolean) {
 	const route = useRoute();
 	if (!here) return false;
-	return id === FILES
-		? route.path.startsWith("/files")
-		: route.parts[0] === "i" && route.parts[1] === id;
+	return isFixedRow(id) ? route.parts[0] === id : route.parts[0] === "i" && route.parts[1] === id;
 }
 const typeHref = (space: string, id: string) =>
-	spaceHref(space, id === FILES ? "/files" : itemPath(id));
+	spaceHref(space, isFixedRow(id) ? `/${id}` : itemPath(id));
 
-/** The pinned types (and "Files") as tiles above the notes, in the order of "Types"; `divided`: with a line below. */
+function useTypeLabel(id: string) {
+	const { t } = useT();
+	const ix = useRepo().index();
+	return id === FILES ? t("nav.files") : id === NOTES ? t("below.untyped") : ix.typePlural(id);
+}
+
+function TypeRowIcon({ id, size }: { id: string; size: number }) {
+	const ix = useRepo().index();
+	if (id === FILES) return <Paperclip className="shrink-0" size={size} />;
+	if (id === NOTES) return <NOTE_ICON className="shrink-0" size={size} />;
+	return <TypeGlyph schema={ix.get(id)?.schema} size={size} />;
+}
+
+/** The pinned types (and "Notes", "Files") as tiles above the notes, in the order of "Types"; `divided`: with a line below. */
 function TypeTiles({ touch, here, divided }: { touch?: boolean; here: boolean; divided: boolean }) {
 	const { t } = useT();
 	const ix = useRepo().index();
@@ -792,12 +806,10 @@ function TypeTiles({ touch, here, divided }: { touch?: boolean; here: boolean; d
 
 /** Only the icon, the name as its tooltip. A right click opens the type's menu. */
 function TypeTile({ id, touch, here }: { id: string; touch?: boolean; here: boolean }) {
-	const { t } = useT();
-	const ix = useRepo().index();
 	const space = useSpaceId()!;
 	const menu = useContextMenu();
 	const active = useTypeOpen(id, here);
-	const label = id === FILES ? t("nav.files") : ix.typePlural(id);
+	const label = useTypeLabel(id);
 	return (
 		// biome-ignore lint/a11y/noStaticElementInteractions: the right-click menu; the type's row in "Types" carries it for keys
 		<div className="relative" onContextMenu={touch ? undefined : menu.onContextMenu}>
@@ -815,11 +827,7 @@ function TypeTile({ id, touch, here }: { id: string; touch?: boolean; here: bool
 					draggable={false}
 					href={typeHref(space, id)}
 				>
-					{id === FILES ? (
-						<Paperclip size={17} />
-					) : (
-						<TypeGlyph schema={ix.get(id)?.schema} size={17} />
-					)}
+					<TypeRowIcon id={id} size={17} />
 				</a>
 			</Tip>
 			{!touch && (
@@ -835,7 +843,7 @@ function TypeTile({ id, touch, here }: { id: string; touch?: boolean; here: bool
 	);
 }
 
-/** Every type of a workspace and the files, below its notes, in an order of their own (synced); a new type comes last. */
+/** The notes without a type, every type of a workspace and the files, below its tree, in an order of their own (synced); a new type comes last. */
 function TypeNav({ touch, here }: { touch?: boolean; here: boolean }) {
 	const { t } = useT();
 	const repo = useRepo();
@@ -969,7 +977,7 @@ function TypeNav({ touch, here }: { touch?: boolean; here: boolean }) {
 }
 
 /**
- * A type or "Files": looks like the rows of the tree. The pencil opens "Edit type" in one click, "…" or a right click the menu. A type hidden in the tree says so with an icon. The link
+ * A type, "Notes" or "Files": looks like the rows of the tree. The pencil opens "Edit type" in one click, "…" or a right click the menu. A type hidden in the tree says so with an icon. The link
  * covers the whole row (::after), only the buttons lie above it.
  */
 function TypeRow({
@@ -987,8 +995,7 @@ function TypeRow({
 	const ix = useRepo().index();
 	const space = useSpaceId()!;
 	const menu = useContextMenu();
-	const files = id === FILES;
-	const label = files ? t("nav.files") : ix.typePlural(id);
+	const label = useTypeLabel(id);
 	const active = useTypeOpen(id, here);
 	return (
 		// biome-ignore lint/a11y/noStaticElementInteractions: dragging and the right-click menu; the "…" button carries the menu for keys
@@ -1006,11 +1013,7 @@ function TypeRow({
 			onDragStart={(e) => startDrag(e, { id, from: "types", space }, label)}
 			style={{ paddingLeft: rowIndent(0, touch) }}
 		>
-			{files ? (
-				<Paperclip className="shrink-0" size={rowIconSize(touch)} />
-			) : (
-				<TypeGlyph schema={ix.get(id)?.schema} size={rowIconSize(touch)} />
-			)}
+			<TypeRowIcon id={id} size={rowIconSize(touch)} />
 			<a
 				aria-current={active ? "page" : undefined}
 				className="min-w-0 flex-1 truncate after:absolute after:inset-0 after:rounded-lg"
@@ -1027,7 +1030,7 @@ function TypeRow({
 					<EyeOff aria-label={t("tree.hidden")} size={13} />
 				</span>
 			)}
-			{!touch && !files && (
+			{!touch && !isFixedRow(id) && (
 				<IconButton
 					className={cn("relative z-10 hover:bg-surface-2", REVEAL.row)}
 					icon={Pencil}
@@ -1335,10 +1338,7 @@ function TypeHeading({
 	onToggle: () => void;
 	touch?: boolean;
 }) {
-	const { t } = useT();
-	const ix = useRepo().index();
-	const label =
-		group === FILES ? t("nav.files") : group === NOTES ? t("below.untyped") : ix.typePlural(group);
+	const label = useTypeLabel(group);
 	const indent = rowIndent(depth, touch);
 	const lines = useTreeLines();
 	return (

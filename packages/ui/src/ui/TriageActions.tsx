@@ -31,7 +31,7 @@ export interface Undo {
 		deleted?: boolean;
 		pinned?: boolean;
 		later?: number | null;
-		inbox?: number; // checked off: kept in the inbox since then
+		inbox?: number | null; // checked off or pinned: kept in the inbox since then (null: there by its rule)
 	}[];
 }
 
@@ -148,13 +148,12 @@ export function useTriageActions(spaceOf: (i: Item) => string, opts: { quiet?: b
 	};
 	// out of the inbox: done with it; it stays where it was sorted to
 	const checkOff = (list: Item[]) => {
-		const kept = list.filter((i) => i.inbox);
-		if (!kept.length) return;
+		if (!list.length) return;
 		const u = done({
-			label: label(kept, "triage.checkedOff", { title: short(kept[0]) }),
-			steps: kept.map((i) => ({ space: spaceOf(i), id: i.id, inbox: i.inbox })),
+			label: label(list, "triage.checkedOff", { title: short(list[0]) }),
+			steps: list.map((i) => ({ space: spaceOf(i), id: i.id, inbox: i.inbox ?? null })),
 		});
-		for (const i of kept) repoOf(i).setInbox(i.id, false);
+		for (const i of list) repoOf(i).setInbox(i.id, false);
 		return u;
 	};
 	// a place of its own at the top of the sidebar, out of the inbox

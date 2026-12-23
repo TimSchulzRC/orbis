@@ -11,12 +11,10 @@ import { Button, Kbd } from "./primitives";
 /**
  * The buttons stay the same and in the same place for every entry. `keys`: their key hints.
  * `waiting`: one back tomorrow comes back now instead of "Tomorrow". Without `onTrash` there is no "Delete".
- * `canDone`: "Done" works (an entry without a type or a place would land right back in the inbox).
  */
 export function SortChoices({
 	item,
 	waiting,
-	canDone,
 	onDone,
 	onPick,
 	onTypes,
@@ -28,7 +26,6 @@ export function SortChoices({
 }: {
 	item: Item;
 	waiting?: boolean;
-	canDone: boolean;
 	onDone: () => void;
 	onPick: () => void;
 	onTypes: () => void;
@@ -56,7 +53,6 @@ export function SortChoices({
 			danger?: boolean;
 			disabled?: boolean;
 			wide?: boolean;
-			why?: string;
 		} = {},
 	) => (
 		<Button
@@ -70,8 +66,8 @@ export function SortChoices({
 			)}
 			disabled={opts.disabled}
 			onClick={onClick}
-			// delete on a desktop is only its icon: the name and key on hover; a disabled one says why
-			title={opts.why ?? (opts.danger && keys ? `${label} (${key})` : undefined)}
+			// delete on a desktop is only its icon: the name and key on hover
+			title={opts.danger && keys ? `${label} (${key})` : undefined}
 			variant="plain"
 		>
 			{icon}
@@ -83,13 +79,8 @@ export function SortChoices({
 	);
 	return (
 		<div className={cn("@container flex shrink-0 gap-2 max-lg:grid max-lg:grid-cols-2", className)}>
-			{/* "Done" leads once the entry has a type or a place; before, sorting it does */}
-			{tile(<Check size={15} />, t("review.doneAction"), "d", onDone, {
-				primary: canDone,
-				disabled: !canDone,
-				why: canDone ? undefined : t("review.doneFirst"),
-			})}
-			{tile(<FolderInput size={15} />, t("review.placeAction"), "e", onPick, { primary: !canDone })}
+			{tile(<Check size={15} />, t("review.doneAction"), "d", onDone, { primary: true })}
+			{tile(<FolderInput size={15} />, t("review.placeAction"), "e", onPick)}
 			{tile(<Shapes size={15} />, t("review.convertAction"), "y", onTypes, { disabled: !isNote })}
 			{waiting
 				? tile(<Undo2 size={15} />, t("review.backAction"), "s", onLater)

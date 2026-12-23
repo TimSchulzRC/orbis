@@ -53,7 +53,7 @@ import { Activity } from "./views/Activity";
 import { Gate } from "./views/Gate";
 import { GraphView } from "./views/Graph";
 import { ItemPage } from "./views/ItemPage";
-import { FilesPage } from "./views/Lists";
+import { FilesPage, NotesPage } from "./views/Lists";
 import { SettingsHost, SettingsRedirect, SpaceSettingsRedirect } from "./views/Settings";
 import { Today } from "./views/Today";
 import { TrashView } from "./views/Trash";
@@ -236,6 +236,8 @@ function Main() {
 				return <Today />;
 			case "files":
 				return <FilesPage />;
+			case "notes":
+				return <NotesPage />;
 			case "graph":
 				return <GraphView />;
 			case "activity":

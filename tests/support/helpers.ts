@@ -26,6 +26,15 @@ export function removeTempDirs() {
 	for (const d of temps.splice(0)) rmSync(d, { recursive: true, force: true });
 }
 
+/** A type of the user's own without properties, next to the shipped ones. */
+export const CARD = "t_card";
+export function addCard(w: Writer) {
+	w.change(CARD, (d) => {
+		initItem(d, { type: META_TYPE, title: "Karte" });
+		initSchema(d, { name: "Karte" });
+	});
+}
+
 /** An in-memory set of documents with the Writer interface – enough for shared logic tests. */
 export class MemRepo {
 	docs = new Map<string, Y.Doc>();

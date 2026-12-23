@@ -1,11 +1,12 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { initItem, setMeta, setTab, setTabs } from "@orbis/core/model";
-import { SYS, typeTabs } from "@orbis/core/setup";
+import { typeTabs } from "@orbis/core/setup";
 import type { Ops } from "@orbis/server/ops";
+import { storeWriter } from "@orbis/server/setup";
 import type { Store } from "@orbis/server/store";
 import { redoStep, UndoError, undoStep } from "@orbis/server/undo";
 import * as Y from "yjs";
-import { removeTempDirs } from "../support/helpers";
+import { addCard, CARD, removeTempDirs } from "../support/helpers";
 import { ok, setupStore, stepOf } from "../support/store";
 
 afterAll(removeTempDirs);
@@ -14,7 +15,11 @@ let s: Store;
 let ops: Ops;
 const AG = "agent:test";
 // set up in German: type names, status and date words below are German
-beforeEach(() => ({ s, ops } = setupStore("orbis-undo-")));
+beforeEach(() => {
+	({ s, ops } = setupStore("orbis-undo-"));
+	addCard(storeWriter(s, "system:setup"));
+	s.flush();
+});
 const byTitle = (t: string) =>
 	s.records.get(
 		s.index().resolveTitle(t) ?? [...s.records.values()].find((r) => r.title === t)?.id ?? "",
@@ -186,21 +191,21 @@ test("a device's raw update without a step is logged as before", () => {
 });
 
 test("a saved filter in a type's view shows in the activity and can be undone", () => {
-	const before = typeTabs(s.records.get(SYS.card)!, "de");
+	const before = typeTabs(s.records.get(CARD)!, "de");
 	// what "Save" writes after trying a filter in the cards' view "Alle" (the defaults go along)
 	const out = ops.call("web:tim@laptop", () => {
-		s.change(SYS.card, "web:tim@laptop", (d) => {
+		s.change(CARD, "web:tim@laptop", (d) => {
 			setTabs(d, before);
 			setTab(d, before[0]!.id, { where: { under: { id: "demo-x" } } });
 		});
 		return "ok";
 	});
 	const step = stepOf(out);
-	const ev = s.events({ limit: 5 }).find((e) => e.doc === SYS.card)!;
+	const ev = s.events({ limit: 5 }).find((e) => e.doc === CARD)!;
 	expect(ev.changes.map((c) => c.field)).toEqual(["views"]);
 	expect(ev.step).toBe(step);
 	undoStep(s, step, "web:tim@laptop");
-	expect(typeTabs(s.records.get(SYS.card)!, "de")).toEqual(before);
+	expect(typeTabs(s.records.get(CARD)!, "de")).toEqual(before);
 });
 
 test("after old rows fold, recent steps still undo and older ones are too old", () => {

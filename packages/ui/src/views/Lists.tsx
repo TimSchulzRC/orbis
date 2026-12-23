@@ -3,13 +3,17 @@ import {
 	FILE_TYPES,
 	type FileType,
 	type Item,
+	type ItemInit,
+	NOTES_TABS,
+	SETTINGS_ID,
 	setTab,
 	setTabs,
 	shortId,
 	type ViewTab,
 } from "@orbis/core/model";
-import { andWhere, type QueryDef, tabDef } from "@orbis/core/query";
-import { typeTabs } from "@orbis/core/setup";
+import { NOTES } from "@orbis/core/placement";
+import { andWhere, type Cond, type QueryDef, tabDef } from "@orbis/core/query";
+import { NOTES_WHERE, notesTabs, typeTabs } from "@orbis/core/setup";
 import { keyBetween } from "@orbis/core/sortkey";
 import { ArrowUpDown, ListFilter, Plus, SlidersHorizontal, Upload } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -20,6 +24,7 @@ import { tr, useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { notify } from "../ui/feedback";
 import { viewGroups } from "../ui/groups";
+import { NOTE_ICON } from "../ui/icons";
 import { Button, DraftBar, Empty, IconButton, Popover } from "../ui/primitives";
 import { AddFilter, QueryEditor } from "../ui/QueryEditor";
 import { defaultColumns, Results, useQuery } from "../ui/Results";
@@ -34,21 +39,86 @@ import {
 	ViewTabs,
 } from "../ui/Views";
 
-/** A view's look is saved at once; a filter is a draft until "Save". */
+type TabPatch = Parameters<typeof setTab>[2];
+
+/** The entries of a type, in its views. */
 export function TypeList({ type }: { type: Item }) {
 	const repo = useRepo();
-	const { t, lang } = useT();
+	const { lang } = useT();
 	const tabs = typeTabs(type, lang);
-	const [tab, pickTab] = useTabChoice(type.id, tabs, true);
-	// the first change keeps the default views: they are written along with it
-	const writeTab = (id: string, patch: Parameters<typeof setTab>[2]) =>
-		repo.change(type.id, (d) => {
-			if (!type.schema!.views) setTabs(d, tabs);
-			setTab(d, id, patch);
-		});
+	return (
+		<EntryList
+			base={{ type: type.id }}
+			id={type.id}
+			init={{ type: type.id }}
+			name={type.schema!.name}
+			tabs={tabs}
+			// the first change keeps the default views: they are written along with it
+			writeTab={(id, patch) =>
+				repo.change(type.id, (d) => {
+					if (!type.schema!.views) setTabs(d, tabs);
+					setTab(d, id, patch);
+				})
+			}
+		/>
+	);
+}
+
+/** "Notes": what has no type and is not in the inbox, in views like a type's (kept in the settings). */
+export function NotesPage() {
+	const repo = useRepo();
+	const { t, lang } = useT();
+	const settings = repo.get(SETTINGS_ID);
+	const tabs = notesTabs(settings, lang);
+	useDocumentTitle(t("below.untyped"));
+	return (
+		<div className="page-wide">
+			<SpaceEyebrow />
+			<div className="mb-4 flex items-center gap-3">
+				<NOTE_ICON className="shrink-0 text-muted-foreground" size={22} />
+				<h1 className="page-title">{t("below.untyped")}</h1>
+			</div>
+			<EntryList
+				base={NOTES_WHERE}
+				id={NOTES}
+				// made here it is a note at once, not one to sort first
+				init={{ type: null, inbox: 0 }}
+				name={t("kind.note")}
+				tabs={tabs}
+				writeTab={(id, patch) =>
+					repo.change(SETTINGS_ID, (d) => {
+						if (!settings?.settings?.notesViews) setTabs(d, tabs, NOTES_TABS);
+						setTab(d, id, patch, NOTES_TABS);
+					})
+				}
+			/>
+		</div>
+	);
+}
+
+/**
+ * Entries in views shown as tabs. A view's look is saved at once; a filter is a draft until "Save".
+ * `base`: what every view lists; `init`: what a new entry starts with; `id`: the list's key per device.
+ */
+function EntryList({
+	id: listId,
+	base,
+	init,
+	name,
+	tabs,
+	writeTab,
+}: {
+	id: string;
+	base: Cond;
+	init: ItemInit & { type: string | null };
+	name: string;
+	tabs: ViewTab[];
+	writeTab: (id: string, patch: TabPatch) => void;
+}) {
+	const { t } = useT();
+	const [tab, pickTab] = useTabChoice(listId, tabs, true);
 	const [draft, setDraft] = useState<{ tab: string; where: QueryDef["where"] } | null>(null);
 	const tabWhere = draft?.tab === tab.id ? draft.where : tab.where;
-	const base = { type: type.id };
 	const def: QueryDef = tabDef(base, { ...tab, where: tabWhere });
 	const dirty = !!draft && !sameValue(draft.where, tabs.find((x) => x.id === draft.tab)?.where);
 	const saveLook = (patch: Partial<ViewTab>) => {
@@ -133,7 +203,6 @@ export function TypeList({ type }: { type: Item }) {
 		setDraft(null);
 		notify(t("view.saved"));
 	};
-	const name = type.schema!.name;
 	return (
 		<>
 			<ViewTabs
@@ -185,7 +254,7 @@ export function TypeList({ type }: { type: Item }) {
 						</Popover>
 						<Button
 							aria-label={t("view.new", { name })}
-							onClick={() => createAndOpen({ type: type.id })}
+							onClick={() => createAndOpen(init)}
 							variant="primary"
 						>
 							<Plus size={14} /> <span className="hidden sm:inline">{name}</span>
@@ -225,12 +294,12 @@ export function TypeList({ type }: { type: Item }) {
 				<Results
 					def={def}
 					empty={<Empty title={t("query.empty")} />}
-					keyPrefix={type.id}
+					keyPrefix={listId}
 					look={{
-						key: `${type.id}:${tab.id}`,
+						key: `${listId}:${tab.id}`,
 						tab: shownTab,
 						onLook: saveLook,
-						add: { type: type.id },
+						add: { type: init.type, init },
 					}}
 				/>
 			)}

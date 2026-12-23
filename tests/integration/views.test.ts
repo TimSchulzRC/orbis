@@ -3,9 +3,10 @@ import { FORMAT, SETTINGS_ID, setSettings, setTab, setTabs } from "@orbis/core/m
 import { type Group, groupId, groupItems, orderGroups, runQuery, tabDef } from "@orbis/core/query";
 import { runSetup, SYS, typeTabs, upgradeSetup } from "@orbis/core/setup";
 import type { Ops } from "@orbis/server/ops";
+import { storeWriter } from "@orbis/server/setup";
 import type { Store } from "@orbis/server/store";
 import * as Y from "yjs";
-import { MemRepo, removeTempDirs } from "../support/helpers";
+import { addCard, CARD, MemRepo, removeTempDirs } from "../support/helpers";
 import { setupStore } from "../support/store";
 
 afterAll(removeTempDirs);
@@ -14,7 +15,11 @@ let s: Store;
 let ops: Ops;
 const A = "agent:test";
 // set up in German: the shipped view names, status options and query words checked here are German
-beforeEach(() => ({ s, ops } = setupStore("orbis-views-")));
+beforeEach(() => {
+	({ s, ops } = setupStore("orbis-views-"));
+	addCard(storeWriter(s, A));
+	s.flush();
+});
 const tabsOf = (id: string) => typeTabs(s.records.get(id)!, "de");
 
 test("a type's views: the defaults until one is changed, then each a map of its own on the type", () => {
@@ -31,46 +36,46 @@ test("a type's views: the defaults until one is changed, then each a map of its 
 		"Priorität",
 		"Alle",
 	]);
-	expect(tabsOf(SYS.card).map((t) => [t.name, t.kind])).toEqual([["Alle", "table"]]);
+	expect(tabsOf(CARD).map((t) => [t.name, t.kind])).toEqual([["Alle", "table"]]);
 	expect(
 		s
 			.index()
 			.typesInOrder()
 			.map((x) => x.id),
-	).toEqual([SYS.project, SYS.task, SYS.card]);
-	expect(s.records.get(SYS.card)!.schema!.views).toBeUndefined();
-	const before = tabsOf(SYS.card);
-	s.change(SYS.card, "web:x", (d) => {
+	).toEqual([SYS.project, SYS.task, CARD]);
+	expect(s.records.get(CARD)!.schema!.views).toBeUndefined();
+	const before = tabsOf(CARD);
+	s.change(CARD, "web:x", (d) => {
 		setTabs(d, before);
 		setTab(d, "b", { kind: "board", group: "status", pos: "A" });
 	});
 	s.flush();
-	expect(tabsOf(SYS.card).map((t) => t.id)).toEqual(["b", "v_all"]); // "b" sorts before
-	s.change(SYS.card, "web:x", (d) =>
+	expect(tabsOf(CARD).map((t) => t.id)).toEqual(["b", "v_all"]); // "b" sorts before
+	s.change(CARD, "web:x", (d) =>
 		setTab(d, "v_all", { name: "Everything", columns: ["area"], widths: { area: 120 } }),
 	);
-	s.change(SYS.card, "web:x", (d) => setTab(d, "b", { group: null }));
+	s.change(CARD, "web:x", (d) => setTab(d, "b", { group: null }));
 	s.flush();
-	expect(tabsOf(SYS.card)[1]).toMatchObject({
+	expect(tabsOf(CARD)[1]).toMatchObject({
 		name: "Everything",
 		columns: ["area"],
 		widths: { area: 120 },
 	});
-	expect(tabsOf(SYS.card)[0]!.group).toBeUndefined();
-	expect(s.getDoc(SYS.card).getMap("tabs").get("b")).toBeInstanceOf(Y.Map);
-	s.change(SYS.card, "web:x", (d) => setTab(d, "b", null));
+	expect(tabsOf(CARD)[0]!.group).toBeUndefined();
+	expect(s.getDoc(CARD).getMap("tabs").get("b")).toBeInstanceOf(Y.Map);
+	s.change(CARD, "web:x", (d) => setTab(d, "b", null));
 	s.flush();
-	expect(tabsOf(SYS.card).map((t) => t.id)).toEqual(["v_all"]);
+	expect(tabsOf(CARD).map((t) => t.id)).toEqual(["v_all"]);
 });
 
 test("an empty view list: the stored views go, the defaults show again", () => {
-	s.change(SYS.card, "web:x", (d) => setTab(d, "v_x", { kind: "board", pos: "W" }));
+	s.change(CARD, "web:x", (d) => setTab(d, "v_x", { kind: "board", pos: "W" }));
 	s.flush();
-	expect(s.records.get(SYS.card)!.schema!.views!.map((t) => t.kind)).toEqual(["board"]);
-	s.change(SYS.card, "web:x", (d) => setTabs(d, []));
+	expect(s.records.get(CARD)!.schema!.views!.map((t) => t.kind)).toEqual(["board"]);
+	s.change(CARD, "web:x", (d) => setTabs(d, []));
 	s.flush();
-	expect(s.records.get(SYS.card)!.schema!.views).toBeUndefined();
-	expect(tabsOf(SYS.card).map((t) => t.kind)).toEqual(["table"]);
+	expect(s.records.get(CARD)!.schema!.views).toBeUndefined();
+	expect(tabsOf(CARD).map((t) => t.kind)).toEqual(["table"]);
 });
 
 test("a tab's filter is added to the type (AND)", () => {

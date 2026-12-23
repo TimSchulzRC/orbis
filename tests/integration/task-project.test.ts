@@ -1,8 +1,9 @@
 // "Projekt" through the agent operations: the schema names it, `get` shows it, and setting it places the entry.
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import type { Ops } from "@orbis/server/ops";
+import { storeWriter } from "@orbis/server/setup";
 import type { Store } from "@orbis/server/store";
-import { removeTempDirs } from "../support/helpers";
+import { addCard, removeTempDirs } from "../support/helpers";
 import { setupStore } from "../support/store";
 
 afterAll(removeTempDirs);
@@ -10,7 +11,11 @@ afterAll(removeTempDirs);
 let ops: Ops;
 let s: Store;
 const A = "agent:test";
-beforeEach(() => ({ ops, s } = setupStore("orbis-task-project-")));
+beforeEach(() => {
+	({ ops, s } = setupStore("orbis-task-project-"));
+	addCard(storeWriter(s, "system:setup"));
+	s.flush();
+});
 
 const typeOf = (name: string) => ops.schema().types.find((t) => t.name === name)!;
 const propOf = (type: string, name: string) =>

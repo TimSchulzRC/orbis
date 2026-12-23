@@ -10,11 +10,12 @@ import { runSetup, SYS, typeTabs } from "@orbis/core/setup";
 import { hasValue, visibleProps } from "@orbis/core/traits";
 import { deleteType } from "@orbis/core/typeops";
 import { mirrorsOf, setMirror } from "@orbis/core/typerefs";
-import { MemRepo } from "../support/helpers";
+import { addCard, CARD, MemRepo } from "../support/helpers";
 
 const setup = () => {
 	const m = new MemRepo();
 	runSetup(m.writer, "de");
+	addCard(m.writer);
 	return m;
 };
 const projectOf = (m: MemRepo, id: string) => {
@@ -188,9 +189,9 @@ describe("data, not a role", () => {
 		const task = m.add({ title: "Ticket", type: SYS.task, parents: [relaunch] });
 		m.change(SYS.project, (d) => setSchemaField(d, "name", "Vorhaben"));
 		expect(projectOf(m, task)).toBe("Relaunch");
-		const area = m.add({ title: "Kunden", type: SYS.card });
+		const area = m.add({ title: "Kunden", type: CARD });
 		m.change(relaunch, (d) => addParent(d, area));
-		m.change(SYS.task, (d) => upsertProp(d, "p_project", { name: "Kunde", above: SYS.card }));
+		m.change(SYS.task, (d) => upsertProp(d, "p_project", { name: "Kunde", above: CARD }));
 		const ix = m.index();
 		expect(
 			ix.get(((fieldOf(ix.get(task)!, "Kunde", ix)?.value ?? []) as string[])[0]!)?.title,
@@ -295,19 +296,19 @@ describe("the other side", () => {
 		m.change(SYS.task, (d) =>
 			upsertProp(d, "p_owner", { name: "Verantwortlich", kind: "relation", sort: "z" }),
 		);
-		setMirror(m.writer, m.index(), SYS.task, "p_owner", SYS.card, "de");
+		setMirror(m.writer, m.index(), SYS.task, "p_owner", CARD, "de");
 		const [mirror] = mirrorsOf(m.index(), SYS.task, "p_owner");
-		expect(mirror).toMatchObject({ type: SYS.card, prop: { name: "Tasks", multiple: true } });
-		const anna = m.add({ title: "Anna", type: SYS.card });
-		const ben = m.add({ title: "Ben", type: SYS.card });
+		expect(mirror).toMatchObject({ type: CARD, prop: { name: "Tasks", multiple: true } });
+		const anna = m.add({ title: "Anna", type: CARD });
+		const ben = m.add({ title: "Ben", type: CARD });
 		const task = m.add({ title: "Ticket", type: SYS.task });
-		setRel(m, anna, SYS.card, "Tasks", task);
+		setRel(m, anna, CARD, "Tasks", task);
 		expect(valuesOf(m, task, "Verantwortlich")).toEqual(["Anna"]);
 		expect(m.index().get(task)!.rels.p_owner).toEqual([anna]); // stored once, on the task
 		setRel(m, task, SYS.task, "Verantwortlich", ben);
 		expect(valuesOf(m, anna, "Tasks")).toEqual([]);
 		expect(valuesOf(m, ben, "Tasks")).toEqual(["Ticket"]);
-		setRel(m, ben, SYS.card, "Tasks", task, false);
+		setRel(m, ben, CARD, "Tasks", task, false);
 		expect(valuesOf(m, task, "Verantwortlich")).toEqual([]);
 		// one way only again: the other side goes
 		setMirror(m.writer, m.index(), SYS.task, "p_owner", null, "de");

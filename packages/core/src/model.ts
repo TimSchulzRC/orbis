@@ -5,7 +5,8 @@
 //
 // Top-level Yjs types of a document:
 //   meta     Y.Map   scalars: kind, title, type, home, pinned, created, updated, deleted, later,
-//                    inbox (kept in the inbox since; without it the inbox rule decides) …
+//                    inbox (kept in the inbox since; 0: checked off though the inbox rule matches;
+//                    without it the rule decides) …
 //   parents  Y.Map   parentId -> { sort, at }  (sort is per parent, at = when added)
 //   props    Y.Map   propId -> value
 //   extra    Y.Map   name -> { k, v }          (left over from a removed type or property; k "list": v is string[])
@@ -19,6 +20,7 @@
 //   schema   Y.Map   types only; capabilities and each property are nested Y.Maps
 //   tabs     Y.Map   types: tabId -> Y.Map (ViewTab), empty means the default views; in the settings
 //                    doc: the inbox's own tabs beside "Inbox"
+//   notesTabs  Y.Map  settings doc only: the tabs of the "Notes" page, like a type's `tabs`
 //   file     Y.Map   files only: hash, name, mime, filetype, size, width, height, pages, duration,
 //                    display, thumb, text, extracted, history
 //   op, settings  Y.Map  only in documents of that kind
@@ -245,6 +247,11 @@ export interface SettingsRecord {
 	filesPos?: string; // where "Files" stands among the types in the sidebar
 	filesPinned?: boolean; // "Files" is a tile at the top of the sidebar
 	filesTree?: TreeMode; // files hidden in the sidebar tree; unset: shown
+	notesPos?: string; // the same for "Notes", the notes without a type; unset: first
+	notesPinned?: boolean;
+	notesTree?: TreeMode;
+	/** The views of the "Notes" page (NOTES_TABS); unset: the default one. */
+	notesViews?: ViewTab[];
 	/** The inbox panel's own tabs beside "Inbox", each a view of its own filter: the settings doc's `tabs` (setTab). */
 	inboxTabs: ViewTab[];
 }
@@ -316,7 +323,8 @@ export interface Item {
 	later?: number;
 	/**
 	 * Kept in the inbox since then, with whatever type and place it has, until checked off ("Done")
-	 * or its status is done. Unset: the inbox rule decides (see inbox.ts).
+	 * or its status is done. 0: checked off while the inbox rule still matches, a note without a type
+	 * and a place; it counts until the entry is sorted. Unset: the rule decides (see inbox.ts).
 	 */
 	inbox?: number;
 	created: number;
@@ -358,6 +366,7 @@ export const DOC_MAPS = [
 	"refs",
 	"schema",
 	"tabs",
+	"notesTabs",
 	"file",
 	"op",
 	"settings",
@@ -502,15 +511,24 @@ export function readItem(id: string, doc: Y.Doc): Item | null {
 			filesPos: s.filesPos ?? undefined,
 			filesPinned: s.filesPinned === true || undefined,
 			filesTree: treeMode(s.filesTree),
+			notesPos: s.notesPos ?? undefined,
+			notesPinned: s.notesPinned === true || undefined,
+			notesTree: treeMode(s.notesTree),
 			inboxTabs: readTabs(doc),
 		};
+		const views = readTabs(doc, NOTES_TABS);
+		if (views.length) item.settings.notesViews = views;
 	}
 	return item;
 }
 
-export function readTabs(doc: Y.Doc): ViewTab[] {
+/** Where a document keeps its tabs: `tabs`, or in the settings doc those of the "Notes" page. */
+export const NOTES_TABS = "notesTabs";
+type TabsKey = "tabs" | typeof NOTES_TABS;
+
+export function readTabs(doc: Y.Doc, key: TabsKey = "tabs"): ViewTab[] {
 	const tabs: ViewTab[] = [];
-	for (const [id, v] of doc.getMap<unknown>("tabs")) {
+	for (const [id, v] of doc.getMap<unknown>(key)) {
 		const o = plain(v);
 		if (!isObject(o)) continue;
 		const t = o as Partial<ViewTab>;
@@ -536,7 +554,7 @@ export interface ItemInit {
 	extra?: Record<string, FreeValue>;
 	rels?: Record<string, string[]>;
 	pinned?: string;
-	inbox?: number; // kept in the inbox since
+	inbox?: number; // kept in the inbox since; 0: never in it by the rule alone
 	created?: number;
 	updated?: number;
 	createdBy?: string;
@@ -550,7 +568,7 @@ export function initItem(doc: Y.Doc, init: ItemInit, now = Date.now()) {
 	meta.set("title", init.title ?? "");
 	if (init.type) meta.set("type", init.type);
 	if (init.pinned) meta.set("pinned", init.pinned);
-	if (init.inbox) meta.set("inbox", init.inbox);
+	if (init.inbox !== undefined) meta.set("inbox", init.inbox);
 	if (init.source) meta.set("source", init.source);
 	if (init.createdBy) meta.set("createdBy", init.createdBy);
 	meta.set("created", init.created ?? now);
@@ -950,8 +968,13 @@ export function setOp(doc: Y.Doc, patch: Partial<OpRecord>) {
 }
 
 /** `null` as the patch removes the tab. */
-export function setTab(doc: Y.Doc, id: string, patch: Patch<Omit<ViewTab, "id">> | null) {
-	const tabs = doc.getMap<unknown>("tabs");
+export function setTab(
+	doc: Y.Doc,
+	id: string,
+	patch: Patch<Omit<ViewTab, "id">> | null,
+	key: TabsKey = "tabs",
+) {
+	const tabs = doc.getMap<unknown>(key);
 	if (patch === null) tabs.delete(id);
 	else {
 		const found = tabs.get(id);
@@ -972,8 +995,8 @@ export function setTab(doc: Y.Doc, id: string, patch: Patch<Omit<ViewTab, "id">>
 }
 
 /** An empty list goes back to the default views. */
-export function setTabs(doc: Y.Doc, list: Omit<ViewTab, "pos">[]) {
-	const tabs = doc.getMap<unknown>("tabs");
+export function setTabs(doc: Y.Doc, list: Omit<ViewTab, "pos">[], key: TabsKey = "tabs") {
+	const tabs = doc.getMap<unknown>(key);
 	for (const k of [...tabs.keys()]) tabs.delete(k);
 	let pos: string | null = null;
 	for (const { id, ...t } of list) {
@@ -997,7 +1020,10 @@ function toMap(o: Record<string, unknown>): Y.Map<unknown> {
 	return m;
 }
 
-export function setSettings(doc: Y.Doc, patch: Patch<Omit<SettingsRecord, "inboxTabs">>) {
+export function setSettings(
+	doc: Y.Doc,
+	patch: Patch<Omit<SettingsRecord, "inboxTabs" | "notesViews">>,
+) {
 	const s = doc.getMap<unknown>("settings");
 	for (const [k, v] of Object.entries(patch)) {
 		if (v === null) s.delete(k);

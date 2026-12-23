@@ -220,7 +220,6 @@ test("a workspace made through the API gets the default types with setup (else t
 	expect((await schema(en.id)).types.map((t: { name: string }) => t.name)).toEqual([
 		"Project",
 		"Task",
-		"Card",
 	]);
 	// a language named outright; without any: German
 	const de = await post(bare, "/api/workspaces", { name: "Project DE", setup: "de" }, eve.token, {
@@ -229,7 +228,6 @@ test("a workspace made through the API gets the default types with setup (else t
 	expect((await schema(de.id)).types.map((t: { name: string }) => t.name)).toEqual([
 		"Projekt",
 		"Task",
-		"Karte",
 	]);
 	expect(
 		(

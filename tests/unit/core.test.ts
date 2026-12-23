@@ -134,11 +134,11 @@ describe("inbox and sidebar", () => {
 			refs: [p],
 		});
 		const note = m.add({ title: "Note", parents: [p] });
-		const card = m.add({ title: "Card", type: SYS.card });
+		const task = m.add({ title: "Task", type: SYS.task });
 		const ix = m.index();
 		expect(isInInbox(ix.get(loose)!, ix)).toBe(true);
 		expect(isInInbox(ix.get(note)!, ix)).toBe(false);
-		expect(isInInbox(ix.get(card)!, ix)).toBe(false);
+		expect(isInInbox(ix.get(task)!, ix)).toBe(false);
 		expect(isInInbox(ix.get(p)!, ix)).toBe(false);
 		// losing the last parent puts a note back into the inbox, also if the parent is deleted
 		m.change(p, (d) => setMeta(d, { deleted: true }));
@@ -177,7 +177,7 @@ describe("inbox and sidebar", () => {
 			parents: [work],
 			props: { p_status: "st_done" },
 		});
-		const card = m.add({ title: "Loose card", type: SYS.card, parents: [work] });
+		const task = m.add({ title: "Task", type: SYS.task, parents: [work] });
 		const taxes = m.add({
 			title: "Tax return 2025",
 			type: SYS.project,
@@ -192,12 +192,12 @@ describe("inbox and sidebar", () => {
 			sidebarChildren(work, ix)
 				.map((i) => i.id)
 				.sort(),
-		).toEqual([clients, open, card].sort());
+		).toEqual([clients, open, task].sort());
 		expect(sidebarChildren(work, ix, [work, done]).map((i) => i.id)).toContain(done);
 		expect(sidebarChildren(clients, ix).map((i) => i.id)).toEqual([taxes]);
 	});
 
-	test("below a place the sidebar groups the entries notes first, then the types in the order of Types", () => {
+	test("below a place the sidebar groups the entries in the order of Types, the notes first until dragged elsewhere", () => {
 		const m = new MemRepo();
 		runSetup(m.writer, "de");
 		const work = m.add({ title: "Work", pinned: "V" });
@@ -209,30 +209,30 @@ describe("inbox and sidebar", () => {
 		const task2 = m.add({ title: "Test", type: SYS.task, parents: [work] });
 		const shape = () =>
 			sidebarGroups(work, m.index()).map((g) => [g.key, g.items.map((i) => i.title).join(",")]);
-		// the setup's order: projects, tasks, cards; files were never placed, so they come after the types
-		expect(typeRows(m.index())).toEqual([SYS.project, SYS.task, SYS.card, "files"]);
+		// the setup's order: projects, tasks; never placed, the notes come first and the files last
+		expect(typeRows(m.index())).toEqual(["notes", SYS.project, SYS.task, "files"]);
 		expect(shape()).toEqual([
 			["notes", "Status"],
 			[SYS.project, "Rollout"],
 			[SYS.task, "Ask,Test"],
 			["files", "Offer.pdf"],
 		]);
-		// dragged under "Types": files first, tasks before projects
-		m.change(SETTINGS_ID, (d) => setSettings(d, { filesPos: "A" }));
+		// dragged under "Types": files first, then the notes, tasks before projects
+		m.change(SETTINGS_ID, (d) => setSettings(d, { filesPos: "A", notesPos: "AV" }));
 		m.change(SYS.task, (d) => setSchemaField(d, "pos", "B"));
-		expect(shape().map((g) => g[0])).toEqual(["notes", "files", SYS.task, SYS.project]);
+		expect(shape().map((g) => g[0])).toEqual(["files", "notes", SYS.task, SYS.project]);
 		// tasks hidden; the open page (and the way to it) stays
 		m.change(SYS.task, (d) => setSchemaField(d, "tree", "hide"));
 		expect(shape()).toEqual([
-			["notes", "Status"],
 			["files", "Offer.pdf"],
+			["notes", "Status"],
 			[SYS.project, "Rollout"],
 		]);
 		expect(
 			sidebarGroups(work, m.index(), [work, task2]).map((g) => [g.key, g.items.length]),
 		).toEqual([
-			["notes", 1],
 			["files", 1],
+			["notes", 1],
 			[SYS.task, 1],
 			[SYS.project, 1],
 		]);
@@ -240,7 +240,7 @@ describe("inbox and sidebar", () => {
 		m.change(SYS.task, (d) => setSchemaField(d, "name", "To-do"));
 		expect(shape().map((g) => g[0])).not.toContain(SYS.task);
 		m.change(SYS.task, (d) => setMeta(d, { deleted: true }));
-		const notes = sidebarGroups(work, m.index())[0]!;
+		const notes = sidebarGroups(work, m.index())[1]!;
 		expect([notes.key, notes.items.map((i) => i.title).sort()]).toEqual([
 			"notes",
 			["Ask", "Status", "Test"],
@@ -396,8 +396,7 @@ describe("zero types", () => {
 		const m = new MemRepo();
 		runSetup(m.writer, "en");
 		expect(m.get(SYS.task)!.schema!.name).toBe("Task");
-		expect(m.get(SYS.card)!.schema!.name).toBe("Card");
-		expect(m.index().types.size).toBe(3); // Card, Project, Task
+		expect(m.index().types.size).toBe(2); // Project, Task
 		m.change(SYS.task, (d) => setMeta(d, { deleted: true }));
 		expect(m.index().types.has(SYS.task)).toBe(false);
 		expect(restoreDefaultTypes(m.writer, "en")).toEqual([SYS.task]);
