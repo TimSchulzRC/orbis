@@ -127,7 +127,7 @@ describe("editing in the card", () => {
 		await card().click();
 		await commands.keys("press", "Control+End");
 		await commands.keys("type", " Xs"); // "s" is a letter here, not "später" (later)
-		await page.getByRole("heading", { level: 2, name: "Abarbeiten" }).click();
+		await page.getByRole("heading", { level: 2, name: /^Eingang/ }).click();
 		await expect.poll(titleNow).toBe(`${title} Xs`);
 		expect(page.getByRole("button", { name: "Bearbeiten" }).query()).toBeNull();
 		expect(document.querySelector("main section[aria-label=Erledigt]"), "nothing done").toBeNull();
@@ -180,11 +180,6 @@ describe("the list", () => {
 });
 
 describe("the head", () => {
-	test("no estimate of how long sorting takes", async () => {
-		await expect.element(card()).toBeVisible();
-		expect(document.querySelector("main header")?.textContent).not.toMatch(/Min\./);
-	});
-
 	test("the close button sits as far from the top as from the right", async () => {
 		const close = page.getByRole("button", { name: "Schließen" });
 		await expect.element(close).toBeVisible();

@@ -49,8 +49,6 @@ const storedSorted = () => readJSON<Sorted[]>(KEYS.inboxSorted, []);
 const ARROW_SCROLL = 80;
 /** Pixels a swipe on a phone must travel to step to the next entry. */
 const SWIPE = 70;
-/** Above this many entries the progress is a bar instead of steps. */
-const MAX_STEPS = 16;
 /** An open dialog or menu (a tooltip's popper does not count): Escape is theirs. */
 const OVERLAY_OPEN =
 	"[role=dialog][data-state=open], [data-radix-popper-content-wrapper]:not(:has([role=tooltip]))";
@@ -289,7 +287,6 @@ function Inbox({
 		};
 	}, []);
 
-	const total = sorted.length + left.length;
 	const several = shown.length > 1;
 	const touchX = useRef<number | null>(null);
 	const list = (
@@ -311,15 +308,6 @@ function Inbox({
 			onUndo={(k) => undo(sorted.find((s) => s.key === k))}
 			sorted={sorted}
 			waiting={left.map((k) => byKey.get(k)!)}
-		/>
-	);
-	const head = (
-		<ReviewHead
-			at={entry && !waiting ? sorted.length + 1 : total}
-			onBack={desktop ? undefined : () => openShelf()}
-			onClose={desktop ? undefined : dismissShelf}
-			sorted={sorted.length}
-			total={total}
 		/>
 	);
 	const body = entry ? (
@@ -370,8 +358,24 @@ function Inbox({
 					(touchX.current = othersKey(e.target as Element) ? null : e.touches[0]!.clientX)
 				}
 			>
-				{head}
-				<div className="mt-4 flex min-h-0 flex-1 flex-col">{body}</div>
+				<div className="flex shrink-0 items-center justify-between">
+					<IconButton
+						className="-ml-1.5"
+						icon={ArrowLeft}
+						iconSize={16}
+						label={t("tray.title")}
+						onClick={() => openShelf()}
+						title={t("tray.title")}
+					/>
+					<IconButton
+						icon={X}
+						iconSize={16}
+						label={t("review.close")}
+						onClick={dismissShelf}
+						title={t("review.close")}
+					/>
+				</div>
+				<div className="mt-2 flex min-h-0 flex-1 flex-col">{body}</div>
 				{/* below, so nothing above moves */}
 				{sorted.length > 0 && <LastSorted last={sorted.at(-1)!} onUndo={() => undo()} />}
 				{pick.node}
@@ -393,104 +397,10 @@ function Inbox({
 							title={t("review.close")}
 						/>
 					</div>
-					<div className="flex min-h-0 flex-1 flex-col p-6">
-						{head}
-						<div className="mt-5 flex min-h-0 flex-1 flex-col">{body}</div>
-					</div>
+					<div className="flex min-h-0 flex-1 flex-col p-6">{body}</div>
 				</div>
 			</div>
 			{pick.node}
-		</div>
-	);
-}
-
-function ReviewHead({
-	total,
-	at,
-	sorted,
-	onBack,
-	onClose,
-}: {
-	total: number;
-	at: number;
-	sorted: number;
-	onBack?: () => void;
-	onClose?: () => void;
-}) {
-	const { t } = useT();
-	return (
-		<header className="shrink-0">
-			<div className="flex items-center gap-3">
-				{onBack && (
-					<IconButton
-						className="-ml-1.5 shrink-0"
-						icon={ArrowLeft}
-						iconSize={16}
-						label={t("tray.title")}
-						onClick={onBack}
-						title={t("tray.title")}
-					/>
-				)}
-				<div className="min-w-0 flex-1">
-					<h2 className="truncate text-lg font-semibold leading-6">{t("review.heading")}</h2>
-					<p className="truncate text-[13px] tabular-nums text-muted-foreground">
-						{total ? t("review.position", { at, count: total }) : t("review.empty")}
-					</p>
-				</div>
-				{onClose && (
-					<IconButton
-						className="shrink-0 self-start"
-						icon={X}
-						iconSize={16}
-						label={t("review.close")}
-						onClick={onClose}
-						title={t("review.close")}
-					/>
-				)}
-			</div>
-			{total > 0 && <Steps done={sorted} total={total} />}
-		</header>
-	);
-}
-
-function Steps({ total, done }: { total: number; done: number }) {
-	const { t } = useT();
-	const label = t("review.position", { at: Math.min(done + 1, total), count: total });
-	if (total > MAX_STEPS)
-		return (
-			<div
-				aria-label={label}
-				aria-valuemax={total}
-				aria-valuemin={0}
-				aria-valuenow={done}
-				className="mt-4 h-1.5 overflow-hidden rounded-full bg-surface-2 dark:bg-hover"
-				role="progressbar"
-			>
-				<div
-					className="h-full rounded-full bg-[var(--ok)]"
-					style={{ width: `${(done / total) * 100}%` }}
-				/>
-			</div>
-		);
-	return (
-		<div
-			aria-label={label}
-			aria-valuemax={total}
-			aria-valuemin={0}
-			aria-valuenow={done}
-			className="mt-4 flex gap-1"
-			role="progressbar"
-		>
-			{Array.from({ length: total }, (_, n) => (
-				<span
-					className={cn(
-						"h-1 flex-1 rounded-full",
-						n < done ? "bg-[var(--ok)]" : n === done ? "bg-inbox" : "bg-line",
-					)}
-					// biome-ignore lint/suspicious/noArrayIndexKey: a segment is its position in the bar
-					key={n}
-				/>
-			))}
 		</div>
 	);
 }
