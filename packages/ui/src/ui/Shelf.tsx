@@ -1,6 +1,6 @@
-// The inbox panel's head (its tabs, see InboxTabs) and list (left of the entry on a desktop, the
-// panel itself on a phone): what waits, what was done with its undo (kept until cleared), and folded
-// below what comes back tomorrow ("Back tomorrow").
+// The inbox panel's head and list (left of the entry on a desktop, the panel itself on a phone):
+// what waits, what was done with its undo (kept until cleared), and folded below what comes back
+// tomorrow ("Back tomorrow").
 
 import { fmtBytes, type Lang, type T } from "@orbis/core/i18n";
 import { inboxSince } from "@orbis/core/inbox";
@@ -14,10 +14,9 @@ import {
 	ChevronRight,
 	ListX,
 	Maximize2,
-	Plus,
 	RotateCcw,
+	SquarePen,
 	Undo2,
-	X,
 } from "lucide-react";
 import { useState } from "react";
 import { replica, spaceById } from "../accounts";
@@ -43,42 +42,33 @@ export interface SortedRow {
 	what: string;
 }
 
-/**
- * The panel's head: its tabs (`bar`), a new note, and `onClose` where the panel has no other way to
- * close. Below it, several workspaces: which of them.
- */
-export function InboxHead({ bar, onClose }: { bar: React.ReactNode; onClose?: () => void }) {
-	const { t } = useT();
+/** A part of the panel's head line: over the list and, on a desktop, over the entry, equally high. */
+export const HEAD_LINE = "flex h-[49px] shrink-0 items-center gap-1 border-b border-line pr-2.5";
+
+/** Several workspaces: which of them the panel lists; the sidebar's selector stays. */
+export function InboxSpaces({ className }: { className?: string }) {
 	const { only } = useInboxSpaces();
+	return <SpaceFilter className={className} onChange={setInboxSpaces} value={only} />;
+}
+
+/** The head over the list: how many wait (`count`) and a new note. */
+export function InboxHead({ count }: { count: number }) {
+	const { t } = useT();
 	return (
-		<>
-			<div className="flex shrink-0 items-center gap-1 border-b border-line py-2.5 pl-5 pr-2.5">
-				{bar}
-				<span className="flex-1" />
-				<IconButton
-					className="shrink-0"
-					icon={Plus}
-					iconSize={16}
-					label={t("quick.title")}
-					onClick={() => newNote()}
-					title={t("quick.title")}
-				/>
-				{onClose && (
-					<IconButton
-						className="shrink-0"
-						icon={X}
-						iconSize={16}
-						label={t("review.close")}
-						onClick={onClose}
-						title={t("review.close")}
-					/>
-				)}
-			</div>
-			{/* several workspaces: which of them the panel lists; the sidebar's selector stays */}
-			<div className="shrink-0 px-5 pt-3 empty:hidden [&>fieldset]:mb-1">
-				<SpaceFilter onChange={setInboxSpaces} value={only} />
-			</div>
-		</>
+		<div className={cn(HEAD_LINE, "pl-5")}>
+			<h2 className="text-[15px] font-semibold">
+				{t("tray.title")} <span className="tabular-nums text-warn">{count}</span>
+			</h2>
+			<span className="flex-1" />
+			<IconButton
+				className="shrink-0"
+				icon={SquarePen}
+				iconSize={16}
+				label={t("quick.title")}
+				onClick={() => newNote()}
+				title={t("quick.title")}
+			/>
+		</div>
 	);
 }
 

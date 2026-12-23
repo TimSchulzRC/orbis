@@ -8,7 +8,6 @@ import { statusProp } from "@orbis/core/traits";
 import {
 	ArrowDown,
 	ArrowUp,
-	ArrowUpDown,
 	CalendarDays,
 	ChartGantt,
 	ChevronLeft,
@@ -321,7 +320,7 @@ const BUILTIN_KIND: Record<string, ViewField["kind"]> = {
 	updated: "builtin-date",
 };
 
-type Part = "layout" | "props" | "sort" | "group" | "sub" | "date";
+type Part = "layout" | "props" | "group" | "sub" | "date";
 
 /** A line of the view's menu that leads on: what it sets and what is set now. */
 function MenuRow({
@@ -401,7 +400,6 @@ export function ViewSettings({
 	onLook,
 	kinds = TAB_KINDS,
 	part,
-	lines,
 }: {
 	tab: ViewTab;
 	fields: ViewField[];
@@ -410,8 +408,6 @@ export function ViewSettings({
 	onLook: (patch: Partial<ViewTab>) => void;
 	kinds?: ViewKind[];
 	part?: "sort" | "group" | "more";
-	/** A list whose lines show chosen properties too, without a sort button beside this menu (the inbox's tabs). */
-	lines?: boolean;
 }) {
 	const { t } = useT();
 	const ix = useIndex();
@@ -444,7 +440,7 @@ export function ViewSettings({
 	const shown = tab.columns ?? columns ?? []; // none chosen yet: the ones shown by default
 	const kindsHere = kinds.includes(tab.kind) ? kinds : [...kinds, tab.kind];
 	const groupedKind = tab.kind !== "triage" && tab.kind !== "calendar";
-	const hasProps = tab.kind === "table" || tab.kind === "board" || !!lines;
+	const hasProps = tab.kind === "table" || tab.kind === "board";
 	const hasDate = tab.kind === "calendar" || tab.kind === "timeline";
 	const name = (key: string) => fieldLabel(key, t, fields);
 	const kindOf = (key: string): ViewField["kind"] =>
@@ -656,7 +652,6 @@ export function ViewSettings({
 	const pages: Record<Part, { title: string; body: React.ReactNode }> = {
 		layout: { title: t("view.layout"), body: layout },
 		props: { title: t(tab.kind === "board" ? "view.cardProps" : "view.properties"), body: props },
-		sort: { title: t("view.sort"), body: sort },
 		group: { title: t("view.groupBy"), body: group },
 		sub: { title: t("view.subgroup"), body: sub },
 		date: { title: t("view.date"), body: date },
@@ -697,32 +692,18 @@ export function ViewSettings({
 		);
 	return (
 		<div className={box}>
-			{kindsHere.length > 1 && (
-				<MenuRow
-					icon={KIND_ICON[tab.kind]}
-					label={t("view.layout")}
-					onClick={() => setPage("layout")}
-					value={t(`view.${tab.kind}`)}
-				/>
-			)}
+			<MenuRow
+				icon={KIND_ICON[tab.kind]}
+				label={t("view.layout")}
+				onClick={() => setPage("layout")}
+				value={t(`view.${tab.kind}`)}
+			/>
 			{hasProps && (
 				<MenuRow
 					icon={Eye}
 					label={pages.props.title}
 					onClick={() => setPage("props")}
 					value={t("view.shownCount", { count: shown.length })}
-				/>
-			)}
-			{lines && (
-				<MenuRow
-					icon={ArrowUpDown}
-					label={t("view.sort")}
-					onClick={() => setPage("sort")}
-					value={
-						sorts.length > 1
-							? t("view.sortCount", { count: sorts.length })
-							: sorts[0] && name(sorts[0].key)
-					}
 				/>
 			)}
 			{groupedKind && (

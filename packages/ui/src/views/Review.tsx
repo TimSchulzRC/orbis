@@ -1,9 +1,8 @@
-// The inbox panel, where the user works. "Inbox": the list on the left, the chosen entry on the
+// The inbox panel, where the user works: the list on the left, the chosen entry on the
 // right to read, edit and sort; on a phone the list, and the entry as a sheet over it. Sorting and
 // typing happen in place, the entry stays. "Done", "Tomorrow", "Pin" and "Delete" move on to
 // the next entry and the one left down under "Done" in the list, with its undo. The entry's card
-// keeps one height, so the choices below it never move. Beside "Inbox", the panel's own tabs
-// (InboxTabs) list what their filter matches, in the inbox or not, as lines across the whole panel.
+// keeps one height, so the choices below it never move.
 
 import type { Item } from "@orbis/core/model";
 import { ArrowLeft, Check, ChevronDown, Layers, X } from "lucide-react";
@@ -13,7 +12,6 @@ import { isBlank } from "../actions";
 import { openItem, useOnChange, useRepo } from "../hooks";
 import { titleOf, useT } from "../i18n";
 import { cn } from "../lib/utils";
-import { InboxTabsBar, TabView } from "../ui/InboxTabs";
 import {
 	closeShelf,
 	dismissShelf,
@@ -22,18 +20,15 @@ import {
 	type InboxEntry,
 	newNote,
 	openShelf,
-	tabEntries,
 	useDraftKey,
 	useInboxItems,
 	useInboxSpaces,
-	useInboxTabs,
 	useLaterItems,
-	useQuickFilters,
 	useShelf,
 } from "../ui/inbox";
 import { NoteCard } from "../ui/NoteCard";
 import { Button, Empty, IconButton, MenuItem, Popover } from "../ui/primitives";
-import { backNow, InboxHead, InboxList } from "../ui/Shelf";
+import { backNow, HEAD_LINE, InboxHead, InboxList, InboxSpaces } from "../ui/Shelf";
 import { SortChoices } from "../ui/SortChoices";
 import { moveTo, SpaceScope } from "../ui/Spaces";
 import { KEYS, readJSON, writeJSON } from "../ui/storage";
@@ -54,15 +49,13 @@ const storedSorted = () => readJSON<Sorted[]>(KEYS.inboxSorted, []);
 const ARROW_SCROLL = 80;
 /** Pixels a swipe on a phone must travel to step to the next entry. */
 const SWIPE = 70;
-/** Above this many entries the progress is a bar instead of steps. */
-const MAX_STEPS = 16;
 /** An open dialog or menu (a tooltip's popper does not count): Escape is theirs. */
 const OVERLAY_OPEN =
 	"[role=dialog][data-state=open], [data-radix-popper-content-wrapper]:not(:has([role=tooltip]))";
 
 export function InboxPanel({ desktop }: { desktop: boolean }) {
 	const { t } = useT();
-	const { at, asked } = useShelf();
+	const { at } = useShelf();
 	const self = useRef<HTMLDivElement>(null);
 	// take the keys from the button that opened the panel (a new note keeps the caret in its title)
 	const focusOnOpen = useEffectEvent(() => {
@@ -99,7 +92,7 @@ export function InboxPanel({ desktop }: { desktop: boolean }) {
 			{!desktop && (
 				<div aria-hidden className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-line" />
 			)}
-			<Inbox at={at} desktop={desktop} panel={self} request={asked} />
+			<Inbox at={at} desktop={desktop} panel={self} />
 		</div>
 	);
 }
@@ -111,15 +104,13 @@ function othersKey(el: Element) {
 	return !!layer && !layer.hasAttribute("data-shelf-panel");
 }
 
-/** `at`: the entry asked for, "<workspace>/<id>" (a row on a phone); `request`: which time it was asked for. */
+/** `at`: the entry asked for, "<workspace>/<id>" (a row on a phone). */
 function Inbox({
 	at,
-	request,
 	desktop,
 	panel,
 }: {
 	at?: string;
-	request?: number;
 	desktop: boolean;
 	panel: React.RefObject<HTMLDivElement | null>;
 }) {
@@ -140,36 +131,12 @@ function Inbox({
 	const sorted = stored.filter(listed);
 	const hiddenSorted = () => stored.filter((s) => !listed(s));
 	const [chosen, setChosen] = useState<string | undefined>(at ?? session?.at);
-	// the inbox's own tabs: the one shown (null: "Inbox"), remembered on this device
-	const tabs = useInboxTabs().filter((x) => x.listed.length);
-	const filters = useQuickFilters();
-	const results = tabs.map((x) => tabEntries(x, filters[x.key]));
-	const [chosenTab, setTabNow] = useState<string | null>(
-		() => readJSON<string>(KEYS.inboxView, "") || null,
-	);
-	const tab = tabs.find((x) => x.key === chosenTab);
-	const result = tab && results[tabs.indexOf(tab)];
-	const setTab = (key: string | null) => {
-		setTabNow(key);
-		writeJSON(KEYS.inboxView, key ?? "");
-	};
-	const tabKeys = useRef<((e: KeyboardEvent) => boolean) | null>(null);
 	// another entry asked for while open
 	useEffect(() => {
 		if (at) setChosen(at);
 	}, [at]);
 	const card = useRef<HTMLDivElement>(null);
 	const byKey = new Map([...entries, ...later].map((e) => [e.key, e]));
-	// an entry asked for that is not in the tab shown, and a new note always (its card is for writing),
-	// shows in "Inbox", once it is there
-	const askedSeen = useRef<number | undefined>(undefined);
-	useEffect(() => {
-		const asked = at ? byKey.get(at) : undefined;
-		if (!asked || request === askedSeen.current) return;
-		askedSeen.current = request;
-		const elsewhere = !result?.entries.some((e) => e.key === asked.key);
-		if (result && (asked.key === drafting || elsewhere)) setTab(null);
-	});
 	// back in the inbox (tomorrow has come, put in again on its page): waiting again, no longer done
 	const due = sorted.filter((s) => entries.some((e) => e.key === s.key));
 	useOnChange(due.length, () => {
@@ -268,15 +235,6 @@ function Inbox({
 		if ((pressed === "Enter" && el.closest("button, a")) || pressed === "Tab") return;
 		// a menu or popover open above (a tooltip aside) gets its own Esc
 		if (pressed === "Escape" && document.querySelector(OVERLAY_OPEN)) return;
-		// a tab's list takes its keys; Esc it leaves closes the panel. Space on a button is the button's
-		if (tab) {
-			if (pressed === " " && el.closest("button, a")) return;
-			if (tabKeys.current?.(e)) e.preventDefault();
-			else if (pressed === "Escape") dismissShelf();
-			else return;
-			e.stopPropagation();
-			return;
-		}
 		if (listOnly && pressed !== "Escape") return;
 		e.stopPropagation();
 		const isNote = entry?.item.kind === "note";
@@ -329,45 +287,27 @@ function Inbox({
 		};
 	}, []);
 
-	const total = sorted.length + left.length;
 	const several = shown.length > 1;
 	const touchX = useRef<number | null>(null);
-	const bar = (
-		<InboxTabsBar
-			active={tab?.key ?? null}
-			counts={results.map((r) => r.entries.length)}
-			inboxCount={entries.length}
-			onPick={setTab}
-			tabs={tabs}
-		/>
-	);
-	if (tab && result)
-		return (
-			<div className="flex min-h-0 flex-1 flex-col">
-				<InboxHead bar={bar} onClose={dismissShelf} />
-				<TabView key={tab.key} keys={tabKeys} result={result} tab={tab} />
-			</div>
-		);
-	// on a desktop the head spans the whole panel, as over a tab; on a phone it tops the list
 	const list = (
 		<InboxList
 			current={desktop ? key : undefined}
-			head={desktop ? null : <InboxHead bar={bar} />}
+			head={
+				<>
+					<InboxHead count={entries.length} />
+					{!desktop && (
+						<div className="shrink-0 px-5 pt-3 empty:hidden">
+							<InboxSpaces className="mb-1" />
+						</div>
+					)}
+				</>
+			}
 			later={waitingLater}
 			onClear={() => setSorted(hiddenSorted())}
 			onPick={choose}
 			onUndo={(k) => undo(sorted.find((s) => s.key === k))}
 			sorted={sorted}
 			waiting={left.map((k) => byKey.get(k)!)}
-		/>
-	);
-	const head = (
-		<ReviewHead
-			at={entry && !waiting ? sorted.length + 1 : total}
-			onBack={desktop ? undefined : () => openShelf()}
-			onClose={desktop ? undefined : dismissShelf}
-			sorted={sorted.length}
-			total={total}
 		/>
 	);
 	const body = entry ? (
@@ -418,8 +358,24 @@ function Inbox({
 					(touchX.current = othersKey(e.target as Element) ? null : e.touches[0]!.clientX)
 				}
 			>
-				{head}
-				<div className="mt-4 flex min-h-0 flex-1 flex-col">{body}</div>
+				<div className="flex shrink-0 items-center justify-between">
+					<IconButton
+						className="-ml-1.5"
+						icon={ArrowLeft}
+						iconSize={16}
+						label={t("tray.title")}
+						onClick={() => openShelf()}
+						title={t("tray.title")}
+					/>
+					<IconButton
+						icon={X}
+						iconSize={16}
+						label={t("review.close")}
+						onClick={dismissShelf}
+						title={t("review.close")}
+					/>
+				</div>
+				<div className="mt-2 flex min-h-0 flex-1 flex-col">{body}</div>
 				{/* below, so nothing above moves */}
 				{sorted.length > 0 && <LastSorted last={sorted.at(-1)!} onUndo={() => undo()} />}
 				{pick.node}
@@ -427,106 +383,24 @@ function Inbox({
 		);
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
-			<InboxHead bar={bar} onClose={dismissShelf} />
 			<div className="flex min-h-0 flex-1">
 				<div className="flex w-[280px] shrink-0 flex-col border-r border-line">{list}</div>
-				<div className="flex min-w-0 flex-1 flex-col p-6">
-					{head}
-					<div className="mt-5 flex min-h-0 flex-1 flex-col">{body}</div>
+				<div className="flex min-w-0 flex-1 flex-col">
+					<div className={cn(HEAD_LINE, "pl-6")}>
+						<InboxSpaces className="m-0 min-w-0 px-0" />
+						<IconButton
+							className="ml-auto shrink-0"
+							icon={X}
+							iconSize={16}
+							label={t("review.close")}
+							onClick={dismissShelf}
+							title={t("review.close")}
+						/>
+					</div>
+					<div className="flex min-h-0 flex-1 flex-col p-6">{body}</div>
 				</div>
 			</div>
 			{pick.node}
-		</div>
-	);
-}
-
-function ReviewHead({
-	total,
-	at,
-	sorted,
-	onBack,
-	onClose,
-}: {
-	total: number;
-	at: number;
-	sorted: number;
-	onBack?: () => void;
-	onClose?: () => void;
-}) {
-	const { t } = useT();
-	return (
-		<header className="shrink-0">
-			<div className="flex items-center gap-3">
-				{onBack && (
-					<IconButton
-						className="-ml-1.5 shrink-0"
-						icon={ArrowLeft}
-						iconSize={16}
-						label={t("tray.title")}
-						onClick={onBack}
-						title={t("tray.title")}
-					/>
-				)}
-				<div className="min-w-0 flex-1">
-					<h2 className="truncate text-lg font-semibold leading-6">{t("review.heading")}</h2>
-					<p className="truncate text-[13px] tabular-nums text-muted-foreground">
-						{total ? t("review.position", { at, count: total }) : t("review.empty")}
-					</p>
-				</div>
-				{onClose && (
-					<IconButton
-						className="shrink-0 self-start"
-						icon={X}
-						iconSize={16}
-						label={t("review.close")}
-						onClick={onClose}
-						title={t("review.close")}
-					/>
-				)}
-			</div>
-			{total > 0 && <Steps done={sorted} total={total} />}
-		</header>
-	);
-}
-
-function Steps({ total, done }: { total: number; done: number }) {
-	const { t } = useT();
-	const label = t("review.position", { at: Math.min(done + 1, total), count: total });
-	if (total > MAX_STEPS)
-		return (
-			<div
-				aria-label={label}
-				aria-valuemax={total}
-				aria-valuemin={0}
-				aria-valuenow={done}
-				className="mt-4 h-1.5 overflow-hidden rounded-full bg-surface-2 dark:bg-hover"
-				role="progressbar"
-			>
-				<div
-					className="h-full rounded-full bg-[var(--ok)]"
-					style={{ width: `${(done / total) * 100}%` }}
-				/>
-			</div>
-		);
-	return (
-		<div
-			aria-label={label}
-			aria-valuemax={total}
-			aria-valuemin={0}
-			aria-valuenow={done}
-			className="mt-4 flex gap-1"
-			role="progressbar"
-		>
-			{Array.from({ length: total }, (_, n) => (
-				<span
-					className={cn(
-						"h-1 flex-1 rounded-full",
-						n < done ? "bg-[var(--ok)]" : n === done ? "bg-inbox" : "bg-line",
-					)}
-					// biome-ignore lint/suspicious/noArrayIndexKey: a segment is its position in the bar
-					key={n}
-				/>
-			))}
 		</div>
 	);
 }

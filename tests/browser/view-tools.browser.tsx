@@ -23,7 +23,7 @@ afterEach(() => cleanup());
 let where: Cond | undefined;
 let look: Partial<ViewTab> = {};
 
-function Tools({ start }: { start?: Cond }) {
+function Tools({ start, part }: { start?: Cond; part?: "sort" }) {
 	const fields = useViewFields({ type: SYS.task });
 	const [cond, setCond] = useState(start);
 	const [tab, setTab] = useState<ViewTab>({ id: "t", pos: "a", kind: "table" });
@@ -32,7 +32,12 @@ function Tools({ start }: { start?: Cond }) {
 	return (
 		<>
 			<FilterMenu base={{ type: SYS.task }} fields={fields} onChange={setCond} where={cond} />
-			<ViewSettings fields={fields} lines onLook={(p) => setTab({ ...tab, ...p })} tab={tab} />
+			<ViewSettings
+				fields={fields}
+				onLook={(p) => setTab({ ...tab, ...p })}
+				part={part}
+				tab={tab}
+			/>
 		</>
 	);
 }
@@ -49,11 +54,11 @@ function Editor() {
 
 const Tasks = () => <TypeList type={useIndex().get(SYS.task)!} />;
 
-async function setup(start?: Cond) {
+async function setup(start?: Cond, part?: "sort") {
 	const repo = await workspace();
 	await render(
 		<ScopeContext.Provider value={{ id: "w1", repo, files: noFiles }}>
-			<Tools start={start} />
+			<Tools part={part} start={start} />
 		</ScopeContext.Provider>,
 	);
 }
@@ -165,15 +170,17 @@ test("a relation offers the pages the entries name, with a search", async () => 
 	await expect.element(line(`Projekt ${name}`)).toBeVisible();
 });
 
-test("the menu of an inbox tab leads to grouping and sorting", async () => {
+test("the view's menu leads to grouping", async () => {
 	await setup();
 	await button(/Gruppieren/).click();
 	await button("Priorität").click();
 	expect(look.group).toBe("Priorität");
 	await button("Leere Gruppen ausblenden").click();
 	expect(look.hideEmpty).toBe(true);
-	await button("Gruppieren").click(); // back
-	await button(/Sortieren/).click();
+});
+
+test("the sort's menu sorts by a field, turns it round, adds another and clears them", async () => {
+	await setup(undefined, "sort");
 	await button("Fällig").click();
 	expect(look.sort).toEqual([{ key: "Fällig" }]);
 	await button("Fällig aufsteigend").click();
