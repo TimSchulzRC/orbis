@@ -66,29 +66,40 @@ export function useInboxItems(spaces?: Space[]): InboxEntry[] {
 
 /**
  * One of the inbox panel's own views (all its filter matches, in the inbox or not), across the
- * workspaces listed: each that has a tab of this name gives its part. They are data, the settings'
+ * workspaces shown: each that has a tab of this name gives its part. They are data, the settings'
  * tabs: the app gives no type a role here.
  */
 export interface InboxTab {
 	key: string; // the name, as compared
 	name: string;
+	/** in every workspace shown, `listed` first: what a change to the tab applies to */
 	parts: { space: string; tab: ViewTab }[];
+	/** those in the workspaces the panel lists: whose entries it shows, where new ones go */
+	listed: { space: string; tab: ViewTab }[];
 }
 
 const tabLabel = (tab: ViewTab, t: T) => tab.name || t(`view.${tab.kind}`);
 
 export function useInboxTabs(): InboxTab[] {
 	const { t } = useT();
+	const { shown } = useAccounts();
 	const { spaces } = useInboxSpaces();
-	const repos = useReplicas(spaces.map((s) => s.id));
+	const repos = useReplicas(shown.map((s) => s.id));
 	const tabs: InboxTab[] = [];
-	spaces.forEach((s, n) => {
+	shown.forEach((s, n) => {
 		for (const tab of repos[n]!.index().all.get(SETTINGS_ID)?.settings?.inboxTabs ?? []) {
 			const name = tabLabel(tab, t);
 			const key = titleKey(name);
-			const same = tabs.find((x) => x.key === key);
-			if (same) same.parts.push({ space: s.id, tab });
-			else tabs.push({ key, name, parts: [{ space: s.id, tab }] });
+			let same = tabs.find((x) => x.key === key);
+			if (!same) {
+				same = { key, name, parts: [], listed: [] };
+				tabs.push(same);
+			}
+			const part = { space: s.id, tab };
+			if (spaces.includes(s)) {
+				same.parts.splice(same.listed.length, 0, part);
+				same.listed.push(part);
+			} else same.parts.push(part);
 		}
 	});
 	return tabs;
@@ -118,7 +129,7 @@ export interface TabResult {
 export function tabEntries(tab: InboxTab, filter: QuickFilter = {}): TabResult {
 	const out: TabResult = { parts: [], entries: [], aside: [], done: [], missing: [] };
 	const done: { entry: InboxEntry; at: number }[] = [];
-	for (const { space, tab: view } of tab.parts) {
+	for (const { space, tab: view } of tab.listed) {
 		const ix = replica(space).repo.index();
 		const split = splitTab(view, ix, filter);
 		const entry = (item: Item) => ({ key: entryKey(space, item.id), space, item });
@@ -147,7 +158,7 @@ export function setQuickFilter(tab: string, filter: QuickFilter) {
 
 /** Where a new entry of the tab goes: the workspace notes go to, if it has the tab, else the first. */
 const partForNew = (tab: InboxTab) =>
-	tab.parts.find((p) => p.space === captureSpace()) ?? tab.parts[0]!;
+	tab.listed.find((p) => p.space === captureSpace()) ?? tab.listed[0]!;
 
 /** What a new entry of the tab starts with; undefined while its filter names a type that is gone. */
 export function newInit(tab: InboxTab) {
@@ -228,7 +239,7 @@ export function moveTab(tab: InboxTab, step: -1 | 1) {
 }
 
 /**
- * A new tab at the end, in each workspace shown: for a type, in those that have one of that name,
+ * A new tab at the end, in each of `spaces`: for a type, in those that have one of that name,
  * else (`where` empty, the filter chosen next) in all. Returns its key, or nothing if none had room.
  */
 export function addTab(

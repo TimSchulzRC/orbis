@@ -142,7 +142,7 @@ function Inbox({
 	const hiddenSorted = () => stored.filter((s) => !listed(s));
 	const [chosen, setChosen] = useState<string | undefined>(at ?? session?.at);
 	// the inbox's own tabs: the one shown (null: "Inbox"), remembered on this device
-	const tabs = useInboxTabs();
+	const tabs = useInboxTabs().filter((x) => x.listed.length);
 	const filters = useQuickFilters();
 	const results = tabs.map((x) => tabEntries(x, filters[x.key]));
 	const [chosenTab, setTabNow] = useState<string | null>(

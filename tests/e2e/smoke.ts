@@ -710,6 +710,15 @@ async function twoWorkspaces(browser: import("playwright").Browser, server: Serv
 		await panel.getByRole("button", { name: "Workspace: Persönlich" }).waitFor({ timeout: 3000 });
 		if ((await panel.locator("[aria-pressed=true]").textContent()) !== "Alle")
 			failures.push(`${label}: a note in the workspace left out keeps the inbox filter`);
+		// a tab removed while the filter leaves a workspace out is gone there too
+		await chips.filter({ hasText: "Firma" }).click();
+		const todos = panel.getByRole("tab", { name: /^To-dos/ });
+		await todos.click({ button: "right" });
+		await p.locator("[data-popover]").getByRole("button", { name: "Ansicht löschen" }).click();
+		await todos.waitFor({ state: "detached", timeout: 3000 });
+		await chips.filter({ hasText: "Alle" }).click();
+		if (await todos.count())
+			failures.push(`${label}: a tab removed under a filter is still in the workspace left out`);
 	});
 	await check(page, label, "/#/", errors, async (p) => {
 		const toggle = async (name: string) => {
