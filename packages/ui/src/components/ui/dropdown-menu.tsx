@@ -7,6 +7,12 @@ const CONTENT =
 const ITEM =
 	"tap-row flex w-full cursor-pointer select-none items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm outline-hidden hover:bg-hover data-[highlighted]:bg-hover data-[state=open]:bg-hover";
 
+/** For `onSelect`: runs it and leaves the menu open. */
+export const keepOpen = (run?: () => void) => (e: Event) => {
+	e.preventDefault();
+	run?.();
+};
+
 const DropdownMenu = Menu.Root;
 const DropdownMenuTrigger = Menu.Trigger;
 const DropdownMenuSub = Menu.Sub;

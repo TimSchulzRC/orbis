@@ -11,9 +11,11 @@ import { cleanup, render } from "vitest-browser-react";
 import { useIndex } from "../../packages/ui/src/hooks";
 import { ScopeContext } from "../../packages/ui/src/scope";
 import { FilterMenu } from "../../packages/ui/src/ui/FilterMenu";
+import { Dialog } from "../../packages/ui/src/ui/primitives";
+import { QueryEditor } from "../../packages/ui/src/ui/QueryEditor";
 import { useViewFields, ViewSettings } from "../../packages/ui/src/ui/Views";
 import { TypeList } from "../../packages/ui/src/views/Lists";
-import { noFiles, workspace } from "./workspace";
+import { noFiles, noop, workspace } from "./workspace";
 
 beforeEach(() => localStorage.clear());
 afterEach(() => cleanup());
@@ -32,6 +34,16 @@ function Tools({ start }: { start?: Cond }) {
 			<FilterMenu base={{ type: SYS.task }} fields={fields} onChange={setCond} where={cond} />
 			<ViewSettings fields={fields} lines onLook={(p) => setTab({ ...tab, ...p })} tab={tab} />
 		</>
+	);
+}
+
+function Editor() {
+	const [cond, setCond] = useState<Cond | undefined>({ type: SYS.task });
+	where = cond;
+	return (
+		<Dialog onClose={noop} title="Filter">
+			<QueryEditor def={{ where: cond }} onChange={(d) => setCond(d.where)} />
+		</Dialog>
 	);
 }
 
@@ -104,6 +116,32 @@ test("what a view is filtered by already stands on its line, whatever it is stor
 	await expect.element(line("Status Pausiert")).toBeVisible();
 	await line("Alle Filter entfernen").click();
 	expect(where).toBeUndefined();
+});
+
+test("a new pill of the query editor opens the same choices, also in a dialog", async () => {
+	const repo = await workspace();
+	await render(
+		<ScopeContext.Provider value={{ id: "w1", repo, files: noFiles }}>
+			<Editor />
+		</ScopeContext.Provider>,
+	);
+	const set = () => (where as { and: Cond[] }).and[1];
+	await button("Bedingung").click();
+	await userEvent.type(page.getByRole("textbox", { name: "Filtern nach …" }), "Prio");
+	await button("Priorität").click();
+	// open at once; without a value it filters nothing and stays
+	await choice("Hoch").click();
+	expect(set()).toEqual({ prop: "Priorität", op: ":", value: "Hoch" });
+	await choice("Hoch").click();
+	expect(set()).toEqual({ prop: "Priorität", op: ":" });
+	await line("Vergleich ändern").click();
+	await choice("ist nicht").click();
+	await choice("Mittel").click();
+	expect(set()).toEqual({ prop: "Priorität", op: "!=", value: "Mittel" });
+	await userEvent.keyboard("{Escape}");
+	await button("Priorität ist nicht Mittel").click();
+	await line("Filter entfernen").click();
+	expect(where).toEqual({ type: SYS.task });
 });
 
 test("a relation offers the pages the entries name, with a search", async () => {
