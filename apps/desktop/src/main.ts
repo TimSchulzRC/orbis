@@ -29,7 +29,7 @@ import { HIDDEN, LaunchAgent } from "./login";
 import { trayMenu } from "./tray";
 import {
 	changesSince,
-	installedNotes,
+	installedChanges,
 	pickUpdate,
 	RELEASES,
 	type Release,
@@ -310,7 +310,7 @@ ipcMain.handle("orbis:renew", () => server.signIn(lang(), true));
 // a newer release of this version's channel with an installer for this system (updates.ts)
 let found: Update | null = null;
 ipcMain.handle("orbis:update", async () => {
-	if (version === "dev") return { update: null, installed: null };
+	if (version === "dev") return { update: null, installed: [] };
 	const res = await net.fetch(RELEASES, { headers: { accept: "application/vnd.github+json" } });
 	if (!res.ok) throw new Error(`GitHub: ${res.status}`);
 	const releases = (await res.json()) as Release[];
@@ -320,9 +320,10 @@ ipcMain.handle("orbis:update", async () => {
 		appImage: !!process.env.APPIMAGE,
 	});
 	return {
-		// what it brings, shown on hovering the update button; without one, what this version brought
+		// what it brings, shown on hovering the update button
 		update: found && { ...found, changes: changesSince(releases, version, found.version) },
-		installed: installedNotes(releases, version, prefs.previous),
+		// what the last one brought, listed in the settings
+		installed: installedChanges(releases, version, prefs.previous),
 	};
 });
 // the app installs the update itself, then starts again (install.ts): on a Mac, when it may

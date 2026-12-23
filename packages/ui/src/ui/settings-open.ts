@@ -8,7 +8,7 @@ import { useSyncExternalStore } from "react";
  * "general" (what is not dictation), "dictation" (its settings, the dictionary, the history).
  */
 export const APP_GROUPS = {
-	general: ["appearance", "files", "account", "workspaces"],
+	general: ["appearance", "files", "account", "workspaces", "about"],
 	dictation: ["dictation", "dictionary", "history"],
 } as const;
 export type AppGroup = keyof typeof APP_GROUPS;

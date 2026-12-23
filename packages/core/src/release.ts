@@ -28,9 +28,3 @@ export interface ReleaseChanges {
 	version: string;
 	items: string[];
 }
-
-/** What one or more releases change, newest first, and the release page of the newest. */
-export interface ReleaseNotes {
-	page?: string;
-	changes: ReleaseChanges[];
-}

@@ -23,6 +23,7 @@ import {
 	EyeOff,
 	HardDrive,
 	History as HistoryIcon,
+	Info,
 	KeyRound,
 	Layers,
 	Link2,
@@ -110,7 +111,7 @@ import {
 	SectionAction,
 	Seg,
 } from "../ui/primitives";
-import { ReleaseNotesList } from "../ui/ReleaseNotesList";
+import { ReleaseList } from "../ui/ReleaseList";
 import { SettingRow, SettingsGroup } from "../ui/SettingRows";
 import { NewSpaceDialog, SpaceScope, useServers } from "../ui/Spaces";
 import {
@@ -130,7 +131,7 @@ import {
 	useSettingsOpen,
 } from "../ui/settings-open";
 import { setTreeLines, useTreeLines } from "../ui/tree-lines";
-import { useInstalledNotes } from "../update";
+import { useInstalledChanges } from "../update";
 import { ConnectServer, SignIn } from "./Account";
 import { DictationGroup, DictationHistoryGroup, DictionaryGroup } from "./DictationSettings";
 
@@ -1074,47 +1075,53 @@ function DeviceFilesMeter({
 }
 
 /**
- * Which build the server runs, to tell the dev, nightly and stable instances apart. A click shows
- * what it brought: in the desktop app here, in a browser on its release page.
+ * Which build the server runs, to tell the dev, nightly and stable instances apart, and in the
+ * desktop app what the last update brought.
  */
-export function Version() {
+export function AboutSection() {
 	const { t } = useT();
-	const notes = useInstalledNotes();
+	const changes = useInstalledChanges();
 	const [info, setInfo] = useState<{ version: string; commit: string }>();
 	useEffect(() => {
 		serverInfo().then(setInfo, () => {
 			// offline: no version to show
 		});
 	}, []);
-	if (!info?.version) return null;
-	// "Orbis (Alpha) 0.0.2 (abc1234)"; a dev build has no version beyond its name
-	const build = [info.version !== "dev" && info.version, info.commit && `(${info.commit})`]
-		.filter(Boolean)
-		.join(" ");
-	const text = t("settings.version", { name: appName(info.version), version: build }).trim();
-	const page = releasePage(info.version);
+	const page = info && releasePage(info.version);
+	// "0.0.2 (abc1234)"; a dev build has no version beyond its name
+	const build =
+		info &&
+		[info.version !== "dev" && info.version, info.commit && `(${info.commit})`]
+			.filter(Boolean)
+			.join(" ");
 	return (
-		<p className="text-center text-xs text-muted-foreground">
-			{notes?.changes.length ? (
-				<Popover
-					trigger={(p) => (
-						<Button className="hover:text-fg hover:underline" variant="plain" {...p}>
-							{text}
-						</Button>
-					)}
-				>
-					<div className="w-80 max-w-[calc(100vw-32px)] p-2 text-[13px]">
-						<ReleaseNotesList notes={notes} />
+		<div className="space-y-7">
+			<SettingsGroup title={t("settings.version")}>
+				<SettingRow
+					control={
+						page && (
+							<a
+								className="text-xs text-link hover:underline"
+								href={page}
+								rel="noreferrer"
+								target="_blank"
+							>
+								{t("app.releaseNotes")}
+							</a>
+						)
+					}
+					hint={build}
+					title={info ? appName(info.version) : "Orbis"}
+				/>
+			</SettingsGroup>
+			{changes.length > 0 && (
+				<SettingsGroup title={t("settings.lastUpdate")}>
+					<div className="space-y-4 px-4 py-3 text-sm">
+						<ReleaseList changes={changes} />
 					</div>
-				</Popover>
-			) : page ? (
-				<a className="hover:text-fg hover:underline" href={page} rel="noreferrer" target="_blank">
-					{text}
-				</a>
-			) : (
-				text
+				</SettingsGroup>
 			)}
-		</p>
+		</div>
 	);
 }
 
@@ -1136,6 +1143,7 @@ const APP_ICONS: Record<AppSection, LucideIcon> = {
 	files: HardDrive,
 	account: UserRound,
 	workspaces: Layers,
+	about: Info,
 	dictation: Mic,
 	dictionary: BookA,
 	history: HistoryIcon,
@@ -1355,6 +1363,7 @@ function AppSettings({ section, account }: { section: AppSection; account?: stri
 	if (section === "files") return <DeviceFilesGroup />;
 	if (section === "account") return <AccountSection account={account} />;
 	if (section === "workspaces") return <WorkspacesGroup />;
+	if (section === "about") return <AboutSection />;
 	return (
 		<div className="space-y-7">
 			<SettingsGroup title={t("settings.section.appearance")}>
@@ -1397,7 +1406,6 @@ function AppSettings({ section, account }: { section: AppSection; account?: stri
 					title={t("settings.treeLines")}
 				/>
 			</SettingsGroup>
-			<Version />
 		</div>
 	);
 }

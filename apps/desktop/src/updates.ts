@@ -2,7 +2,7 @@
 // for this system (release.yml attaches them). A nightly looks for nightlies, a stable build for
 // stable releases, a dev build (unpackaged, or from the Desktop workflow) for none. Without
 // electron, so the tests can load it.
-import { type ReleaseChanges, type ReleaseNotes, releasePage } from "@orbis/core/release";
+import type { ReleaseChanges } from "@orbis/core/release";
 import { channelOf } from "../../server/src/icons";
 
 export const RELEASES = "https://api.github.com/repos/TimSchulzRC/orbis/releases?per_page=100";
@@ -176,24 +176,20 @@ export function changesSince(
  * What the installed version `current` brought: all since `previous`, the version it replaced. Without
  * one of the same channel before it (a new installation, a downgrade), only its own release counts.
  */
-export function installedNotes(
+export function installedChanges(
 	releases: Release[],
 	current: string,
 	previous: string | undefined,
-): ReleaseNotes {
-	const updated =
+): ReleaseChanges[] {
+	if (
 		previous &&
 		channelOf(previous) === channelOf(current) &&
-		compareVersions(previous, current) < 0;
-	return {
-		page: releasePage(current),
-		changes: updated
-			? changesSince(releases, previous, current)
-			: releases
-					.filter((r) => !r.draft && r.tag_name === `v${current}`)
-					.map((r) => ({ version: current, items: changeItems(r.body) }))
-					.filter((c) => c.items.length),
-	};
+		compareVersions(previous, current) < 0
+	)
+		return changesSince(releases, previous, current);
+	const own = releases.find((r) => !r.draft && r.tag_name === `v${current}`);
+	const items = changeItems(own?.body);
+	return items.length ? [{ version: current, items }] : [];
 }
 
 /** The versions kept in desktop.json: the one that ran last, and the one it replaced. */

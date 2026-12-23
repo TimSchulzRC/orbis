@@ -1,5 +1,5 @@
 // App update state, fed by the web app's service worker, or in the desktop app by GitHub releases.
-import type { ReleaseNotes } from "@orbis/core/release";
+import type { ReleaseChanges } from "@orbis/core/release";
 import { useSyncExternalStore } from "react";
 
 /** "ready": loaded, waiting to take over; "applying": local changes go out, then one reload. */
@@ -12,20 +12,25 @@ let apply: () => void = () => {
 let check: () => Promise<boolean> = async () => false;
 const listeners = new Set<() => void>();
 
-// known in the desktop app only, from the release notes on GitHub
-/** What the update brings. */
-let notes: ReleaseNotes | null = null;
-/** What the version running now brought. */
-let installed: ReleaseNotes | null = null;
+/** What the update brings: known in the desktop app, from the release notes on GitHub. */
+export interface UpdateNotes {
+	/** the release page */
+	page?: string;
+	/** newest release first */
+	changes: ReleaseChanges[];
+}
+let notes: UpdateNotes | null = null;
+/** What the last update brought, newest release first: known in the desktop app too. */
+let installed: ReleaseChanges[] = [];
 
-export function setUpdate(next: UpdateState, run?: () => void, about?: ReleaseNotes) {
+export function setUpdate(next: UpdateState, run?: () => void, about?: UpdateNotes) {
 	state = next;
 	if (run) apply = run;
 	if (about) notes = about;
 	for (const f of listeners) f();
 }
 
-export function setInstalledNotes(next: ReleaseNotes | null) {
+export function setInstalledChanges(next: ReleaseChanges[]) {
 	installed = next;
 	for (const f of listeners) f();
 }
@@ -43,4 +48,4 @@ const subscribe = (f: () => void) => {
 };
 export const useUpdate = () => useSyncExternalStore(subscribe, () => state);
 export const useUpdateNotes = () => useSyncExternalStore(subscribe, () => notes);
-export const useInstalledNotes = () => useSyncExternalStore(subscribe, () => installed);
+export const useInstalledChanges = () => useSyncExternalStore(subscribe, () => installed);

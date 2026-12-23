@@ -8,12 +8,12 @@ import { desktop } from "../platform";
 import {
 	applyUpdate,
 	checkForUpdate,
-	useInstalledNotes,
+	type UpdateNotes,
 	useUpdate,
 	useUpdateNotes,
 } from "../update";
 import { Button } from "./primitives";
-import { ReleaseNotesList } from "./ReleaseNotesList";
+import { ReleaseList } from "./ReleaseList";
 import { useReplicas } from "./Spaces";
 import { notify } from "./toasts";
 
@@ -25,15 +25,14 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Sync of all workspaces on this device (offline as soon as one is) and a new version. A click
- * reconnects, updates, or checks for a new version. Hovering shows what a new version brings, or
- * without one what the installed version brought.
+ * reconnects, updates, or checks for a new version. Hovering a new version shows what it brings,
+ * like T3 Code.
  */
 export function StatusButton({ className }: { className?: string }) {
 	const { t } = useT();
 	const { spaces } = useAccounts();
 	const update = useUpdate();
 	const notes = useUpdateNotes();
-	const installed = useInstalledNotes();
 	const replicas = useReplicas(spaces.map((s) => s.id));
 	const statuses = replicas.map((r) => r.status);
 	const online = statuses.every((s) => s.online);
@@ -110,19 +109,10 @@ export function StatusButton({ className }: { className?: string }) {
 											hint: t("app.clickCheck"),
 											run: () => void lookForUpdate(),
 										};
-	const about = look.key === "update" ? notes : look.key === "ok" ? installed : null;
-	const changes = about?.changes.length ? about : null;
+	const changes = look.key === "update" && notes?.changes.length ? notes : null;
 	return (
 		<Tip
-			card={
-				changes && (
-					<div className="w-80 max-w-[calc(100vw-32px)]">
-						<p className="font-semibold">{look.label}</p>
-						{look.hint && <p className="text-muted-foreground">{look.hint}</p>}
-						<ReleaseNotesList className="mt-2" notes={changes} />
-					</div>
-				)
-			}
+			card={changes && <Changes hint={look.hint} label={look.label} notes={changes} />}
 			className={changes ? undefined : "max-w-64"}
 			label={
 				look.hint ? (
@@ -152,6 +142,30 @@ export function StatusButton({ className }: { className?: string }) {
 				<SwapIcon look={{ key: look.key, icon: look.icon, turn: look.turn }} />
 			</Button>
 		</Tip>
+	);
+}
+
+/** What the update changes, one list per release, newest first; long lists scroll. */
+function Changes({ label, hint, notes }: { label: string; hint?: string; notes: UpdateNotes }) {
+	const { t } = useT();
+	return (
+		<div className="w-80 max-w-[calc(100vw-32px)]">
+			<p className="font-semibold">{label}</p>
+			{hint && <p className="text-muted-foreground">{hint}</p>}
+			<div className="mt-2 max-h-[min(420px,60vh)] space-y-2.5 overflow-y-auto">
+				<ReleaseList changes={notes.changes} />
+			</div>
+			{notes.page && (
+				<a
+					className="mt-2.5 inline-block text-xs text-link hover:underline"
+					href={notes.page}
+					rel="noreferrer"
+					target="_blank"
+				>
+					{t("app.releaseNotes")}
+				</a>
+			)}
+		</div>
 	);
 }
 

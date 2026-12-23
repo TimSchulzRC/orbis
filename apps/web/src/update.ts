@@ -2,7 +2,7 @@
 // reload once the new worker has taken over.
 // In the desktop app: a newer release of its channel, which a click installs (and the app starts
 // again), or whose installer it downloads where the app cannot replace itself.
-import { notify, setInstalledNotes, setUpdate, setUpdateCheck, tr, unsynced } from "@orbis/ui";
+import { notify, setInstalledChanges, setUpdate, setUpdateCheck, tr, unsynced } from "@orbis/ui";
 import { type DesktopBridge, desktop } from "@orbis/ui/platform";
 
 let reg: ServiceWorkerRegistration | undefined;
@@ -92,7 +92,7 @@ function initDesktopUpdates(app: DesktopBridge) {
 	};
 	const check = async () => {
 		const { update: found, installed } = await app.checkUpdate();
-		setInstalledNotes(installed);
+		setInstalledChanges(installed);
 		// a check during the installation leaves it be
 		if (found && !installing)
 			setUpdate("ready", app.canInstall ? () => void install() : () => window.open(found.url), {

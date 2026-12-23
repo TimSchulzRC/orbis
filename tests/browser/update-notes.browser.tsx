@@ -1,6 +1,5 @@
 // The status button with a new version of the desktop app: hovering it shows what the update
-// changes, release by release; a click still updates. Without one, what the installed version brought,
-// also on a click on the version in the settings.
+// changes, release by release; a click still updates. Afterwards the settings list it.
 
 import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
@@ -8,13 +7,13 @@ import { cleanup, render } from "vitest-browser-react";
 import { setLang } from "../../packages/ui/src/i18n";
 import { repo } from "../../packages/ui/src/repo";
 import { StatusButton } from "../../packages/ui/src/ui/StatusButton";
-import { setInstalledNotes, setUpdate } from "../../packages/ui/src/update";
-import { Version } from "../../packages/ui/src/views/Settings";
+import { setInstalledChanges, setUpdate } from "../../packages/ui/src/update";
+import { AboutSection } from "../../packages/ui/src/views/Settings";
 
 afterEach(() => {
 	cleanup();
 	setUpdate("none");
-	setInstalledNotes(null);
+	setInstalledChanges([]);
 	vi.restoreAllMocks();
 	Object.assign(repo.status, { online: false, synced: false });
 });
@@ -56,46 +55,50 @@ test("hovering the update button lists what the update brings", async () => {
 const VERSION = "0.0.1-nightly.20261208.1";
 const PAGE = `https://github.com/TimSchulzRC/orbis/releases/tag/v${VERSION}`;
 const ITEM = "Dictation gets its own group in the settings";
-const installed = () =>
-	setInstalledNotes({ page: PAGE, changes: [{ version: VERSION, items: [ITEM] }] });
+const installed = () => setInstalledChanges([{ version: VERSION, items: [ITEM] }]);
 const serverRuns = (version: string) =>
 	vi
 		.spyOn(window, "fetch")
 		.mockImplementation(async () => Response.json({ name: "orbis", version, commit: "abc1234" }));
 
-test("up to date, the status button lists what the installed version brought", async () => {
+test("up to date, the status button says nothing about the installed version", async () => {
 	setLang("de");
 	Object.assign(repo.status, { online: true, synced: true });
 	installed();
 	await render(<StatusButton />);
 	await page.getByRole("button", { name: "Alles mit dem Server abgeglichen" }).hover();
-	const card = page.getByRole("tooltip");
-	await expect.element(card.getByText(`Neu in ${VERSION}`)).toBeVisible();
-	await expect.element(card.getByText(ITEM)).toBeVisible();
+	// the whole tooltip: no changes in it
+	await expect
+		.element(page.getByRole("tooltip"))
+		.toHaveTextContent(
+			"Alles mit dem Server abgeglichenKlicken, um nach einer neuen Version zu suchen",
+		);
 });
 
-test("a click on the version in the settings lists what it brought", async () => {
+test("the settings list what the last update brought", async () => {
 	setLang("de");
 	serverRuns(VERSION);
 	installed();
-	await render(<Version />);
-	await page.getByRole("button", { name: /Orbis \(Nightly\)/ }).click();
+	await render(<AboutSection />);
+	await expect.element(page.getByText("Orbis (Nightly)")).toBeVisible();
+	await expect.element(page.getByText(`Neu in ${VERSION}`)).toBeVisible();
 	await expect.element(page.getByText(ITEM)).toBeVisible();
 });
 
-test("without notes (in a browser) the version links to its release", async () => {
+test("without notes (in a browser) the settings link to the release", async () => {
 	setLang("de");
 	serverRuns(VERSION);
-	await render(<Version />);
+	await render(<AboutSection />);
 	await expect
-		.element(page.getByRole("link", { name: /Orbis \(Nightly\)/ }))
+		.element(page.getByRole("link", { name: "Release-Notes auf GitHub" }))
 		.toHaveAttribute("href", PAGE);
+	expect(page.getByText("Letztes Update").query()).toBeNull();
 });
 
-test("a dev build's version links to nothing", async () => {
+test("a dev build links to no release", async () => {
 	setLang("de");
 	serverRuns("dev");
-	await render(<Version />);
-	await expect.element(page.getByText(/Orbis \(Dev\)/)).toBeVisible();
+	await render(<AboutSection />);
+	await expect.element(page.getByText("Orbis (Dev)")).toBeVisible();
 	expect(page.getByRole("link").query()).toBeNull();
 });
