@@ -4,6 +4,7 @@ import {
 	changeItems,
 	changesSince,
 	compareVersions,
+	installedChanges,
 	isInstallerFor,
 	pickUpdate,
 	type Release,
@@ -125,4 +126,20 @@ test("an update shows the changes of every release it skips, newest first, each 
 	expect(changesSince(releases, "0.0.1", "0.0.2")).toEqual([
 		{ version: "0.0.2", items: ["stable"] },
 	]);
+});
+
+test("the installed version shows all since the version it replaced", () => {
+	const withNotes = (v: string, point: string): Release => ({
+		...release(v),
+		body: notes(`${point} by @me`),
+	});
+	const [a, b, c] = [1, 2, 3].map((n) => `0.0.2-nightly.2026110${n}.1`) as [string, string, string];
+	const releases = [withNotes(c, "third"), withNotes(b, "second"), withNotes(a, "first")];
+	const third = { version: c, items: ["third"] };
+	expect(installedChanges(releases, c, a)).toEqual([third, { version: b, items: ["second"] }]);
+	// a new installation, a change of channel, a downgrade: only its own
+	expect(installedChanges(releases, c, undefined)).toEqual([third]);
+	expect(installedChanges(releases, c, "0.0.1")).toEqual([third]);
+	expect(installedChanges(releases, a, c)).toEqual([{ version: a, items: ["first"] }]);
+	expect(installedChanges([], c, a)).toEqual([]);
 });

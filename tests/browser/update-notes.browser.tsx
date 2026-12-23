@@ -1,17 +1,20 @@
 // The status button with a new version of the desktop app: hovering it shows what the update
-// changes, release by release; a click still updates.
+// changes, release by release; a click still updates. Afterwards the settings list it.
 
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import { setLang } from "../../packages/ui/src/i18n";
 import { repo } from "../../packages/ui/src/repo";
 import { StatusButton } from "../../packages/ui/src/ui/StatusButton";
-import { setUpdate } from "../../packages/ui/src/update";
+import { setInstalledChanges, setUpdate } from "../../packages/ui/src/update";
+import { AboutSection } from "../../packages/ui/src/views/Settings";
 
 afterEach(() => {
 	cleanup();
 	setUpdate("none");
+	setInstalledChanges([]);
+	vi.restoreAllMocks();
 	Object.assign(repo.status, { online: false, synced: false });
 });
 
@@ -47,4 +50,16 @@ test("hovering the update button lists what the update brings", async () => {
 		.toHaveAttribute("href", "https://example.org/releases/v0.0.1-nightly.20261208.1");
 	await button.click();
 	expect(applied).toBe(1);
+});
+
+test("the settings list what the last update brought", async () => {
+	setLang("de");
+	const version = "0.0.1-nightly.20261208.1";
+	vi.spyOn(window, "fetch").mockImplementation(async () => Response.json({ version }));
+	setInstalledChanges([{ version, items: ["Dictation gets its own group in the settings"] }]);
+	await render(<AboutSection />);
+	await expect.element(page.getByText("Orbis (Nightly)")).toBeVisible();
+	await expect
+		.element(page.getByText("Dictation gets its own group in the settings"))
+		.toBeVisible();
 });

@@ -13,6 +13,7 @@ import {
 	useUpdateNotes,
 } from "../update";
 import { Button } from "./primitives";
+import { ReleaseList } from "./ReleaseList";
 import { useReplicas } from "./Spaces";
 import { notify } from "./toasts";
 
@@ -152,18 +153,7 @@ function Changes({ label, hint, notes }: { label: string; hint?: string; notes: 
 			<p className="font-semibold">{label}</p>
 			{hint && <p className="text-muted-foreground">{hint}</p>}
 			<div className="mt-2 max-h-[min(420px,60vh)] space-y-2.5 overflow-y-auto">
-				{notes.changes.map((c) => (
-					<div key={c.version}>
-						<p className="text-xs text-muted-foreground">
-							{t("app.newIn", { version: c.version })}
-						</p>
-						<ul className="mt-1 list-disc space-y-0.5 pl-4.5 leading-snug">
-							{c.items.map((item) => (
-								<li key={item}>{item}</li>
-							))}
-						</ul>
-					</div>
-				))}
+				<ReleaseList changes={notes.changes} />
 			</div>
 			{notes.page && (
 				<a

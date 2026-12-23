@@ -5,7 +5,7 @@
 import type { ReleaseChanges } from "@orbis/core/release";
 import { channelOf } from "../../server/src/icons";
 
-export const RELEASES = "https://api.github.com/repos/TimSchulzRC/orbis/releases?per_page=50";
+export const RELEASES = "https://api.github.com/repos/TimSchulzRC/orbis/releases?per_page=100";
 
 /** What the GitHub API says about a release (only what is used here). */
 export interface Release {
@@ -170,4 +170,24 @@ export function changesSince(
 		if (items.length) out.push({ version, items });
 	}
 	return out;
+}
+
+/**
+ * What the installed version `current` brought: all since `previous`, the version it replaced. Without
+ * one of the same channel before it (a new installation, a downgrade), only its own release counts.
+ */
+export function installedChanges(
+	releases: Release[],
+	current: string,
+	previous: string | undefined,
+): ReleaseChanges[] {
+	if (
+		previous &&
+		channelOf(previous) === channelOf(current) &&
+		compareVersions(previous, current) < 0
+	)
+		return changesSince(releases, previous, current);
+	const own = releases.find((r) => !r.draft && r.tag_name === `v${current}`);
+	const items = changeItems(own?.body);
+	return items.length ? [{ version: current, items }] : [];
 }

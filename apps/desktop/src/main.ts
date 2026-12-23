@@ -27,7 +27,14 @@ import { appBundle, install, replaceableApp } from "./install";
 import { FIRST_PORT, LocalServer } from "./local";
 import { HIDDEN, LaunchAgent } from "./login";
 import { trayMenu } from "./tray";
-import { changesSince, pickUpdate, RELEASES, type Release, type Update } from "./updates";
+import {
+	changesSince,
+	installedChanges,
+	pickUpdate,
+	RELEASES,
+	type Release,
+	type Update,
+} from "./updates";
 
 const SCHEME = "orbis";
 /** The app's pages: their origin is orbis://app, which every Orbis server lets call its API. */
@@ -89,16 +96,25 @@ const helper = app.isPackaged
 
 // ---------- dictation and the menu bar ----------
 
-/** The app's language as the page last said (orbis:language); the system's until then. */
+/** What the app itself remembers: its language, the version that ran last and the one it replaced. */
 const prefsFile = join(userData, "desktop.json");
-let uiLang: Lang = (() => {
+let prefs: { lang?: string; version?: string; previous?: string } = (() => {
 	try {
-		const saved = JSON.parse(readFileSync(prefsFile, "utf8")).lang;
-		return LANGS.find((l) => l === saved) ?? lang();
+		return JSON.parse(readFileSync(prefsFile, "utf8"));
 	} catch {
-		return lang();
+		return {};
 	}
 })();
+function savePrefs(patch: typeof prefs) {
+	prefs = { ...prefs, ...patch };
+	writeFileSync(prefsFile, JSON.stringify(prefs));
+}
+// not a second start, which quits right away: an older copy would count as the version replaced
+if (version !== "dev" && prefs.version !== version && app.hasSingleInstanceLock())
+	savePrefs({ version, previous: prefs.version });
+
+/** The app's language as the page last said (orbis:language); the system's until then. */
+let uiLang: Lang = LANGS.find((l) => l === prefs.lang) ?? lang();
 
 const APP_ID = "app.orbis.desktop";
 /** The installed app's bundle id: Orbis Dev has one of its own, and so its own launch agent. */
@@ -294,7 +310,7 @@ ipcMain.handle("orbis:renew", () => server.signIn(lang(), true));
 // a newer release of this version's channel with an installer for this system (updates.ts)
 let found: Update | null = null;
 ipcMain.handle("orbis:update", async () => {
-	if (version === "dev") return null;
+	if (version === "dev") return { update: null, installed: [] };
 	const res = await net.fetch(RELEASES, { headers: { accept: "application/vnd.github+json" } });
 	if (!res.ok) throw new Error(`GitHub: ${res.status}`);
 	const releases = (await res.json()) as Release[];
@@ -303,8 +319,12 @@ ipcMain.handle("orbis:update", async () => {
 		arch: process.arch,
 		appImage: !!process.env.APPIMAGE,
 	});
-	// what it brings, shown on hovering the update button
-	return found && { ...found, changes: changesSince(releases, version, found.version) };
+	return {
+		// what it brings, shown on hovering the update button
+		update: found && { ...found, changes: changesSince(releases, version, found.version) },
+		// what the last one brought, listed in the settings
+		installed: installedChanges(releases, version, prefs.previous),
+	};
 });
 // the app installs the update itself, then starts again (install.ts): on a Mac, when it may
 // replace its .app; elsewhere the page opens the installer in the browser
@@ -348,7 +368,7 @@ ipcMain.on("orbis:language", (_e, choice: unknown) => {
 	const next = LANGS.find((l) => l === choice);
 	if (!next || next === uiLang) return;
 	uiLang = next;
-	writeFileSync(prefsFile, JSON.stringify({ lang: uiLang }));
+	savePrefs({ lang: uiLang });
 	dictation.languageChanged();
 	updateTray();
 });

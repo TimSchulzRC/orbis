@@ -20,11 +20,18 @@ export interface UpdateNotes {
 	changes: ReleaseChanges[];
 }
 let notes: UpdateNotes | null = null;
+/** What the last update brought, newest release first: known in the desktop app too. */
+let installed: ReleaseChanges[] = [];
 
 export function setUpdate(next: UpdateState, run?: () => void, about?: UpdateNotes) {
 	state = next;
 	if (run) apply = run;
 	if (about) notes = about;
+	for (const f of listeners) f();
+}
+
+export function setInstalledChanges(next: ReleaseChanges[]) {
+	installed = next;
 	for (const f of listeners) f();
 }
 
@@ -41,3 +48,4 @@ const subscribe = (f: () => void) => {
 };
 export const useUpdate = () => useSyncExternalStore(subscribe, () => state);
 export const useUpdateNotes = () => useSyncExternalStore(subscribe, () => notes);
+export const useInstalledChanges = () => useSyncExternalStore(subscribe, () => installed);

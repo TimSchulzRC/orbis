@@ -27,14 +27,12 @@ export interface DesktopBridge {
 	/**
 	 * A newer release of the app's channel (nightly, stable) with an installer for this system,
 	 * from GitHub, its release page and what it and the releases before it change; null when there
-	 * is none, and always for a dev build.
+	 * is none, and always for a dev build. `installed`: what the last update brought.
 	 */
 	checkUpdate(): Promise<{
-		version: string;
-		url: string;
-		page?: string;
-		changes: ReleaseChanges[];
-	} | null>;
+		update: { version: string; url: string; page?: string; changes: ReleaseChanges[] } | null;
+		installed: ReleaseChanges[];
+	}>;
 	/** Whether the app installs an update itself (installUpdate); otherwise the page opens its installer. */
 	canInstall: boolean;
 	/** Installs the update the last checkUpdate found and starts the app again: it quits right after. */

@@ -11,7 +11,7 @@ import type {
 import { listExamples, removeExamples, restoreExamples } from "@orbis/core/examples";
 import { ENDONYMS, fmtBytes, fmtDate, fmtDateTime, LANGS, type T } from "@orbis/core/i18n";
 import { SETTINGS_ID, setSettings } from "@orbis/core/model";
-import { appName } from "@orbis/core/release";
+import { appName, releasePage } from "@orbis/core/release";
 import { resetInbox } from "@orbis/core/setup";
 import {
 	ArrowLeft,
@@ -23,6 +23,7 @@ import {
 	EyeOff,
 	HardDrive,
 	History as HistoryIcon,
+	Info,
 	KeyRound,
 	Layers,
 	Link2,
@@ -110,6 +111,7 @@ import {
 	SectionAction,
 	Seg,
 } from "../ui/primitives";
+import { ReleaseList } from "../ui/ReleaseList";
 import { SettingRow, SettingsGroup } from "../ui/SettingRows";
 import { NewSpaceDialog, SpaceScope, useServers } from "../ui/Spaces";
 import {
@@ -129,6 +131,7 @@ import {
 	useSettingsOpen,
 } from "../ui/settings-open";
 import { setTreeLines, useTreeLines } from "../ui/tree-lines";
+import { useInstalledChanges } from "../update";
 import { ConnectServer, SignIn } from "./Account";
 import { DictationGroup, DictationHistoryGroup, DictionaryGroup } from "./DictationSettings";
 
@@ -1071,24 +1074,54 @@ function DeviceFilesMeter({
 	);
 }
 
-/** Which build the server runs, to tell the dev, nightly and stable instances apart. */
-function Version() {
+/**
+ * Which build the server runs, to tell the dev, nightly and stable instances apart, and in the
+ * desktop app what the last update brought.
+ */
+export function AboutSection() {
 	const { t } = useT();
+	const changes = useInstalledChanges();
 	const [info, setInfo] = useState<{ version: string; commit: string }>();
 	useEffect(() => {
 		serverInfo().then(setInfo, () => {
 			// offline: no version to show
 		});
 	}, []);
-	if (!info?.version) return null;
-	// "Orbis (Alpha) 0.0.2 (abc1234)"; a dev build has no version beyond its name
-	const build = [info.version !== "dev" && info.version, info.commit && `(${info.commit})`]
-		.filter(Boolean)
-		.join(" ");
+	const page = info && releasePage(info.version);
+	// "0.0.2 (abc1234)"; a dev build has no version beyond its name
+	const build =
+		info &&
+		[info.version !== "dev" && info.version, info.commit && `(${info.commit})`]
+			.filter(Boolean)
+			.join(" ");
 	return (
-		<p className="text-center text-xs text-muted-foreground">
-			{t("settings.version", { name: appName(info.version), version: build }).trim()}
-		</p>
+		<div className="space-y-7">
+			<SettingsGroup title={t("settings.version")}>
+				<SettingRow
+					control={
+						page && (
+							<a
+								className="text-xs text-link hover:underline"
+								href={page}
+								rel="noreferrer"
+								target="_blank"
+							>
+								{t("app.releaseNotes")}
+							</a>
+						)
+					}
+					hint={build}
+					title={info ? appName(info.version) : "Orbis"}
+				/>
+			</SettingsGroup>
+			{changes.length > 0 && (
+				<SettingsGroup title={t("settings.lastUpdate")}>
+					<div className="space-y-4 px-4 py-3 text-sm">
+						<ReleaseList changes={changes} />
+					</div>
+				</SettingsGroup>
+			)}
+		</div>
 	);
 }
 
@@ -1110,6 +1143,7 @@ const APP_ICONS: Record<AppSection, LucideIcon> = {
 	files: HardDrive,
 	account: UserRound,
 	workspaces: Layers,
+	about: Info,
 	dictation: Mic,
 	dictionary: BookA,
 	history: HistoryIcon,
@@ -1329,6 +1363,7 @@ function AppSettings({ section, account }: { section: AppSection; account?: stri
 	if (section === "files") return <DeviceFilesGroup />;
 	if (section === "account") return <AccountSection account={account} />;
 	if (section === "workspaces") return <WorkspacesGroup />;
+	if (section === "about") return <AboutSection />;
 	return (
 		<div className="space-y-7">
 			<SettingsGroup title={t("settings.section.appearance")}>
@@ -1371,7 +1406,6 @@ function AppSettings({ section, account }: { section: AppSection; account?: stri
 					title={t("settings.treeLines")}
 				/>
 			</SettingsGroup>
-			<Version />
 		</div>
 	);
 }
