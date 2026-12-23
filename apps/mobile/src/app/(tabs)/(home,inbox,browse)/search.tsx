@@ -24,14 +24,19 @@ export default function Search() {
 	const bar = useRef<SearchBarCommands>(null);
 	const navigation = useNavigation<NativeStackNavigationProp<Record<string, undefined>>>();
 	// the field takes focus once the page has slid in (before that iOS has not placed it yet), and
-	// only then: back from a hit, the list stays in view
+	// only then: back from a hit, the list stays in view. A hit opens with the field still active,
+	// and UIKit would hand it the keyboard again on the way back, so it lets go when a page covers it.
 	useEffect(() => {
 		const off = navigation.addListener("transitionEnd", (e) => {
 			if (e.data.closing) return;
 			off();
 			bar.current?.focus();
 		});
-		return off;
+		const covered = navigation.addListener("blur", () => bar.current?.blur());
+		return () => {
+			off();
+			covered();
+		};
 	}, [navigation]);
 	const query = q.trim();
 	const several = spaces.length > 1;
