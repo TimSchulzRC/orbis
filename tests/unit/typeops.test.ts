@@ -50,7 +50,7 @@ function books() {
 	});
 	const b2 = m.add({ title: "No place", type: "t_book" });
 	const proj = m.add({ title: "Reading 2026", pinned: "V" });
-	m.add({ title: "List", body: "```query type:Book```", parents: [proj] });
+	m.add({ title: "List", body: "```query type:Book```", parent: proj });
 	return { m, hamming, b1, b2 };
 }
 
@@ -145,19 +145,15 @@ test("a symmetric blocking relation blocks only the entry that holds the link", 
 	expect(ix.isBlocked(ix.get(a)!)).toBe(false);
 });
 
-test("delete preview: kept children without type land in the inbox, typed ones and those with another place do not", () => {
+test("delete preview: kept children without type land in the inbox, typed ones do not", () => {
 	const m = new MemRepo();
 	runSetup(m.writer, "de");
 	const p = m.add({ title: "Blog-Relaunch" });
-	const note = m.add({ title: "Thought", parents: [p] });
+	const note = m.add({ title: "Thought", parent: p });
 	addCard(m.writer);
-	const card = m.add({ title: "Card", type: CARD, parents: [p] });
-	const other = m.add({ title: "Elsewhere", pinned: "a" });
-	const both = m.add({ title: "Two places", parents: [p, other] });
+	const card = m.add({ title: "Card", type: CARD, parent: p });
 	const ix = m.index();
-	expect(wouldBeInInbox(ix, [note, card, both], (i) => i, [{ ...ix.get(p)!, deleted: true }])).toBe(
-		1,
-	);
+	expect(wouldBeInInbox(ix, [note, card], (i) => i, [{ ...ix.get(p)!, deleted: true }])).toBe(1);
 });
 
 test("pages show every property of a type, empty ones too – computed ones once they have something", () => {

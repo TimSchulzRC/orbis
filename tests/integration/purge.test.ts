@@ -76,7 +76,7 @@ async function setUp() {
 		return id;
 	};
 	const project = s.create({ title: "Secret project" }, "web:Tim");
-	const task = s.create({ title: "Secret task", parents: [project] }, "web:Tim");
+	const task = s.create({ title: "Secret task", parent: project }, "web:Tim");
 	const attachment = file("secret.txt", sha256(own));
 	const copy = file("copy.txt", sha256(shared));
 	const other = file("other.txt", sha256(shared));

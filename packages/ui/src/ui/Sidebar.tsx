@@ -1,9 +1,9 @@
-// Fold state is remembered per device. In the tree, dragging replaces the parent you come from;
-// with Alt held a place is added. Over a row's upper or lower edge the dragged row goes before or
-// after it at once, and the drop keeps what is shown; over its middle it goes into it. A link to an
-// item dragged in from the page gets a place where it is dropped: below a row, or pinned. Dropped into
-// another workspace's block, an item moves there. Dragging a workspace's name moves its block among
-// the others, also at once; the order is the account's, on every device.
+// Fold state is remembered per device. In the tree, dragging moves an entry. Over a row's upper or
+// lower edge the dragged row goes before or after it at once, and the drop keeps what is shown; over
+// its middle it goes into it. A link to an item dragged in from the page moves the item below a row,
+// or pins it where it lies. Dropped into another workspace's block, an item moves there. Dragging a
+// workspace's name moves its block among the others, also at once; the order is the account's, on
+// every device.
 
 import { type Item, META_TYPE, SETTINGS_ID, setSchemaField, setSettings } from "@orbis/core/model";
 import {
@@ -28,7 +28,6 @@ import {
 	EyeOff,
 	History,
 	House,
-	Link2,
 	Paperclip,
 	Pencil,
 	Pin,
@@ -63,6 +62,7 @@ import { DownloadFilesItem } from "./DownloadFiles";
 import { NOTE_ICON, spaceIcon } from "./icons";
 import { ItemIcon, TypeGlyph } from "./item-look";
 import { left, useLiveOrder, useSlide } from "./live-order";
+import { placeWithUndo } from "./PageParts";
 import { Button, IconButton, Kbd, MenuItem, MoreMenu, REVEAL, useContextMenu } from "./primitives";
 import { ResizeHandle } from "./ResizeHandle";
 import { moveTo, NewSpaceDialog, SpaceScope, SpaceSelector } from "./Spaces";
@@ -77,7 +77,7 @@ import { editType, openNewType } from "./type-edit";
 /**
  * What is being dragged in the sidebar: an item (from below `from`, null: pinned) or a row of
  * "Types" (`from` "types"), which only changes its place there, and from which workspace. `link`: an
- * item dragged in from the page; it keeps the places it has and gets one more.
+ * item dragged in from the page, wherever it lies.
  */
 let dragging: {
 	id: string;
@@ -523,10 +523,10 @@ interface TreeDrag {
 	from: string | null;
 	link?: boolean;
 	/**
-	 * Where it stands now: below `parent` (null: at the top), before the entry `before` (null: last);
-	 * `copy`: it also keeps the place it comes from. null: it has not left its place.
+	 * Where it stands now: below `parent` (null: at the top), before the entry `before` (null: last).
+	 * null: it has not left its place.
 	 */
-	slot: { parent: string | null; before: string | null; copy: boolean } | null;
+	slot: { parent: string | null; before: string | null } | null;
 	/** the key of the row it would go into */
 	inside: string | null;
 }
@@ -541,7 +541,7 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 	const activeId = here && route.parts[0] === "i" ? route.parts[1] : undefined;
 	// unfolds when the open page changes, with the tree as it is then
 	const unfold = useEffectEvent((activeId: string) => {
-		const chain = [...ix.homePath(activeId), activeId];
+		const chain = [...ix.ancestors(activeId), activeId];
 		const root = chain.findIndex((id) => !!ix.get(id)?.pinned);
 		if (root < 0) return;
 		const keys = chain
@@ -565,7 +565,7 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 	const isOpen = (key: string, depth: number) => open[key] ?? depth === 0;
 	const toggle = (key: string, depth: number) => setOpen({ ...open, [key]: !isOpen(key, depth) });
 	// done entries stay out of the tree – except the open page and the way to it
-	const keep = activeId ? [...ix.homePath(activeId), activeId] : [];
+	const keep = activeId ? [...ix.ancestors(activeId), activeId] : [];
 	/** The entries of one list of the tree: the pinned, or those of one group below `parent`. */
 	const listOf = (parent: string | null, group: string) =>
 		parent === null
@@ -610,11 +610,8 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 		const other = d.space !== space;
 		const base = { id: d.id, from: d.from, link: d.link };
 		const stay: TreeDrag = { ...base, slot: now.current?.slot ?? null, inside: null };
-		const copy = e.altKey || !!d.link;
-		if (stay.slot) stay.slot = { ...stay.slot, copy };
 		// the empty space of the tree: pinned at the end
-		if (!other && empty(e))
-			return { ...base, slot: { parent: null, before: null, copy }, inside: null };
+		if (!other && empty(e)) return { ...base, slot: { parent: null, before: null }, inside: null };
 		// the row at this height as they lie, not the one drawn there on its way to another place
 		let hit: { key: string; y: number; height: number; room: boolean; gap: boolean } | undefined;
 		for (const el of e.currentTarget.querySelectorAll<HTMLElement>("[data-tree-row]")) {
@@ -653,14 +650,14 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 		const rest = listOf(parent, group).filter((s) => s.id !== d.id);
 		const before =
 			zone === "before" ? id : (rest[rest.findIndex((s) => s.id === id) + 1]?.id ?? null);
-		return { ...base, slot: { parent, before, copy }, inside: null };
+		return { ...base, slot: { parent, before }, inside: null };
 	};
 	const over = (e: React.DragEvent) => {
 		const d = dragging;
 		if (!d || d.from === "types") return;
 		// the browser repeats this while the pointer rests: only its own way moves anything
 		const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
-		const at = `${e.clientX} ${y} ${e.altKey}`;
+		const at = `${e.clientX} ${y}`;
 		if (at !== pointer.current) {
 			pointer.current = at;
 			show(aim(e, d));
@@ -668,17 +665,21 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 		if (now.current?.slot || now.current?.inside || (movable(d) && empty(e))) e.preventDefault();
 	};
 
-	const dropInto = (d: NonNullable<typeof dragging>, key: string, copy: boolean) => {
+	const placeBelow = (d: NonNullable<typeof dragging>, parent: string) => {
+		// where a link's item lay is out of sight: the notice says what happened and takes it back
+		if (d.link) return placeWithUndo(repo, ix.get(d.id)!, parent);
+		repo.place(d.id, parent);
+		if (d.from === null) repo.pin(d.id, false); // from the top: no longer pinned
+	};
+	const dropInto = (d: NonNullable<typeof dragging>, key: string) => {
 		const [parent, id] = key.split(">") as [string, string];
 		if (d.space !== space) return void moveTo(d.id, d.space, space, id);
-		if (copy) repo.addParent(d.id, id);
-		else if (d.from) repo.moveParent(d.id, d.from, id);
-		else if (repo.addParent(d.id, id)) repo.pin(d.id, false); // from the top: no longer pinned
+		placeBelow(d, id);
 		const depth = parent ? 1 : 0;
 		if (!isOpen(key, depth)) toggle(key, depth);
 	};
 	const dropAt = (d: NonNullable<typeof dragging>, slot: NonNullable<TreeDrag["slot"]>) => {
-		const { parent, before, copy } = slot;
+		const { parent, before } = slot;
 		const item = ix.get(d.id);
 		if (!item) return;
 		const siblings = listOf(parent, treeGroupOf(item, ix));
@@ -686,22 +687,14 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 		const found = rest.findIndex((s) => s.id === before);
 		const at = found < 0 ? rest.length : found;
 		// a link dragged in does not say where it came from: is the item below this parent already?
-		const there = d.link && parent ? !!item.parents[parent] : d.from === parent;
+		const there = d.link && parent ? item.place?.parent === parent : d.from === parent;
 		// let go where it was
 		if (there && siblings[at]?.id === d.id) return;
-		const sortOf = (x: Item) => (parent ? (x.parents[parent]?.sort ?? "") : (x.pinned ?? ""));
+		const sortOf = (x: Item) => (parent ? x.place?.sort : x.pinned) ?? "";
 		// where two have the same key, all get fresh ones
 		const { key: sort, all } = keyAt(rest.map(sortOf), at);
-		if (parent) {
-			if (
-				!there &&
-				!(copy ? repo.addParent(d.id, parent, sort) : repo.moveParent(d.id, d.from, parent, sort))
-			)
-				return;
-			// from the top: no longer pinned
-			if (d.from === null && !copy) repo.pin(d.id, false);
-		} else if (d.from && !copy) repo.removeParent(d.id, d.from);
-		// also where it had a place here already: adding it again keeps that place's key
+		if (parent && !there) placeBelow(d, parent);
+		else if (!parent && d.from) repo.place(d.id, null);
 		repo.setSort(d.id, parent, sort);
 		all?.forEach((k, i) => {
 			const s = i < at ? rest[i] : rest[i - 1];
@@ -720,7 +713,7 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 	};
 	// the place it leaves for another list: hidden, not gone, since it carries the drag
 	const leaving =
-		drag?.slot && !drag.slot.copy && drag.slot.parent !== drag.from ? drag.from : undefined;
+		drag?.slot && !drag.link && drag.slot.parent !== drag.from ? drag.from : undefined;
 	const list = arranged(roots, null);
 	const tree = { isOpen, toggle, activeId, keep, touch, drag, arranged, leaving };
 	return (
@@ -743,7 +736,7 @@ function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 				e.preventDefault();
 				dragging = null;
 				back();
-				if (at?.inside) dropInto(d, at.inside, e.altKey || !!d.link);
+				if (at?.inside) dropInto(d, at.inside);
 				else if (d.space !== space) {
 					if (movable(d) && empty(e)) void moveTo(d.id, d.space, space);
 				} else if (at?.slot) dropAt(d, at.slot);
@@ -1126,9 +1119,6 @@ function TreeNode({
 	const atSource = held && !drag.link && drag.from === parent;
 	// a dragged row is folded: one row changes places, not all that lies below it
 	const isOpen = !atSlot && !atSource && opened(key, depth);
-	const home = ix.home(item.id);
-	// a second place of the same item: below a non-home parent, or at the top while it also has a parent
-	const secondary = parent !== null ? home !== parent : !!home;
 	const [deleting, setDeleting] = useState(false);
 	const menu = useContextMenu();
 	const lines = useTreeLines();
@@ -1212,19 +1202,10 @@ function TreeNode({
 					className="min-w-0 flex-1 truncate after:absolute after:inset-0 after:rounded-lg"
 					draggable={false}
 					href={spaceHref(space, itemPath(item.id))}
-					title={
-						secondary
-							? `${item.title}\n${t("tree.secondary", { home: ix.get(home)?.title ?? "" })}`
-							: item.title
-					}
+					title={item.title}
 				>
 					{distinctLabel(item.title, parent ? ix.get(parent)?.title : undefined) || t("untitled")}
 				</a>
-				{secondary && (
-					<span className="pointer-events-none text-muted-foreground">
-						<Link2 size={12} />
-					</span>
-				)}
 				{touch && fold}
 				{/* on a phone there is no hover: no invisible buttons to hit by accident */}
 				{!touch && (
@@ -1233,7 +1214,7 @@ function TreeNode({
 						className="relative z-10 rounded p-0.5 text-muted-foreground opacity-0 hover:bg-surface-2 hover:text-fg group-hover/row:opacity-100 focus:opacity-100"
 						onClick={() => {
 							if (!isOpen) toggle(key, depth);
-							createAndOpen({ parents: [item.id] }, repo, space);
+							createAndOpen({ parent: item.id }, repo, space);
 						}}
 						tabIndex={-1}
 						title={t("tree.newBelow")}
@@ -1260,16 +1241,6 @@ function TreeNode({
 								>
 									{item.pinned ? t("item.unpin") : t("item.pin")}
 								</MenuItem>
-								{parent && secondary && (
-									<MenuItem
-										onClick={() => {
-											close();
-											repo.setHome(item.id, parent);
-										}}
-									>
-										{t("place.makeHome")}
-									</MenuItem>
-								)}
 								<DownloadFilesItem
 									close={close}
 									files={filesBelow(item.id, ix)}

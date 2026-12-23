@@ -92,7 +92,7 @@ export function newNote(space = noteSpace()) {
 		}
 	}
 	dropDraft();
-	const id = replica(space).repo.create({ title: "", type: null, parents: [], inbox: Date.now() });
+	const id = replica(space).repo.create({ title: "", type: null, inbox: Date.now() });
 	draft.set({ space, id });
 	openShelf(entryKey(space, id));
 }

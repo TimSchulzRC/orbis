@@ -102,19 +102,19 @@ test("grouping: status with what is worked on first, with empty options; above, 
 	const p1 = r.add({
 		title: "Portal",
 		type: "sys:project",
-		parents: [area],
+		parent: area,
 		props: { p_status: "st_active" },
 	});
 	const t1 = r.add({
 		title: "Login",
 		type: "sys:task",
-		parents: [p1],
+		parent: p1,
 		props: { p_status: "st_active" },
 	});
 	const sub = r.add({
 		title: "Password",
 		type: "sys:task",
-		parents: [t1],
+		parent: t1,
 		props: { p_status: "st_todo" },
 	});
 	const loose = r.add({ title: "Loose", type: "sys:task", props: { p_status: "st_done" } });

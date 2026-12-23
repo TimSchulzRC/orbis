@@ -144,7 +144,7 @@ export function pathLabel(ids: string[], repo: Repo = current) {
 	return repo.index().pathText(ids);
 }
 
-/** Where an entry lives, short: the last two places of its home path ("… › Frankreich › Nordlicht"). */
+/** Where an entry lives, short: the last two places of its path ("… › Frankreich › Nordlicht"). */
 export function shortPath(ids: string[], keep = 2, repo: Repo = current): string {
 	const label = pathLabel(ids.slice(-keep), repo);
 	return ids.length > keep ? `… › ${label}` : label;
@@ -294,7 +294,10 @@ export function groupSetter(
 export function treeOrder(items: Item[], repo: Repo = current): { item: Item; depth: number }[] {
 	const ix = repo.index();
 	const ids = new Set(items.map((i) => i.id));
-	const parentOf = (i: Item) => ix.parentsOf(i.id).find((p) => ids.has(p));
+	const parentOf = (i: Item) => {
+		const p = ix.parentOf(i.id);
+		return p && ids.has(p) ? p : undefined;
+	};
 	const kids = new Map<string, Item[]>();
 	const roots: Item[] = [];
 	for (const i of items) {
@@ -303,14 +306,10 @@ export function treeOrder(items: Item[], repo: Repo = current): { item: Item; de
 		else roots.push(i);
 	}
 	const out: { item: Item; depth: number }[] = [];
-	const seen = new Set<string>();
 	const walk = (i: Item, depth: number) => {
-		if (seen.has(i.id)) return;
-		seen.add(i.id);
 		out.push({ item: i, depth });
 		for (const k of kids.get(i.id) ?? []) walk(k, depth + 1);
 	};
 	for (const r of roots) walk(r, 0);
-	for (const i of items) walk(i, 0); // cycles or parents outside: never lose an item
 	return out;
 }

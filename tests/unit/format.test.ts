@@ -29,7 +29,7 @@ test("data of format 4 (6.11.2026) are read by this version", () => {
 	expect(ix.live.length).toBeGreaterThanOrEqual(40);
 	expect(ix.get("ex-relaunch")!.title).toBe("Website relaunch");
 	expect(ix.get("ex-relaunch")!.area).toBe(PERSONAL);
-	expect(ix.parentsOf("ex-relaunch")).toEqual(["ex-work", "ex-nordlicht"]);
+	expect(ix.parentOf("ex-relaunch")).toBe("ex-nordlicht"); // of its two places the newer one
 	expect(ix.types.get("ex-type-book")!.schema.plural).toBe("Books");
 	expect(ix.get("ex-f-diagram")!.file!.filetype).toBe("image");
 	expect(ix.get("ex-f-sheet")!.kind).toBe("file");

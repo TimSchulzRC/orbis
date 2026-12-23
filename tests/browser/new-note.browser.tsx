@@ -43,7 +43,7 @@ test("the tray's button opens the inbox at a new note; written in, it stays in t
 	await expect.element(panel()).not.toBeInTheDocument();
 	await expect.poll(() => found("Call with Lena")?.body).toBe("The meeting moves");
 	const note = found("Call with Lena")!;
-	expect(Object.keys(note.parents)).toEqual([]);
+	expect(note.place).toBeUndefined();
 	expect(note.type).toBeNull();
 });
 

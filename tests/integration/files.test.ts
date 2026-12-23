@@ -131,7 +131,7 @@ test("a parent by id or title; bad requests change nothing", async () => {
 	const res = await upload("plan.txt", "Plan", agent, "&parent=Documents");
 	expect(res.status).toBe(201);
 	const out = JSON.parse(await tool("get", { ref: (await res.json()).id }));
-	expect(out.part_of).toEqual(["Documents"]);
+	expect(out.part_of).toBe("Documents");
 	expect((await upload("", "x")).status).toBe(400);
 	expect((await upload("x.txt", "x", agent, "&parent=Does%20not%20exist")).status).toBe(400);
 	expect(

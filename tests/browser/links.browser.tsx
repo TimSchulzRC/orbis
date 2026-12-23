@@ -12,14 +12,14 @@ afterEach(() => cleanup());
 test("the button counts links both ways and lists them; a ref outside the text can be removed", async () => {
 	const repo = await workspace(false);
 	const home = repo.create({ title: "Work", pinned: "a" });
-	const roadmap = repo.create({ title: "Roadmap 2027", parents: [home] });
-	const relaunch = repo.create({ title: "Website relaunch", parents: [home] });
+	const roadmap = repo.create({ title: "Roadmap 2027", parent: home });
+	const relaunch = repo.create({ title: "Website relaunch", parent: home });
 	const id = repo.create({
 		title: "Marketing",
-		parents: [home],
+		parent: home,
 		body: "Status under [[Website relaunch]].",
 	});
-	repo.create({ title: "How Orbis works", parents: [home], body: "See [[Marketing]]." });
+	repo.create({ title: "How Orbis works", parent: home, body: "See [[Marketing]]." });
 	repo.setMember(id, "refs", roadmap, true);
 	await render(<ItemPage id={id} isNew={false} />);
 
@@ -54,7 +54,7 @@ test("the button counts links both ways and lists them; a ref outside the text c
 test("no links, no link button; + after the chips adds a ref, the page menu no longer does", async () => {
 	const repo = await workspace(false);
 	const home = repo.create({ title: "Work", pinned: "a" });
-	const roadmap = repo.create({ title: "Roadmap 2027", parents: [home] });
+	const roadmap = repo.create({ title: "Roadmap 2027", parent: home });
 	// pinned, not below anything: no place to list either
 	const id = repo.create({ title: "Alone", pinned: "b" });
 	await render(<ItemPage id={id} isNew={false} />);
@@ -78,8 +78,8 @@ test("no links, no link button; + after the chips adds a ref, the page menu no l
 test("refs show as chips after the link button; a link from the text can be pinned there", async () => {
 	const repo = await workspace(false);
 	const home = repo.create({ title: "Work", pinned: "a" });
-	const roadmap = repo.create({ title: "Roadmap 2027", parents: [home] });
-	const relaunch = repo.create({ title: "Website relaunch", parents: [home] });
+	const roadmap = repo.create({ title: "Roadmap 2027", parent: home });
+	const relaunch = repo.create({ title: "Website relaunch", parent: home });
 	const id = repo.create({
 		title: "Marketing",
 		pinned: "b",
@@ -114,9 +114,9 @@ test("refs show as chips after the link button; a link from the text can be pinn
 test("refs keep their order: a pinned link goes in front, chips can be dragged or moved with Alt+arrows", async () => {
 	const repo = await workspace(false);
 	const home = repo.create({ title: "Work", pinned: "a" });
-	const a = repo.create({ title: "Alpha", parents: [home] });
-	const b = repo.create({ title: "Beta", parents: [home] });
-	const g = repo.create({ title: "Gamma", parents: [home] });
+	const a = repo.create({ title: "Alpha", parent: home });
+	const b = repo.create({ title: "Beta", parent: home });
+	const g = repo.create({ title: "Gamma", parent: home });
 	const id = repo.create({ title: "Page", pinned: "b", body: "See [[Gamma]]." });
 	repo.setMember(id, "refs", a, true);
 	repo.setMember(id, "refs", b, true);

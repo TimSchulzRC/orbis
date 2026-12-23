@@ -101,8 +101,6 @@ export function describe(c: FieldChange, item: Item | undefined, ix: Index, t: T
 			return c.to
 				? t("activity.typed", { name: ix.typeName(String(c.to)) ?? "?" })
 				: t("activity.untyped");
-		case "home":
-			return t("activity.home", { title: c.to ? title(String(c.to)) : "–" });
 		case "title":
 			return c.from
 				? t("activity.renamed", { from: String(c.from), to: String(c.to ?? "") })

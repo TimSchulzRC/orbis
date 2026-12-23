@@ -17,7 +17,7 @@ const at = (iso: string) => new Date(iso).getTime();
 function project() {
 	const m = new MemRepo();
 	const parent = m.add({ title: "Relaunch" });
-	const child = m.add({ title: "CMS", parents: [parent] });
+	const child = m.add({ title: "CMS", parent: parent });
 	m.change(parent, (d) =>
 		appendUpdate(d, { at: at("2026-11-03T09:00:00"), text: "Kickoff", by: "you" }),
 	);

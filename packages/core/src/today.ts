@@ -38,7 +38,7 @@ export function running(ix: Index): { item: Item; touched: number }[] {
 	);
 	const ids = new Set(active.map((i) => i.id));
 	return active
-		.filter((i) => !ix.homePath(i.id).some((p) => ids.has(p)))
+		.filter((i) => !ix.ancestors(i.id).some((p) => ids.has(p)))
 		.map((item) => ({ item, touched: lastTouched(ix, item) }))
 		.sort((a, b) => b.touched - a.touched);
 }

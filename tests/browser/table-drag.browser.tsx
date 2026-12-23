@@ -1,7 +1,6 @@
 // Rows of a table are dragged by their title, with real drags: onto a row's middle below that
 // entry, between two rows to that place (the order is the view's, kept while it has no sort), and
-// into another group to its value. As in the sidebar: a frame around the row it goes into, and Alt
-// adds a place instead of moving.
+// into another group to its value. As in the sidebar: a frame around the row it goes into.
 
 import type { ViewTab } from "@orbis/core/model";
 import { tabDef } from "@orbis/core/query";
@@ -68,18 +67,18 @@ async function setup(look: Partial<ViewTab> = {}) {
 	};
 	const titles = () =>
 		[...document.querySelectorAll("tr[data-id] td:first-child a")].map((x) => x.textContent);
-	const parents = (id: string) => Object.keys(repo.get(id)!.parents);
+	const parent = (id: string) => repo.get(id)!.place?.parent;
 	await expect.poll(titles).toEqual(["Alpha", "Beta", "Gamma"]);
-	return { repo, a, b, c, drag, titles, parents };
+	return { repo, a, b, c, drag, titles, parent };
 }
 
 test("a row dropped between two rows goes there and stays on their level", async () => {
-	const { c, drag, titles, parents } = await setup();
+	const { c, drag, titles, parent } = await setup();
 	await drag("Gamma", "Alpha", 0.2);
 	await expect.poll(titles).toEqual(["Gamma", "Alpha", "Beta"]);
 	await drag("Gamma", "Alpha", 0.8);
 	await expect.poll(titles).toEqual(["Alpha", "Gamma", "Beta"]);
-	expect(parents(c)).toEqual([]);
+	expect(parent(c)).toBeUndefined();
 	// onto the gap it already follows: it stays
 	await drag("Gamma", "Alpha", 0.8);
 	await expect.poll(() => saved.length).toBe(3);
@@ -87,46 +86,46 @@ test("a row dropped between two rows goes there and stays on their level", async
 });
 
 test("a row dropped on the middle of a row goes below it, and out again between two rows", async () => {
-	const { a, c, drag, titles, parents } = await setup();
+	const { a, c, drag, titles, parent } = await setup();
 	await drag("Gamma", "Alpha", 0.5);
-	await expect.poll(() => parents(c)).toEqual([a]);
+	await expect.poll(() => parent(c)).toBe(a);
 	// the row it went into opens: its sub-item follows it, indented
 	await expect.poll(titles).toEqual(["Alpha", "Gamma", "Beta"]);
 	await drag("Gamma", "Beta", 0.8);
-	await expect.poll(() => parents(c)).toEqual([]);
+	await expect.poll(() => parent(c)).toBeUndefined();
 	await expect.poll(titles).toEqual(["Alpha", "Beta", "Gamma"]);
 });
 
 test("below an open row with sub-items is the place of its first one", async () => {
-	const { a, b, c, drag, titles, parents } = await setup();
+	const { a, b, c, drag, titles, parent } = await setup();
 	await drag("Gamma", "Alpha", 0.5);
 	await expect.poll(titles).toEqual(["Alpha", "Gamma", "Beta"]);
 	await drag("Beta", "Alpha", 0.8);
 	await expect.poll(titles).toEqual(["Alpha", "Beta", "Gamma"]);
-	expect(parents(b)).toEqual([a]);
-	expect(parents(c)).toEqual([a]);
+	expect(parent(b)).toBe(a);
+	expect(parent(c)).toBe(a);
 	// among the sub-items: after the last one, still below the same row
 	await drag("Beta", "Gamma", 0.8);
 	await expect.poll(titles).toEqual(["Alpha", "Gamma", "Beta"]);
-	expect(parents(b)).toEqual([a]);
+	expect(parent(b)).toBe(a);
 });
 
 test("a row dropped into another group takes its value, without going into the row there", async () => {
-	const { repo, c, drag, parents } = await setup({ group: "status" });
+	const { repo, c, drag, parent } = await setup({ group: "status" });
 	await drag("Gamma", "Alpha", 0.2);
 	await expect.poll(() => repo.get(c)!.props.p_status).toBe("st_planning");
-	expect(parents(c)).toEqual([]);
+	expect(parent(c)).toBeUndefined();
 });
 
 test("a view with a sort keeps its order: rows still go into and out of each other", async () => {
-	const { a, c, drag, titles, parents } = await setup({ sort: [{ key: "title" }] });
+	const { a, c, drag, titles, parent } = await setup({ sort: [{ key: "title" }] });
 	await drag("Gamma", "Alpha", 0.2);
 	await expect
 		.poll(() => document.body.textContent, { timeout: 4000 })
 		.toContain("Diese Ansicht ist sortiert.");
 	expect(titles()).toEqual(["Alpha", "Beta", "Gamma"]);
 	await drag("Gamma", "Alpha", 0.5);
-	await expect.poll(() => parents(c)).toEqual([a]);
+	await expect.poll(() => parent(c)).toBe(a);
 	expect(saved).toEqual([]);
 });
 
@@ -146,7 +145,7 @@ function fire(type: string, el: Element, row: Element, at: number, init: DragEve
 }
 
 test("into a row: a frame around it that stays while the pointer crosses its cells", async () => {
-	const { a, c, parents } = await setup();
+	const { a, c, parent } = await setup();
 	const rowOf = (id: string) => document.querySelector<HTMLElement>(`tr[data-id="${id}"]`)!;
 	const source = rowOf(c).querySelector("[draggable=true]")!;
 	const target = rowOf(a);
@@ -166,20 +165,5 @@ test("into a row: a frame around it that stays while the pointer crosses its cel
 	fire("dragleave", second!, target, 0.5, { relatedTarget: document.body });
 	await expect.poll(() => getComputedStyle(first!).boxShadow).toBe("none");
 	fire("dragend", source, rowOf(c), 0.5);
-	expect(parents(c)).toEqual([]);
-});
-
-test("with Alt a row dropped into another adds that place and keeps the one it had", async () => {
-	const { repo, a, b, c, parents } = await setup();
-	repo.addParent(c, b);
-	const rowOf = (id: string) => document.querySelector<HTMLElement>(`tr[data-id="${id}"]`);
-	// Gamma shows once Beta is open
-	await expect.poll(() => rowOf(b)?.querySelector("button[aria-expanded]")).toBeTruthy();
-	rowOf(b)!.querySelector<HTMLElement>("button[aria-expanded]")!.click();
-	await expect.poll(() => rowOf(c)).toBeTruthy();
-	fire("dragstart", rowOf(c)!.querySelector("[draggable=true]")!, rowOf(c)!, 0.5);
-	const cell = rowOf(a)!.querySelector("td")!;
-	fire("dragover", cell, rowOf(a)!, 0.5, { altKey: true });
-	fire("drop", cell, rowOf(a)!, 0.5, { altKey: true });
-	await expect.poll(() => parents(c).sort()).toEqual([a, b].sort());
+	expect(parent(c)).toBeUndefined();
 });

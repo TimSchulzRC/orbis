@@ -66,8 +66,8 @@ test("with sub-rows the new card also gets the row's value", async () => {
 test("with sub-rows by Projekt the new card goes under the row's project", async () => {
 	const { column, found, repo } = await setup({ subgroup: "Projekt" });
 	const relaunch = repo.create({ title: "Relaunch", type: SYS.project });
-	const pages = repo.create({ title: "Seiten", type: SYS.task, parents: [relaunch] });
-	repo.create({ title: "Startseite", type: SYS.task, parents: [pages] });
+	const pages = repo.create({ title: "Seiten", type: SYS.task, parent: relaunch });
+	repo.create({ title: "Startseite", type: SYS.task, parent: pages });
 	// the first row is the project's; the sub-task sits in it, under its project, not its task
 	await expect
 		.poll(() =>
@@ -79,5 +79,5 @@ test("with sub-rows by Projekt the new card goes under the row's project", async
 	);
 	await userEvent.keyboard("Texte schreiben{Enter}");
 	await expect.poll(() => found("Texte schreiben")?.props.p_status).toBe("st_active");
-	expect(repo.index().parentsOf(found("Texte schreiben")!.id)).toEqual([relaunch]);
+	expect(repo.index().parentOf(found("Texte schreiben")!.id)).toBe(relaunch);
 });

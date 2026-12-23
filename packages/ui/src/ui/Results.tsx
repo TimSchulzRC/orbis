@@ -10,7 +10,7 @@ import {
 } from "@orbis/core/query";
 import { AlertTriangle } from "lucide-react";
 import { useState } from "react";
-import { useIndex } from "../hooks";
+import { useIndex, useRepo } from "../hooks";
 import { titleOf, useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { BoardView } from "./Board";
@@ -238,8 +238,8 @@ function ListView({
 				>
 					{treeOrder(g.items).map(({ item: i, depth }) => {
 						// sub-items whose parent is listed too follow it, indented. Every other entry says
-						// where it lives: relative to the page, or (in global lists) its home path.
-						const rel = base ? ix.relPath(base, i.id) : ix.homePath(i.id);
+						// where it lives: relative to the page, or (in global lists) its path.
+						const rel = base ? ix.relPath(base, i.id) : ix.ancestors(i.id);
 						const showPath =
 							def.group !== "path" && !depth && rel && rel.length > 0 ? rel : undefined;
 						const next = withNext ? ix.nextTask(i.id, todayISO()) : undefined;
@@ -268,28 +268,13 @@ function ListView({
 }
 
 function TreeView({ items }: { items: Item[] }) {
-	const ix = useIndex();
-	const set = new Set(items.map((i) => i.id));
-	const parentOf = (id: string) => {
-		const home = ix.home(id);
-		if (home && set.has(home)) return home;
-		return ix.parentsOf(id).find((p) => set.has(p));
-	};
-	const kids = new Map<string, Item[]>();
-	const roots: Item[] = [];
-	for (const i of items) {
-		const p = parentOf(i.id);
-		if (p) (kids.get(p) ?? kids.set(p, []).get(p)!).push(i);
-		else roots.push(i);
-	}
-	const render = (i: Item, depth: number, seen: Set<string>): React.ReactNode =>
-		seen.has(i.id) ? null : (
-			<div key={i.id}>
-				<div style={{ paddingLeft: depth * 18 }}>
-					<ItemRow item={i} />
+	return (
+		<div className="-mx-2">
+			{treeOrder(items, useRepo()).map(({ item, depth }) => (
+				<div key={item.id} style={{ paddingLeft: depth * 18 }}>
+					<ItemRow item={item} />
 				</div>
-				{(kids.get(i.id) ?? []).map((k) => render(k, depth + 1, new Set([...seen, i.id])))}
-			</div>
-		);
-	return <div className="-mx-2">{roots.map((r) => render(r, 0, new Set()))}</div>;
+			))}
+		</div>
+	);
 }

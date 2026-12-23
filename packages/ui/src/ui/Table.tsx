@@ -286,8 +286,7 @@ export function GroupedTable({
 	const [dragCol, setDragCol] = useState<string | null>(null);
 	// Rows are dragged by their title. On another row's middle: below that entry. Between two rows:
 	// on their level, and there in the order – kept in the view, so only while it has no sort of
-	// its own. Into another group: its value too. As in the sidebar, Alt adds a place instead of
-	// moving.
+	// its own. Into another group: its value too.
 	const tableId = useId();
 	const [aim, setAim] = useState<
 		| { id: string; zone: DropZone }
@@ -309,8 +308,8 @@ export function GroupedTable({
 	};
 	/** The entry of this group the row is shown below (as `treeOrder` nests them). */
 	const listedParent = (g: Group, id: string) => {
-		const ids = new Set(g.items.map((x) => x.id));
-		return ix.parentsOf(id).find((p) => ids.has(p));
+		const parent = ix.parentOf(id);
+		return g.items.find((x) => x.id === parent)?.id;
 	};
 	/**
 	 * The entry a drop on `target` goes below (none: the top level of the list). Below an open row
@@ -318,24 +317,17 @@ export function GroupedTable({
 	 */
 	const landing = (g: Group, target: Item, zone: DropZone, hasOpenKids: boolean) =>
 		zone === "inside" || (zone === "after" && hasOpenKids) ? target.id : listedParent(g, target.id);
-	/** With Alt held, going below another entry adds that place and keeps the one it came from. */
-	const dropRow = (
-		g: Group,
-		parent: string | undefined,
-		zone: DropZone,
-		target: Item,
-		keep: boolean,
-	) => {
+	const dropRow = (g: Group, parent: string | undefined, zone: DropZone, target: Item) => {
 		const d = dragged();
 		rowDrag = null;
 		setAim(null);
 		const item = d && ix.get(d.id);
 		if (!d || !item) return;
 		if (parent !== d.from) {
-			if (parent) {
-				if (!(keep ? repo.addParent(d.id, parent) : repo.moveParent(d.id, d.from ?? null, parent)))
-					return;
-			} else if (d.from) repo.removeParent(d.id, d.from);
+			// out to the top level: beside the outermost entry listed above it
+			const listed = new Set(all.flatMap((x) => x.items.map((i) => i.id)));
+			const top = ix.ancestors(d.id).find((a) => listed.has(a));
+			if (!repo.place(d.id, parent ?? ix.parentOf(top ?? d.id) ?? null)) return;
 		}
 		if (by && d.group !== g.key) groupSetter(item, by, g)?.();
 		if (zone === "inside") return open(target.id, true);
@@ -506,7 +498,7 @@ export function GroupedTable({
 						if (!at) return;
 						e.preventDefault();
 						e.stopPropagation();
-						dropRow(g, at.parent, at.zone, i, e.altKey);
+						dropRow(g, at.parent, at.zone, i);
 					}}
 				>
 					<ShadcnTableCell className="border-b border-line px-2 py-1 align-middle">
@@ -798,19 +790,19 @@ export function groupInit(init: ItemInit, by: string | undefined, g: Group, ix: 
 		const option = firstOfGroup(schema, g.key as StatusGroup);
 		if (option) out.props![statusProp(schema)!.id] = option.id;
 	} else if (by === "type") out.type = g.key;
-	else if (by === "path" && g.path?.length) out.parents = [g.path.at(-1)!];
+	else if (by === "path" && g.path?.length) out.parent = g.path.at(-1);
 	else if (g.option) {
 		const prop = propByName(schema, by);
 		if (prop) out.props![prop.id] = prop.multiple ? [g.option.id] : g.option.id;
-	} else if (g.ref && (by === "above" || by === "area")) out.parents = [g.ref];
+	} else if (g.ref && (by === "above" || by === "area")) out.parent = g.ref;
 	else if (g.ref) {
 		// a relation that follows the place is the place; a mirror's value lives on the other side
 		const prop = propByName(schema, by, (x) => x.kind === "relation" && !x.mirror);
-		if (isAboveProp(prop)) out.parents = [g.ref];
+		if (isAboveProp(prop)) out.parent = g.ref;
 		else if (prop) out.rels = { ...out.rels, [prop.id]: [g.ref] };
 	}
 	// sorted by its group: the mark of a loose note that is done would keep it out of the inbox later
-	if (out.type || out.parents) delete out.inbox;
+	if (out.type || out.parent) delete out.inbox;
 	return out;
 }
 

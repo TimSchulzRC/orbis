@@ -1070,10 +1070,11 @@ function diffRecords(
 ): { kind: ActivityEvent["kind"]; changes: FieldChange[] } {
 	if (!prev) return { kind: next.deleted ? "deleted" : "created", changes: [] };
 	const changes: FieldChange[] = [];
-	for (const f of ["title", "type", "home", "pinned"] as const)
+	for (const f of ["title", "type", "pinned"] as const)
 		if (prev[f] !== next[f])
 			changes.push({ field: f, from: prev[f] ?? undefined, to: next[f] ?? undefined });
-	setDiff("parents", Object.keys(prev.parents), Object.keys(next.parents), changes);
+	const parents = (i: Item) => (i.place ? [i.place.parent] : []);
+	setDiff("parents", parents(prev), parents(next), changes);
 	setDiff("tags", prev.tags, next.tags, changes);
 	setDiff("refs", prev.refs, next.refs, changes);
 	for (const k of new Set([...Object.keys(prev.props), ...Object.keys(next.props)]))

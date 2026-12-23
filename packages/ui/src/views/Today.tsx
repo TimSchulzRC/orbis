@@ -150,8 +150,8 @@ function DueRow({ item, due, space }: { item: Item; due: string; space?: string 
 	const { t } = useT();
 	const hrefOf = useItemHref();
 	const ix = useIndex();
-	const home = ix.get(ix.home(item.id));
-	const where = [home?.title, space].filter(Boolean).join(" · ");
+	const parent = ix.get(ix.parentOf(item.id));
+	const where = [parent?.title, space].filter(Boolean).join(" · ");
 	return (
 		<div className={row}>
 			<RowStatus item={item} />
@@ -232,8 +232,8 @@ function useWhat(item: Item) {
 	const { t } = useT();
 	const ix = useIndex();
 	const kind = kindLabel(itemLook(item, ix), t);
-	const home = ix.get(ix.home(item.id));
-	return [kind, home?.title].filter(Boolean).join(" · ");
+	const parent = ix.get(ix.parentOf(item.id));
+	return [kind, parent?.title].filter(Boolean).join(" · ");
 }
 
 function RecentTile({ item }: { item: Item }) {

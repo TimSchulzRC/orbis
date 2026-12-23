@@ -5,7 +5,7 @@ import { DAY_MS } from "@orbis/core/date";
 import type { Index } from "@orbis/core/graph";
 import type { T } from "@orbis/core/i18n";
 import { type Item, setMeta } from "@orbis/core/model";
-import { belowOf } from "@orbis/core/placement";
+import { belowOf, canPlaceIn } from "@orbis/core/placement";
 import { ArrowRight, Check, FolderInput, Shapes, Sparkles, Trash2, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { recentPlaces } from "../actions";
@@ -41,14 +41,9 @@ function ageGroup(created: number, now = Date.now()): "week" | "month" | "older"
 	return days <= 7 ? "week" : days <= 30 ? "month" : "older";
 }
 
-/** The agent's suggestion in words: its type and places ("Task · Relaunch"). */
+/** The agent's suggestion in words: its type and place ("Task · Relaunch"). */
 function suggestionText(sug: NonNullable<Item["suggestion"]>, ix: Index): string {
-	return [
-		sug.type ? ix.typeName(sug.type) : null,
-		...(sug.parents ?? []).map((p) => ix.get(p)?.title),
-	]
-		.filter(Boolean)
-		.join(" · ");
+	return [ix.typeName(sug.type ?? null), ix.get(sug.parent)?.title].filter(Boolean).join(" · ");
 }
 
 /** The quiet hint of a row: the agent's suggestion, a mentioned place, or the notes bundled below. */
@@ -385,9 +380,7 @@ function Detail({ item, onPlaced }: { item: Item; onPlaced: (p: string) => void 
 			if (
 				offered.length < MAX_PLACES &&
 				!offered.some((x) => x.id === id) &&
-				id !== item.id &&
-				!item.parents[id] &&
-				!ix.wouldCycle(item.id, id)
+				canPlaceIn(item, ix.get(id)!, ix)
 			)
 				offered.push({ id, why: t("triage.why.recent") });
 		return offered;
@@ -397,7 +390,7 @@ function Detail({ item, onPlaced }: { item: Item; onPlaced: (p: string) => void 
 		if (!sug) return;
 		if (sug.type && ix.types.has(sug.type)) repo.setType(item.id, sug.type);
 		for (const [prop, value] of Object.entries(sug.props ?? {})) repo.setProp(item.id, prop, value);
-		for (const p of sug.parents ?? []) if (ix.get(p)) onPlaced(p);
+		if (sug.parent && ix.get(sug.parent)) onPlaced(sug.parent);
 		dismissSuggestion();
 	};
 	const section = "mt-5";

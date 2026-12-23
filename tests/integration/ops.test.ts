@@ -2,7 +2,7 @@ import { afterAll, beforeEach, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { addDrawing, drawingFence, writeElements } from "@orbis/core/drawing";
-import { addDaysISO, addParent, replaceBody, setExtra, todayISO } from "@orbis/core/model";
+import { addDaysISO, replaceBody, setExtra, todayISO } from "@orbis/core/model";
 import { SYS } from "@orbis/core/setup";
 import { deleteItem } from "@orbis/core/trash";
 import { Mirror } from "@orbis/server/mirror";
@@ -32,15 +32,12 @@ test("progress report: status, update and follow-up task, all through names", ()
 		{ title: "Northern Lights · France", type: "Projekt", properties: { Status: "Planung" } },
 		A,
 	);
-	const t = ops.create(
-		{ title: "Mapping", type: "Task", parents: ["Northern Lights · France"] },
-		A,
-	);
+	const t = ops.create({ title: "Mapping", type: "Task", parent: "Northern Lights · France" }, A);
 	// "Northern Lights: mapping done, review on Friday"
 	ops.update("Mapping", { properties: { Status: "erledigt" } }, A);
 	ops.addUpdate("Northern Lights", "Mapping done, review on Friday", "In Bearbeitung", "test", A);
 	ops.create(
-		{ title: "Review", type: "Task", parents: [p.id], properties: { Fällig: "2026-10-30" } },
+		{ title: "Review", type: "Task", parent: p.id, properties: { Fällig: "2026-10-30" } },
 		A,
 	);
 	const got = ops.get(p.id);
@@ -66,8 +63,8 @@ test("errors are helpful: unknown property, option, type, ambiguous title, cycle
 	ops.create({ title: "Meeting" }, A);
 	expect(() => ops.resolve("Meeting")).toThrow(/Several items/);
 	const a = ops.create({ title: "A", type: "Karte" }, A);
-	ops.create({ title: "B", type: "Karte", parents: [a.id] }, A);
-	expect(() => ops.place(a.id, { add: ["B"] }, A)).toThrow(/cycle/);
+	ops.create({ title: "B", type: "Karte", parent: a.id }, A);
+	expect(() => ops.place(a.id, { parent: "B" }, A)).toThrow(/cycle/);
 });
 
 test("free properties are only read and removed, never added", () => {
@@ -90,10 +87,10 @@ test("the agent suggests for inbox items instead of sorting them", () => {
 	const i = ops.create({ title: "The Art of Doing Science – Hamming" }, A);
 	const w = ops.create({ title: "Knowledge", type: "Karte" }, A);
 	expect(!!ops.place(w.id, { pin: true }, A).now.pinned).toBe(true);
-	expect(() => ops.place(i.id, { add: ["Knowledge"] }, A)).toThrow(/inbox.*suggest/);
+	expect(() => ops.place(i.id, { parent: "Knowledge" }, A)).toThrow(/inbox.*suggest/);
 	expect(() => ops.place(i.id, { pin: true }, A)).toThrow(/inbox/);
 	expect(() => ops.update(i.id, { type: "Karte" }, A)).toThrow(/inbox/);
-	ops.suggest(i.id, { type: "Karte", parents: ["Knowledge"], note: "Book" }, "test", A);
+	ops.suggest(i.id, { type: "Karte", parent: "Knowledge", note: "Book" }, "test", A);
 	const it = s.records.get(i.id)!;
 	expect(it.suggestion?.type).toBe(CARD);
 	expect(it.type).toBeNull();
@@ -101,13 +98,13 @@ test("the agent suggests for inbox items instead of sorting them", () => {
 
 test("a to-do made into the inbox stays there sorted; the agent may change it, the line says where it is", () => {
 	const p = ops.create({ title: "Relaunch", type: "Projekt" }, A);
-	const t = ops.create({ title: "Call Lena", type: "Task", parents: [p.id], inbox: true }, A);
+	const t = ops.create({ title: "Call Lena", type: "Task", parent: p.id, inbox: true }, A);
 	expect(ops.query("eingang").items.map((i) => i.title)).toEqual(["Call Lena"]);
 	expect(ops.line(t)).toContain("in inbox");
 	expect(ops.line(p)).not.toContain("in inbox");
 	// sorted already: no longer the user's to sort, so the agent may move it on
 	const other = ops.create({ title: "Website", type: "Projekt" }, A);
-	const placed = ops.place(t.id, { add: [other.id], remove: [p.id] }, A);
+	const placed = ops.place(t.id, { parent: other.id }, A);
 	expect(placed.in_inbox).toBe(false);
 	expect(ops.query("eingang").items.map((i) => i.title)).toEqual(["Call Lena"]);
 	// done, it leaves the inbox
@@ -126,33 +123,20 @@ test("files never get a type, neither directly nor as a suggestion", () => {
 	expect(s.records.get(f)!.type).toBeNull();
 });
 
-test("a file has exactly one parent: a new place replaces it; MCP refuses a second one and explains", () => {
+test("place moves an entry, also a file; null takes it out", () => {
 	const a = ops.create({ title: "Project A" }, A).id;
-	const b = ops.create({ title: "Project B" }, A).id;
-	const c = ops.create({ title: "Project C" }, A).id;
-	const f = s.create({ kind: "file", title: "sketch.png", parents: [a, b] }, A); // two at once: the last one stays
-	expect(s.index().parentsOf(f)).toEqual([b]);
-	// the app's "Add place" and Alt-drag go through addParent: the place is replaced, the home follows
-	s.change(f, A, (doc) => addParent(doc, c));
-	s.flush();
-	expect(s.index().parentsOf(f)).toEqual([c]);
-	expect(s.index().home(f)).toBe(c);
-	// MCP: a second parent is refused with the way to move it
-	expect(() => ops.place(f, { add: ["Project A"] }, A)).toThrow(
-		/exactly one parent.*remove the current one \("Project C"\)/,
-	);
-	expect(() => ops.place(f, { home: "Project A" }, A)).toThrow(/exactly one parent/);
-	expect(() => ops.suggest(f, { parents: ["Project A", "Project B"] }, "test", A)).toThrow(
-		/exactly one parent/,
-	);
-	expect(s.index().parentsOf(f)).toEqual([c]);
-	// moving in one call is fine
-	ops.place(f, { add: ["Project A"], remove: ["Project C"] }, A);
-	expect(s.index().parentsOf(f)).toEqual([a]);
-	// a note keeps any number of parents
-	const n = ops.create({ title: "Note", parents: ["Project A", "Project B"] }, A).id;
-	ops.place(n, { add: ["Project C"] }, A);
-	expect(s.index().parentsOf(n).length).toBe(3);
+	const b = ops.create({ title: "Project B", parent: a }, A).id;
+	const f = s.create({ kind: "file", title: "sketch.png", parent: a }, A);
+	expect(ops.get(f).part_of).toBe("Project A");
+	ops.place(f, { parent: "Project B" }, A);
+	expect(s.index().parentOf(f)).toBe(b);
+	expect(s.index().childrenOf(a)).toEqual([b]);
+	// pinning is a shortcut: the entry stays where it is
+	ops.place(b, { pin: true }, A);
+	expect(s.index().parentOf(b)).toBe(a);
+	ops.place(b, { parent: null }, A);
+	expect(s.index().parentOf(b)).toBeUndefined();
+	expect(ops.get(b).part_of).toBeUndefined();
 });
 
 test("an agent marks what holds up; the type shows the status groups", () => {
@@ -378,7 +362,7 @@ test("markdown mirror writes items below their home and removes stale files", ()
 		{
 			title: "Relaunch",
 			type: "Projekt",
-			parents: [a.id],
+			parent: a.id,
 			properties: { Status: "In Bearbeitung" },
 		},
 		A,
@@ -398,7 +382,7 @@ test("a note's drawing: agents read its text, the mirror writes it as .excalidra
 	const m = new Mirror(s, join(dir, "vault"));
 	const work = ops.create({ title: "Work", pin: true }, A);
 	const n = ops.create(
-		{ title: "Sketch", parents: [work.id], body: `Overview\n${drawingFence("d1")}\nEnd` },
+		{ title: "Sketch", parent: work.id, body: `Overview\n${drawingFence("d1")}\nEnd` },
 		A,
 	);
 	// drawn on a device
@@ -433,12 +417,12 @@ test("agent edits see text typed moments ago", () => {
 	expect(() => ops.update(n.id, { old_text: "nope", new_text: "x" }, A)).toThrow(OpError);
 });
 
-test("delete asks what happens to children that hang only below; restore brings them back", () => {
+test("delete asks what happens to what lies below; restore brings them back", () => {
 	const p = ops.create({ title: "Website", type: "Projekt" }, A);
-	ops.create({ title: "Navbar", type: "Task", parents: ["Website"] }, A);
+	ops.create({ title: "Navbar", type: "Task", parent: "Website" }, A);
 	expect(() => ops.remove(p.id, undefined, A)).toThrow(/children/);
 	expect(s.records.get(p.id)!.deleted).toBe(false);
-	expect(ops.remove(p.id, "trash", A).only).toBe(1);
+	expect(ops.remove(p.id, "trash", A).below).toBe(1);
 	expect(s.index().get(p.id)).toBeUndefined();
 	expect(s.index().resolveTitle("Navbar")).toBeUndefined();
 	expect(ops.restore("Website", A).back).toBe(1);
@@ -634,7 +618,7 @@ test("a reading list: progress from two numbers of the entry, the page read of t
 		A,
 	);
 	// entries below with a status don't count for it
-	ops.create({ title: "Chapter notes", type: "Task", parents: ["Middlemarch"] }, A);
+	ops.create({ title: "Chapter notes", type: "Task", parent: "Middlemarch" }, A);
 	expect(ops.get(b.id).progress).toBe("120/300");
 	expect(props(b.id).Progress).toBe("120/300");
 	expect(ops.query("type:Book Progress>39").items.map((i) => i.title)).toEqual(["Middlemarch"]);

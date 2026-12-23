@@ -20,11 +20,6 @@ function Host({ id }: { id: string }) {
 	return <PropertyBlock item={item} schema={repo.index().schemaOf(item)} />;
 }
 
-const placesOf = (repo: Awaited<ReturnType<typeof workspace>>, id: string) => {
-	const ix = repo.index();
-	return { home: ix.home(id), all: ix.parentsOf(id) };
-};
-
 test("an empty Projekt waits behind Mehr; a pick sorts the task in, the x takes it out", async () => {
 	const repo = await workspace(false);
 	repo.create({ title: "Relaunch", type: SYS.project });
@@ -38,16 +33,16 @@ test("an empty Projekt waits behind Mehr; a pick sorts the task in, the x takes 
 	// only projects: the task itself is no candidate
 	await expect.element(dialog.getByRole("button", { name: /Favicon/ })).not.toBeInTheDocument();
 	await dialog.getByRole("button", { name: /Website/ }).click();
-	await expect.poll(() => placesOf(repo, task)).toEqual({ home: website, all: [website] });
+	await expect.poll(() => repo.index().parentOf(task)).toBe(website);
 	await expect.element(page.getByRole("link", { name: "Projekt: Projekt Website" })).toBeVisible();
 	await page.getByRole("button", { name: "Website aus Projekt entfernen" }).click();
-	await expect.poll(() => placesOf(repo, task)).toEqual({ home: undefined, all: [] });
+	await expect.poll(() => repo.index().parentOf(task)).toBeUndefined();
 });
 
 test("a project lists its Tasks; a task added there moves below the project", async () => {
 	const repo = await workspace(false);
 	const relaunch = repo.create({ title: "Relaunch", type: SYS.project });
-	repo.create({ title: "Seiten", type: SYS.task, parents: [relaunch] });
+	repo.create({ title: "Seiten", type: SYS.task, parent: relaunch });
 	const loose = repo.create({ title: "Favicon tauschen", type: SYS.task });
 	await render(<Host id={relaunch} />);
 	await expect.element(page.getByRole("link", { name: "Tasks: Task Seiten" })).toBeVisible();
@@ -56,7 +51,7 @@ test("a project lists its Tasks; a task added there moves below the project", as
 	// only tasks: the project itself is no candidate
 	await expect.element(dialog.getByRole("button", { name: /Relaunch/ })).not.toBeInTheDocument();
 	await dialog.getByRole("button", { name: /Favicon/ }).click();
-	await expect.poll(() => placesOf(repo, loose)).toEqual({ home: relaunch, all: [relaunch] });
+	await expect.poll(() => repo.index().parentOf(loose)).toBe(relaunch);
 	await expect
 		.element(page.getByRole("link", { name: "Tasks: Task Favicon tauschen" }))
 		.toBeVisible();
@@ -65,24 +60,11 @@ test("a project lists its Tasks; a task added there moves below the project", as
 test("a sub-task names the task its project comes through and offers no x", async () => {
 	const repo = await workspace(false);
 	const relaunch = repo.create({ title: "Relaunch", type: SYS.project });
-	const pages = repo.create({ title: "Seiten", type: SYS.task, parents: [relaunch] });
-	const home = repo.create({ title: "Startseite", type: SYS.task, parents: [pages] });
+	const pages = repo.create({ title: "Seiten", type: SYS.task, parent: relaunch });
+	const home = repo.create({ title: "Startseite", type: SYS.task, parent: pages });
 	await render(<Host id={home} />);
 	await expect.element(page.getByRole("link", { name: "Projekt: Projekt Relaunch" })).toBeVisible();
 	await expect.element(page.getByText("über Seiten")).toBeVisible();
-	await expect
-		.element(page.getByRole("button", { name: /aus Projekt entfernen/ }))
-		.not.toBeInTheDocument();
-});
-
-test("a task also placed in a note of its project names that note and offers no x", async () => {
-	const repo = await workspace(false);
-	const relaunch = repo.create({ title: "Relaunch", type: SYS.project });
-	const notes = repo.create({ title: "Notizen", parents: [relaunch] });
-	const task = repo.create({ title: "Anrufen", type: SYS.task, parents: [relaunch, notes] });
-	await expect.poll(() => repo.index().home(task)).toBe(relaunch);
-	await render(<Host id={task} />);
-	await expect.element(page.getByText("über Notizen")).toBeVisible();
 	await expect
 		.element(page.getByRole("button", { name: /aus Projekt entfernen/ }))
 		.not.toBeInTheDocument();
@@ -92,14 +74,14 @@ test("dragged into another Projekt group, a task moves to that project", async (
 	const repo = await workspace(false);
 	const relaunch = repo.create({ title: "Relaunch", type: SYS.project });
 	const website = repo.create({ title: "Website", type: SYS.project });
-	repo.create({ title: "Texte", type: SYS.task, parents: [website] });
-	const task = repo.create({ title: "Seiten", type: SYS.task, parents: [relaunch] });
-	await expect.poll(() => repo.index().home(task)).toBe(relaunch);
+	repo.create({ title: "Texte", type: SYS.task, parent: website });
+	const task = repo.create({ title: "Seiten", type: SYS.task, parent: relaunch });
+	await expect.poll(() => repo.index().parentOf(task)).toBe(relaunch);
 	const ix = repo.index();
 	const groups = groupItems(runQuery({ where: { type: SYS.task } }, { ix }).items, "Projekt", {
 		ix,
 	});
 	const target = groups.find((g) => g.ref === website)!;
 	groupSetter(repo.get(task)!, "Projekt", target, repo)?.();
-	await expect.poll(() => placesOf(repo, task)).toEqual({ home: website, all: [website] });
+	await expect.poll(() => repo.index().parentOf(task)).toBe(website);
 });

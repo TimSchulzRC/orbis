@@ -3,8 +3,8 @@
 // project's "Tasks" is its other side. The app gives the project type no role: the type sits in the
 // property, like the one "Fortschritt" counts.
 import { describe, expect, test } from "bun:test";
-import { addParent, removeParent, setSchemaField, upsertProp } from "@orbis/core/model";
-import { applyAbove, applyRelWrite, planAbove, planRelation } from "@orbis/core/placement";
+import { setPlace, setSchemaField, upsertProp } from "@orbis/core/model";
+import { applyRelWrite, planAbove, planRelation } from "@orbis/core/placement";
 import { fieldOf, groupItems, parseQuery, printQuery, runQuery } from "@orbis/core/query";
 import { runSetup, SYS, typeTabs } from "@orbis/core/setup";
 import { hasValue, visibleProps } from "@orbis/core/traits";
@@ -50,12 +50,12 @@ describe("the nearest project above", () => {
 	test("directly, through a sub-task and a folder; the nearest of nested projects; none without one", () => {
 		const m = setup();
 		const relaunch = m.add({ title: "Relaunch", type: SYS.project });
-		const design = m.add({ title: "Design", type: SYS.project, parents: [relaunch] });
-		const pages = m.add({ title: "Seiten", type: SYS.task, parents: [relaunch] });
-		const home = m.add({ title: "Startseite", type: SYS.task, parents: [pages] });
-		const meetings = m.add({ title: "Meetings", parents: [relaunch] });
-		const call = m.add({ title: "Nachfassen", type: SYS.task, parents: [meetings] });
-		const mockups = m.add({ title: "Mockups", type: SYS.task, parents: [design] });
+		const design = m.add({ title: "Design", type: SYS.project, parent: relaunch });
+		const pages = m.add({ title: "Seiten", type: SYS.task, parent: relaunch });
+		const home = m.add({ title: "Startseite", type: SYS.task, parent: pages });
+		const meetings = m.add({ title: "Meetings", parent: relaunch });
+		const call = m.add({ title: "Nachfassen", type: SYS.task, parent: meetings });
+		const mockups = m.add({ title: "Mockups", type: SYS.task, parent: design });
 		const loose = m.add({ title: "Lose", type: SYS.task });
 		expect(projectOf(m, pages)).toBe("Relaunch");
 		expect(projectOf(m, home)).toBe("Relaunch");
@@ -68,14 +68,12 @@ describe("the nearest project above", () => {
 		expect(hasValue(m.index().get(home)!, prop, m.index())).toBe(true);
 	});
 
-	test("it follows the place, along the home of several parents", () => {
+	test("it follows the place", () => {
 		const m = setup();
 		const a = m.add({ title: "Alpha", type: SYS.project });
 		const b = m.add({ title: "Beta", type: SYS.project });
-		const task = m.add({ title: "Ticket", type: SYS.task, parents: [a] });
-		m.change(task, (d) => addParent(d, b, undefined, Date.now() + 1000));
-		expect(projectOf(m, task)).toBe("Alpha"); // the home: the first parent
-		m.change(task, (d) => removeParent(d, a));
+		const task = m.add({ title: "Ticket", type: SYS.task, parent: a });
+		m.change(task, (d) => setPlace(d, b));
 		expect(projectOf(m, task)).toBe("Beta");
 	});
 });
@@ -83,91 +81,52 @@ describe("the nearest project above", () => {
 /** Sets Projekt the way the page, a board and the agent do; returns the plan or its error. */
 const setProject = (m: MemRepo, id: string, target: string | null) => {
 	const move = planAbove(m.index(), id, SYS.project, target);
-	if (!("error" in move)) m.change(id, (d) => applyAbove(d, move));
+	if (!("error" in move)) m.change(id, (d) => setPlace(d, move.parent));
 	return move;
 };
-const placesOf = (m: MemRepo, id: string) => {
+const placeOf = (m: MemRepo, id: string) => {
 	const ix = m.index();
-	return {
-		home: ix.get(ix.home(id) ?? "")?.title,
-		all: ix
-			.parentsOf(id)
-			.map((p) => ix.get(p)!.title)
-			.sort(),
-	};
+	return ix.get(ix.parentOf(id))?.title;
 };
 
 describe("set by placing", () => {
-	test("without a project the task goes below it; directly in one it moves; other places stay", () => {
+	test("the task moves below the project, from wherever it was; a sub-task leaves its task", () => {
 		const m = setup();
 		const alpha = m.add({ title: "Alpha", type: SYS.project });
 		const beta = m.add({ title: "Beta", type: SYS.project });
 		const meeting = m.add({ title: "Besprechung" });
 		const loose = m.add({ title: "Lose", type: SYS.task });
-		const noted = m.add({ title: "Aus der Besprechung", type: SYS.task, parents: [meeting] });
-		const moving = m.add({ title: "Wandert", type: SYS.task, parents: [alpha] });
-		setProject(m, loose, alpha);
-		expect(placesOf(m, loose)).toEqual({ home: "Alpha", all: ["Alpha"] });
-		setProject(m, noted, alpha);
-		expect(placesOf(m, noted)).toEqual({ home: "Alpha", all: ["Alpha", "Besprechung"] });
-		setProject(m, moving, beta);
-		expect(placesOf(m, moving)).toEqual({ home: "Beta", all: ["Beta"] });
-		expect(setProject(m, moving, beta)).toEqual({}); // already there: nothing changes
+		const noted = m.add({ title: "Aus der Besprechung", type: SYS.task, parent: meeting });
+		const pages = m.add({ title: "Seiten", type: SYS.task, parent: alpha });
+		const sub = m.add({ title: "Startseite", type: SYS.task, parent: pages });
+		for (const id of [loose, noted, sub]) {
+			setProject(m, id, beta);
+			expect(placeOf(m, id)).toBe("Beta");
+		}
+		expect(placeOf(m, pages)).toBe("Alpha");
 	});
 
-	test("a sub-task keeps its task: a place that leads to the project becomes the home, else the project joins", () => {
+	test("emptied only where the project is the parent; otherwise it names where the project comes from", () => {
 		const m = setup();
 		const alpha = m.add({ title: "Alpha", type: SYS.project });
-		const beta = m.add({ title: "Beta", type: SYS.project });
-		const parent = m.add({ title: "Seiten", type: SYS.task, parents: [alpha] });
-		const other = m.add({ title: "Texte", type: SYS.task, parents: [beta] });
-		const sub = m.add({ title: "Startseite", type: SYS.task, parents: [parent] });
-		const both = m.add({ title: "Impressum", type: SYS.task, parents: [parent] });
-		m.change(both, (d) => addParent(d, other, undefined, Date.now() + 1000));
-		setProject(m, sub, beta);
-		expect(placesOf(m, sub)).toEqual({ home: "Beta", all: ["Beta", "Seiten"] });
-		expect(projectOf(m, sub)).toBe("Beta");
-		setProject(m, both, beta);
-		expect(placesOf(m, both)).toEqual({ home: "Texte", all: ["Seiten", "Texte"] });
-		expect(projectOf(m, both)).toBe("Beta");
-	});
-
-	test("emptied only where the project is the home; otherwise it names where the project comes from", () => {
-		const m = setup();
-		const alpha = m.add({ title: "Alpha", type: SYS.project });
-		const parent = m.add({ title: "Seiten", type: SYS.task, parents: [alpha] });
-		const sub = m.add({ title: "Startseite", type: SYS.task, parents: [parent] });
+		const parent = m.add({ title: "Seiten", type: SYS.task, parent: alpha });
+		const sub = m.add({ title: "Startseite", type: SYS.task, parent: parent });
 		expect(setProject(m, sub, null)).toEqual({ error: "via", via: parent });
 		expect(projectOf(m, sub)).toBe("Alpha");
 		setProject(m, parent, null);
-		expect(placesOf(m, parent)).toEqual({ home: undefined, all: [] });
+		expect(placeOf(m, parent)).toBeUndefined();
 		expect(projectOf(m, sub)).toBeUndefined();
-		// a second place in the same project would keep it there
-		const notes = m.add({ title: "Notizen", parents: [alpha] });
-		const call = m.add({ title: "Anrufen", type: SYS.task, parents: [alpha] });
-		m.change(call, (d) => addParent(d, notes));
-		expect(setProject(m, call, null)).toEqual({ error: "via", via: notes });
-		expect(projectOf(m, call)).toBe("Alpha");
-		// what counts is the place that becomes the home, here the older one outside
-		const outside = m.add({ title: "Woanders" });
-		const mail = m.add({ title: "Mail", type: SYS.task, parents: [alpha] });
-		m.change(mail, (d) => {
-			addParent(d, outside, undefined, 1);
-			addParent(d, notes, undefined, 2);
-		});
-		expect("error" in setProject(m, mail, null)).toBe(false);
-		expect(projectOf(m, mail)).toBeUndefined();
 	});
 
 	test("only an entry of the property's type, and none below the task", () => {
 		const m = setup();
 		const alpha = m.add({ title: "Alpha", type: SYS.project });
-		const task = m.add({ title: "Seiten", type: SYS.task, parents: [alpha] });
+		const task = m.add({ title: "Seiten", type: SYS.task, parent: alpha });
 		const note = m.add({ title: "Notiz" });
-		const inner = m.add({ title: "Teilprojekt", type: SYS.project, parents: [task] });
+		const inner = m.add({ title: "Teilprojekt", type: SYS.project, parent: task });
 		expect(setProject(m, task, note)).toEqual({ error: "type" });
 		expect(setProject(m, task, inner)).toEqual({ error: "cycle" });
-		expect(placesOf(m, task)).toEqual({ home: "Alpha", all: ["Alpha"] });
+		expect(placeOf(m, task)).toBe("Alpha");
 	});
 
 	test("the page offers it empty too, unlike progress", () => {
@@ -186,11 +145,11 @@ describe("data, not a role", () => {
 	test("the project type renamed: the same; deleted: empty; pointed at another type: that one", () => {
 		const m = setup();
 		const relaunch = m.add({ title: "Relaunch", type: SYS.project });
-		const task = m.add({ title: "Ticket", type: SYS.task, parents: [relaunch] });
+		const task = m.add({ title: "Ticket", type: SYS.task, parent: relaunch });
 		m.change(SYS.project, (d) => setSchemaField(d, "name", "Vorhaben"));
 		expect(projectOf(m, task)).toBe("Relaunch");
 		const area = m.add({ title: "Kunden", type: CARD });
-		m.change(relaunch, (d) => addParent(d, area));
+		m.change(relaunch, (d) => setPlace(d, area));
 		m.change(SYS.task, (d) => upsertProp(d, "p_project", { name: "Kunde", above: CARD }));
 		const ix = m.index();
 		expect(
@@ -206,8 +165,8 @@ describe("in queries and views", () => {
 	test('"Projekt" names the property, "darüber" the place; both filter by title or link', () => {
 		const m = setup();
 		const relaunch = m.add({ title: "Relaunch", type: SYS.project });
-		const pages = m.add({ title: "Seiten", type: SYS.task, parents: [relaunch] });
-		m.add({ title: "Startseite", type: SYS.task, parents: [pages] });
+		const pages = m.add({ title: "Seiten", type: SYS.task, parent: relaunch });
+		m.add({ title: "Startseite", type: SYS.task, parent: pages });
 		m.add({ title: "Lose", type: SYS.task });
 		const ix = m.index();
 		const titles = (q: string) =>
@@ -231,8 +190,8 @@ describe("in queries and views", () => {
 	test("grouped by Projekt, a sub-task goes with its project", () => {
 		const m = setup();
 		const relaunch = m.add({ title: "Relaunch", type: SYS.project });
-		const pages = m.add({ title: "Seiten", type: SYS.task, parents: [relaunch] });
-		m.add({ title: "Startseite", type: SYS.task, parents: [pages] });
+		const pages = m.add({ title: "Seiten", type: SYS.task, parent: relaunch });
+		m.add({ title: "Startseite", type: SYS.task, parent: pages });
 		m.add({ title: "Lose", type: SYS.task });
 		const ix = m.index();
 		const items = runQuery({ where: { type: SYS.task } }, { ix }).items;
@@ -265,11 +224,11 @@ describe("the other side", () => {
 	test("a project's Tasks are the tasks whose project it is, sub-tasks included", () => {
 		const m = setup();
 		const relaunch = m.add({ title: "Relaunch", type: SYS.project });
-		const design = m.add({ title: "Design", type: SYS.project, parents: [relaunch] });
-		const pages = m.add({ title: "Seiten", type: SYS.task, parents: [relaunch] });
-		m.add({ title: "Startseite", type: SYS.task, parents: [pages] });
-		m.add({ title: "Mockups", type: SYS.task, parents: [design] });
-		m.add({ title: "Notiz", parents: [relaunch] });
+		const design = m.add({ title: "Design", type: SYS.project, parent: relaunch });
+		const pages = m.add({ title: "Seiten", type: SYS.task, parent: relaunch });
+		m.add({ title: "Startseite", type: SYS.task, parent: pages });
+		m.add({ title: "Mockups", type: SYS.task, parent: design });
+		m.add({ title: "Notiz", parent: relaunch });
 		expect(valuesOf(m, relaunch, "Tasks")).toEqual(["Seiten", "Startseite"]);
 		expect(valuesOf(m, design, "Tasks")).toEqual(["Mockups"]);
 	});
@@ -278,16 +237,16 @@ describe("the other side", () => {
 		const m = setup();
 		const alpha = m.add({ title: "Alpha", type: SYS.project });
 		const beta = m.add({ title: "Beta", type: SYS.project });
-		const task = m.add({ title: "Ticket", type: SYS.task, parents: [alpha] });
-		const sub = m.add({ title: "Unteraufgabe", type: SYS.task, parents: [task] });
+		const task = m.add({ title: "Ticket", type: SYS.task, parent: alpha });
+		const sub = m.add({ title: "Unteraufgabe", type: SYS.task, parent: task });
 		setRel(m, beta, SYS.project, "Tasks", task);
-		expect(placesOf(m, task)).toEqual({ home: "Beta", all: ["Beta"] });
+		expect(placeOf(m, task)).toBe("Beta");
 		expect(projectOf(m, task)).toBe("Beta");
 		expect(valuesOf(m, alpha, "Tasks")).toEqual([]);
 		expect(valuesOf(m, beta, "Tasks")).toEqual(["Ticket", "Unteraufgabe"]);
 		expect(setRel(m, beta, SYS.project, "Tasks", sub, false)).toEqual({ error: "via", via: task });
 		setRel(m, beta, SYS.project, "Tasks", task, false);
-		expect(placesOf(m, task)).toEqual({ home: undefined, all: [] });
+		expect(placeOf(m, task)).toBeUndefined();
 		expect(setRel(m, beta, SYS.project, "Tasks", alpha)).toEqual({ error: "type" });
 	});
 

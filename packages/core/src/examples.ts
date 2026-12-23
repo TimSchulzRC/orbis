@@ -251,12 +251,12 @@ export function writeExamples(
 	});
 	const clients = put("ex-clients", {
 		title: ex("clients.title"),
-		parents: [work],
+		parent: work,
 		body: ex("clients.body"),
 	});
 	const nordlicht = put("ex-nordlicht", {
 		title: customerTitle,
-		parents: [clients],
+		parent: clients,
 		body:
 			ex("nordlicht.body") +
 			block({
@@ -270,7 +270,7 @@ export function writeExamples(
 		{
 			type: SYS.project,
 			title: relaunchTitle,
-			parents: [work, nordlicht],
+			parent: nordlicht,
 			props: {
 				p_status: "st_active",
 				p_priority: "pr_high",
@@ -287,7 +287,7 @@ export function writeExamples(
 	const design = put("ex-design", {
 		type: SYS.project,
 		title: ex("design.title"),
-		parents: [relaunch],
+		parent: relaunch,
 		props: { p_status: "st_active", p_period: `${day(-20)}/${day(3)}` },
 	});
 	put(
@@ -295,7 +295,7 @@ export function writeExamples(
 		{
 			type: SYS.task,
 			title: ex("task.moodboard"),
-			parents: [design],
+			parent: design,
 			props: { p_status: "st_done" },
 		},
 		doneAt(10),
@@ -303,25 +303,25 @@ export function writeExamples(
 	put("ex-t-mockups", {
 		type: SYS.task,
 		title: ex("task.mockups"),
-		parents: [design],
+		parent: design,
 		props: { p_status: "st_active", p_priority: "pr_high", p_due: day(0) },
 	});
 	const build = put("ex-build", {
 		type: SYS.project,
 		title: ex("build.title"),
-		parents: [relaunch],
+		parent: relaunch,
 		props: { p_status: "st_planning", p_period: `${day(0)}/${day(30)}` },
 	});
 	put("ex-t-cms", {
 		type: SYS.task,
 		title: ex("task.cms"),
-		parents: [build],
+		parent: build,
 		props: { p_status: "st_todo", p_priority: "pr_high", p_due: day(-2) },
 	});
 	const pages = put("ex-t-pages", {
 		type: SYS.task,
 		title: ex("task.pages"),
-		parents: [build],
+		parent: build,
 		props: { p_status: "st_todo", p_due: day(6) },
 	});
 	put(
@@ -329,7 +329,7 @@ export function writeExamples(
 		{
 			type: SYS.task,
 			title: ex("task.pagesHome"),
-			parents: [pages],
+			parent: pages,
 			props: { p_status: "st_done" },
 		},
 		doneAt(1),
@@ -337,57 +337,57 @@ export function writeExamples(
 	put("ex-t-pages-about", {
 		type: SYS.task,
 		title: ex("task.pagesAbout"),
-		parents: [pages],
+		parent: pages,
 		props: { p_status: "st_todo" },
 	});
 	put("ex-t-pages-contact", {
 		type: SYS.task,
 		title: ex("task.pagesContact"),
-		parents: [pages],
+		parent: pages,
 		props: { p_status: "st_todo" },
 	});
 	put("ex-t-launch", {
 		type: SYS.task,
 		title: ex("task.launch"),
-		parents: [build],
+		parent: build,
 		props: { p_status: "st_todo", p_due: day(14) },
 		rels: { [BLOCKED_BY]: [pages] },
 	});
 	put("ex-n-kickoff", {
 		title: ex("kickoff.title"),
-		parents: [relaunch],
+		parent: relaunch,
 		body: ex("kickoff.body"),
 	});
 	put("ex-newsletter", {
 		type: SYS.project,
 		title: ex("newsletter.title"),
-		parents: [work],
+		parent: work,
 		props: { p_status: "st_paused", p_priority: "pr_low", p_summary: ex("newsletter.summary") },
 	});
 
 	const learn = put("ex-learn", { title: ex("learn.title"), pinned: k2, body: ex("learn.body") });
 	const course = put("ex-course", {
 		title: ex("course.title"),
-		parents: [learn],
+		parent: learn,
 		body: ex("course.body"),
 	});
 	const nf = ex("card.normalForms");
 	const btree = ex("card.btree");
 	put("ex-k-nf", {
 		title: nf,
-		parents: [course],
+		parent: course,
 		body: ex("card.normalFormsBody", { btree }),
 	});
 	put("ex-k-btree", {
 		title: btree,
-		parents: [course],
+		parent: course,
 		body: ex("card.btreeBody", { nf }),
 	});
 	const diagram = files.diagram;
 	const sheet = files.sheet;
 	put("ex-n-lecture", {
 		title: ex("lecture.title"),
-		parents: [course],
+		parent: course,
 		body:
 			ex("lecture.body") +
 			(diagram ? `![[${diagram.name}]]\n\n` : "") +
@@ -395,11 +395,11 @@ export function writeExamples(
 			(sheet ? ex("lecture.exercise", { sheet: sheet.name }) : ""),
 	});
 	if (diagram)
-		put("ex-f-diagram", { kind: "file", title: diagram.name, parents: [course] }, (doc) =>
+		put("ex-f-diagram", { kind: "file", title: diagram.name, parent: course }, (doc) =>
 			setFileMeta(doc, { ...diagram, width: 640, height: 220 }),
 		);
 	if (sheet)
-		put("ex-f-sheet", { kind: "file", title: sheet.name, parents: [course] }, (doc) =>
+		put("ex-f-sheet", { kind: "file", title: sheet.name, parent: course }, (doc) =>
 			setFileMeta(doc, sheet),
 		);
 
@@ -422,7 +422,7 @@ export function writeExamples(
 		{
 			type: EX_TYPES.book,
 			title: ex("bookCity.title"),
-			parents: [personal],
+			parent: personal,
 			props: { p_ex_read: "rd_done" },
 			rels: { p_ex_author: [lena] },
 		},
@@ -431,35 +431,35 @@ export function writeExamples(
 	put("ex-b-moor", {
 		type: EX_TYPES.book,
 		title: ex("bookMoor.title"),
-		parents: [personal],
+		parent: personal,
 		props: { p_ex_read: "rd_now" },
 		rels: { p_ex_author: [lena] },
 	});
 	put("ex-b-systems", {
 		type: EX_TYPES.book,
 		title: ex("bookSystems.title"),
-		parents: [personal],
+		parent: personal,
 		props: { p_ex_read: "rd_want" },
 		rels: { p_ex_author: [jonas] },
 		body: ex("bookSystems.body"),
 	});
 	const blog = put("ex-blog", {
 		title: ex("blog.title"),
-		parents: [personal],
+		parent: personal,
 		body: ex("blog.body"),
 	});
 	// the language switch on an article comes from "Language" plus the symmetric "Translation"
 	const artDe = put("ex-art-de", {
 		type: EX_TYPES.article,
 		title: ex("articleDe.title"),
-		parents: [blog],
+		parent: blog,
 		props: { p_ex_lang: "lang_de", p_ex_stage: "stage_pub" },
 		body: ex("articleDe.body"),
 	});
 	put("ex-art-en", {
 		type: EX_TYPES.article,
 		title: ex("articleEn.title"),
-		parents: [blog],
+		parent: blog,
 		props: { p_ex_lang: "lang_en", p_ex_stage: "stage_draft" },
 		rels: { p_ex_tr: [artDe] },
 		body: ex("articleEn.body"),
@@ -490,8 +490,8 @@ export function writeExamples(
 		title: ex("trip.title"),
 		body: ex("trip.body"),
 	});
-	put("ex-i-trip-1", { created: hoursAgo(25), title: ex("trip.trains"), parents: [trip] });
-	put("ex-i-trip-2", { created: hoursAgo(2), title: ex("trip.flat"), parents: [trip] });
+	put("ex-i-trip-1", { created: hoursAgo(25), title: ex("trip.trains"), parent: trip });
+	put("ex-i-trip-2", { created: hoursAgo(2), title: ex("trip.flat"), parent: trip });
 
 	return written;
 }

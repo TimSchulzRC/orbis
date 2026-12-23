@@ -131,7 +131,7 @@ export function Below({ item }: { item: Item }) {
 	const keys = [...new Set([...groups.keys(), ...(pending ? [pending] : [])])].sort(byGroup);
 	const typeOf = (g: string) => (g === "notes" ? undefined : g);
 	const create = (title: string, g: string) =>
-		repo.create({ title, parents: [item.id], ...(typeOf(g) ? { type: typeOf(g) } : {}) });
+		repo.create({ title, parent: item.id, ...(typeOf(g) ? { type: typeOf(g) } : {}) });
 	const typeName = (g: string) => ix.typeName(typeOf(g) ?? null) ?? t("kind.note");
 	// the menu leads to the group's own add line, where the new entry will show
 	const startAdding = (g: string) => {

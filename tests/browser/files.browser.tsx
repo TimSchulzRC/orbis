@@ -65,7 +65,7 @@ function deviceFiles(repo: Repo, name = `t${++n}-${Date.now()}`) {
 function addFile(repo: Repo, name: string, f: { hash: string; size: number }) {
 	const id = newId();
 	repo.change(id, (doc) => {
-		initItem(doc, { kind: "file", title: name, parents: [], createdBy: repo.origin });
+		initItem(doc, { kind: "file", title: name, createdBy: repo.origin });
 		setFileMeta(doc, {
 			hash: f.hash,
 			name,

@@ -156,7 +156,7 @@ test("undo works on documents that are no longer in memory", () => {
 	const { s, ops } = seeded(0);
 	const out = ops.call(AG, () => {
 		ops.create({ title: "Garden", type: "Projekt", properties: { Status: "Planung" } }, AG);
-		ops.create({ title: "Dig the bed", type: "Task", parents: ["Garden"] }, AG);
+		ops.create({ title: "Dig the bed", type: "Task", parent: "Garden" }, AG);
 		return "ok";
 	});
 	const step = stepOf(out);

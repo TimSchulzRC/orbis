@@ -2,8 +2,7 @@
 
 import type { Values } from "@orbis/core/i18n";
 import { tomorrow } from "@orbis/core/inbox";
-import { type Item, setMeta, titleKey } from "@orbis/core/model";
-import { onlyBelow } from "@orbis/core/trash";
+import { type Item, type Place, setMeta, titleKey } from "@orbis/core/model";
 import { Check, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import { replica } from "../accounts";
@@ -27,7 +26,7 @@ export interface Undo {
 		space: string;
 		id: string;
 		type?: string | null;
-		addedParents?: string[];
+		place?: Place | null; // where it lay before (null: nowhere)
 		deleted?: boolean;
 		pinned?: boolean;
 		later?: number | null;
@@ -40,7 +39,7 @@ export function revert(u: Undo) {
 		const repo = replica(step.space).repo;
 		if (step.deleted) repo.restore(step.id);
 		if (step.type !== undefined) repo.setType(step.id, step.type);
-		for (const parent of step.addedParents ?? []) repo.removeParent(step.id, parent);
+		if (step.place !== undefined) repo.place(step.id, step.place?.parent ?? null, step.place?.sort);
 		if (step.pinned) repo.pin(step.id, false);
 		if (step.later !== undefined)
 			repo.change(step.id, (doc) => setMeta(doc, { later: step.later }));
@@ -99,7 +98,7 @@ export function useTriageActions(spaceOf: (i: Item) => string, opts: { quiet?: b
 	};
 	const trash = async (list: Item[]): Promise<Undo | null> => {
 		// entries with notes below: delete those too, or let them back into the inbox?
-		const below = list.reduce((n, i) => n + onlyBelow(repoOf(i).index(), i.id).length, 0);
+		const below = list.reduce((n, i) => n + repoOf(i).index().descendants(i.id).size, 0);
 		let children: "trash" | "inbox" = "trash";
 		if (below) {
 			const c = await chooseAction({
@@ -134,7 +133,7 @@ export function useTriageActions(spaceOf: (i: Item) => string, opts: { quiet?: b
 	const place = (list: Item[], parent: string) => {
 		if (!list.length) return;
 		const repo = repoOf(list[0]!);
-		const ok = list.filter((i) => repo.addParent(i.id, parent));
+		const ok = list.filter((i) => repo.place(i.id, parent));
 		if (!ok.length) return;
 		rememberPlace(parent);
 		const where = repo.index().get(parent)?.title ?? "";
@@ -143,7 +142,7 @@ export function useTriageActions(spaceOf: (i: Item) => string, opts: { quiet?: b
 				ok.length > 1
 					? t("triage.placedMany", { count: ok.length, title: where })
 					: t("triage.placedOne", { title: short(ok[0]), place: where }),
-			steps: ok.map((i) => ({ space: spaceOf(i), id: i.id, addedParents: [parent] })),
+			steps: ok.map((i) => ({ space: spaceOf(i), id: i.id, place: i.place ?? null })),
 		});
 	};
 	// out of the inbox: done with it; it stays where it was sorted to

@@ -1,7 +1,6 @@
 // Deleting from the sidebar block of a workspace that is not the open one: it goes to the trash
 // there, never in the open workspace.
 
-import { onlyBelow } from "@orbis/core/trash";
 import type { Repo } from "@orbis/sync";
 import { afterEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
@@ -17,7 +16,7 @@ test("the dialog deletes in the workspace of its block", async () => {
 	const other = await workspace();
 	const open = await workspace(); // the open one: set last
 	const item = byTitle(other, "Website-Relaunch");
-	expect(onlyBelow(other.index(), item.id).length).toBeGreaterThan(0);
+	expect(other.index().descendants(item.id).size).toBeGreaterThan(0);
 	await render(
 		<ScopeContext.Provider value={{ id: "other", repo: other, files: noFiles }}>
 			<DeleteDialog item={item} leave={false} onClose={noop} />

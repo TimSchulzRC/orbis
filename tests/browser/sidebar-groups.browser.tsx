@@ -24,11 +24,11 @@ async function setup() {
 	const repo = await workspace(false);
 	const work = repo.create({ title: "Work", pinned: "a" });
 	// filed in a muddle
-	repo.create({ kind: "file", title: "Offer.pdf", parents: [work] });
-	repo.create({ title: "Status", parents: [work] });
-	const ask = repo.create({ title: "Ask the customer", type: SYS.task, parents: [work] });
-	repo.create({ kind: "file", title: "Report.pdf", parents: [work] });
-	repo.create({ title: "Rollout", type: SYS.project, parents: [work] });
+	repo.create({ kind: "file", title: "Offer.pdf", parent: work });
+	repo.create({ title: "Status", parent: work });
+	const ask = repo.create({ title: "Ask the customer", type: SYS.task, parent: work });
+	repo.create({ kind: "file", title: "Report.pdf", parent: work });
+	repo.create({ title: "Rollout", type: SYS.project, parent: work });
 	await render(
 		<ScopeContext.Provider value={{ id: "w1", repo, files: noFiles }}>
 			<div style={{ width: 256 }}>
@@ -96,7 +96,7 @@ test("the notes and each type below a place have a heading, and a line runs alon
 	}
 	// a place with tasks only: a heading there too, and one more line
 	const solo = repo.create({ title: "Solo", pinned: "b" });
-	repo.create({ title: "Call back", type: SYS.task, parents: [solo] });
+	repo.create({ title: "Call back", type: SYS.task, parent: solo });
 	await expect.poll(() => titles().at(-1)).toBe("Call back");
 	expect(headings()).toHaveLength(5);
 	expect(guides()).toBe(2);
@@ -126,9 +126,9 @@ test("turned off in the settings, no line runs along an open row, and the headin
 test("every row of a level starts with its icon, and the line runs to the end of the block", async () => {
 	const { repo, tree, titles } = await setup();
 	const plan = repo.create({ title: "Plan", pinned: "b" });
-	repo.create({ title: "Draft", parents: [plan] });
-	const last = repo.create({ title: "Later", parents: [plan] });
-	repo.create({ title: "Someday", parents: [last] });
+	repo.create({ title: "Draft", parent: plan });
+	const last = repo.create({ title: "Later", parent: plan });
+	repo.create({ title: "Someday", parent: last });
 	await expect.poll(() => titles().at(-1)).toBe("Later");
 	const row = (name: string) =>
 		tree.getByRole("link", { name, exact: true }).element().parentElement!;
@@ -185,7 +185,7 @@ test("a task dropped on the edge of a note goes into it, it is not put among the
 		targetPosition: { x: 120, y: box.height * 0.1 },
 	});
 	const status = repo.live().find((i) => i.title === "Status")!;
-	await expect.poll(() => Object.keys(repo.get(ask)!.parents)).toEqual([status.id]);
+	await expect.poll(() => repo.get(ask)!.place?.parent).toBe(status.id);
 });
 
 test("a note dropped on a file of another group changes nothing", async () => {
@@ -193,12 +193,12 @@ test("a note dropped on a file of another group changes nothing", async () => {
 	const row = (title: string) =>
 		page.elementLocator(tree.getByRole("link", { name: title }).element().parentElement!);
 	const status = repo.live().find((i) => i.title === "Status")!;
-	const before = repo.get(status.id)!.parents;
+	const before = repo.get(status.id)!.place;
 	const box = row("Offer.pdf").element().getBoundingClientRect();
 	await userEvent.dragAndDrop(row("Status"), row("Offer.pdf"), {
 		targetPosition: { x: 120, y: box.height * 0.9 },
 	});
 	await new Promise((r) => setTimeout(r, 200));
-	expect(repo.get(status.id)!.parents).toEqual(before);
-	expect(Object.keys(before)).toEqual([work]);
+	expect(repo.get(status.id)!.place).toEqual(before);
+	expect(before?.parent).toBe(work);
 });

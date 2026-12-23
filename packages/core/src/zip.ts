@@ -14,28 +14,12 @@ export interface ArchiveFile {
 	folders: string[];
 }
 
-/**
- * Every file below `id`, at any depth, with the titles on the way down as its folders. A file
- * with several places below `id` comes once, at its home if that lies below `id`.
- */
-export function filesBelow(id: string, ix: Index): ArchiveFile[] {
-	const out = new Map<string, ArchiveFile>();
-	const seen = new Set([id]);
-	const walk = (parent: string, folders: string[]) => {
-		for (const child of ix.items(ix.childrenOf(parent))) {
-			if (child.deleted) continue;
-			if (child.kind === "file") {
-				if (!child.file?.hash) continue; // no content yet
-				if (!out.has(child.id) || ix.home(child.id) === parent)
-					out.set(child.id, { item: child, folders });
-			} else if (!seen.has(child.id)) {
-				seen.add(child.id);
-				walk(child.id, [...folders, child.title]);
-			}
-		}
-	};
-	walk(id, []);
-	return [...out.values()];
+/** Every file below `id`, at any depth, with the titles on the way down as its folders. */
+export function filesBelow(id: string, ix: Index, folders: string[] = []): ArchiveFile[] {
+	return ix.items(ix.childrenOf(id)).flatMap((item) => {
+		if (item.kind !== "file") return filesBelow(item.id, ix, [...folders, item.title]);
+		return item.file?.hash ? [{ item, folders }] : []; // else no content yet
+	});
 }
 
 /** The files among `items`, without folders: what a list shows. */

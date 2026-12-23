@@ -2,16 +2,15 @@ import { describe, expect, jest, test } from "bun:test";
 import { CATALOGS, fmtRecent } from "@orbis/core/i18n";
 import { setAside, tomorrow } from "@orbis/core/inbox";
 import {
-	addParent,
 	initItem,
 	initSchema,
 	META_TYPE,
 	type PropDef,
 	readItem,
 	readSchema,
-	removeParent,
 	SETTINGS_ID,
 	setMeta,
+	setPlace,
 	setProp,
 	setSchemaField,
 	setSettings,
@@ -33,7 +32,7 @@ import { keyAt, keyBetween, keysFor } from "@orbis/core/sortkey";
 import { dueBy, recentlyChanged, running } from "@orbis/core/today";
 import { initialProps, kindPatch, optionIds, statusProp } from "@orbis/core/traits";
 import * as Y from "yjs";
-import { MemRepo } from "../support/helpers";
+import { fork, MemRepo, sync } from "../support/helpers";
 
 describe("sort keys", () => {
 	test("between always sorts between", () => {
@@ -61,41 +60,48 @@ describe("sort keys", () => {
 });
 
 describe("part of", () => {
-	test("first parent is home; removing it promotes the oldest remaining one", () => {
-		const m = new MemRepo();
-		const a = m.add({ title: "A" });
-		const b = m.add({ title: "B" });
-		const c = m.add({ title: "C" });
-		const x = m.add({ title: "X" });
-		m.change(x, (d) => addParent(d, a, undefined, 1));
-		m.change(x, (d) => addParent(d, b, undefined, 2));
-		m.change(x, (d) => addParent(d, c, undefined, 3));
-		expect(m.get(x)!.home).toBe(a);
-		m.change(x, (d) => removeParent(d, a));
-		expect(m.get(x)!.home).toBe(b);
-		expect(m.index().home(x)).toBe(b);
+	test("one parent at a time; moved on two devices at once, the newer move counts on both", () => {
+		const laptop = new MemRepo();
+		const a = laptop.add({ title: "A" });
+		const b = laptop.add({ title: "B" });
+		const c = laptop.add({ title: "C" });
+		const x = laptop.add({ title: "X", parent: a });
+		laptop.change(x, (d) => setPlace(d, b));
+		expect(laptop.index().parentOf(x)).toBe(b);
+		expect(laptop.index().childrenOf(a)).toEqual([]);
+
+		const phone = fork(laptop);
+		laptop.change(x, (d) => setPlace(d, c, undefined, Date.now() + 2000));
+		phone.change(x, (d) => setPlace(d, a, undefined, Date.now() + 1000));
+		sync(laptop, phone);
+		for (const m of [laptop, phone]) {
+			expect(m.index().parentOf(x)).toBe(c);
+			expect(m.index().childrenOf(a)).toEqual([]);
+		}
+		// the next move leaves nothing of the older one behind
+		laptop.change(x, (d) => setPlace(d, null));
+		expect(laptop.get(x)!.place).toBeUndefined();
 	});
 
-	test("descendants count once over several ways; relative paths", () => {
+	test("descendants at any depth; relative paths", () => {
 		const m = new MemRepo();
 		const work = m.add({ title: "Work" });
-		const relaunch = m.add({ title: "Relaunch", parents: [work] });
-		const fr = m.add({ title: "France", parents: [relaunch] });
-		const clients = m.add({ title: "Clients", parents: [work] });
-		const nord = m.add({ title: "Nordlicht", parents: [clients] });
-		const nordFr = m.add({ title: "Nordlicht · France", parents: [fr, nord] });
-		const task = m.add({ title: "Pick colours", parents: [nordFr] });
+		const relaunch = m.add({ title: "Relaunch", parent: work });
+		const fr = m.add({ title: "France", parent: relaunch });
+		const clients = m.add({ title: "Clients", parent: work });
+		const nord = m.add({ title: "Nordlicht", parent: clients });
+		const nordFr = m.add({ title: "Nordlicht · France", parent: fr });
+		const task = m.add({ title: "Pick colours", parent: nordFr });
 		const ix = m.index();
 		expect(ix.descendants(work).size).toBe(6);
-		expect([...ix.descendants(work)].filter((x) => x === task).length).toBe(1);
 		expect(ix.relPath(relaunch, task)!.map((id) => ix.get(id)!.title)).toEqual([
 			"France",
 			"Nordlicht · France",
 		]);
-		expect(ix.relPath(nord, task)!.map((id) => ix.get(id)!.title)).toEqual(["Nordlicht · France"]);
+		expect(ix.relPath(nord, task)).toBeUndefined();
 		expect(ix.relPath(fr, nordFr)).toEqual([]);
 		expect(ix.relPath(clients, relaunch)).toBeUndefined();
-		expect(ix.homePath(task).map((id) => ix.get(id)!.title)).toEqual([
+		expect(ix.ancestors(task).map((id) => ix.get(id)!.title)).toEqual([
 			"Work",
 			"Relaunch",
 			"France",
@@ -104,21 +110,21 @@ describe("part of", () => {
 		expect(ix.wouldCycle(work, task)).toBe(true);
 	});
 
-	test("offline cycles resolve deterministically: the edge added last does not count", () => {
+	test("offline cycles resolve deterministically: the move made last does not count", () => {
 		const a = new Y.Doc({ guid: "a" });
 		const b = new Y.Doc({ guid: "b" });
 		a.transact(() => initItem(a, { title: "A" }));
 		b.transact(() => initItem(b, { title: "B" }));
 		// laptop: A under B (t=10); phone: B under A (t=20)
-		a.transact(() => addParent(a, "b", undefined, 10));
-		b.transact(() => addParent(b, "a", undefined, 20));
+		a.transact(() => setPlace(a, "b", undefined, 10));
+		b.transact(() => setPlace(b, "a", undefined, 20));
 		const m = new MemRepo();
 		m.docs.set("a", a);
 		m.docs.set("b", b);
 		const ix = m.index();
-		expect(ix.parentsOf("a")).toEqual(["b"]);
-		expect(ix.parentsOf("b")).toEqual([]);
-		expect(ix.cycleEdgesOf("b")).toEqual(["a"]);
+		expect(ix.parentOf("a")).toBe("b");
+		expect(ix.parentOf("b")).toBeUndefined();
+		expect(ix.cycleParentOf("b")).toBe("a");
 	});
 });
 
@@ -133,7 +139,7 @@ describe("inbox and sidebar", () => {
 			tags: ["idea"],
 			refs: [p],
 		});
-		const note = m.add({ title: "Note", parents: [p] });
+		const note = m.add({ title: "Note", parent: p });
 		const task = m.add({ title: "Task", type: SYS.task });
 		const ix = m.index();
 		expect(isInInbox(ix.get(loose)!, ix)).toBe(true);
@@ -164,24 +170,24 @@ describe("inbox and sidebar", () => {
 		runSetup(m.writer, "de");
 		const work = m.add({ title: "Work", pinned: "V" });
 		const business = m.add({ title: "Business", pinned: "W" }); // empty, pinned: a place, not in the inbox
-		const clients = m.add({ title: "Clients", parents: [work] });
+		const clients = m.add({ title: "Clients", parent: work });
 		const open = m.add({
 			title: "Open",
 			type: SYS.project,
-			parents: [work],
+			parent: work,
 			props: { p_status: "st_active" },
 		});
 		const done = m.add({
 			title: "Done",
 			type: SYS.project,
-			parents: [work],
+			parent: work,
 			props: { p_status: "st_done" },
 		});
-		const task = m.add({ title: "Task", type: SYS.task, parents: [work] });
+		const task = m.add({ title: "Task", type: SYS.task, parent: work });
 		const taxes = m.add({
 			title: "Tax return 2025",
 			type: SYS.project,
-			parents: [clients],
+			parent: clients,
 			pinned: "X",
 		});
 		const ix = m.index();
@@ -202,11 +208,11 @@ describe("inbox and sidebar", () => {
 		runSetup(m.writer, "de");
 		const work = m.add({ title: "Work", pinned: "V" });
 		// made in a muddle, as an agent files them
-		m.add({ kind: "file", title: "Offer.pdf", parents: [work] });
-		m.add({ title: "Status", parents: [work] });
-		m.add({ title: "Ask", type: SYS.task, parents: [work] });
-		m.add({ title: "Rollout", type: SYS.project, parents: [work] });
-		const task2 = m.add({ title: "Test", type: SYS.task, parents: [work] });
+		m.add({ kind: "file", title: "Offer.pdf", parent: work });
+		m.add({ title: "Status", parent: work });
+		m.add({ title: "Ask", type: SYS.task, parent: work });
+		m.add({ title: "Rollout", type: SYS.project, parent: work });
+		const task2 = m.add({ title: "Test", type: SYS.task, parent: work });
 		const shape = () =>
 			sidebarGroups(work, m.index()).map((g) => [g.key, g.items.map((i) => i.title).join(",")]);
 		// the setup's order: projects, tasks; never placed, the notes come first and the files last
@@ -251,7 +257,7 @@ describe("inbox and sidebar", () => {
 		const m = new MemRepo();
 		runSetup(m.writer, "de");
 		const kw = m.add({ title: "Blog-Relaunch" });
-		m.add({ title: "Note 1", parents: [kw] });
+		m.add({ title: "Note 1", parent: kw });
 		let ix = m.index();
 		expect(isInInbox(ix.get(kw)!, ix)).toBe(true);
 		m.change(kw, (d) => setMeta(d, { pinned: "V" }));
@@ -314,13 +320,13 @@ describe("today", () => {
 			title: "Sub-project",
 			type: SYS.project,
 			props: { p_status: "st_active" },
-			parents: [relaunch],
+			parent: relaunch,
 		});
 		m.add({
 			title: "Overdue",
 			type: SYS.task,
 			props: { p_due: "2026-10-27" },
-			parents: [relaunch],
+			parent: relaunch,
 			updated: 500,
 		});
 		m.add({ title: "Today", type: SYS.task, props: { p_due: "2026-10-29" } });
@@ -330,7 +336,7 @@ describe("today", () => {
 			title: "In the closed one",
 			type: SYS.task,
 			props: { p_due: "2026-10-01" },
-			parents: [closed],
+			parent: closed,
 		});
 		m.add({ title: "Loose idea", updated: 900 });
 		const ix = m.index();
@@ -346,7 +352,7 @@ describe("zero types", () => {
 	test("the model works without any type", () => {
 		const m = new MemRepo();
 		const a = m.add({ title: "A" });
-		const b = m.add({ title: "B", parents: [a], body: "[[A]]" });
+		const b = m.add({ title: "B", parent: a, body: "[[A]]" });
 		const ix = m.index();
 		expect(inbox(ix).map((i) => i.id)).toEqual([a]);
 		expect(ix.backlinks(a).map((x) => x.from)).toEqual([b]);
@@ -374,18 +380,18 @@ describe("progress", () => {
 		const sub = m.add({
 			title: "France",
 			type: SYS.project,
-			parents: [p],
+			parent: p,
 			props: { p_status: "st_active" },
 		});
-		m.add({ title: "T1", type: SYS.task, parents: [sub], props: { p_status: "st_done" } });
+		m.add({ title: "T1", type: SYS.task, parent: sub, props: { p_status: "st_done" } });
 		const t2 = m.add({
 			title: "T2",
 			type: SYS.task,
-			parents: [sub],
+			parent: sub,
 			props: { p_status: "st_todo" },
 		});
-		m.add({ title: "Subtask", type: SYS.task, parents: [t2], props: { p_status: "st_done" } });
-		m.add({ title: "Note", parents: [p] });
+		m.add({ title: "Subtask", type: SYS.task, parent: t2, props: { p_status: "st_done" } });
+		m.add({ title: "Note", parent: p });
 		let ix = m.index();
 		expect(ix.progressOf(ix.get(p)!)).toEqual({ done: 2, total: 3 });
 		expect(ix.progress(p)).toEqual({ done: 2, total: 4 }); // without filter the sub-project counts too
@@ -576,8 +582,8 @@ describe("link targets", () => {
 		const m = new MemRepo();
 		const work = m.add({ title: "Work" });
 		const home = m.add({ title: "Private" });
-		const a = m.add({ title: "Notes", parents: [work] });
-		const b = m.add({ title: "notes ", parents: [home] });
+		const a = m.add({ title: "Notes", parent: work });
+		const b = m.add({ title: "notes ", parent: home });
 		const single = m.add({ title: "Single" });
 		const odd = m.add({ title: "C# tips" });
 		const ix = m.index();

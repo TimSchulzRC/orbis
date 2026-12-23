@@ -25,7 +25,7 @@ import type { Store } from "./store";
 /** Records change in bursts (typing, imports): the first change starts the timer, and one write covers everything until it fires. */
 const SYNC_DELAY_MS = 1500;
 const README =
-	"# Orbis mirror\n\nGenerated from the Orbis database: every note as Markdown below its home. Read freely; changes made here are overwritten. To change data, use the app or the MCP tools.\n";
+	"# Orbis mirror\n\nGenerated from the Orbis database: every note as Markdown below its parent. Read freely; changes made here are overwritten. To change data, use the app or the MCP tools.\n";
 
 export class Mirror {
 	private files = new Map<string, string>(); // relative path -> content signature
@@ -87,7 +87,7 @@ export class Mirror {
 			return p;
 		};
 		const folderOf = (i: Item): string => {
-			const path = ix.homePath(i.id).map((id) => safe(ix.get(id)!.title));
+			const path = ix.ancestors(i.id).map((id) => safe(ix.get(id)!.title));
 			if (path.length) return path.join("/");
 			if (i.type === META_TYPE) return `_${translate(lang, "nav.types")}`; // pinned or not
 			if (i.pinned) return "."; // pinned items without a parent sit at the top of the mirror
@@ -162,8 +162,8 @@ export class Mirror {
 		else fm.type = ix.typeName(i.type);
 		if (isInInbox(i, ix)) fm.inbox = true;
 		if (i.pinned) fm.pinned = true;
-		const parents = ix.parentsOf(i.id);
-		if (parents.length) fm.part_of = parents.map((p) => `[[${ix.get(p)!.title}]]`);
+		const parent = ix.get(ix.parentOf(i.id));
+		if (parent) fm.part_of = `[[${parent.title}]]`;
 		for (const p of schema?.properties ?? []) {
 			const v = i.props[p.id];
 			if (p.kind === "relation") {

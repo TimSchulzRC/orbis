@@ -1,4 +1,4 @@
-// "Rules for agents": inheritance over all parents, delivery in the MCP answers and the
+// "Rules for agents": inheritance from everything above, delivery in the MCP answers and the
 // instructions, writing through create/update, undo, activity, the mirror.
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -28,33 +28,26 @@ const setWorkspaceRules = (text: string) => {
 	s.flush();
 };
 
-/** Root › (Country A, Country B) › Client (below both) › Todo, with rules on all but the task. */
+/** Root › Country A › Client › Todo, and Country B beside it, with rules on all but the task. */
 function tree() {
 	const root = ops.create({ title: "Consulting", pin: true, agent_rules: "Rule root" }, A);
-	const a = ops.create(
-		{ title: "Country A", parents: [root.id], agent_rules: "Rule country A" },
-		A,
-	);
-	const b = ops.create(
-		{ title: "Country B", parents: [root.id], agent_rules: "Rule country B" },
-		A,
-	);
+	const a = ops.create({ title: "Country A", parent: root.id, agent_rules: "Rule country A" }, A);
+	const b = ops.create({ title: "Country B", parent: root.id, agent_rules: "Rule country B" }, A);
 	const client = ops.create(
-		{ title: "Client", type: "Projekt", parents: [a.id, b.id], agent_rules: "Rule client" },
+		{ title: "Client", type: "Projekt", parent: a.id, agent_rules: "Rule client" },
 		A,
 	);
-	const task = ops.create({ title: "Todo", type: "Task", parents: [client.id] }, A);
+	const task = ops.create({ title: "Todo", type: "Task", parent: client.id }, A);
 	return { root, a, b, client, task };
 }
 
-test("rules apply from all ancestors over every parent, root first, each once; the workspace's first", () => {
+test("rules apply from all ancestors, root first; the workspace's first", () => {
 	const { root, a, b, client, task } = tree();
 	const ix = s.index();
-	expect(ix.ancestors(task.id)).toEqual([root.id, a.id, b.id, client.id]);
+	expect(ix.ancestors(task.id)).toEqual([root.id, a.id, client.id]);
 	expect(rulesFor(ix, task.id).map((r) => r.text)).toEqual([
 		"Rule root",
 		"Rule country A",
-		"Rule country B",
 		"Rule client",
 	]);
 	// a sibling sees only its own line
@@ -64,7 +57,6 @@ test("rules apply from all ancestors over every parent, root first, each once; t
 		[null, "Rule workspace"],
 		[root.id, "Rule root"],
 		[a.id, "Rule country A"],
-		[b.id, "Rule country B"],
 		[client.id, "Rule client"],
 	]);
 	// whitespace is no rule
@@ -77,13 +69,7 @@ test("tool answers end with the rules that apply, each rule once per answer", as
 	setWorkspaceRules("Rule workspace");
 	const g = await tool("get", { ref: task.id });
 	expect(g.text).toContain("Rules for agents (binding");
-	for (const r of [
-		"Rule workspace",
-		"Rule root",
-		"Rule country A",
-		"Rule country B",
-		"Rule client",
-	])
+	for (const r of ["Rule workspace", "Rule root", "Rule country A", "Rule client"])
 		expect(count(g.text, r)).toBe(1);
 	expect(g.text).toContain(`### Consulting › Country A › Client [${client.id}]\nRule client`);
 	expect(g.text).toContain("### Workspace\nRule workspace");
@@ -95,28 +81,28 @@ test("tool answers end with the rules that apply, each rule once per answer", as
 
 	// many results: each distinct rule still once
 	for (let n = 0; n < 5; n++)
-		ops.create({ title: `Todo ${n}`, type: "Task", parents: [client.id] }, A);
+		ops.create({ title: `Todo ${n}`, type: "Task", parent: client.id }, A);
 	const q = await tool("query", { query: "under:[[Consulting]]" });
 	expect(count(q.text, "Rules for agents (binding")).toBe(1);
 	expect(count(q.text, "Rule client")).toBe(1);
 	const f = await tool("search", { query: "Todo" });
-	expect(count(f.text, "Rule country B")).toBe(1);
+	expect(count(f.text, "Rule country A")).toBe(1);
 
 	// writing tools: after the change, with the hints and the step before
 	const u = await tool("set_status", { refs: [task.id], status: "erledigt" });
 	expect(u.text).toMatch(/\(step s\w+ – undo it with the undo tool\)\n\nRules for agents/);
 	expect(count(u.text, "Rule client")).toBe(1);
-	const c = await tool("create", { items: [{ title: "New", parents: ["Country B"] }] });
+	const c = await tool("create", { items: [{ title: "New", parent: "Country B" }] });
 	expect(c.text).toContain("Rule country B");
 	expect(c.text).not.toContain("Rule country A");
 	expect((await tool("add_update", { ref: "Client", text: "Running" })).text).toContain(
 		"Rule client",
 	);
 	// placing it elsewhere brings that place's rules
-	const p = await tool("place", { ref: "New", add: ["Country A"] });
+	const p = await tool("place", { ref: "New", parent: "Country A" });
 	expect(p.text).toContain("Rule country A");
 	const d = await tool("delete", { ref: "New" });
-	expect(d.text).toContain("Rule country B");
+	expect(d.text).toContain("Rule country A");
 	expect((await tool("restore", { ref: "New" })).text).toContain("Rule country A");
 	expect((await tool("focus", {})).text).toContain("Rule workspace");
 
@@ -144,7 +130,7 @@ test("activity, history, undo and focus's recent changes bring the rules of the 
 	] as const)
 		expect((await tool(name, args)).text, name).toContain("Rule client");
 	// an activity about an item without changes in the time asked for names its rules too
-	const quiet = ops.create({ title: "Quiet", parents: [task.id] }, A);
+	const quiet = ops.create({ title: "Quiet", parent: task.id }, A);
 	expect(
 		(
 			await tool("activity", {
@@ -158,7 +144,7 @@ test("activity, history, undo and focus's recent changes bring the rules of the 
 test("suggest brings the rules of the places it proposes", async () => {
 	tree();
 	ops.create({ title: "Note in the inbox" }, A);
-	const r = await tool("suggest", { ref: "Note in the inbox", parents: ["Country A"] });
+	const r = await tool("suggest", { ref: "Note in the inbox", parent: "Country A" });
 	expect(r.text).toContain("Rule country A");
 });
 
@@ -222,7 +208,7 @@ test("the workspace's rules: in the instructions of every connection, in schema,
 test("a very long rule is cut in answers about other items, whole in get of its owner", async () => {
 	const long = "Rules. ".repeat(Math.ceil(RULE_CAP / 7) * 2);
 	const root = ops.create({ title: "Long", pin: true, agent_rules: long }, A);
-	ops.create({ title: "Below", parents: [root.id] }, A);
+	ops.create({ title: "Below", parent: root.id }, A);
 	const below = await tool("get", { ref: "Below" });
 	expect(below.text).toContain(`… (shortened – read it in full with get "${root.id}")`);
 	expect(below.text.length).toBeLessThan(long.length);

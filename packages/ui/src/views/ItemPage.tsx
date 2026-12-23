@@ -8,7 +8,6 @@ import { isInInbox } from "@orbis/core/placement";
 import { pluralOf } from "@orbis/core/plural";
 import { hasUpdates, isDone, numbersInBar, progressSpec } from "@orbis/core/traits";
 import { movedItems } from "@orbis/core/transfer";
-import { onlyBelow } from "@orbis/core/trash";
 import { wouldBeInInbox } from "@orbis/core/typeops";
 import { updateFeed } from "@orbis/core/updates";
 import {
@@ -25,7 +24,7 @@ import {
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAccounts } from "../accounts";
-import { createAndOpen, isBlank, rememberPlace } from "../actions";
+import { createAndOpen, isBlank } from "../actions";
 import { Tip } from "../components/ui/tooltip";
 import { leavePage, setParams, showTitle, useDocumentTitle, useIndex, useRepo } from "../hooks";
 import { getLang, titleOf, tr, useT } from "../i18n";
@@ -42,11 +41,11 @@ import {
 	LinksMenu,
 	LinksRow,
 	PageDates,
+	PlaceDialog,
 	pinnedRefs,
-	removePlace,
+	placeWithUndo,
 	TrashBanner,
 } from "../ui/PageParts";
-import { PlacePicker } from "../ui/Picker";
 import { NumberField, PropertyBlock } from "../ui/Properties";
 import { Button, Dialog, MenuItem, MoreMenu, PagePlaceholder, Popover } from "../ui/primitives";
 import { ProgressBand } from "../ui/progress";
@@ -130,7 +129,8 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 		return view && area ? acceptFileDrops(view, area) : undefined;
 	}, [view]);
 
-	const cycles = ix.cycleEdgesOf(item.id);
+	const cycle = ix.get(ix.cycleParentOf(item.id));
+	const parent = ix.get(ix.parentOf(item.id));
 	const progress = progressSpec(schema) ? ix.progressOf(item) : undefined;
 	const inBar = numbersInBar(item, schema, ix);
 
@@ -152,21 +152,19 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 								setPlacing(true);
 							}}
 						>
-							{ix.parentsOf(item.id).length ? t("place.addAnother") : t("place.place")}
+							{parent ? t("place.change") : t("place.place")}
 						</MenuItem>
-						{!item.deleted &&
-							ix.parentsOf(item.id).map((p) => (
-								<MenuItem
-									icon={<FolderMinus size={14} />}
-									key={p}
-									onClick={() => {
-										close();
-										removePlace(repo, item, p);
-									}}
-								>
-									{t("place.removeFrom", { place: titleOf(ix.get(p) ?? { title: "" }, t) })}
-								</MenuItem>
-							))}
+						{!item.deleted && parent && (
+							<MenuItem
+								icon={<FolderMinus size={14} />}
+								onClick={() => {
+									close();
+									placeWithUndo(repo, item, null);
+								}}
+							>
+								{t("place.removeFrom", { place: titleOf(parent, t) })}
+							</MenuItem>
+						)}
 						<MenuItem
 							icon={item.pinned ? <PinOff size={14} /> : <Pin size={14} />}
 							onClick={() => {
@@ -204,7 +202,7 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 							icon={<FilePlus size={14} />}
 							onClick={() => {
 								close();
-								createAndOpen({ parents: [item.id] });
+								createAndOpen({ parent: item.id });
 							}}
 						>
 							{t("item.newBelow")}
@@ -249,10 +247,9 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 				</div>
 			</div>
 			<PageDates className="mt-1" item={item} />
-			{cycles.length > 0 && (
+			{cycle && (
 				<p className="mt-1 flex items-center gap-1.5 text-xs text-warn">
-					<AlertTriangle size={12} />{" "}
-					{t("item.cycle", { titles: cycles.map((c) => ix.get(c)?.title).join(", ") })}
+					<AlertTriangle size={12} /> {t("item.cycle", { title: titleOf(cycle, t) })}
 				</p>
 			)}
 			<div className="mt-3 border-t border-line" />
@@ -317,18 +314,7 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 				<Below item={item} />
 			</div>
 
-			{placing && (
-				<PlacePicker
-					list={[item]}
-					onClose={() => setPlacing(false)}
-					onPick={(pid) => {
-						repo.addParent(item.id, pid);
-						rememberPlace(pid);
-						setPlacing(false);
-					}}
-					title={t("place.add")}
-				/>
-			)}
+			{placing && <PlaceDialog item={item} onClose={() => setPlacing(false)} />}
 			{deleting && <DeleteDialog item={item} onClose={() => setDeleting(false)} />}
 			{rulesOpen && <AgentRulesDialog item={item} onClose={() => setRulesOpen(false)} />}
 			{moving && <MoveDialog item={item} onClose={() => setMoving(false)} />}
@@ -470,7 +456,7 @@ function removeAndLeave(inRepo: typeof repo, id: string, withChildren: boolean, 
 }
 
 /**
- * With children that only hang here, the dialog asks first. `leave`: the item is the open page,
+ * With entries below, the dialog asks first. `leave`: the item is the open page,
  * which then goes back. True when it went to the trash right away.
  */
 export function deleteOrAsk(
@@ -479,7 +465,7 @@ export function deleteOrAsk(
 	ask: () => void,
 	leave = true,
 ): boolean {
-	if (onlyBelow(inRepo.index(), id).length) {
+	if (inRepo.index().descendants(id).size) {
 		ask();
 		return false;
 	}
@@ -487,7 +473,7 @@ export function deleteOrAsk(
 	return true;
 }
 
-/** Children that only hang here: delete them too, or let them lose this place. */
+/** What lies below: delete it too, or let it lose its place. */
 export function DeleteDialog({
 	item,
 	onClose,
@@ -500,23 +486,23 @@ export function DeleteDialog({
 	const scoped = useRepo();
 	const ix = scoped.index();
 	const { t } = useT();
-	const only = onlyBelow(ix, item.id);
+	const below = [...ix.descendants(item.id)];
 	const finish = (withChildren: boolean) => {
 		removeAndLeave(scoped, item.id, withChildren, leave);
 		onClose();
 	};
 	// Kept children lose this place; whether they land in the inbox is the inbox's own query.
-	const untyped = wouldBeInInbox(ix, only, (i) => i, [{ ...item, deleted: true }]);
+	const untyped = wouldBeInInbox(ix, below, (i) => i, [{ ...item, deleted: true }]);
 	return (
 		<Dialog onClose={onClose} title={t("delete.title", { title: titleOf(item, t) })}>
-			<p className="text-sm">{t("delete.children", { count: only.length })}</p>
+			<p className="text-sm">{t("delete.children", { count: below.length })}</p>
 			{untyped > 0 && (
 				<p className="mt-1 text-sm text-muted-foreground">
 					{t("delete.toInbox", { count: untyped })}
 				</p>
 			)}
 			<ul className="mt-3 max-h-48 space-y-0.5 overflow-y-auto">
-				{only.slice(0, 30).map((c) => (
+				{below.slice(0, 30).map((c) => (
 					<li className="flex items-center gap-1.5 text-sm text-muted-foreground" key={c}>
 						<ItemIcon item={ix.get(c)!} size={13} /> {titleOf(ix.get(c)!, t)}
 					</li>
@@ -527,14 +513,14 @@ export function DeleteDialog({
 					{t("delete.keep")}
 				</Button>
 				<Button onClick={() => finish(true)} variant="danger">
-					{t("delete.all", { count: only.length + 1 })}
+					{t("delete.all", { count: below.length + 1 })}
 				</Button>
 			</div>
 		</Dialog>
 	);
 }
 
-/** "In anderen Workspace verschieben": with what hangs only below it; here it goes to the trash. */
+/** "In anderen Workspace verschieben": with what lies below it; here it goes to the trash. */
 function MoveDialog({ item, onClose }: { item: Item; onClose: () => void }) {
 	const repo = useRepo();
 	const { t } = useT();

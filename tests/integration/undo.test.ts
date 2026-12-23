@@ -37,7 +37,7 @@ test("one agent step with several changes is taken back as a whole, across items
 	);
 	ops.call(
 		AG,
-		ok(() => ops.create({ title: "Mapping", type: "Task", parents: ["Nordlicht · France"] }, AG)),
+		ok(() => ops.create({ title: "Mapping", type: "Task", parent: "Nordlicht · France" }, AG)),
 	);
 	// "Nordlicht: mapping done, review on Friday" (the German workspace takes "erledigt" and "Freitag")
 	const out = ops.call(AG, () => {
@@ -47,7 +47,7 @@ test("one agent step with several changes is taken back as a whole, across items
 			{
 				title: "Review",
 				type: "Task",
-				parents: ["Nordlicht · France"],
+				parent: "Nordlicht · France",
 				properties: { Fällig: "Freitag" },
 			},
 			AG,
@@ -113,7 +113,7 @@ test("a step pushed by a device (delete with cascade over two documents) can be 
 	);
 	ops.call(
 		AG,
-		ok(() => ops.create({ title: "Task", type: "Task", parents: ["Project"] }, AG)),
+		ok(() => ops.create({ title: "Task", type: "Task", parent: "Project" }, AG)),
 	);
 	const p = byTitle("Project").id;
 	const t = byTitle("Task").id;

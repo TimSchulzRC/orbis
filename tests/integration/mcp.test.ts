@@ -46,17 +46,15 @@ test("all or nothing: one bad item in a create call, nothing is created", async 
 test("answers have one line per entry with id, type, status, due, path and blockers", async () => {
 	await tool("create", { items: [{ title: "Work", pin: true }] });
 	await tool("create", {
-		items: [
-			{ title: "Website", type: "Projekt", parents: ["Work"], properties: { Status: "aktiv" } },
-		],
+		items: [{ title: "Website", type: "Projekt", parent: "Work", properties: { Status: "aktiv" } }],
 	});
-	await tool("create", { items: [{ title: "Certificate", type: "Task", parents: ["Website"] }] });
+	await tool("create", { items: [{ title: "Certificate", type: "Task", parent: "Website" }] });
 	const r = await tool("create", {
 		items: [
 			{
 				title: "Deploy",
 				type: "Task",
-				parents: ["Website"],
+				parent: "Website",
 				properties: { Fällig: "30.10.2026", "Blockiert durch": ["Certificate"] },
 			},
 		],
@@ -97,11 +95,11 @@ test("hints: unresolved links, duplicate and unlinkable titles, done with open i
 	await tool("create", { items: [{ title: "Release", type: "Projekt" }] });
 	await tool("create", {
 		items: [
-			{ title: "Tests", type: "Task", parents: ["Release"] },
+			{ title: "Tests", type: "Task", parent: "Release" },
 			{
 				title: "Docs",
 				type: "Task",
-				parents: ["Release"],
+				parent: "Release",
 				properties: { "Blockiert durch": ["Tests"] },
 			},
 		],
@@ -170,7 +168,7 @@ test("with zero types the agent still reads, creates, queries and gets told how 
 	expect(s.index().types.size).toBe(0);
 	const schema = await tool("schema", {});
 	expect(schema.error).toBe(false);
-	const c = await tool("create", { items: [{ title: "Note without type", parents: ["Website"] }] });
+	const c = await tool("create", { items: [{ title: "Note without type", parent: "Website" }] });
 	expect(c.error).toBe(false);
 	const q = await tool("query", { query: "unter:[[Website]]" });
 	expect(q.text).toContain("Note without type");
@@ -308,7 +306,7 @@ test("get: children and updates come in pages", async () => {
 		items: Array.from({ length: 70 }, (_, n) => ({
 			title: `Task ${n}`,
 			type: "Task",
-			parents: ["Big project"],
+			parent: "Big project",
 		})),
 	});
 	for (let n = 0; n < 20; n++)

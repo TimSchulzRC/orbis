@@ -15,7 +15,7 @@ test("not on the page; the icon after the tags opens them, inherited ones link t
 		pinned: "a",
 		rules: "Never write to production.",
 	});
-	const customer = repo.create({ title: "Customer North", parents: [root] });
+	const customer = repo.create({ title: "Customer North", parent: root });
 	await render(<ItemPage id={customer} isNew={false} />);
 
 	// rules apply from above, yet the page does not show them

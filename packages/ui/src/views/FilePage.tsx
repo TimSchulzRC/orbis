@@ -13,8 +13,7 @@ import { titleOf, useT } from "../i18n";
 import { SHEET_FILE, SheetView } from "../sheet/SheetView";
 import { who } from "../ui/actor";
 import { ItemIcon, Tag } from "../ui/item-look";
-import { Crumbs, LinksMenu, PageDates, TrashBanner } from "../ui/PageParts";
-import { ItemPicker } from "../ui/Picker";
+import { Crumbs, LinksMenu, PageDates, PlaceDialog, TrashBanner } from "../ui/PageParts";
 import { MenuItem, MoreMenu } from "../ui/primitives";
 import { TagInput } from "../ui/TagInput";
 import { TitleField } from "../ui/TitleField";
@@ -37,7 +36,6 @@ export function FilePage({ item }: { item: Item }) {
 		.usedIn(item.id)
 		.map((b) => ({ item: ix.get(b.from)!, note: t(`file.use.${b.kind}`) }))
 		.filter((x) => x.item);
-	const parents = ix.parentsOf(item.id);
 	const local = files.hasLocal(file.hash);
 	useEffect(() => void files.check(file.hash), [files, file.hash]);
 	// PDF, audio and video from a blob: URL – the original here, or loaded with the token in the header
@@ -114,7 +112,7 @@ export function FilePage({ item }: { item: Item }) {
 								setPicking(true);
 							}}
 						>
-							{parents.length ? t("place.change") : t("place.place")}
+							{ix.parentOf(item.id) ? t("place.change") : t("place.place")}
 						</MenuItem>
 						<label className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm hover:bg-hover">
 							<Replace className="text-muted-foreground" size={14} /> {t("file.replace")}
@@ -283,17 +281,7 @@ export function FilePage({ item }: { item: Item }) {
 			{!sheet && description}
 
 			<PageDates item={item} />
-			{picking && (
-				<ItemPicker
-					exclude={(x) => x.id === item.id || parents.includes(x.id) || x.kind !== "note"}
-					onClose={() => setPicking(false)}
-					onPick={(p) => {
-						repo.addParent(item.id, p);
-						setPicking(false);
-					}}
-					title={parents.length ? t("place.changeTitle") : t("place.add")}
-				/>
-			)}
+			{picking && <PlaceDialog item={item} onClose={() => setPicking(false)} />}
 		</div>
 	);
 }

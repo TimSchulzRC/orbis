@@ -17,7 +17,6 @@ import {
 	statusGroupOf,
 } from "@orbis/core/input";
 import {
-	addParent,
 	appendUpdate,
 	type ComputedDef,
 	displayTitle,
@@ -36,7 +35,6 @@ import {
 	type PropKind,
 	parseWikiLinks,
 	propByName,
-	removeParent,
 	renameLinksIn,
 	replaceBody,
 	SETTINGS_ID,
@@ -44,9 +42,9 @@ import {
 	setCapability,
 	setExtra,
 	setFileMeta,
-	setHome,
 	setMember,
 	setMeta,
+	setPlace,
 	setProp,
 	setRel,
 	setRules,
@@ -111,7 +109,7 @@ import {
 	template,
 	writeProp,
 } from "@orbis/core/traits";
-import { deleteItem, onlyBelow, purgeSet, restoreItem, trashRoots } from "@orbis/core/trash";
+import { deleteItem, purgeSet, restoreItem, trashRoots } from "@orbis/core/trash";
 import { previewTagToType, typeUsage } from "@orbis/core/typeops";
 import {
 	followKindChange,
@@ -449,10 +447,10 @@ export class Ops {
 				owners: ruleOwners(ix).map((i) => ({
 					id: i.id,
 					title: displayTitle(i),
-					path: ix.pathText(ix.homePath(i.id)) || undefined,
+					path: ix.pathText(ix.ancestors(i.id)) || undefined,
 					first_line: firstLine(i.rules),
 				})),
-				note: "Binding. They apply to the owner and everything below it (all parents). Answers that touch items end with the ones that apply; get an owner for its full text.",
+				note: "Binding. They apply to the owner and everything below it. Answers that touch items end with the ones that apply; get an owner for its full text.",
 			},
 			notes: [
 				"Items without a type, without a parent and not pinned land in the inbox, and so do files without a parent that no note uses. Entries made in the inbox or sorted there stay in it with their type and place until the user marks them done; a done status or pinning takes them out too. A note done there without a type and a place stays out and is listed on the page Notes.",
@@ -576,7 +574,7 @@ export class Ops {
 		if (st) out.status = `${st.option.name} (${st.group})`;
 		const due = dueOf(i, ix.schemaOf(i));
 		if (due) out.due = due;
-		const path = base ? ix.relPath(base, i.id) : ix.homePath(i.id);
+		const path = base ? ix.relPath(base, i.id) : ix.ancestors(i.id);
 		if (path?.length) out.path = ix.pathText(path);
 		if (i.tags.length) out.tags = i.tags;
 		return out;
@@ -593,7 +591,7 @@ export class Ops {
 		);
 		if (i.pinned) parts.push("pinned");
 		// an entry kept in the inbox with a type or a place: still there
-		if (i.inbox && (tn || ix.parentsOf(i.id).length) && isInInbox(i, ix)) parts.push("in inbox");
+		if (i.inbox && (tn || ix.parentOf(i.id)) && isInInbox(i, ix)) parts.push("in inbox");
 		const st = statusOf(i, schema);
 		if (st) parts.push(`${st.option.name} (${st.group})`);
 		const due = dueOf(i, schema);
@@ -602,7 +600,7 @@ export class Ops {
 		if (done) parts.push(`done ${dateOf(done)}`);
 		const pr = ix.progressOf(i);
 		if (pr?.total) parts.push(`${pr.done}/${pr.total}${pr.numbers ? "" : " done"}`);
-		const path = base ? ix.relPath(base, i.id) : ix.homePath(i.id);
+		const path = base ? ix.relPath(base, i.id) : ix.ancestors(i.id);
 		if (path?.length) parts.push(ix.pathText(path));
 		const b = ix.blockers(i);
 		if (b.by.length) parts.push(`⚠ blocked by ${b.by.map((x) => `"${x.title}"`).join(", ")}`);
@@ -624,7 +622,7 @@ export class Ops {
 		if (!r.owner) return "Workspace";
 		const ix = this.store.index();
 		const o = ix.get(r.owner) ?? this.store.records.get(r.owner);
-		return `${[...ix.homePath(r.owner).map((p) => ix.get(p)?.title ?? p), o ? displayTitle(o) || "(untitled)" : r.owner].join(" › ")} [${r.owner}]`;
+		return `${[...ix.ancestors(r.owner).map((p) => ix.get(p)?.title ?? p), o ? displayTitle(o) || "(untitled)" : r.owner].join(" › ")} [${r.owner}]`;
 	}
 
 	/**
@@ -730,12 +728,9 @@ export class Ops {
 		const ix = this.store.index();
 		const out: Record<string, unknown> = { ...this.brief(i), version: versionOf(i) };
 		delete out.path;
-		const parents = ix.parentsOf(i.id);
-		if (parents.length)
-			out.part_of = parents.map(
-				(p) => `${ix.get(p)?.title}${p === ix.home(i.id) && parents.length > 1 ? " (home)" : ""}`,
-			);
-		out.path = ix.pathText(ix.homePath(i.id)) || undefined;
+		const parent = ix.parentOf(i.id);
+		if (parent) out.part_of = ix.get(parent)?.title;
+		out.path = ix.pathText(ix.ancestors(i.id)) || undefined;
 		const props = this.propValues(i);
 		if (Object.keys(props).length) out.properties = props;
 		if (Object.keys(i.extra).length)
@@ -1081,11 +1076,11 @@ export class Ops {
 		return { ts: t, id: 0 };
 	}
 
-	/** An item and everything below it over all parents, deleted items included (their removal is a change too). */
+	/** An item and everything below it, deleted items included (their removal is a change too). */
 	private subtree(root: string): Set<string> {
 		const kids = new Map<string, string[]>();
 		for (const r of this.store.records.values())
-			for (const p of Object.keys(r.parents)) kids.set(p, [...(kids.get(p) ?? []), r.id]);
+			if (r.place) kids.set(r.place.parent, [...(kids.get(r.place.parent) ?? []), r.id]);
 		const out = new Set<string>();
 		const stack = [root];
 		while (stack.length) {
@@ -1202,10 +1197,6 @@ export class Ops {
 			else if (f === "type")
 				out.push(
 					`type: ${this.typeName(c.from as string) ?? "–"} → ${this.typeName(c.to as string) ?? "–"}`,
-				);
-			else if (f === "home")
-				out.push(
-					`home: ${c.from ? title(c.from as string) : "–"} → ${c.to ? title(c.to as string) : "–"}`,
 				);
 			else if (f === "pinned") out.push(c.to ? "pinned" : "unpinned");
 			else if (f === "parents") out.push(plusMinus("part of", c));
@@ -1384,14 +1375,14 @@ export class Ops {
 				"error" in w &&
 				w.error === "via" &&
 				!on &&
-				ix.homePath(x).some((h) => values.includes(h))
+				ix.ancestors(x).some((h) => values.includes(h))
 			)
 				continue;
 			if ("error" in w) throw new OpError(this.relError(p, item, x, w));
 			writes.push(...w);
 		}
 		for (const w of writes)
-			if ("move" in w && w.id !== fresh) this.guardInbox(ix.get(w.id)!, "placing it");
+			if ("parent" in w && w.id !== fresh) this.guardInbox(ix.get(w.id)!, "placing it");
 		for (const w of writes)
 			this.store.change(w.id, origin, (doc) => {
 				applyRelWrite(doc, w);
@@ -1484,7 +1475,7 @@ export class Ops {
 		const ix = this.ix;
 		const type = input.type ? this.resolveType(input.type) : undefined;
 		const schema = type?.schema;
-		const parents = (input.parents ?? []).map((p) => this.resolve(p).id);
+		const parent = input.parent ? this.resolve(input.parent).id : undefined;
 		const refs = (input.refs ?? []).map((r) => this.resolve(r).id);
 		const id = newId();
 		const body = input.body ? normalizeBlocks(input.body, ix) : (template(schema)?.body ?? "");
@@ -1499,7 +1490,7 @@ export class Ops {
 				rules: input.agent_rules,
 				tags: input.tags,
 				refs,
-				parents,
+				parent,
 				pinned,
 				inbox: input.inbox ? Date.now() : undefined,
 				props: initialProps(schema),
@@ -1637,40 +1628,16 @@ export class Ops {
 	place(ref: string, input: PlaceInput, origin: string) {
 		const item = this.target(ref, "place");
 		const ix = this.store.index();
-		if (input.add?.length || input.pin)
-			this.guardInbox(item, input.pin ? "pinning it" : "placing it");
-		const add = (input.add ?? []).map((p) => this.resolve(p));
-		for (const p of add)
-			if (ix.wouldCycle(item.id, p.id))
-				throw new OpError(
-					`"${item.title}" cannot go below "${p.title}": that is part of it (a cycle).`,
-				);
-		const rem = (input.remove ?? []).map((p) => this.resolve(p).id);
-		const home = input.home ? this.resolve(input.home).id : undefined;
-		if (item.kind === "file") {
-			const after = new Set(ix.parentsOf(item.id));
-			for (const p of add) after.add(p.id);
-			for (const p of rem) after.delete(p);
-			if (home) after.add(home);
-			if (after.size > 1) {
-				const now = ix
-					.parentsOf(item.id)
-					.map((p) => `"${ix.get(p)?.title ?? p}"`)
-					.join(", ");
-				throw new OpError(
-					`"${item.title}" is a file, and a file has exactly one parent; where else it is used shows under "used in" by itself. To move it, add the new parent and remove the current one${now ? ` (${now})` : ""} in the same call.`,
-				);
-			}
-		}
+		if (input.parent || input.pin) this.guardInbox(item, input.pin ? "pinning it" : "placing it");
+		const parent = input.parent ? this.resolve(input.parent) : undefined;
+		if (parent && ix.wouldCycle(item.id, parent.id))
+			throw new OpError(
+				`"${item.title}" cannot go below "${parent.title}": that is part of it (a cycle).`,
+			);
 		this.store.change(item.id, origin, (doc) => {
 			// sorting never takes an entry out of the inbox, as in the app; pinning does
-			if (add.length || home) keepInInbox(doc, item, ix);
-			for (const p of add) addParent(doc, p.id);
-			for (const p of rem) removeParent(doc, p);
-			if (home) {
-				if (!doc.getMap("parents").has(home)) addParent(doc, home);
-				setHome(doc, home);
-			}
+			if (parent) keepInInbox(doc, item, ix);
+			if (input.parent !== undefined) setPlace(doc, parent?.id ?? null);
 			if (input.pin === true && !item.pinned) setPinned(doc, nextPinKey(this.store.live()));
 			if (input.pin === false) setPinned(doc, null);
 			touch(doc);
@@ -1680,7 +1647,6 @@ export class Ops {
 		const now = this.store.records.get(item.id)!;
 		return {
 			now,
-			part_of: after.parentsOf(item.id).map((p) => after.get(p)?.title ?? p),
 			// in the inbox with no type and no place, not one kept there sorted
 			in_inbox: isInInbox(now, after) && !isSorted(now, after),
 		};
@@ -1751,13 +1717,8 @@ export class Ops {
 			throw new OpError(
 				`"${item.title}" is a ${item.kind}. Files have no type; suggest a place instead.`,
 			);
-		if (item.kind === "file" && (input.parents?.length ?? 0) > 1)
-			throw new OpError(
-				`"${item.title}" is a file, and a file has exactly one parent. Suggest one place.`,
-			);
 		const type = input.type ? this.resolveType(input.type).id : undefined;
-		const parents = (input.parents ?? []).map((p) => this.resolve(p).id);
-		for (const p of parents) touched?.add(p); // what applies there applies once it is accepted
+		let parent = input.parent ? this.resolve(input.parent).id : undefined;
 		const schema = type
 			? this.store.index().types.get(type)?.schema
 			: this.store.index().schemaOf(item);
@@ -1765,12 +1726,11 @@ export class Ops {
 		for (const [name, raw] of Object.entries(input.properties ?? {})) {
 			const p = this.prop(schema, name);
 			if (isAboveProp(p)) {
-				// the project and the like are a place: suggested first, so it becomes the home
+				// the project and the like are the place, unless the one suggested lies in it
 				const to = this.resolve(String(raw));
 				if (to.type !== p.above)
 					throw new OpError(`"${to.title}" is not a ${this.store.index().typeName(p.above)}.`);
-				if (!parents.includes(to.id)) parents.unshift(to.id);
-				touched?.add(to.id);
+				if (!parent || this.ix.above(parent, p.above) !== to.id) parent = to.id;
 				continue;
 			}
 			if (p.mirror)
@@ -1780,11 +1740,12 @@ export class Ops {
 			const v = this.toValue(p, raw, item).value;
 			if (v !== undefined && v !== null) props[p.id] = v;
 		}
+		if (parent) touched?.add(parent); // what applies there applies once it is accepted
 		this.store.change(item.id, origin, (doc) =>
 			setMeta(doc, {
 				suggestion: {
 					type,
-					parents,
+					parent,
 					props: Object.keys(props).length ? props : undefined,
 					note: input.note,
 					by,
@@ -1793,16 +1754,16 @@ export class Ops {
 			}),
 		);
 		this.store.flush();
-		return `Suggested for "${item.title}": ${[type ? this.store.index().typeName(type) : null, ...parents.map((p) => this.store.index().get(p)?.title)].filter(Boolean).join(" · ")}. The user accepts it in the inbox.`;
+		return `Suggested for "${item.title}": ${[type ? this.store.index().typeName(type) : null, this.store.index().get(parent)?.title].filter(Boolean).join(" · ")}. The user accepts it in the inbox.`;
 	}
 
-	/** Children that hang only here go along to the trash or stay without this place until it is restored; if any exist, the caller must choose. */
+	/** What lies below goes along to the trash or stays without this place until it is restored; if any exist, the caller must choose. */
 	remove(ref: string, children: "trash" | "inbox" | undefined, origin: string) {
 		const item = this.target(ref, "delete");
-		const only = onlyBelow(this.ix, item.id);
-		if (only.length && !children)
+		const below = [...this.ix.descendants(item.id)];
+		if (below.length && !children)
 			throw new OpError(
-				`${only.length} item(s) hang only below "${item.title}" (e.g. ${only
+				`${below.length} item(s) lie below "${item.title}" (e.g. ${below
 					.slice(0, 3)
 					.map((id) => `"${this.ix.get(id)?.title}"`)
 					.join(
@@ -1811,7 +1772,7 @@ export class Ops {
 			);
 		deleteItem(this.writer(origin), this.ix, item.id, children ?? "trash");
 		this.store.flush();
-		return { item, only: children === "inbox" ? 0 : only.length };
+		return { item, below: children === "inbox" ? 0 : below.length };
 	}
 
 	private inTrash(ref: string): Item {
@@ -2293,7 +2254,7 @@ export class Ops {
 			initItem(doc, {
 				kind: "file",
 				title: name,
-				parents: parent ? [parent.id] : [],
+				parent: parent?.id,
 				tags: input.tags,
 				body: input.description,
 				createdBy: origin,

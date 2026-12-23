@@ -1,5 +1,5 @@
-// Workspaces share nothing, so moving to another workspace copies the item and what hangs only
-// below it with new ids; the originals go to the trash so "Restore" brings them back.
+// Workspaces share nothing, so moving to another workspace copies the item and what lies below
+// it with new ids; the originals go to the trash so "Restore" brings them back.
 // Parents, refs and relations to items left behind are dropped; [[id|…]] links to them become
 // [[Label]] links. Types are matched by id or name, not merged; a missing type is copied. Values
 // without a matching property become free properties. A note's drawings go with it.
@@ -15,7 +15,6 @@ import {
 } from "./drawing";
 import type { Index } from "./graph";
 import {
-	addParent,
 	appendUpdate,
 	type Item,
 	initItem,
@@ -26,8 +25,8 @@ import {
 	type PropDef,
 	setExtra,
 	setFileMeta,
-	setHome,
 	setMeta,
+	setPlace,
 	setProp,
 	setRel,
 	type TypeSchema,
@@ -36,7 +35,6 @@ import {
 import { liesInInbox } from "./query";
 import type { Writer } from "./setup";
 import { statusProp } from "./traits";
-import { onlyBelow } from "./trash";
 import { mapValue, toFree } from "./typeops";
 
 export interface Moved {
@@ -48,9 +46,9 @@ export interface Moved {
 	types: string[];
 }
 
-/** The root and what hangs only below it, without types. */
+/** The root and what lies below it, without types. */
 export function movedItems(ix: Index, root: string): Item[] {
-	return [root, ...onlyBelow(ix, root)]
+	return [root, ...ix.descendants(root)]
 		.map((id) => ix.get(id))
 		.filter((r): r is Item => !!r && r.type !== META_TYPE);
 }
@@ -172,16 +170,12 @@ export function copyToWorkspace(
 				now,
 			);
 			if (r.id === root) {
-				if (place.parent) addParent(doc, place.parent, undefined, now);
+				if (place.parent) setPlace(doc, place.parent, undefined, now);
 				if (place.pinned) setMeta(doc, { pinned: place.pinned }, now);
 				// waiting in the inbox here, it waits there too, also with a type or set aside until tomorrow
 				if (!place.parent && !place.pinned && liesInInbox(r, src))
 					setMeta(doc, { inbox: r.inbox || r.created, later: r.later }, now);
-			} else {
-				for (const [p, link] of Object.entries(r.parents))
-					if (ids.has(p)) addParent(doc, ids.get(p)!, link.sort, link.at);
-				if (r.home && ids.has(r.home)) setHome(doc, ids.get(r.home)!);
-			}
+			} else if (r.place) setPlace(doc, ids.get(r.place.parent) ?? null, r.place.sort, r.place.at);
 			if (r.file) {
 				const { history: _h, ...file } = r.file;
 				setFileMeta(doc, file);

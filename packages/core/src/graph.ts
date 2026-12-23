@@ -26,12 +26,6 @@ export interface Backlink {
 	prop?: string;
 }
 
-interface ParentEdge {
-	child: string;
-	parent: string;
-	at: number;
-}
-
 const linkCache = new WeakMap<Item, { target: string; embed: boolean; size?: number }[]>();
 
 function linksOf(i: Item) {
@@ -61,9 +55,9 @@ export class Index {
 	private _files?: Map<string, string>;
 	/** Title and file name keys that more than one entry answers to. */
 	private _shared?: Set<string>;
-	private _parents?: Map<string, string[]>;
+	private _parents?: Map<string, string>;
 	private _children?: Map<string, string[]>;
-	private _cycleEdges?: ParentEdge[];
+	private _cycles?: Map<string, string>;
 	private _backlinks?: Map<string, Backlink[]>;
 	private _desc = new Map<string, Set<string>>();
 
@@ -205,57 +199,40 @@ export class Index {
 
 	private structure() {
 		if (this._parents) return;
-		const edges: ParentEdge[] = [];
-		for (const r of this.live)
-			for (const [p, link] of Object.entries(r.parents))
-				if (p !== r.id && this.byId.has(p))
-					edges.push({ child: r.id, parent: p, at: link.at ?? 0 });
-		// Oldest first, skipping edges that would close a cycle, so cycles made offline resolve the same
-		// way everywhere: the newest edge loses.
-		edges.sort(
-			(a, b) => a.at - b.at || a.child.localeCompare(b.child) || a.parent.localeCompare(b.parent),
-		);
-		const parents = new Map<string, string[]>();
+		// Oldest first, skipping a place that would close a cycle, so cycles made offline resolve the
+		// same way everywhere: the newest place loses.
+		const placed = this.live
+			.filter((r) => r.place && r.place.parent !== r.id && this.byId.has(r.place.parent))
+			.sort((a, b) => a.place!.at - b.place!.at || a.id.localeCompare(b.id));
+		const parents = new Map<string, string>();
 		const children = new Map<string, string[]>();
-		const cycles: ParentEdge[] = [];
-		const hasAncestorOrSelf = (from: string, to: string) => {
-			const seen = new Set<string>();
-			const stack = [from];
-			while (stack.length) {
-				const x = stack.pop()!;
-				if (x === to) return true;
-				if (seen.has(x)) continue;
-				seen.add(x);
-				for (const p of parents.get(x) ?? []) stack.push(p);
-			}
-			return false;
-		};
-		for (const e of edges) {
-			if (hasAncestorOrSelf(e.parent, e.child)) {
-				cycles.push(e);
+		const cycles = new Map<string, string>();
+		for (const { id, place } of placed) {
+			let top: string | undefined = place!.parent;
+			while (top && top !== id) top = parents.get(top);
+			if (top) {
+				cycles.set(id, place!.parent);
 				continue;
 			}
-			pushTo(parents, e.child, e.parent);
-			pushTo(children, e.parent, e.child);
+			parents.set(id, place!.parent);
+			pushTo(children, place!.parent, id);
 		}
-		for (const [p, list] of children) {
+		for (const list of children.values())
 			list.sort((a, b) => {
 				const itemA = this.byId.get(a)!;
 				const itemB = this.byId.get(b)!;
 				return (
-					cmpKey(itemA.parents[p]?.sort ?? "", itemB.parents[p]?.sort ?? "") ||
-					itemA.title.localeCompare(itemB.title)
+					cmpKey(itemA.place!.sort, itemB.place!.sort) || itemA.title.localeCompare(itemB.title)
 				);
 			});
-		}
 		this._parents = parents;
 		this._children = children;
-		this._cycleEdges = cycles;
+		this._cycles = cycles;
 	}
 
-	parentsOf(id: string): string[] {
+	parentOf(id: string): string | undefined {
 		this.structure();
-		return this._parents!.get(id) ?? [];
+		return this._parents!.get(id);
 	}
 
 	childrenOf(id: string): string[] {
@@ -263,103 +240,48 @@ export class Index {
 		return this._children!.get(id) ?? [];
 	}
 
-	/** Edges ignored because they closed a cycle ("Part of" made offline on two devices). */
-	cycleEdgesOf(id: string): string[] {
+	/** The place ignored because it closed a cycle ("Part of" made offline on two devices). */
+	cycleParentOf(id: string): string | undefined {
 		this.structure();
-		return this._cycleEdges!.filter((e) => e.child === id).map((e) => e.parent);
+		return this._cycles!.get(id);
 	}
 
-	/** Effective home: the stored one if still a parent, else the oldest remaining parent; `without` that one. */
-	home(id: string, without?: string): string | undefined {
-		const parents = this.parentsOf(id).filter((p) => p !== without);
-		if (!parents.length) return undefined;
-		const item = this.byId.get(id)!;
-		if (item.home && parents.includes(item.home)) return item.home;
-		return [...parents].sort(
-			(a, b) => (item.parents[a]?.at ?? 0) - (item.parents[b]?.at ?? 0) || a.localeCompare(b),
-		)[0];
-	}
-
-	/** Ancestors along the home chain, root first. */
-	homePath(id: string): string[] {
-		const out: string[] = [];
-		const seen = new Set([id]);
-		for (let p = this.home(id); p && !seen.has(p); p = this.home(p)) {
-			out.unshift(p);
-			seen.add(p);
-		}
-		return out;
-	}
-
-	/**
-	 * All ancestors over all parents, each once, from the top down: every ancestor comes after
-	 * those above it, the home's line before the other parents.
-	 */
+	/** Everything above, from the top down. */
 	ancestors(id: string): string[] {
 		const out: string[] = [];
-		const seen = new Set([id]);
-		const visit = (x: string) => {
-			const home = this.home(x);
-			for (const p of home
-				? [home, ...this.parentsOf(x).filter((q) => q !== home)]
-				: this.parentsOf(x)) {
-				if (seen.has(p)) continue;
-				seen.add(p);
-				visit(p);
-				out.push(p);
-			}
-		};
-		visit(id);
+		for (let p = this.parentOf(id); p; p = this.parentOf(p)) out.unshift(p);
 		return out;
 	}
 
-	/** Over all parents, not just the home. */
+	/** Everything below, each entry after the one it lies in. */
 	descendants(id: string): Set<string> {
 		const cached = this._desc.get(id);
 		if (cached) return cached;
 		const found = new Set<string>();
-		const stack = [...this.childrenOf(id)];
-		while (stack.length) {
-			const x = stack.pop()!;
-			if (found.has(x) || x === id) continue;
-			found.add(x);
-			stack.push(...this.childrenOf(x));
-		}
+		const walk = (x: string) => {
+			for (const c of this.childrenOf(x)) {
+				found.add(c);
+				walk(c);
+			}
+		};
+		walk(id);
 		this._desc.set(id, found);
 		return found;
 	}
 
 	wouldCycle(child: string, parent: string): boolean {
-		return child === parent || this.descendants(child).has(parent);
+		return child === parent || this.ancestors(parent).includes(child);
 	}
 
 	/**
-	 * Path from `ctx` down to `id`, excluding both: the shortest way, preferring the home.
-	 * Empty when `id` is a direct child; undefined when `id` is not below `ctx`.
+	 * Path from `ctx` down to `id`, excluding both. Empty when `id` is a direct child; undefined
+	 * when `id` is not below `ctx`.
 	 */
 	relPath(ctx: string, id: string): string[] | undefined {
 		if (ctx === id) return [];
-		const prev = new Map<string, string>();
-		const queue = [id];
-		const seen = new Set([id]);
-		while (queue.length) {
-			const x = queue.shift()!;
-			const home = this.home(x);
-			const parents = this.parentsOf(x);
-			const homeFirst = home ? [home, ...parents.filter((q) => q !== home)] : parents;
-			for (const p of homeFirst) {
-				if (seen.has(p)) continue;
-				seen.add(p);
-				prev.set(p, x);
-				if (p === ctx) {
-					const path: string[] = [];
-					for (let c = prev.get(ctx)!; c !== id; c = prev.get(c)!) path.push(c);
-					return path;
-				}
-				queue.push(p);
-			}
-		}
-		return undefined;
+		const path = this.ancestors(id);
+		const at = path.indexOf(ctx);
+		return at < 0 ? undefined : path.slice(at + 1);
 	}
 
 	textLinks(item: Item): { to: string; embed: boolean; size?: number }[] {
@@ -452,15 +374,15 @@ export class Index {
 		return src?.kind === "relation" && !src.mirror ? src : undefined;
 	}
 
-	/** The nearest entry of type `of` on the home path; without `of`, the home. */
+	/** The nearest entry of type `of` above; without `of`, the parent. */
 	above(id: string, of?: string): string | undefined {
-		if (!of) return this.home(id);
-		return this.homePath(id).findLast((p) => this.byId.get(p)?.type === of);
+		if (!of) return this.parentOf(id);
+		return this.ancestors(id).findLast((p) => this.byId.get(p)?.type === of);
 	}
 
-	/** "Area": the first pinned entry on the home path (Work, Personal …). */
+	/** "Area": the first pinned entry above (Work, Personal …). */
 	area(id: string): string | undefined {
-		return this.homePath(id).find((p) => this.byId.get(p)?.pinned);
+		return this.ancestors(id).find((p) => this.byId.get(p)?.pinned);
 	}
 
 	/** Embedded, linked or referenced from a note; relations don't count. */
@@ -566,18 +488,10 @@ export class Index {
 	 * the focus lists.
 	 */
 	isDormant(item: Item): boolean {
-		const seen = new Set<string>();
-		const stack = [item.id];
-		while (stack.length) {
-			const id = stack.pop()!;
-			if (seen.has(id)) continue;
-			seen.add(id);
+		return [item.id, ...this.ancestors(item.id)].some((id) => {
 			const x = this.byId.get(id);
-			const s = x && statusOf(x, this.schemaOf(x));
-			if (s?.group === "done") return true;
-			stack.push(...this.parentsOf(id));
-		}
-		return false;
+			return x && statusOf(x, this.schemaOf(x))?.group === "done";
+		});
 	}
 
 	/**

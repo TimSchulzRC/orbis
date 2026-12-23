@@ -61,24 +61,24 @@ function ownTypes() {
 test("blocked and done come from the marks and groups, under any name and without the default types", () => {
 	const m = ownTypes();
 	const plan = m.add({ title: "Move", type: "t_plan", props: { p_state: "v_on" } });
-	const a = m.add({ title: "Boxes", type: "t_step", parents: [plan], props: { p_state: "s_new" } });
+	const a = m.add({ title: "Boxes", type: "t_step", parent: plan, props: { p_state: "s_new" } });
 	const b = m.add({
 		title: "Packing",
 		type: "t_step",
-		parents: [plan],
+		parent: plan,
 		props: { p_state: "s_new" },
 		rels: { p_after: [a] },
 	});
 	const c = m.add({
 		title: "Keys",
 		type: "t_step",
-		parents: [plan],
+		parent: plan,
 		props: { p_state: "s_new", p_who: "Landlord" },
 	});
 	const d = m.add({
 		title: "Note",
 		type: "t_step",
-		parents: [plan],
+		parent: plan,
 		props: { p_state: "s_new" },
 		rels: { p_see: [a] },
 	});
@@ -135,7 +135,7 @@ test("progress on a deleted type filters nothing", () => {
 		upsertProp(doc, "p_done", { computed: { fn: "progress", of: "t_gone" } }),
 	);
 	const plan = m.add({ title: "Move", type: "t_plan", props: { p_state: "v_on" } });
-	const a = m.add({ title: "Boxes", type: "t_step", parents: [plan], props: { p_state: "s_new" } });
+	const a = m.add({ title: "Boxes", type: "t_step", parent: plan, props: { p_state: "s_new" } });
 	deleteType(m.writer, m.index(), "t_gone", { mode: "remove" }, "test");
 	const ix = m.index();
 	expect(ix.nextTask(plan, "2026-10-31")?.id).toBe(a); // was: nothing, every step filtered out by the deleted type
@@ -146,7 +146,7 @@ test("running lists active entries of any type, the topmost only", () => {
 	const m = ownTypes();
 	m.change("t_plan", (doc) => upsertProp(doc, "p_done", { computed: { fn: "progress" } }));
 	const plan = m.add({ title: "Move", type: "t_plan", props: { p_state: "v_on" } });
-	m.add({ title: "Boxes", type: "t_step", parents: [plan], props: { p_state: "s_on" } });
+	m.add({ title: "Boxes", type: "t_step", parent: plan, props: { p_state: "s_on" } });
 	const loose = m.add({ title: "Taxes", type: "t_step", props: { p_state: "s_on" } });
 	m.add({ title: "Later", type: "t_step", props: { p_state: "s_new" } });
 	expect(
@@ -177,9 +177,9 @@ test("a status word picks an option of its group, preferring a fitting name", ()
 test("progress counts every option of the done group as finished", () => {
 	const m = ownTypes();
 	const plan = m.add({ title: "Move", type: "t_plan", props: { p_state: "v_on" } });
-	m.add({ title: "Boxes", type: "t_step", parents: [plan], props: { p_state: "s_ok" } });
-	m.add({ title: "Piano", type: "t_step", parents: [plan], props: { p_state: "s_no" } });
-	m.add({ title: "Packing", type: "t_step", parents: [plan], props: { p_state: "s_rest" } });
+	m.add({ title: "Boxes", type: "t_step", parent: plan, props: { p_state: "s_ok" } });
+	m.add({ title: "Piano", type: "t_step", parent: plan, props: { p_state: "s_no" } });
+	m.add({ title: "Packing", type: "t_step", parent: plan, props: { p_state: "s_rest" } });
 	expect(m.index().progressOf(m.index().get(plan)!)).toEqual({ done: 2, total: 3 });
 });
 
@@ -216,7 +216,7 @@ test("a progress from two numbers of the entry: value of total, not the entries 
 	const s = () => m.index().types.get("t_book")!.schema;
 	expect(progressSpec(s())).toEqual({ value: "p_at", total: "p_pages" });
 	const book = m.add({ title: "Dune", type: "t_book", props: { p_pages: 400, p_at: 100 } });
-	m.add({ title: "Notes", type: "t_step", parents: [book], props: { p_state: "s_ok" } });
+	m.add({ title: "Notes", type: "t_step", parent: book, props: { p_state: "s_ok" } });
 	const progress = () => m.index().progressOf(m.index().get(book)!);
 	expect(progress()).toEqual({ done: 100, total: 400, numbers: true });
 	const pr = s().properties.find((p) => p.id === "p_pr")!;
