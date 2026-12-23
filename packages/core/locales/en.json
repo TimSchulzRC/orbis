@@ -1058,6 +1058,8 @@
 	"space.firstIntro": "Create your first workspace: on this device or on a server, also one that already exists there.",
 	"space.general": "Workspace",
 	"space.hide": "Hide",
+	"space.icon": "Icon",
+	"space.iconHint": "Shown before the name in the sidebar, for all members.",
 	"space.intro": "Lives on {server}. All members see and change everything in it.",
 	"space.inviteBy": "By {by} on {created} · valid until {expires}",
 	"space.inviteHint": "Each link is for one person: whoever joins with it gets the link's role – also with a new account. After that, after 14 days or once revoked, it stops working.",

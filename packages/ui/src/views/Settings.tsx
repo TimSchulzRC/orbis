@@ -100,6 +100,8 @@ import { setTheme, useTheme } from "../theme";
 import { RulesField, WORKSPACE_RULES } from "../ui/AgentRules";
 import { CopyButton } from "../ui/CopyButton";
 import { confirmAction, notify } from "../ui/feedback";
+import { IconGrid } from "../ui/IconGrid";
+import { DEFAULT_SPACE_ICON, spaceIcon } from "../ui/icons";
 import { ItemIcon, TypeGlyph } from "../ui/item-look";
 import {
 	Button,
@@ -168,6 +170,44 @@ function GroupError({ error }: { error: string }) {
 	) : null;
 }
 
+/** Kept in the workspace's own settings, so every device and member sees it. */
+function SpaceIconRow() {
+	const { t } = useT();
+	const repo = useRepo();
+	const settings = repo.get(SETTINGS_ID)?.settings;
+	// not in sync yet: a change now would count as the workspace being set up
+	if (!settings) return null;
+	const Icon = spaceIcon(settings.icon);
+	return (
+		<SettingRow
+			control={
+				<Popover
+					align="right"
+					trigger={(p) => (
+						<Button variant="outline" {...p} aria-label={t("space.icon")} className="gap-2">
+							<Icon size={16} /> {t("type.lookChange")}
+						</Button>
+					)}
+				>
+					{(close) => (
+						<div className="w-72 p-1">
+							<IconGrid
+								onPick={(icon) => {
+									repo.change(SETTINGS_ID, (doc) => setSettings(doc, { icon }));
+									close();
+								}}
+								value={settings.icon ?? DEFAULT_SPACE_ICON}
+							/>
+						</div>
+					)}
+				</Popover>
+			}
+			hint={t("space.iconHint")}
+			title={t("space.icon")}
+		/>
+	);
+}
+
 function SpaceGroup({ space }: { space: Space }) {
 	const { t } = useT();
 	const [name, setName] = useState(space.name);
@@ -218,6 +258,7 @@ function SpaceGroup({ space }: { space: Space }) {
 				}
 				title={t("space.name")}
 			/>
+			<SpaceIconRow />
 			{/* a workspace on this device alone has no one else to leave it to */}
 			{!isLocal(space) && (
 				<SettingRow

@@ -20,7 +20,7 @@ import {
 	titleKey,
 	upsertProp,
 } from "@orbis/core/model";
-import { COLORS, ICONS } from "@orbis/core/palette";
+import { COLORS } from "@orbis/core/palette";
 import { parseQuery, printQuery, runQuery } from "@orbis/core/query";
 import { keyBetween } from "@orbis/core/sortkey";
 import {
@@ -69,7 +69,7 @@ import { Textarea } from "../components/ui/textarea";
 import { navigate, useIndex, useRepo } from "../hooks";
 import { useT } from "../i18n";
 import { cn } from "../lib/utils";
-import { ICON } from "../ui/icons";
+import { IconGrid } from "../ui/IconGrid";
 import { ItemIcon, pal, TypeGlyph } from "../ui/item-look";
 import { isBadge } from "../ui/Properties";
 import { Button, Dialog, IconButton, Popover, Seg } from "../ui/primitives";
@@ -331,28 +331,14 @@ function LookPicker({ item }: { item: Item }) {
 		>
 			{(close) => (
 				<div className="w-72 p-1">
-					<div className="grid grid-cols-8 gap-1">
-						{ICONS.map((n) => {
-							const Icon = ICON[n] ?? ICON.circle!;
-							return (
-								<Button
-									aria-label={n}
-									className={cn(
-										"tap rounded-md p-1.5 hover:bg-hover",
-										schema.icon === n && "bg-hover",
-									)}
-									key={n}
-									onClick={() => {
-										set("icon", n);
-										close();
-									}}
-									variant="plain"
-								>
-									<Icon size={16} style={{ color: pal(schema.color) }} />
-								</Button>
-							);
-						})}
-					</div>
+					<IconGrid
+						color={pal(schema.color)}
+						onPick={(n) => {
+							set("icon", n);
+							close();
+						}}
+						value={schema.icon}
+					/>
 					<div className="mt-2 flex flex-wrap gap-1.5 border-t border-line pt-2">
 						{COLORS.map((c) => (
 							<Button
