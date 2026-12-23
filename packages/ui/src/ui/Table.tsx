@@ -770,6 +770,8 @@ export function groupInit(init: ItemInit, by: string | undefined, g: Group, ix: 
 		if (isAboveProp(prop)) out.parents = [g.ref];
 		else if (prop) out.rels = { ...out.rels, [prop.id]: [g.ref] };
 	}
+	// sorted by its group: the mark of a loose note that is done would keep it out of the inbox later
+	if (out.type || out.parents) delete out.inbox;
 	return out;
 }
 

@@ -8,6 +8,7 @@ import { cleanup, render } from "vitest-browser-react";
 import type { Space } from "../../packages/ui/src/accounts";
 import { ScopeContext } from "../../packages/ui/src/scope";
 import { SpaceTree } from "../../packages/ui/src/ui/Sidebar";
+import { groupInit } from "../../packages/ui/src/ui/Table";
 import { NotesPage } from "../../packages/ui/src/views/Lists";
 import { noFiles, workspace } from "./workspace";
 
@@ -45,4 +46,19 @@ test("Notes leads the types without a type editor; its page lists the loose note
 	expect(runQuery({ where: { inbox: true } }, { ix: repo.index() }).items).toEqual([]);
 	repo.setTitle(made.id, "Written here");
 	await expect.element(main.getByText("Written here")).toBeVisible();
+});
+
+test("a note made under a place group returns to the inbox when it loses that place", async () => {
+	const repo = await workspace(false);
+	const area = repo.create({ title: "Area", pinned: "a" });
+	await Promise.resolve(); // changes are readable after the tick
+	const group = { key: area, label: "Area", path: [area], items: [] };
+	const init = groupInit({ type: null, inbox: 0 }, "path", group, repo.index());
+	const id = repo.create({ ...init, title: "Placed" });
+	const inbox = () => runQuery({ where: { inbox: true } }, { ix: repo.index() }).items;
+	await Promise.resolve();
+	expect(inbox()).toEqual([]);
+	repo.removeParent(id, area);
+	await Promise.resolve();
+	expect(inbox().map((i) => i.id)).toEqual([id]);
 });
