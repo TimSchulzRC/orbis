@@ -133,8 +133,12 @@ test('a type\'s pencil in the sidebar opens "Typ bearbeiten" in one click, over 
 	const { repo, href } = await setup();
 	location.hash = href;
 	const plural = repo.index().typePlural(SYS.task);
-	const row = page.getByRole("link", { name: plural, exact: true }).first().element()
-		.parentElement!;
+	const heading = page.getByRole("button", { name: "Typen", exact: true });
+	if (heading.element().getAttribute("aria-expanded") === "false") await heading.click();
+	const row = page
+		.getByRole("navigation", { name: "Typen", exact: true })
+		.getByRole("link", { name: plural, exact: true })
+		.element().parentElement!;
 	await page
 		.elementLocator(row)
 		.getByRole("button", { name: "Typ bearbeiten", exact: true })

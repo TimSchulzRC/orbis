@@ -810,14 +810,13 @@ function TypeTile({ id, touch, here }: { id: string; touch?: boolean; here: bool
 				</a>
 			</Tip>
 			{!touch && (
-				<TypeMenu
+				// only opened by the right click: its button takes no room and is not seen
+				<span
 					aria-hidden
-					className="pointer-events-none absolute right-0 top-0 opacity-0"
-					id={id}
-					menu={menu}
-					size="xs"
-					tabIndex={-1}
-				/>
+					className="pointer-events-none absolute right-0 top-0 overflow-hidden opacity-0"
+				>
+					<TypeMenu id={id} menu={menu} size="xs" tabIndex={-1} />
+				</span>
 			)}
 		</div>
 	);
