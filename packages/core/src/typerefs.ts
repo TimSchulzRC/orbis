@@ -9,10 +9,8 @@ import {
 	type PropDef,
 	removeProp,
 	replaceBody,
-	SETTINGS_ID,
 	setCapability,
 	setProp,
-	setSettings,
 	setTab,
 	setTabs,
 	shortId,
@@ -144,7 +142,7 @@ function belongs(where: Cond | undefined, c: PropChange, ix: Index): boolean {
 
 /**
  * Carries a property rename or removal over to the type's own views (the default views are stored
- * first so they can change), to the views and query blocks of every page, and to the inbox rule.
+ * first so they can change), and to the views and query blocks of every page.
  * On removal it also leaves the template and the due capability (a removed status property is simply gone).
  */
 export function followPropChange(w: Writer, ix: Index, c: PropChange, lang: Lang) {
@@ -198,7 +196,6 @@ function fill(t: Omit<ViewTab, "id" | "pos">) {
 }
 
 function followInItem(w: Writer, ix: Index, item: Item, c: PropChange) {
-	let body: string | null = null;
 	const blocks = findBlocks(item.body);
 	if (blocks.length) {
 		let out = "";
@@ -213,17 +210,8 @@ function followInItem(w: Writer, ix: Index, item: Item, c: PropChange) {
 			pos = b.to;
 		}
 		out += item.body.slice(pos);
-		if (out !== item.body) body = out;
+		if (out !== item.body) w.change(item.id, (doc) => replaceBody(doc, out));
 	}
-	// an inbox rule left empty would mean the default rule, so one that only filtered on it stays
-	const rule = item.id === SETTINGS_ID ? item.settings?.inbox : undefined;
-	const inbox = rule && belongs(rule, c, ix) ? mapCond(rule, c) : undefined;
-	const inboxChanged = inbox !== undefined && !same(inbox, rule);
-	if (body === null && !inboxChanged) return;
-	w.change(item.id, (doc) => {
-		if (body !== null) replaceBody(doc, body);
-		if (inboxChanged) setSettings(doc, { inbox });
-	});
 }
 
 // The words for "type" in every language: `type:Task`, German `typ:Aufgabe`.

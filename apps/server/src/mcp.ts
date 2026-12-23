@@ -31,7 +31,7 @@ The model:
 - Everything is a note (title, Markdown body, tags, refs) or a file. A note has at most one type. Types are data: call \`schema\` first – it lists every type with its description, properties (with options) and capabilities. Follow the descriptions. Never assume a type exists because of its name.
 - "Part of" (place) builds the tree: an item can have several parents, one is its home. Links ([[Title]]) and refs are mentions; they connect without sorting. Relations are typed properties.
 - Pinned items form the top of the sidebar (place with pin:true); pinning counts as a place.
-- A note without a type, without a parent and not pinned lands in the inbox (precisely: whatever the inbox query matches, see \`schema\`). The inbox is where the user works: what they make there or sort while it lies there stays in it, with its type and place, until they mark it done there; a done status or pinning takes it out too. A note done there without a type and a place is an ordinary note, listed on the page Notes. Answers mark such entries "in inbox".
+- A note without a type, without a parent and not pinned lands in the inbox, and so does a file without a parent that no note uses. The inbox is where the user works: what they make there or sort while it lies there stays in it, with its type and place, until they mark it done there; a done status or pinning takes it out too. A note done there without a type and a place is an ordinary note, listed on the page Notes. Answers mark such entries "in inbox".
 - A type can have one property of kind "status": its options sit in the groups todo, active and done. Done counts as finished in progress, is never overdue and no longer blocks; active entries show on Today. Capabilities say what else a type can do: a due date (\`due_date\`), dated updates (\`updates\`), a template for new entries (\`template\`). Progress is a computed property ("progress" or "progress:Type" counts done entries below; "progress:Value/Total" is the share of two number properties of the entry itself, like pages read of pages): the first one is the bar on the page. A relation can follow the place ("above": a type): its value is the nearest entry of that type above (a task's project), and setting it places the entry below the new value, which becomes its home. A relation can have an other side, a property on the other type (a project's "Tasks"): both sides always agree, and setting either one writes the link. The app gives no type a special role: what a project or a task is comes from the types the user made.
 - Every type has a page: the list of its entries with views as tabs (\`update_type\` views). Mixed lists are pages with query blocks. Query syntax: ${QUERY_HELP} In bodies, \`\`\`query <text>\`\`\` blocks are live lists.
 
@@ -164,7 +164,7 @@ function buildMcpServer(
 		{
 			title: "Schema",
 			description:
-				"All types with description, properties (options, groups) and capabilities, the views of each type's page, the inbox query and today's date. Read this first.",
+				"All types with description, properties (options, groups) and capabilities, the views of each type's page and today's date. Read this first.",
 			inputSchema: {},
 			annotations: ro,
 		},

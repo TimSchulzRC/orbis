@@ -1,27 +1,12 @@
-// The inbox is where the user works. What lands there by itself is decided by the rule
-// (settings.inbox or the default), never by one rebuilt elsewhere. An entry made in the inbox, or
-// sorted while it lies there, is kept (meta.inbox): with whatever type or place it gets, until it is
-// checked off ("Done"), pinned or its status is done. Checked off without a type and a place, a note
-// stays out although the rule matches (meta.inbox 0) and is found under "Notes". "Later" is the
-// entry's own state and wins over both, so "Back tomorrow" works whatever the rule says.
+// The inbox is where the user works. By itself, what belongs nowhere yet lands there (isLoose in
+// query.ts). An entry made in the inbox, or sorted while it lies there, is kept (meta.inbox): with
+// whatever type or place it gets, until it is checked off ("Done"), pinned or its status is done.
+// Checked off without a type and a place, a note stays out although it is loose (meta.inbox 0) and
+// is found under "Notes". "Later" is the entry's own state and wins over both ("Back tomorrow").
 
-import type { Index } from "./graph";
-import { type Item, SETTINGS_ID } from "./model";
-import type { Cond } from "./query";
+import type { Item } from "./model";
 
-/** without:type without:parents -pinned | file without:parents without:usage */
-export const DEFAULT_INBOX_WHERE: Cond = {
-	or: [
-		{ and: [{ without: "type" }, { without: "parents" }, { not: { pinned: true } }] },
-		{ and: [{ file: true }, { without: "parents" }, { without: "usage" }] },
-	],
-};
-
-export function inboxWhere(ix: Index): Cond {
-	return ix.all.get(SETTINGS_ID)?.settings?.inbox ?? DEFAULT_INBOX_WHERE;
-}
-
-/** Out of the inbox until tomorrow ("Back tomorrow"), whatever the rule says. */
+/** Out of the inbox until tomorrow ("Back tomorrow"). */
 export function setAside(item: Item, now = Date.now()): boolean {
 	return (item.later ?? 0) > now;
 }

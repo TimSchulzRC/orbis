@@ -877,7 +877,7 @@ export class Repo {
 	}
 	/**
 	 * Adds or removes a value of a relation, wherever it is stored: a place, the other side of a
-	 * mirror (see planRelation). false if that fails. An entry placed that way stays in the inbox.
+	 * mirror (see planRelation). false if that fails.
 	 */
 	setRelation(id: string, prop: PropDef, target: string, on: boolean): boolean {
 		const ix = this.index();
@@ -885,7 +885,6 @@ export class Repo {
 		if ("error" in writes) return false;
 		for (const w of writes)
 			this.changeAndTouch(w.id, (doc) => {
-				if ("move" in w && w.move.home) keepInInbox(doc, this.records.get(w.id), ix);
 				applyRelWrite(doc, w);
 			});
 		return true;

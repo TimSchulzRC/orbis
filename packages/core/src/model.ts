@@ -5,8 +5,8 @@
 //
 // Top-level Yjs types of a document:
 //   meta     Y.Map   scalars: kind, title, type, home, pinned, created, updated, deleted, later,
-//                    inbox (kept in the inbox since; 0: checked off though the inbox rule matches;
-//                    without it the rule decides) …
+//                    inbox (kept in the inbox since; 0: checked off though it has no type and no place;
+//                    without it: in it while it belongs nowhere) …
 //   parents  Y.Map   parentId -> { sort, at }  (sort is per parent, at = when added)
 //   props    Y.Map   propId -> value
 //   extra    Y.Map   name -> { k, v }          (left over from a removed type or property; k "list": v is string[])
@@ -244,7 +244,6 @@ export interface SettingsRecord {
 	format?: number;
 	icon?: string; // the workspace's icon in the sidebar (ICONS); unset: the default one
 	captureTypes: string[]; // pinned types in the capture type picker
-	inbox?: Cond; // what lands in the inbox; unset: the default
 	filesPos?: string; // where "Files" stands among the types in the sidebar
 	filesPinned?: boolean; // "Files" is a tile at the top of the sidebar
 	filesTree?: TreeMode; // files hidden in the sidebar tree; unset: shown
@@ -324,8 +323,8 @@ export interface Item {
 	later?: number;
 	/**
 	 * Kept in the inbox since then, with whatever type and place it has, until checked off ("Done")
-	 * or its status is done. 0: checked off while the inbox rule still matches, a note without a type
-	 * and a place; it counts until the entry is sorted. Unset: the rule decides (see inbox.ts).
+	 * or its status is done. 0: checked off while it still belongs nowhere, a note without a type
+	 * and a place; it counts until the entry is sorted. Unset: in it while it belongs nowhere (see inbox.ts).
 	 */
 	inbox?: number;
 	created: number;
@@ -509,7 +508,6 @@ export function readItem(id: string, doc: Y.Doc): Item | null {
 			format: typeof s.format === "number" ? s.format : undefined,
 			icon: typeof s.icon === "string" ? s.icon : undefined,
 			captureTypes: s.captureTypes ?? [],
-			inbox: s.inbox ?? undefined,
 			filesPos: s.filesPos ?? undefined,
 			filesPinned: s.filesPinned === true || undefined,
 			filesTree: treeMode(s.filesTree),
@@ -556,7 +554,7 @@ export interface ItemInit {
 	extra?: Record<string, FreeValue>;
 	rels?: Record<string, string[]>;
 	pinned?: string;
-	inbox?: number; // kept in the inbox since; 0: never in it by the rule alone
+	inbox?: number; // kept in the inbox since; 0: not in it though it belongs nowhere
 	created?: number;
 	updated?: number;
 	createdBy?: string;

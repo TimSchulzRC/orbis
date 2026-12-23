@@ -2,14 +2,7 @@
 // off, pinned or done; sorting one that lies there by the rule alone keeps it too.
 import { describe, expect, test } from "bun:test";
 import { inboxSince } from "@orbis/core/inbox";
-import {
-	addParent,
-	removeParent,
-	SETTINGS_ID,
-	setMeta,
-	setProp,
-	setSettings,
-} from "@orbis/core/model";
+import { addParent, removeParent, setMeta, setProp } from "@orbis/core/model";
 import { checkOff, inbox, isInInbox, keepInInbox, laterItems } from "@orbis/core/placement";
 import { parseQuery, runQuery } from "@orbis/core/query";
 import { NOTES_WHERE, runSetup, SYS } from "@orbis/core/setup";
@@ -190,25 +183,5 @@ describe("on a device", () => {
 		repo.setSort(work, null, "a6");
 		await settled();
 		expect(inInbox(work)).toBe(true);
-	});
-
-	test("setting a task's project places it and keeps it there too", async () => {
-		const repo = await device();
-		// only tasks without a project land in this inbox by themselves
-		repo.change(SETTINGS_ID, (d) =>
-			setSettings(d, { inbox: { and: [{ type: SYS.task }, { without: "parents" }] } }),
-		);
-		const project = repo.create({ title: "Relaunch", type: SYS.project, parents: [] });
-		const task = repo.create({ title: "Call Lena", type: SYS.task, parents: [] });
-		await settled();
-		const prop = repo
-			.index()
-			.types.get(SYS.task)!
-			.schema.properties.find((p) => p.above)!;
-		expect(repo.setRelation(task, prop, project, true)).toBe(true);
-		await settled();
-		const ix = repo.index();
-		expect(ix.home(task)).toBe(project);
-		expect(isInInbox(ix.get(task)!, ix)).toBe(true);
 	});
 });

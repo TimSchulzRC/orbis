@@ -10,7 +10,7 @@
 import { dateOf, todayISO } from "./date";
 import type { Index } from "./graph";
 import { LANGS, type Lang, words } from "./i18n";
-import { inboxWhere, setAside } from "./inbox";
+import { setAside } from "./inbox";
 import { optionMatches, parseDate, parseNumber, statusGroupOf } from "./input";
 import {
 	type ComputedDef,
@@ -72,7 +72,7 @@ export type Cond =
 	| { linkedUnder: Ref } // linked:under:[[X]] – connected to X or a descendant of X
 	| { prop: string; op: Op; value?: FieldValue }
 	| { status: StatusKey }
-	| { inbox: true } // what the inbox rule matches, minus what is set aside
+	| { inbox: true } // what lies in the inbox, minus what is set aside
 	| { pinned: true }
 	| { blocked: true } // an open entry under "Blocked by" or "Waiting for" is set
 	| { dormant: true } // it or something above it is done
@@ -480,7 +480,6 @@ export interface EvalCtx {
 	ix: Index;
 	thisId?: string;
 	today?: string;
-	inInbox?: boolean; // evaluating the inbox rule (it may not contain itself)
 }
 
 export interface FieldHit {
@@ -713,16 +712,20 @@ function matchField(
 	}
 }
 
+/** Belongs nowhere yet: a note without a type, or a file no note uses, with no place and no pin. */
+function isLoose(item: Item, ix: Index): boolean {
+	if (item.pinned || ix.parentsOf(item.id).length) return false;
+	if (item.kind === "file") return ix.usedIn(item.id).length === 0;
+	return item.kind === "note" && item.type !== META_TYPE && ix.typeOf(item) === null;
+}
+
 /**
- * In the inbox, "Back tomorrow" aside: kept there or checked off (meta.inbox), else by the rule,
- * where pinning counts as a place. A done status takes it out either way.
+ * In the inbox, "Back tomorrow" aside: kept there or checked off (meta.inbox), else while it is
+ * loose. A done status takes it out either way.
  */
-export function liesInInbox(item: Item, ctx: EvalCtx): boolean {
-	if (isDone(item, ctx.ix.schemaOf(item))) return false;
-	if (item.inbox !== undefined) return item.inbox > 0;
-	return (
-		!item.pinned && matches(item, inboxWhere(ctx.ix), { ...ctx, thisId: undefined, inInbox: true })
-	);
+export function liesInInbox(item: Item, ix: Index): boolean {
+	if (isDone(item, ix.schemaOf(item))) return false;
+	return item.inbox !== undefined ? item.inbox > 0 : isLoose(item, ix);
 }
 
 export function matches(item: Item, c: Cond, ctx: EvalCtx): boolean {
@@ -765,7 +768,7 @@ export function matches(item: Item, c: Cond, ctx: EvalCtx): boolean {
 		if (c.status === "new") return s.group === "todo";
 		return s.group === c.status;
 	}
-	if ("inbox" in c) return !ctx.inInbox && !setAside(item) && liesInInbox(item, ctx);
+	if ("inbox" in c) return !setAside(item) && liesInInbox(item, ix);
 	if ("without" in c) {
 		switch (c.without) {
 			case "type":

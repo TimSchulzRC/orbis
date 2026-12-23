@@ -1,6 +1,6 @@
 // Done items are hidden in the sidebar but stay in "Below", the type's page and search. Pinning
-// counts as a place: the inbox rule never takes a pinned item, and pinning takes an entry kept in the
-// inbox out of it (see inbox.ts).
+// counts as a place: a pinned item never lands in the inbox by itself, and pinning takes an entry
+// kept there out of it (see inbox.ts).
 
 import type * as Y from "yjs";
 import type { Index } from "./graph";
@@ -40,17 +40,17 @@ export function inbox(ix: Index): Item[] {
 
 /** Inbox items set aside with "Back tomorrow" that are not back yet. */
 export function laterItems(ix: Index, now = Date.now()): Item[] {
-	return ix.live.filter((i) => inboxable(i) && (i.later ?? 0) > now && liesInInbox(i, { ix }));
+	return ix.live.filter((i) => inboxable(i) && (i.later ?? 0) > now && liesInInbox(i, ix));
 }
 
 /**
- * Sorting never takes an entry out of the inbox: one there by the rule alone (also one back
+ * Sorting never takes an entry out of the inbox: one there only because it is loose (also one back
  * tomorrow) is kept from now on, since it was made. Call in the change that gives it a type or a
  * place, with the item as it was before. Pinning is no sorting: it takes the entry out (setPinned).
  * One checked off while loose is sorted now: losing its place later, it is back in the inbox.
  */
 export function keepInInbox(doc: Y.Doc, item: Item | undefined, ix: Index) {
-	if (item && !item.inbox && inboxable(item) && liesInInbox(item, { ix }))
+	if (item && !item.inbox && inboxable(item) && liesInInbox(item, ix))
 		setMeta(doc, { inbox: item.created });
 	else if (item?.inbox === 0) setMeta(doc, { inbox: null });
 }
@@ -68,9 +68,9 @@ export function isSorted(item: Item, ix: Index): boolean {
 	return ix.typeOf(item) !== null || hasPlace(item, ix);
 }
 
-/** "Done": out of the inbox, also an entry its rule would take straight back (a note without a type and a place). */
+/** "Done": out of the inbox, also an entry that is still loose and would come straight back. */
 export function checkOff(doc: Y.Doc, item: Item, ix: Index) {
-	setMeta(doc, { inbox: liesInInbox({ ...item, inbox: undefined }, { ix }) ? 0 : null });
+	setMeta(doc, { inbox: liesInInbox({ ...item, inbox: undefined }, ix) ? 0 : null });
 }
 
 export function canPlaceIn(item: Item, target: Item, ix: Index): boolean {

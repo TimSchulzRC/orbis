@@ -1,15 +1,12 @@
 // The inbox panel's head (its tabs, see InboxTabs) and list (left of the entry on a desktop, the
 // panel itself on a phone): what waits, what was done with its undo (kept until cleared), and folded
-// below what comes back tomorrow ("Back tomorrow"). Also the rule of what lands in the inbox by itself.
+// below what comes back tomorrow ("Back tomorrow").
 
-import { sameValue } from "@orbis/core/equal";
 import { fmtBytes, type Lang, type T } from "@orbis/core/i18n";
-import { inboxSince, inboxWhere } from "@orbis/core/inbox";
-import { SETTINGS_ID, setMeta, setSettings } from "@orbis/core/model";
+import { inboxSince } from "@orbis/core/inbox";
+import { setMeta } from "@orbis/core/model";
 import { belowOf } from "@orbis/core/placement";
-import type { QueryDef } from "@orbis/core/query";
 import { plainText } from "@orbis/core/search";
-import { resetInbox } from "@orbis/core/setup";
 import type { Repo } from "@orbis/sync";
 import {
 	Check,
@@ -19,22 +16,19 @@ import {
 	Maximize2,
 	Plus,
 	RotateCcw,
-	SlidersHorizontal,
 	Undo2,
 	X,
 } from "lucide-react";
 import { useState } from "react";
-import { replica, spaceById, useAccounts } from "../accounts";
+import { replica, spaceById } from "../accounts";
 import { Tip } from "../components/ui/tooltip";
-import { itemPath, spaceHref, useRepo } from "../hooks";
+import { itemPath, spaceHref } from "../hooks";
 import { titleOf, useT } from "../i18n";
 import { cn } from "../lib/utils";
-import { notify } from "./feedback";
 import { type InboxEntry, newNote, setInboxSpaces, useInboxSpaces } from "./inbox";
 import { ItemIcon, RelTime } from "./item-look";
-import { Button, Dialog, DraftBar, IconButton, MenuItem, MoreMenu } from "./primitives";
-import { QueryEditor } from "./QueryEditor";
-import { SpaceFilter, SpaceScope } from "./Spaces";
+import { Button, IconButton } from "./primitives";
+import { SpaceFilter } from "./Spaces";
 
 /** A waiting entry ("Back tomorrow") comes back into the inbox now. */
 export const backNow = (repo: Repo, id: string) =>
@@ -50,35 +44,17 @@ export interface SortedRow {
 }
 
 /**
- * The panel's head: its tabs (`bar`), the rule of each workspace, a new note, and `onClose` where the
- * panel has no other way to close. Below it, several workspaces: which of them.
+ * The panel's head: its tabs (`bar`), a new note, and `onClose` where the panel has no other way to
+ * close. Below it, several workspaces: which of them.
  */
 export function InboxHead({ bar, onClose }: { bar: React.ReactNode; onClose?: () => void }) {
 	const { t } = useT();
-	const { shown } = useAccounts();
 	const { only } = useInboxSpaces();
-	const [rule, setRule] = useState<string | null>(null);
 	return (
 		<>
 			<div className="flex shrink-0 items-center gap-1 border-b border-line py-2.5 pl-5 pr-2.5">
 				{bar}
 				<span className="flex-1" />
-				<MoreMenu>
-					{(close) =>
-						shown.map((s) => (
-							<MenuItem
-								icon={<SlidersHorizontal size={14} />}
-								key={s.id}
-								onClick={() => {
-									close();
-									setRule(s.id);
-								}}
-							>
-								{shown.length > 1 ? t("inbox.whatLandsIn", { name: s.name }) : t("inbox.whatLands")}
-							</MenuItem>
-						))
-					}
-				</MoreMenu>
 				<IconButton
 					className="shrink-0"
 					icon={Plus}
@@ -102,14 +78,6 @@ export function InboxHead({ bar, onClose }: { bar: React.ReactNode; onClose?: ()
 			<div className="shrink-0 px-5 pt-3 empty:hidden [&>fieldset]:mb-1">
 				<SpaceFilter onChange={setInboxSpaces} value={only} />
 			</div>
-			{rule && shown.some((s) => s.id === rule) && (
-				<SpaceScope id={rule}>
-					<InboxRule
-						name={shown.length > 1 ? spaceById(rule)?.name : undefined}
-						onClose={() => setRule(null)}
-					/>
-				</SpaceScope>
-			)}
 		</>
 	);
 }
@@ -352,50 +320,5 @@ function OpenFull({ entry, className }: { entry: InboxEntry; className?: string 
 				<Maximize2 size={15} />
 			</a>
 		</Tip>
-	);
-}
-
-/** What lands in a workspace's inbox: its rule (a draft until "Save") and the way back to the default. */
-function InboxRule({ name, onClose }: { name?: string; onClose: () => void }) {
-	const { t } = useT();
-	const repo = useRepo();
-	const where = inboxWhere(repo.index());
-	const [draft, setDraft] = useState<QueryDef["where"] | null>(null);
-	const restore = () => {
-		setDraft(null);
-		resetInbox(repo.writer);
-		notify(t("inbox.restored"));
-	};
-	return (
-		<Dialog
-			onClose={onClose}
-			title={name ? t("inbox.whatLandsIn", { name }) : t("inbox.whatLands")}
-			wide
-		>
-			<div className="space-y-3">
-				<div className="flex items-start gap-2">
-					<p className="min-w-0 flex-1 text-xs text-muted-foreground">{t("inbox.ruleHint")}</p>
-					<Button onClick={restore} variant="ghost">
-						<RotateCcw size={14} /> {t("inbox.restoreDefault")}
-					</Button>
-				</div>
-				<QueryEditor
-					autoFocus
-					def={{ where: draft ?? where }}
-					onChange={(d) => setDraft(d.where ?? null)}
-				/>
-				{draft && !sameValue(draft, where) && (
-					<DraftBar
-						className="sticky top-0 z-10 mb-3 rounded-xl bg-surface px-3 py-2"
-						onDiscard={() => setDraft(null)}
-						onSave={() => {
-							repo.change(SETTINGS_ID, (d) => setSettings(d, { inbox: draft }));
-							setDraft(null);
-							notify(t("view.saved"));
-						}}
-					/>
-				)}
-			</div>
-		</Dialog>
 	);
 }

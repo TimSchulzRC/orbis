@@ -12,7 +12,6 @@ import { listExamples, removeExamples, restoreExamples } from "@orbis/core/examp
 import { ENDONYMS, fmtBytes, fmtDate, fmtDateTime, LANGS, type T } from "@orbis/core/i18n";
 import { SETTINGS_ID, setSettings } from "@orbis/core/model";
 import { appName, releasePage } from "@orbis/core/release";
-import { resetInbox } from "@orbis/core/setup";
 import {
 	ArrowLeft,
 	BookA,
@@ -33,7 +32,6 @@ import {
 	Palette,
 	Plus,
 	RefreshCw,
-	RotateCcw,
 	SlidersHorizontal,
 	Trash2,
 	UserMinus,
@@ -1682,9 +1680,6 @@ function SpaceSettings({ space, section }: { space: Space; section: SpaceSection
 					<div className="flex flex-wrap gap-2">
 						<Button onClick={() => repo.resetLocal()} variant="outline">
 							{t("settings.redownload")}
-						</Button>
-						<Button onClick={() => resetInbox(repo.writer)} variant="outline">
-							<RotateCcw size={14} /> {t("inbox.reset")}
 						</Button>
 					</div>
 				</SettingRow>

@@ -72,7 +72,7 @@ export function typeUsage(ix: Index, typeId: string): TypeUsage {
 	return { items, inboxAfterRemove, queries, relations, progress };
 }
 
-/** Evaluated against the stored inbox rule. `also` are further changed records, e.g. a parent about to be deleted. */
+/** How many of `ids` would lie in the inbox after `change`. `also` are further changed records, e.g. a parent about to be deleted. */
 export function wouldBeInInbox(
 	ix: Index,
 	ids: string[],
