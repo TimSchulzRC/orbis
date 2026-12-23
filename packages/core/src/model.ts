@@ -8,7 +8,8 @@
 //                    inbox (kept in the inbox since; 0: checked off though it has no type and no place;
 //                    without it: in it while it belongs nowhere) …
 //   parents  Y.Map   parentId -> { sort, at }  (the one place, at = when placed; moved on two devices at
-//                    once it holds both, and the newest counts)
+//                    once it holds both, and the newest counts; entries that had several places before
+//                    keep the one in meta.home until they are moved)
 //   props    Y.Map   propId -> value
 //   extra    Y.Map   name -> { k, v }          (left over from a removed type or property; k "list": v is string[])
 //   rels     Y.Map   propId -> Y.Map<targetId, true>
@@ -443,8 +444,12 @@ export function readSchema(doc: Y.Doc): TypeSchema {
 export const RECORD_VERSION = 6;
 
 function placeOf(doc: Y.Doc): Place | undefined {
+	const places = doc.getMap<StoredPlace>("parents");
+	const home = String(metaMap(doc).get("home"));
+	const kept = places.get(home);
+	if (kept) return { parent: home, ...kept };
 	let place: Place | undefined;
-	for (const [parent, { sort, at }] of doc.getMap<StoredPlace>("parents"))
+	for (const [parent, { sort, at }] of places)
 		if (!place || at > place.at || (at === place.at && parent < place.parent))
 			place = { parent, sort, at };
 	return place;
@@ -657,6 +662,8 @@ export function touchOnTextEdit(
 /** Puts the entry below `parentId` and nowhere else, or with null nowhere. Where it lies already, only `sort` changes. */
 export function setPlace(doc: Y.Doc, parentId: string | null, sort?: string, at = Date.now()) {
 	const places = doc.getMap<StoredPlace>("parents");
+	const meta = metaMap(doc);
+	if (meta.has("home")) meta.delete("home");
 	for (const p of [...places.keys()]) if (p !== parentId) places.delete(p);
 	if (!parentId) return;
 	const now = places.get(parentId);

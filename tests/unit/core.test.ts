@@ -83,6 +83,21 @@ describe("part of", () => {
 		expect(laptop.get(x)!.place).toBeUndefined();
 	});
 
+	test("an entry that had several places keeps its home, until it is moved", () => {
+		const m = new MemRepo();
+		const home = m.add({ title: "Home" });
+		const other = m.add({ title: "Other" });
+		const x = m.add({ title: "X", parent: home });
+		m.change(x, (d) => {
+			d.getMap("parents").set(other, { sort: "a", at: Date.now() + 1000 });
+			d.getMap("meta").set("home", home);
+		});
+		expect(m.index().parentOf(x)).toBe(home);
+		expect(m.index().childrenOf(other)).toEqual([]);
+		m.change(x, (d) => setPlace(d, other));
+		expect(m.index().parentOf(x)).toBe(other);
+	});
+
 	test("descendants at any depth; relative paths", () => {
 		const m = new MemRepo();
 		const work = m.add({ title: "Work" });
