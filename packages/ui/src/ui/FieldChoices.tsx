@@ -223,12 +223,12 @@ export function PageChoices<V extends FieldValue>({
 			chosen={chosen}
 			counts={counts}
 			// what is not one of these pages ("this page") stays as it is
-			onChange={(ids) =>
-				onChange([
-					...values.filter((v) => !idsOf(v).length || idsOf(v).some((id) => ids.includes(id))),
-					...ids.filter((id) => !chosen.includes(id)).map((id) => ({ ref: { id } })),
-				])
-			}
+			onChange={(ids) => {
+				const kept = values.filter((v) => idsOf(v).every((id) => ids.includes(id)));
+				const have = kept.flatMap(idsOf);
+				const added = ids.filter((id) => !have.includes(id));
+				onChange([...kept, ...added.map((id) => ({ ref: { id } }))]);
+			}}
 			onClear={() => onChange([])}
 			others={(search) =>
 				repo
