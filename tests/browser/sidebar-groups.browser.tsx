@@ -45,13 +45,13 @@ async function setup() {
 	const typeRow = (name: string) =>
 		page.elementLocator(
 			page
-				.getByRole("navigation", { name: "Typen" })
+				.getByRole("navigation", { name: "Typen", exact: true })
 				.getByRole("link", { name, exact: true })
 				.element().parentElement!,
 		);
 	// "Types" stays as it was left in the test before
 	const openTypes = async () => {
-		if (!page.getByRole("navigation", { name: "Typen" }).query())
+		if (!page.getByRole("navigation", { name: "Typen", exact: true }).query())
 			await page.getByRole("button", { name: "Typen", exact: true }).click();
 	};
 	/** Clicks an entry of a menu opened by `opener`, and waits for the menu to go. */

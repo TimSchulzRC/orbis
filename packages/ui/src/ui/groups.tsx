@@ -1,5 +1,6 @@
 import type { T } from "@orbis/core/i18n";
 import { type Item, type StatusGroup, titleKey, type ViewTab } from "@orbis/core/model";
+import { sidebarRoots } from "@orbis/core/placement";
 import {
 	type EvalCtx,
 	FIELDS,
@@ -11,7 +12,6 @@ import {
 	type QueryDef,
 	viewTypeIds,
 } from "@orbis/core/query";
-import { cmpKey } from "@orbis/core/sortkey";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { itemHref, useIndex } from "../hooks";
@@ -51,7 +51,7 @@ export function AreaChip({ id }: { id: string }) {
 	const ix = useIndex();
 	const item = ix.get(id);
 	if (!item) return null;
-	const pinned = ix.live.filter((i) => i.pinned).sort((a, b) => cmpKey(a.pinned!, b.pinned!));
+	const pinned = sidebarRoots(ix);
 	const position = Math.max(
 		0,
 		pinned.findIndex((p) => p.id === id),

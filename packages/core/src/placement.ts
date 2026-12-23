@@ -181,9 +181,10 @@ export function applyRelWrite(doc: Y.Doc, w: RelWrite) {
 	else setRel(doc, w.prop, w.target, w.on);
 }
 
+/** The top of the tree: the pinned entries. A pinned type is a tile above it (isTypePinned). */
 export function sidebarRoots(ix: Index): Item[] {
 	return ix.live
-		.filter((i) => i.pinned)
+		.filter((i) => i.pinned && i.type !== META_TYPE)
 		.sort((a, b) => cmpKey(a.pinned!, b.pinned!) || a.title.localeCompare(b.title));
 }
 
@@ -204,6 +205,11 @@ export function sidebarChildren(id: string, ix: Index, keep: string[] = []): Ite
 export const FILES = "files";
 /** The group of the notes without a type in the tree. */
 export const NOTES = "notes";
+
+/** Is a type (or FILES) pinned? Then it is also a tile at the top of the sidebar. */
+export function isTypePinned(id: string, ix: Index): boolean {
+	return !!(id === FILES ? ix.all.get(SETTINGS_ID)?.settings?.filesPinned : ix.get(id)?.pinned);
+}
 
 /**
  * The rows of "Types" in the sidebar: the type ids and FILES, in the order dragged there (stored

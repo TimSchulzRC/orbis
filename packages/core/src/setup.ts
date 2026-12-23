@@ -1,5 +1,5 @@
 // Default types and settings. After setup the default types are ordinary data; their fixed ids
-// (sys:*) only serve "restore default types".
+// (sys:*) only make it safe to run the setup twice.
 import type * as Y from "yjs";
 import { type Lang, translate, words } from "./i18n";
 import {
@@ -296,11 +296,14 @@ export function resetInbox(w: Writer) {
 export function runSetup(w: Writer, lang: Lang, origin?: string) {
 	const fresh = !w.get(SYS.project);
 	restoreDefaultTypes(w, lang, origin);
-	// order under "Types" and in the phone's bar
+	// order under "Types" and in the phone's bar; projects and tasks are also tiles at the top
 	if (fresh) {
 		const order = [SYS.project, SYS.task, SYS.card];
 		const pos = keysFor(order.length);
 		for (const [i, id] of order.entries()) w.change(id, (d) => setSchemaField(d, "pos", pos[i]!));
+		const pins = keysFor(2);
+		w.change(SYS.project, (d) => setMeta(d, { pinned: pins[0]! }));
+		w.change(SYS.task, (d) => setMeta(d, { pinned: pins[1]! }));
 	}
 	if (!w.get(SETTINGS_ID))
 		w.change(SETTINGS_ID, (doc) => {

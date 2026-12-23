@@ -4,6 +4,7 @@
 // While a row is dragged the tree already shows it where it would land.
 
 import { sidebarChildren, sidebarRoots, typeRows } from "@orbis/core/placement";
+import { SYS } from "@orbis/core/setup";
 import { afterEach, expect, test } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
@@ -20,6 +21,8 @@ afterEach(async () => {
 
 async function setup() {
 	const repo = await workspace(false);
+	// no tiles above the notes: from the page the pointer comes to them straight from the side
+	for (const type of [SYS.project, SYS.task]) repo.pin(type, false);
 	const a = repo.create({ title: "Alpha", pinned: "a" });
 	const b = repo.create({ title: "Beta", pinned: "b" });
 	const c = repo.create({ title: "Gamma", pinned: "c" });
@@ -206,8 +209,10 @@ test("the rows keep still under a resting pointer, whatever place it is over", a
 
 test("a type dragged in Types changes places at once", async () => {
 	const { repo } = await setup();
+	await page.getByRole("button", { name: "Typen", exact: true }).click();
 	const nav = () => [...document.querySelectorAll<HTMLElement>("[data-type-row]")];
 	const shown = () => nav().map((el) => el.dataset.typeRow!);
+	await expect.poll(() => shown().length).toBe(4);
 	const [first, second, third] = shown();
 	const to = await pick(nav()[0]!);
 	await to(nav()[2]!, 0.6);

@@ -195,13 +195,6 @@ describe("inbox and sidebar", () => {
 		).toEqual([clients, open, card].sort());
 		expect(sidebarChildren(work, ix, [work, done]).map((i) => i.id)).toContain(done);
 		expect(sidebarChildren(clients, ix).map((i) => i.id)).toEqual([taxes]);
-		// a type's page can be pinned too: it joins the top level, in its own order (German setup, so "Projekt")
-		m.change(SYS.project, (d) => setMeta(d, { pinned: "Y" }));
-		expect(
-			sidebarRoots(m.index())
-				.map((i) => i.title)
-				.at(-1),
-		).toBe("Projekt");
 	});
 
 	test("below a place the sidebar groups the entries notes first, then the types in the order of Types", () => {

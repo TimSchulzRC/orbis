@@ -1,7 +1,6 @@
 // A row of the sidebar tree opens its page wherever it is clicked (icon, empty space), except on
 // its buttons: fold (the icon of a row with entries below), "+" and "…".
 
-import { setMeta } from "@orbis/core/model";
 import { sidebarChildren } from "@orbis/core/placement";
 import { SYS } from "@orbis/core/setup";
 import { afterEach, expect, test } from "vitest";
@@ -117,35 +116,27 @@ test("the workspace's … menu leads to the graph and no longer to a types page"
 	await setup();
 	await openSpaceMenu();
 	await expect.element(page.getByRole("button", { name: "Graph", exact: true })).toBeVisible();
-	// "Typen" is only the label that folds the types
+	// only the label that folds the types
 	expect(page.getByRole("button", { name: "Typen", exact: true }).elements()).toHaveLength(1);
 	await page.getByRole("button", { name: "Graph", exact: true }).click();
 	expect(location.hash).toBe("#/w/w1/graph");
 });
 
-test("the … next to Typen opens a new type for this workspace", async () => {
+test("the + next to Typen opens a new type for this workspace", async () => {
 	await setup();
-	await page.getByRole("button", { name: "Aktionen für Typen" }).click({ force: true });
-	await page.getByRole("button", { name: "Neuer Typ", exact: true }).click();
+	await page.getByRole("button", { name: "Neuer Typ", exact: true }).click({ force: true });
 	expect(newTypeOpen()).toBe("w1");
 	closeNewType();
 });
 
-test("the … next to Typen brings back a deleted default type", async () => {
-	const { repo } = await setup();
-	repo.change(SYS.task, (d) => setMeta(d, { deleted: true }));
-	await expect.poll(() => repo.get(SYS.task)?.deleted).toBe(true);
-	await page.getByRole("button", { name: "Aktionen für Typen" }).click({ force: true });
-	await page.getByRole("button", { name: "Standardtypen wiederherstellen", exact: true }).click();
-	await expect.poll(() => repo.get(SYS.task)?.deleted).toBe(false);
-});
-
-test('a type\'s gear in the sidebar opens "Typ bearbeiten" in one click, over the page that is open', async () => {
+test('a type\'s pencil in the sidebar opens "Typ bearbeiten" in one click, over the page that is open', async () => {
 	const { repo, href } = await setup();
 	location.hash = href;
 	const plural = repo.index().typePlural(SYS.task);
+	const heading = page.getByRole("button", { name: "Typen", exact: true });
+	if (heading.element().getAttribute("aria-expanded") === "false") await heading.click();
 	const row = page
-		.getByRole("navigation", { name: "Typen" })
+		.getByRole("navigation", { name: "Typen", exact: true })
 		.getByRole("link", { name: plural, exact: true })
 		.element().parentElement!;
 	await page
@@ -173,4 +164,42 @@ test("the workspace's + and … go again after a click on its name, once the mou
 	// by keys they come: from the name on to "+"
 	await userEvent.keyboard("{Tab}");
 	await expect.poll(room).toBeGreaterThan(0);
+});
+
+test("a pinned type is a tile above the notes and stays in Types; a right click pins and unpins it", async () => {
+	const { repo } = await setup();
+	const tiles = () =>
+		page
+			.getByRole("navigation", { name: "Angeheftete Typen" })
+			.getByRole("link")
+			.elements()
+			.map((a) => a.getAttribute("aria-label"));
+	const plural = (id: string) => repo.index().typePlural(id);
+	const pinned = [plural(SYS.project), plural(SYS.task)];
+	expect(tiles()).toEqual(pinned);
+	const heading = page.getByRole("button", { name: "Typen", exact: true });
+	if (heading.element().getAttribute("aria-expanded") === "false") await heading.click();
+	const list = page.getByRole("navigation", { name: "Typen", exact: true });
+	const choose = async (link: ReturnType<typeof page.getByRole>, entry: string) => {
+		await link.click({ button: "right" });
+		await page.getByRole("button", { name: entry, exact: true }).click();
+		await expect
+			.element(page.getByRole("button", { name: /^(Anheften|Lösen)$/ }))
+			.not.toBeInTheDocument();
+	};
+	await choose(list.getByRole("link", { name: "Dateien" }), "Anheften");
+	await expect.poll(tiles).toEqual([...pinned, "Dateien"]);
+	await expect.element(list.getByRole("link", { name: "Dateien" })).toBeVisible();
+	await choose(page.getByRole("link", { name: "Dateien" }).first(), "Lösen");
+	await expect.poll(tiles).toEqual(pinned);
+	// all at once, from the menu of "Types"
+	const all = list.getByRole("link").elements().length;
+	const menu = page.getByRole("button", { name: "Aktionen für Typen" });
+	await menu.click({ force: true });
+	await page.getByRole("button", { name: "Alle anheften", exact: true }).click();
+	await expect.poll(() => tiles().length).toBe(all);
+	await expect.element(page.getByRole("button", { name: /^Alle / })).not.toBeInTheDocument();
+	await menu.click({ force: true });
+	await page.getByRole("button", { name: "Alle lösen", exact: true }).click();
+	await expect.poll(() => tiles().length).toBe(0);
 });
