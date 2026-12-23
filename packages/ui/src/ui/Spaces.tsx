@@ -161,9 +161,9 @@ export function SpaceSelector({ className, onNew }: { className?: string; onNew:
 }
 
 /**
- * Without `onChange` the chips edit the sidebar selector's choice; with it a page's own choice
- * (`value`, null for all) among the workspaces the selector shows. From "All", a chip shows that
- * workspace only; then chips toggle one by one, and none left is "All" again.
+ * A page's own choice (`value`, null for all) among the workspaces the sidebar's selector shows,
+ * which it leaves as they are; with one shown there is nothing to choose. From "All", a chip shows
+ * that workspace only; then chips toggle one by one, and none left is "All" again.
  */
 export function SpaceFilter({
 	className,
@@ -171,23 +171,18 @@ export function SpaceFilter({
 	onChange,
 }: {
 	className?: string;
-	value?: string[] | null;
-	onChange?: (ids: string[] | null) => void;
+	value: string[] | null;
+	onChange: (ids: string[] | null) => void;
 }) {
 	const { t } = useT();
-	const { spaces: all, shown, allSeen } = useAccounts();
-	const spaces = onChange ? shown : all;
-	if (spaces.length < 2) return null;
-	const chosen = onChange ? (value ?? null) : allSeen ? null : shown.map((s) => s.id);
-	const choose =
-		onChange ??
-		((ids: string[] | null) => (ids ? setShown(ids, true) : setShown(spaces.map((s) => s.id))));
+	const { shown } = useAccounts();
+	if (shown.length < 2) return null;
 	const pick = (id: string) => {
-		if (!chosen) return choose([id]);
-		const next = chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id];
-		choose(next.length ? next : null);
+		if (!value) return onChange([id]);
+		const next = value.includes(id) ? value.filter((x) => x !== id) : [...value, id];
+		onChange(next.length ? next : null);
 	};
-	const on = (id: string) => !!chosen?.includes(id);
+	const on = (id: string) => !!value?.includes(id);
 	const chip = (pressed: boolean) =>
 		cn(
 			"shrink-0 whitespace-nowrap rounded-full border px-3 py-1",
@@ -204,14 +199,14 @@ export function SpaceFilter({
 			)}
 		>
 			<Button
-				aria-pressed={!chosen}
-				className={chip(!chosen)}
-				onClick={() => choose(null)}
+				aria-pressed={!value}
+				className={chip(!value)}
+				onClick={() => onChange(null)}
 				variant="plain"
 			>
 				{t("inbox.all")}
 			</Button>
-			{spaces.map((s) => (
+			{shown.map((s) => (
 				<Button
 					aria-pressed={on(s.id)}
 					className={chip(on(s.id))}

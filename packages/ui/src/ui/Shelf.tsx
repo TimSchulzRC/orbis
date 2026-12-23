@@ -30,7 +30,7 @@ import { itemPath, spaceHref, useRepo } from "../hooks";
 import { titleOf, useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { notify } from "./feedback";
-import { type InboxEntry, newNote } from "./inbox";
+import { type InboxEntry, newNote, setInboxSpaces, useInboxSpaces } from "./inbox";
 import { ItemIcon, RelTime } from "./item-look";
 import { Button, Dialog, DraftBar, IconButton, MenuItem, MoreMenu } from "./primitives";
 import { QueryEditor } from "./QueryEditor";
@@ -56,6 +56,7 @@ export interface SortedRow {
 export function InboxHead({ bar, onClose }: { bar: React.ReactNode; onClose?: () => void }) {
 	const { t } = useT();
 	const { shown } = useAccounts();
+	const { only } = useInboxSpaces();
 	const [rule, setRule] = useState<string | null>(null);
 	return (
 		<>
@@ -97,9 +98,9 @@ export function InboxHead({ bar, onClose }: { bar: React.ReactNode; onClose?: ()
 					/>
 				)}
 			</div>
-			{/* several workspaces: which of them, as in the sidebar's selector */}
+			{/* several workspaces: which of them the panel lists; the sidebar's selector stays */}
 			<div className="shrink-0 px-5 pt-3 empty:hidden [&>fieldset]:mb-1">
-				<SpaceFilter />
+				<SpaceFilter onChange={setInboxSpaces} value={only} />
 			</div>
 			{rule && shown.some((s) => s.id === rule) && (
 				<SpaceScope id={rule}>

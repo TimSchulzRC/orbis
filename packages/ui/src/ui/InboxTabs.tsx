@@ -65,6 +65,8 @@ import {
 	setQuickFilter,
 	type TabPart,
 	type TabResult,
+	useInboxSpaces,
+	useInboxTabs,
 	useQuickFilters,
 } from "./inbox";
 import { DueLabel, ItemIcon, StatusGlyph, statusColor, TypeGlyph } from "./item-look";
@@ -160,7 +162,6 @@ export function InboxTabsBar({
 					onPick(key);
 					if (custom) setFiltering(key);
 				}}
-				tabs={tabs}
 			/>
 			{filterTab && <TabFilter onClose={() => setFiltering(null)} tab={filterTab} />}
 		</>
@@ -402,21 +403,16 @@ function freeName(name: string, tabs: InboxTab[]) {
 	return out;
 }
 
-/** A new tab: one per type of the workspaces shown, or one with a filter of its own. */
-function AddTab({
-	tabs,
-	onAdded,
-}: {
-	tabs: InboxTab[];
-	onAdded: (key: string, custom: boolean) => void;
-}) {
+/** A new tab in every workspace shown: one per type of those listed, or one with a filter of its own. */
+function AddTab({ onAdded }: { onAdded: (key: string, custom: boolean) => void }) {
 	const { t } = useT();
-	const { shown } = useAccounts();
-	const spaces = shown.map((s) => s.id);
-	// the types of the workspaces shown, by name, each with its list name ("Tasks")
+	const spaces = useAccounts().shown.map((s) => s.id);
+	const listed = useInboxSpaces().spaces;
+	const tabs = useInboxTabs();
+	// the types of the workspaces listed, by name, each with its list name ("Tasks")
 	const types = new Map<string, { type: TypeItem; name: string }>();
-	for (const s of spaces) {
-		const ix = replica(s).repo.index();
+	for (const s of listed) {
+		const ix = replica(s.id).repo.index();
 		for (const type of ix.typesByName())
 			if (!types.has(titleKey(type.schema.name)))
 				types.set(titleKey(type.schema.name), { type, name: ix.typePlural(type.id) });
@@ -449,8 +445,9 @@ function AddTab({
 								onClick={() => {
 									close();
 									const existing = tabs.find((x) => x.key === titleKey(name));
-									if (existing) return onAdded(existing.key, false);
-									const key = addTab(spaces, name, (ix) => {
+									if (existing?.listed.length) return onAdded(existing.key, false);
+									const without = spaces.filter((s) => !existing?.parts.some((p) => p.space === s));
+									const key = addTab(without, name, (ix) => {
 										const id = ix.typeByName(type.schema.name);
 										return id ? { type: id } : null;
 									});

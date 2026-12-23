@@ -643,8 +643,8 @@ async function firstWorkspace(browser: import("playwright").Browser, server: Ser
 
 /**
  * A second workspace next to the first: created from the sidebar, without the examples; the
- * inbox is one list of both and shows one when chosen (remembered over a reload, the sidebar
- * follows); a type page can be pinned; a pinned area moves into the other workspace; the new
+ * inbox is one list of both and shows one when chosen (remembered over a reload, the sidebar keeps
+ * both), and has no choice once the sidebar shows one only; a type page can be pinned; a pinned area moves into the other workspace; the new
  * workspace comes first, and the blocks change places from their menu and by dragging (also into
  * the empty space below them).
  */
@@ -698,9 +698,45 @@ async function twoWorkspaces(browser: import("playwright").Browser, server: Serv
 			(await panel.locator("[aria-pressed=true]").textContent())?.replace(/\s*\d+$/, "") !== "Firma"
 		)
 			failures.push(`${label}: the inbox filter is not remembered`);
-		if (await p.locator("aside section[aria-label='Persönlich']").count())
-			failures.push(`${label}: the sidebar still shows the workspace left out`);
-		await panel.getByRole("button", { name: /^Alle/ }).click();
+		if (!(await p.locator("aside section[aria-label='Persönlich']").count()))
+			failures.push(`${label}: the inbox filter changed the workspaces in the sidebar`);
+		// the examples in the inbox are the other workspace's
+		if (await panel.locator("li[data-row]").count())
+			failures.push(`${label}: the inbox lists entries of the workspace left out`);
+		// a new note goes to the workspace listed; moved to the one left out, all are listed again
+		await panel.getByRole("button", { name: "Neue Notiz" }).click();
+		await panel.getByRole("button", { name: "Workspace: Firma" }).click();
+		await p.locator("[data-popover]").getByRole("button", { name: "Persönlich" }).click();
+		await panel.getByRole("button", { name: "Workspace: Persönlich" }).waitFor({ timeout: 3000 });
+		if ((await panel.locator("[aria-pressed=true]").textContent()) !== "Alle")
+			failures.push(`${label}: a note in the workspace left out keeps the inbox filter`);
+		// a tab removed while the filter leaves a workspace out is gone there too
+		await chips.filter({ hasText: "Firma" }).click();
+		const todos = panel.getByRole("tab", { name: /^To-dos/ });
+		await todos.click({ button: "right" });
+		await p.locator("[data-popover]").getByRole("button", { name: "Ansicht löschen" }).click();
+		await todos.waitFor({ state: "detached", timeout: 3000 });
+		await chips.filter({ hasText: "Alle" }).click();
+		if (await todos.count())
+			failures.push(`${label}: a tab removed under a filter is still in the workspace left out`);
+	});
+	await check(page, label, "/#/", errors, async (p) => {
+		const toggle = async (name: string) => {
+			await p.getByRole("button", { name: "Workspaces auswählen" }).click();
+			const menu = p.locator("[data-popover]");
+			await menu.getByRole("checkbox", { name }).click();
+			await p.keyboard.press("Escape");
+			await menu.waitFor({ state: "detached", timeout: 3000 });
+		};
+		await toggle("Firma"); // off
+		await p.evaluate(() => (location.hash = "#/inbox"));
+		const panel = p.locator("[data-shelf-panel]");
+		await panel.locator("li[data-row]").first().waitFor({ timeout: 3000 });
+		if (await panel.getByRole("group", { name: "Workspaces auswählen" }).count())
+			failures.push(`${label}: the inbox has a workspace filter with one workspace shown`);
+		await p.evaluate(() => (location.hash = "#/"));
+		await panel.waitFor({ state: "detached", timeout: 3000 });
+		await toggle("Firma"); // on again
 	});
 	await check(page, label, `/#/w/${personal}/i/sys%3Aproject`, errors, async (p) => {
 		await p.locator("main").getByRole("button", { name: "Mehr" }).first().click();

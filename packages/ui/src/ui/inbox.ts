@@ -16,7 +16,7 @@ import { laterItems } from "@orbis/core/placement";
 import { type Cond, initFromWhere, parseQuery, printQuery, runQuery } from "@orbis/core/query";
 import { keyBetween } from "@orbis/core/sortkey";
 import { type QuickFilter, splitTab } from "@orbis/core/tabs";
-import { replica, shownSpaces, useAccounts } from "../accounts";
+import { replica, type Space, shownSpaces, useAccounts } from "../accounts";
 import { isBlank } from "../actions";
 import { useT } from "../i18n";
 import { createStore } from "../lib/store";
@@ -33,8 +33,35 @@ export interface InboxEntry {
 
 export const entryKey = (space: string, id: string) => `${space}/${id}`;
 
-export function useInboxItems(): InboxEntry[] {
-	return useEntries((ix) => runQuery({ where: { inbox: true } }, { ix }).items);
+/** The panel's own choice among the workspaces shown (null: all of them), remembered on this device. */
+const spaceFilter = createStore<string[] | null>(readJSON(KEYS.inboxSpaces, null));
+export function setInboxSpaces(ids: string[] | null) {
+	spaceFilter.set(ids);
+	writeJSON(KEYS.inboxSpaces, ids);
+}
+
+/** `only`: the choice as far as it is shown; with none of it shown (or one workspace) there is none. */
+function narrow(shown: Space[], ids: string[] | null) {
+	const chosen = shown.filter((s) => ids?.includes(s.id));
+	if (shown.length < 2 || !chosen.length) return { spaces: shown, only: null };
+	return { spaces: chosen, only: chosen.map((s) => s.id) };
+}
+
+/** The workspaces the panel lists, and the choice that made them. */
+export function useInboxSpaces() {
+	const { shown } = useAccounts();
+	return narrow(shown, spaceFilter.use());
+}
+
+/** An entry asked for in a workspace the choice leaves out: all are listed again. */
+function reveal(at?: string) {
+	const { only } = narrow(shownSpaces(), spaceFilter.get());
+	if (at && only && !only.some((id) => at.startsWith(`${id}/`))) setInboxSpaces(null);
+}
+
+/** What waits in the workspaces shown, or in `spaces`. */
+export function useInboxItems(spaces?: Space[]): InboxEntry[] {
+	return useEntries((ix) => runQuery({ where: { inbox: true } }, { ix }).items, spaces);
 }
 
 /**
@@ -45,7 +72,10 @@ export function useInboxItems(): InboxEntry[] {
 export interface InboxTab {
 	key: string; // the name, as compared
 	name: string;
+	/** in every workspace shown, `listed` first: what a change to the tab applies to */
 	parts: { space: string; tab: ViewTab }[];
+	/** those in the workspaces the panel lists: whose entries it shows, where new ones go */
+	listed: { space: string; tab: ViewTab }[];
 }
 
 const tabLabel = (tab: ViewTab, t: T) => tab.name || t(`view.${tab.kind}`);
@@ -53,15 +83,23 @@ const tabLabel = (tab: ViewTab, t: T) => tab.name || t(`view.${tab.kind}`);
 export function useInboxTabs(): InboxTab[] {
 	const { t } = useT();
 	const { shown } = useAccounts();
+	const { spaces } = useInboxSpaces();
 	const repos = useReplicas(shown.map((s) => s.id));
 	const tabs: InboxTab[] = [];
 	shown.forEach((s, n) => {
 		for (const tab of repos[n]!.index().all.get(SETTINGS_ID)?.settings?.inboxTabs ?? []) {
 			const name = tabLabel(tab, t);
 			const key = titleKey(name);
-			const same = tabs.find((x) => x.key === key);
-			if (same) same.parts.push({ space: s.id, tab });
-			else tabs.push({ key, name, parts: [{ space: s.id, tab }] });
+			let same = tabs.find((x) => x.key === key);
+			if (!same) {
+				same = { key, name, parts: [], listed: [] };
+				tabs.push(same);
+			}
+			const part = { space: s.id, tab };
+			if (spaces.includes(s)) {
+				same.parts.splice(same.listed.length, 0, part);
+				same.listed.push(part);
+			} else same.parts.push(part);
 		}
 	});
 	return tabs;
@@ -91,7 +129,7 @@ export interface TabResult {
 export function tabEntries(tab: InboxTab, filter: QuickFilter = {}): TabResult {
 	const out: TabResult = { parts: [], entries: [], aside: [], done: [], missing: [] };
 	const done: { entry: InboxEntry; at: number }[] = [];
-	for (const { space, tab: view } of tab.parts) {
+	for (const { space, tab: view } of tab.listed) {
 		const ix = replica(space).repo.index();
 		const split = splitTab(view, ix, filter);
 		const entry = (item: Item) => ({ key: entryKey(space, item.id), space, item });
@@ -120,7 +158,7 @@ export function setQuickFilter(tab: string, filter: QuickFilter) {
 
 /** Where a new entry of the tab goes: the workspace notes go to, if it has the tab, else the first. */
 const partForNew = (tab: InboxTab) =>
-	tab.parts.find((p) => p.space === captureSpace()) ?? tab.parts[0]!;
+	tab.listed.find((p) => p.space === captureSpace()) ?? tab.listed[0]!;
 
 /** What a new entry of the tab starts with; undefined while its filter names a type that is gone. */
 export function newInit(tab: InboxTab) {
@@ -201,7 +239,7 @@ export function moveTab(tab: InboxTab, step: -1 | 1) {
 }
 
 /**
- * A new tab at the end, in each workspace shown: for a type, in those that have one of that name,
+ * A new tab at the end, in each of `spaces`: for a type, in those that have one of that name,
  * else (`where` empty, the filter chosen next) in all. Returns its key, or nothing if none had room.
  */
 export function addTab(
@@ -231,16 +269,15 @@ export function addTab(
 }
 
 /** Set aside with "Back tomorrow", out of the inbox until tomorrow. */
-export function useLaterItems(): InboxEntry[] {
-	return useEntries((ix) => laterItems(ix));
+export function useLaterItems(spaces?: Space[]): InboxEntry[] {
+	return useEntries((ix) => laterItems(ix), spaces);
 }
 
-/** The workspace a new note goes to: the one shown, else the last chosen of those shown. */
-export function captureSpace(): string | undefined {
-	const shown = shownSpaces();
-	if (shown.length === 1) return shown[0]!.id;
+/** The workspace a new note goes to: the only one of `spaces` (those shown), else the last chosen of them. */
+export function captureSpace(spaces = shownSpaces()): string | undefined {
+	if (spaces.length === 1) return spaces[0]!.id;
 	const last = readJSON(KEYS.captureSpace, "");
-	return (shown.find((s) => s.id === last) ?? shown[0])?.id;
+	return (spaces.find((s) => s.id === last) ?? spaces[0])?.id;
 }
 
 /** The new note while the panel shows it: left empty, it goes. */
@@ -250,12 +287,16 @@ export const useDraftKey = () => {
 	return space && id ? entryKey(space, id) : undefined;
 };
 
+/** From the open panel a new note goes to one of the workspaces it lists. */
+const noteSpace = () =>
+	captureSpace(shelf.get().open ? narrow(shownSpaces(), spaceFilter.get()).spaces : undefined);
+
 /**
  * A new empty note in the inbox, open in the panel (in workspace `space`, else the one notes go to).
  * It stays in the inbox with whatever type and place it gets, until checked off. One still empty is
  * taken again, the caret back in its title, so clicking twice makes no second.
  */
-export function newNote(space = captureSpace()) {
+export function newNote(space = noteSpace()) {
 	if (!space) return;
 	const open = draft.get();
 	if (open.space === space && open.id) {
@@ -287,11 +328,12 @@ export function dropDraft() {
 	});
 }
 
-/** `pick`'s items across the shown workspaces, newest first. A workspace without its settings item is skipped. */
-function useEntries(pick: (ix: Index) => Item[]): InboxEntry[] {
+/** `pick`'s items across `spaces` (none given: those shown), newest first. A workspace without its settings item is skipped. */
+function useEntries(pick: (ix: Index) => Item[], spaces?: Space[]): InboxEntry[] {
 	const { shown } = useAccounts();
-	const repos = useReplicas(shown.map((s) => s.id));
-	return shown
+	const from = spaces ?? shown;
+	const repos = useReplicas(from.map((s) => s.id));
+	return from
 		.flatMap((s, n) => {
 			const spaceRepo = repos[n]!;
 			if (!spaceRepo.get(SETTINGS_ID)) return [];
@@ -319,6 +361,7 @@ const addressAt = () =>
 	new URLSearchParams(location.hash.split("?")[1] ?? "").get("at") ?? undefined;
 
 export function openShelf(at?: string) {
+	reveal(at);
 	const s = shelf.get();
 	if (onInbox()) {
 		if (hashPath() === "#/review") location.replace("#/inbox");
@@ -347,7 +390,9 @@ export function dismissShelf() {
 export function syncShelf() {
 	const open = !!history.state?.shelf || onInbox();
 	if (open === shelf.get().open) return;
-	shelf.set({ open, at: open ? addressAt() : undefined, asked: ++asks });
+	const at = open ? addressAt() : undefined;
+	reveal(at);
+	shelf.set({ open, at, asked: ++asks });
 	if (!open) dropDraft();
 }
 addEventListener("popstate", syncShelf);
