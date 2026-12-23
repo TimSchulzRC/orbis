@@ -38,6 +38,9 @@ import {
 	ViewTabs,
 } from "../ui/Views";
 
+/** A toolbar button while its menu is open. */
+const OPEN = "aria-expanded:bg-hover aria-expanded:text-fg";
+
 type TabPatch = Parameters<typeof setTab>[2];
 
 /** The entries of a type, in its views. */
@@ -215,7 +218,7 @@ function EntryList({
 								trigger={(p) => (
 									<IconButton
 										{...p}
-										className={tab.sort?.length ? "text-fg" : undefined}
+										className={cn(OPEN, tab.sort?.length && "text-fg")}
 										icon={ArrowUpDown}
 										label={t("view.sort")}
 									/>
@@ -229,7 +232,12 @@ function EntryList({
 							onOpenChange={setSettingsOpen}
 							open={settingsOpen}
 							trigger={(p) => (
-								<IconButton {...p} icon={SlidersHorizontal} label={t("view.settings")} />
+								<IconButton
+									{...p}
+									className={OPEN}
+									icon={SlidersHorizontal}
+									label={t("view.settings")}
+								/>
 							)}
 						>
 							{settings()}

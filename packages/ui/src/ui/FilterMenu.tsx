@@ -690,7 +690,7 @@ export function FilterMenu(props: React.ComponentProps<typeof MenuRows>) {
 				<Button
 					aria-label={count ? t("filter.count", { count }) : t("filter.title")}
 					className={cn(
-						"tap inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded-lg px-2 text-muted-foreground hover:bg-hover hover:text-fg aria-expanded:bg-hover",
+						"tap inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded-lg px-2 text-muted-foreground hover:bg-hover hover:text-fg aria-expanded:bg-hover aria-expanded:text-fg",
 						count > 0 && "text-fg",
 					)}
 					title={t("filter.title")}
