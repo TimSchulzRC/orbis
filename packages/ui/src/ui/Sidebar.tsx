@@ -377,21 +377,21 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 			>
 				<Button
 					aria-expanded={open}
-					className="group/fold -ml-1 flex min-w-0 flex-1 items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground hover:text-fg"
+					className="group/fold -ml-2 flex min-w-0 flex-1 items-center self-stretch pl-1 gap-1 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground hover:text-fg"
 					onClick={() => setOpen(!open)}
 					variant="plain"
 				>
-					{/* with the mouse on the icon, or by keys, the chevron takes its place; a phone has it at the end */}
-					<span className="group/icon -m-1 grid shrink-0 place-items-center p-1" data-space-icon>
+					{/* with the mouse where a click folds, or by keys, the chevron takes its place; a phone has it at the end */}
+					<span className="grid shrink-0 place-items-center" data-space-icon>
 						<Icon
 							className={cn(
 								"[grid-area:1/1]",
-								!touch && "group-hover/icon:invisible group-focus-visible/fold:invisible",
+								!touch && "group-hover/fold:invisible group-focus-visible/fold:invisible",
 							)}
 							size={14}
 						/>
 						{!touch && (
-							<span className="invisible [grid-area:1/1] group-hover/icon:visible group-focus-visible/fold:visible">
+							<span className="invisible [grid-area:1/1] group-hover/fold:visible group-focus-visible/fold:visible">
 								{chevron}
 							</span>
 						)}

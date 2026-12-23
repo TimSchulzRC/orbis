@@ -1,5 +1,5 @@
 // The sidebar shows a workspace's icon before its name, chosen in the workspace's settings, else a
-// default one. Only with the mouse on the icon does the chevron take its place.
+// default one. With the mouse anywhere on the row but its buttons the chevron takes its place.
 
 import { SETTINGS_ID } from "@orbis/core/model";
 import { afterEach, expect, test } from "vitest";
@@ -30,15 +30,16 @@ async function setup() {
 	return { repo, fold, svg };
 }
 
-test("the icon gives way to the chevron only with the mouse on it", async () => {
+test("the icon gives way to the chevron with the mouse on the row, not on its buttons", async () => {
 	const { fold, svg } = await setup();
 	await expect.element(svg("layers")).toBeVisible();
 	await expect.element(svg("chevron-right")).not.toBeVisible();
-	await userEvent.hover(page.getByText("Personal", { exact: true }));
-	await expect.element(svg("chevron-right")).not.toBeVisible();
-	await userEvent.hover(page.elementLocator(fold.element().querySelector("[data-space-icon]")!));
+	await userEvent.hover(page.elementLocator(fold.element().querySelector("[data-space-divider]")!));
 	await expect.element(svg("chevron-right")).toBeVisible();
 	await expect.element(svg("layers")).not.toBeVisible();
+	await userEvent.hover(page.getByRole("button", { name: "Aktionen für Personal" }));
+	await expect.element(svg("layers")).toBeVisible();
+	await expect.element(svg("chevron-right")).not.toBeVisible();
 });
 
 test("an icon chosen in the settings shows in the sidebar", async () => {
