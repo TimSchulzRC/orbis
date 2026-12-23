@@ -1,18 +1,21 @@
-// A view's filter, sort and grouping, set as in Notion: a filter is a pill per property whose
-// popover takes comparison and value; sorting and grouping are pages of the view's menu.
+// A type's view is filtered and sorted from its toolbar: the filter's menu has a line per field with
+// its choices beside it, the sort's menu lists the fields. A click on a column's head sorts too.
 
 import type { ViewTab } from "@orbis/core/model";
 import type { Cond } from "@orbis/core/query";
 import { SYS } from "@orbis/core/setup";
 import { useState } from "react";
-import { afterEach, expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
+import { useIndex } from "../../packages/ui/src/hooks";
 import { ScopeContext } from "../../packages/ui/src/scope";
-import { QueryEditor } from "../../packages/ui/src/ui/QueryEditor";
+import { FilterMenu } from "../../packages/ui/src/ui/FilterMenu";
 import { useViewFields, ViewSettings } from "../../packages/ui/src/ui/Views";
+import { TypeList } from "../../packages/ui/src/views/Lists";
 import { noFiles, workspace } from "./workspace";
 
+beforeEach(() => localStorage.clear());
 afterEach(() => cleanup());
 
 let where: Cond | undefined;
@@ -26,11 +29,13 @@ function Tools({ start }: { start?: Cond }) {
 	look = tab;
 	return (
 		<>
-			<QueryEditor bare def={{ where: cond }} fields={fields} onChange={(d) => setCond(d.where)} />
+			<FilterMenu base={{ type: SYS.task }} fields={fields} onChange={setCond} where={cond} />
 			<ViewSettings fields={fields} onLook={(p) => setTab({ ...tab, ...p })} tab={tab} />
 		</>
 	);
 }
+
+const Tasks = () => <TypeList type={useIndex().get(SYS.task)!} />;
 
 async function setup(start?: Cond) {
 	const repo = await workspace();
@@ -41,47 +46,69 @@ async function setup(start?: Cond) {
 	);
 }
 const button = (name: string | RegExp) => page.getByRole("button", { name });
+const line = (name: string | RegExp) => page.getByRole("menuitem", { name });
+const choice = (name: string) => page.getByRole("menuitemcheckbox", { name, exact: true });
 
-test("a filter on a property: pick it, then its values; several mean one of them", async () => {
+test("a line of the filter's menu opens its choices; several mean one of them, 'all' none", async () => {
 	await setup();
 	await button("Filter").click();
-	await button("Priorität").click();
-	// the new pill is open at once and filters nothing before it has a value
-	expect(where).toEqual({ prop: "Priorität", op: ":" });
-	await button("Hoch").click();
+	await line(/^Priorität/).click();
+	await choice("Hoch").click();
 	expect(where).toEqual({ prop: "Priorität", op: ":", value: "Hoch" });
-	await button("Mittel").click();
+	await choice("Mittel").click();
 	expect(where).toEqual({
 		or: [
 			{ prop: "Priorität", op: ":", value: "Hoch" },
 			{ prop: "Priorität", op: ":", value: "Mittel" },
 		],
 	});
-	await expect.element(button(/Priorität: Hoch, Mittel/)).toBeVisible();
-});
-
-test("the comparison changes in the pill: is not, is empty", async () => {
-	await setup({ prop: "Priorität", op: ":", value: "Hoch" });
-	await button(/Priorität: Hoch/).click();
-	await button("Vergleich ändern").click();
-	await page.getByRole("button", { name: "ist nicht", exact: true }).click();
-	expect(where).toEqual({ prop: "Priorität", op: "!=", value: "Hoch" });
-	await button("Vergleich ändern").click();
-	await button("ist leer").click();
+	await expect.element(line("Priorität Hoch, Mittel")).toBeVisible();
+	await line("Vergleich ändern").click();
+	await choice("ist nicht").click();
+	expect(where).toHaveProperty("not");
+	await line("Vergleich ändern").click();
+	await choice("ist leer").click();
 	expect(where).toEqual({ prop: "Priorität", op: "empty" });
-	await expect.element(button(/Priorität ist leer/)).toBeVisible();
-	await button("Filter entfernen").click();
+	await choice("Alle").click();
 	expect(where).toBeUndefined();
 });
 
-test("a date compares with a day that moves with today", async () => {
+test("what a view is filtered by already stands on its line, whatever it is stored as", async () => {
+	await setup({
+		and: [{ status: "open" }, { prop: "due", op: ">=", value: "+0d" }, { inbox: true }],
+	});
+	await button("Filter, 3 aktiv").click();
+	await expect.element(line("Status offen")).toBeVisible();
+	await expect.element(line("Fällig ab heute")).toBeVisible();
+	// one more on the same date: from … until …
+	await line("Fällig ab heute").click();
+	await line("Weitere Bedingung").click();
+	await line("Fällig Alle").click();
+	await line("Vergleich ändern").click();
+	await choice("bis").click();
+	await choice("in 7 Tagen").click();
+	await line(/^Bedingung entfernen/).click();
+	expect(where).toEqual({
+		and: [
+			{ status: "open" },
+			{ prop: "due", op: ">=", value: "+0d" },
+			{ prop: "Fällig", op: "<=", value: "+7d" },
+		],
+	});
+	await line("Alle Filter entfernen").click();
+	expect(where).toBeUndefined();
+});
+
+test("a relation offers the pages the entries name, with a search", async () => {
 	await setup();
 	await button("Filter").click();
-	await button("Fällig").click();
-	await button("in 7 Tagen").click();
-	await button("Vergleich ändern").click();
-	await button("bis").click();
-	expect(where).toEqual({ prop: "Fällig", op: "<=", value: "+7d" });
+	await line(/^Projekt/).click();
+	const first = page.getByRole("menuitemcheckbox").nth(1);
+	const name = first.element().querySelector("span.truncate")!.textContent!;
+	await userEvent.type(page.getByRole("textbox", { name: "Suchen …" }), name.slice(0, 6));
+	await page.getByRole("menuitemcheckbox").filter({ hasText: name }).click();
+	expect(where).toMatchObject({ prop: "Projekt", op: ":", value: { ref: {} } });
+	await expect.element(line(`Projekt ${name}`)).toBeVisible();
 });
 
 test("the view's menu leads to grouping and sorting", async () => {
@@ -93,11 +120,40 @@ test("the view's menu leads to grouping and sorting", async () => {
 	expect(look.hideEmpty).toBe(true);
 	await button("Gruppieren").click(); // back
 	await button(/Sortieren/).click();
-	await button("Sortierung hinzufügen").click();
 	await button("Fällig").click();
 	expect(look.sort).toEqual([{ key: "Fällig" }]);
-	await button("aufsteigend").click();
+	await button("Fällig aufsteigend").click();
 	expect(look.sort).toEqual([{ key: "Fällig", desc: true }]);
+	await button("Danach nach Titel sortieren").click();
+	expect(look.sort).toEqual([{ key: "Fällig", desc: true }, { key: "title" }]);
 	await button("Sortierung löschen").click();
 	expect(look.sort).toEqual([]);
+});
+
+test("a click on a column's head sorts by it: ascending, descending, not at all", async () => {
+	const repo = await workspace();
+	await render(
+		<ScopeContext.Provider value={{ id: "w1", repo, files: noFiles }}>
+			<Tasks />
+		</ScopeContext.Provider>,
+	);
+	const head = (name: string) => page.getByRole("columnheader", { name, exact: true }).first();
+	const sort = () => repo.get(SYS.task)!.schema!.views![0]!.sort;
+	// the view is sorted by "due", which is this column
+	await expect.element(head("Fällig")).toHaveAttribute("aria-sort", "ascending");
+	await head("Fällig").getByRole("button").click();
+	await expect.element(head("Fällig")).toHaveAttribute("aria-sort", "descending");
+	await head("Titel").getByRole("button").click();
+	expect(sort()).toEqual([{ key: "title" }]);
+	await expect.element(head("Fällig")).not.toHaveAttribute("aria-sort");
+	const titles = () =>
+		[...document.querySelectorAll("section")]
+			.map((s) => [...s.querySelectorAll("tbody a")].map((a) => a.textContent!))
+			.find((x) => x.length > 1)!;
+	const up = titles();
+	await head("Titel").getByRole("button").click();
+	expect(sort()).toEqual([{ key: "title", desc: true }]);
+	expect(titles()).not.toEqual(up);
+	await head("Titel").getByRole("button").click();
+	expect(sort() ?? []).toEqual([]);
 });

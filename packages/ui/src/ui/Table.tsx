@@ -21,7 +21,7 @@ import {
 	viewTypeIds,
 } from "@orbis/core/query";
 import { firstOfGroup, isAboveProp, statusProp } from "@orbis/core/traits";
-import { ChevronDown, ChevronRight, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Input } from "../components/ui/input";
 import {
@@ -55,6 +55,7 @@ import { Button, IconButton, MenuItem, MoreMenu, Popover } from "./primitives";
 import { PercentBar } from "./progress";
 import { groupSetter, treeOrder } from "./Row";
 import { KEYS } from "./storage";
+import { nextSort, sameField, useViewFields } from "./view-fields";
 
 /** What a view adds to the query when showing it: its tab (grouping options, widths) and how to save. */
 export interface Look {
@@ -244,6 +245,7 @@ export function GroupedTable({
 	const tab = look?.tab;
 	const cols = def.columns?.length ? def.columns : defaultColumns(items, ctx);
 	const typeIds = viewTypeIds(def.where, items, ix);
+	const fields = useViewFields(def.where, items);
 	const by = def.group;
 	// empty groups show too (every type, every option) unless the view hides them
 	const allGroups = () =>
@@ -384,16 +386,52 @@ export function GroupedTable({
 	// the last, empty column takes the rest of the row, so a table with few columns still spans the page
 	// (up to the right edge of the content: the wrapper reaches 0.5rem past it on both sides)
 	const filler = "border-b border-l border-line p-0";
+	const sortOf = (c: string) => def.sort?.find((s) => sameField(s.key, c, fields));
+	const ariaSort = (c: string) => {
+		const rule = sortOf(c);
+		return rule && (rule.desc ? "descending" : "ascending");
+	};
+	/** A click on a column's name sorts by it: ascending, descending, not at all. */
+	const colHead = (c: string) => {
+		if (!look?.onLook || c === "tags")
+			return <span className="block truncate px-2">{label(c)}</span>;
+		const rule = sortOf(c);
+		const Arrow = rule?.desc ? ArrowDown : ArrowUp;
+		return (
+			<Button
+				className={cn(
+					"group/sort flex w-full items-center gap-1 px-2 text-left hover:text-fg",
+					rule && "text-fg",
+				)}
+				onClick={() => look.onLook!({ sort: nextSort(def.sort ?? [], c, fields, true) })}
+				variant="plain"
+			>
+				<span className="truncate">{label(c)}</span>
+				<Arrow
+					className={cn(
+						"shrink-0 text-muted-foreground",
+						!rule && "opacity-0 group-hover/sort:opacity-60",
+					)}
+					size={12}
+				/>
+			</Button>
+		);
+	};
 	const head = (
 		<TableHeader>
 			<TableRow className="text-left text-xs text-muted-foreground">
-				<TableHead className="relative border-b border-line px-2 py-1.5 font-medium">
-					{t("field.title")}
+				<TableHead
+					aria-sort={ariaSort("title")}
+					className="relative border-b border-line px-0 py-1.5 font-medium"
+					scope="col"
+				>
+					{colHead("title")}
 					{look?.onLook && <Resizer onPointerDown={(e) => resize("title", e)} />}
 				</TableHead>
 				{cols.map((c) => (
 					<TableHead
-						className="relative truncate whitespace-nowrap border-b border-l border-line px-2 py-1.5 font-medium"
+						aria-sort={ariaSort(c)}
+						className="relative whitespace-nowrap border-b border-l border-line px-0 py-1.5 font-medium"
 						draggable={!!look?.onLook}
 						key={c}
 						onDragEnd={() => setDragCol(null)}
@@ -405,8 +443,9 @@ export function GroupedTable({
 							const to = cols.indexOf(c);
 							look?.onLook?.({ columns: moveInArray(cols, from, from < to ? to + 1 : to) });
 						}}
+						scope="col"
 					>
-						{label(c)}
+						{colHead(c)}
 						{look?.onLook && <Resizer onPointerDown={(e) => resize(c, e)} />}
 					</TableHead>
 				))}

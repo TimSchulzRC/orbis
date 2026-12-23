@@ -28,12 +28,12 @@ import { Button, IconButton, MenuItem, Popover } from "./primitives";
 import { FieldIcon, useViewFields, type ViewField } from "./view-fields";
 
 type Step = "root" | "type" | "status" | "tag";
-type Ctx = { ix: Index; t: T; lang: Lang; fields: ViewField[] };
+export type Ctx = { ix: Index; t: T; lang: Lang; fields: ViewField[] };
 
 /** How a condition on a field compares: the query's operators, and "has a value". */
-type Mode = Op | "filled";
+export type Mode = Op | "filled";
 /** A condition on one field, as its pill shows it: several values mean "one of them". */
-interface FieldCond {
+export interface FieldCond {
 	prop: string;
 	mode: Mode;
 	values: FieldValue[];
@@ -41,7 +41,7 @@ interface FieldCond {
 /** What a field holds decides how it can be compared and how its value is chosen. */
 type Shape = "options" | "date" | "number" | "check" | "ref" | "text";
 
-const MODES: Record<Shape, Mode[]> = {
+export const MODES: Record<Shape, Mode[]> = {
 	options: [":", "!=", "empty", "filled"],
 	text: [":", "!=", "empty", "filled"],
 	ref: [":", "!=", "empty", "filled"],
@@ -58,7 +58,7 @@ const SIGN: Partial<Record<Mode, string>> = {
 	">=": "≥",
 };
 /** Dates that move with today, as the query stores them. */
-const DAYS = [
+export const DAYS = [
 	["+0d", "today"],
 	["+1d", "tomorrow"],
 	["+7d", "in7"],
@@ -68,7 +68,7 @@ const DAYS = [
 const BUILTIN_DATES = ["due", "done", "created", "updated"];
 const BUILTIN_NUMBERS = ["progress", "subtasks"];
 
-function shapeOf(f: ViewField): Shape {
+export function shapeOf(f: ViewField): Shape {
 	if ((f.kind === "select" || f.kind === "status") && f.prop?.options?.length) return "options";
 	if (f.kind === "date" || f.kind === "builtin-date") return "date";
 	if (f.kind === "number" || f.kind === "computed") return "number";
@@ -89,7 +89,7 @@ function fieldFor(prop: string, { fields, t }: Ctx): ViewField {
 	return { key: prop, label: fieldLabel(prop, t, fields), kind };
 }
 
-function modeLabel(shape: Shape, mode: Mode, t: T): string {
+export function modeLabel(shape: Shape, mode: Mode, t: T): string {
 	if (mode === "empty") return t("filter.empty");
 	if (mode === "filled") return t("filter.filled");
 	if (shape === "check") return t(mode === ":" ? "filter.checked" : "filter.unchecked");
@@ -106,7 +106,7 @@ function modeLabel(shape: Shape, mode: Mode, t: T): string {
 
 const TRUE_WORDS = ["ja", "yes", "true", "1", "wahr", "x"];
 /** A checkbox is checked or not: "is false" and "is not true" both read as "is not checked". */
-function checkCond(c: FieldCond): FieldCond {
+export function checkCond(c: FieldCond): FieldCond {
 	if (c.mode !== ":" && c.mode !== "!=") return c; // "is empty", as typed in the text form
 	const word = typeof c.values[0] === "string" ? c.values[0].toLowerCase() : "true";
 	const checked = (c.mode === ":") === TRUE_WORDS.includes(word);
@@ -114,7 +114,7 @@ function checkCond(c: FieldCond): FieldCond {
 }
 
 /** The condition as "field, comparison, values" – where it is one on a single field. */
-function readField(c: Cond): FieldCond | undefined {
+export function readField(c: Cond): FieldCond | undefined {
 	if ("prop" in c)
 		return {
 			prop: c.prop,
@@ -136,7 +136,7 @@ function readField(c: Cond): FieldCond | undefined {
 	return;
 }
 
-function writeField({ prop, mode, values }: FieldCond): Cond {
+export function writeField({ prop, mode, values }: FieldCond): Cond {
 	const one = (value: FieldValue | undefined): Cond => ({ prop, op: ":", value });
 	if (mode === "empty") return { prop, op: "empty" };
 	if (mode === "filled") return { not: { prop, op: "empty" } };
@@ -147,7 +147,7 @@ function writeField({ prop, mode, values }: FieldCond): Cond {
 	return { prop, op: mode, value: values[0] };
 }
 
-function valueText(v: FieldValue, shape: Shape, { ix, t, lang }: Ctx): string {
+export function valueText(v: FieldValue, shape: Shape, { ix, t, lang }: Ctx): string {
 	if (typeof v === "object")
 		return "this" in v.ref ? t("filter.thisPage") : (ix.get(v.ref.id)?.title ?? "?");
 	if (shape === "date") {
@@ -159,7 +159,7 @@ function valueText(v: FieldValue, shape: Shape, { ix, t, lang }: Ctx): string {
 }
 
 /** How a condition that is no field comparison reads on its pill. */
-function condLabel(c: Cond, ctx: Ctx): string {
+export function condLabel(c: Cond, ctx: Ctx): string {
 	const { ix, t, lang } = ctx;
 	if ("not" in c) return `${t("query.not")} ${condLabel(c.not, ctx)}`;
 	if ("type" in c) return `${t("group.type")}: ${ix.typeName(c.type) ?? c.type}`;
@@ -174,7 +174,7 @@ function condLabel(c: Cond, ctx: Ctx): string {
 }
 
 /** No condition, the only one, or several joined by `join` ("and", "or"). */
-function combine(conds: Cond[], join: (list: Cond[]) => Cond): Cond | undefined {
+export function combine(conds: Cond[], join: (list: Cond[]) => Cond): Cond | undefined {
 	return conds.length <= 1 ? conds[0] : join(conds);
 }
 
@@ -630,77 +630,19 @@ function Chip({
 	);
 }
 
-/** "Filter" in a view's toolbar: the first step, then the new pill opens in the line below. */
-export function AddFilter({
-	onAdd,
-	trigger,
-	context,
-	fields,
-}: {
-	onAdd: (c: Cond) => void;
-	trigger: (p: { onClick: () => void; "aria-expanded": boolean }) => React.ReactNode;
-	context?: boolean;
-	fields?: ViewField[];
-}) {
-	const { t } = useT();
-	const own = useViewFields(undefined);
-	const [picking, setPicking] = useState(false);
-	return (
-		<>
-			<Popover align="right" trigger={trigger}>
-				{(close) => (
-					<CondPicker
-						context={context}
-						fields={fields ?? own}
-						onUnder={() => {
-							close();
-							setPicking(true);
-						}}
-						pick={(c) => {
-							onAdd(c);
-							close();
-						}}
-					/>
-				)}
-			</Popover>
-			{picking && (
-				<ItemPicker
-					filter={(x) => x.kind === "note"}
-					onClose={() => setPicking(false)}
-					onPick={(id) => {
-						onAdd({ under: { id } });
-						setPicking(false);
-					}}
-					title={t("query.cond.under")}
-				/>
-			)}
-		</>
-	);
-}
-
-/**
- * `bare`: the quiet line under a view's tabs – pills and "+ Filter", no box and no text form.
- * `fields`: what the view lists can be filtered by (default: what the query's own types have).
- * `openLast`: the last pill starts open (it was just added from outside); `before`: in front of the pills.
- */
+/** `fields`: what the list can be filtered by (default: what the query's own types have). */
 export function QueryEditor({
 	def,
 	onChange,
 	autoFocus,
 	context,
-	bare,
 	fields,
-	openLast,
-	before,
 }: {
 	def: QueryDef;
 	onChange: (d: QueryDef) => void;
 	autoFocus?: boolean;
 	context?: boolean;
-	bare?: boolean;
 	fields?: ViewField[];
-	openLast?: boolean;
-	before?: React.ReactNode;
 }) {
 	const ix = useIndex();
 	const { t, lang } = useT();
@@ -758,8 +700,8 @@ export function QueryEditor({
 					onChange={(x) => replace(n, x)}
 					onPickPage={(then) => setPicking(() => then)}
 					onRemove={() => replace(n, null)}
-					onToggle={bare ? undefined : () => switchOff(n)}
-					startOpen={fresh === n || (openLast && n === parts.length - 1)}
+					onToggle={() => switchOff(n)}
+					startOpen={fresh === n}
 				/>
 			);
 		// an "or" shows its alternatives one by one, each with its own menu
@@ -799,19 +741,18 @@ export function QueryEditor({
 				onOr={(x) => replace(n, { or: [c, x] })}
 				onRemove={() => replace(n, null)}
 				onStatus={(status) => replace(n, { status })}
-				onToggle={bare ? undefined : () => switchOff(n)}
+				onToggle={() => switchOff(n)}
 				onUnder={under}
 			/>
 		);
 	};
 	return (
-		<div className={bare ? undefined : "rounded-xl border border-line bg-surface p-2.5"}>
+		<div className="rounded-xl border border-line bg-surface p-2.5">
 			<div className="flex flex-wrap items-center gap-1.5 text-xs">
-				{before}
 				{parts.map((p, n) => (
 					// biome-ignore lint/suspicious/noArrayIndexKey: conditions have no id; a chip is its place in the query
 					<span className="inline-flex items-center gap-1.5" key={n}>
-						{n > 0 && !bare && <span className="text-muted-foreground">{t("query.and")}</span>}
+						{n > 0 && <span className="text-muted-foreground">{t("query.and")}</span>}
 						{chip(p, n)}
 					</span>
 				))}
@@ -845,7 +786,7 @@ export function QueryEditor({
 							autoFocus={autoFocus && !parts.length}
 							className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[13px] text-muted-foreground hover:bg-hover hover:text-fg"
 						>
-							<Plus size={13} /> {bare ? t("query.addFilter") : t("query.addCond")}
+							<Plus size={13} /> {t("query.addCond")}
 						</Button>
 					)}
 				>
@@ -864,15 +805,13 @@ export function QueryEditor({
 						/>
 					)}
 				</Popover>
-				{!bare && (
-					<Button
-						className="ml-auto text-muted-foreground hover:text-fg"
-						onClick={() => setAsText(!asText)}
-						variant="plain"
-					>
-						{asText ? t("query.hideText") : t("query.asText")}
-					</Button>
-				)}
+				<Button
+					className="ml-auto text-muted-foreground hover:text-fg"
+					onClick={() => setAsText(!asText)}
+					variant="plain"
+				>
+					{asText ? t("query.hideText") : t("query.asText")}
+				</Button>
 			</div>
 			{asText && (
 				<div className="mt-2 flex items-center gap-1.5">

@@ -1,8 +1,9 @@
 // The fields a view can show, sort, group and filter by: the properties of the types it lists and
 // the built-in ones.
 
-import { type PropDef, type PropKind, titleKey } from "@orbis/core/model";
+import { type PropDef, type PropKind, titleKey, type ViewTab } from "@orbis/core/model";
 import { type Cond, parseQuery, typesIn, viewTypeIds } from "@orbis/core/query";
+import { dueProp } from "@orbis/core/traits";
 import {
 	Calendar,
 	CheckSquare,
@@ -46,6 +47,14 @@ export interface ViewField {
 	label: string;
 	kind: PropDef["kind"] | "item" | "tags" | "builtin-date";
 	prop?: PropDef;
+	builtin?: "status" | "due"; // the built-in field that is this property
+}
+
+/** The type's date can be stored as "due" and its status as "status": the same field as the property. */
+export function sameField(a: string, b: string, fields: ViewField[]): boolean {
+	const own = (key: string) =>
+		titleKey(fields.find((f) => f.builtin === titleKey(key))?.key ?? key);
+	return own(a) === own(b);
 }
 
 /** Fields of the types a view lists (and the built-in ones), for columns, sorting, grouping and dates. */
@@ -63,9 +72,14 @@ export function useViewFields(
 		seen.add(titleKey(f.key));
 		out.push(f);
 	};
-	for (const id of typeIds)
-		for (const p of ix.types.get(id)!.schema.properties)
-			push({ key: p.name, label: p.name, kind: p.kind, prop: p });
+	for (const id of typeIds) {
+		const { schema } = ix.types.get(id)!;
+		for (const p of schema.properties) {
+			const builtin =
+				p.kind === "status" ? "status" : dueProp(schema)?.id === p.id ? "due" : undefined;
+			push({ key: p.name, label: p.name, kind: p.kind, prop: p, builtin });
+		}
+	}
 	// the other side of relations that can point here ("Blockiert diese")
 	for (const type of ix.types.values())
 		for (const p of type.schema.properties) {
@@ -81,4 +95,17 @@ export function useViewFields(
 	push({ key: "created", label: t("field.created"), kind: "builtin-date" });
 	push({ key: "updated", label: t("field.updated"), kind: "builtin-date" });
 	return out;
+}
+
+type Sort = NonNullable<ViewTab["sort"]>;
+
+/**
+ * Sorted by this field alone, ascending. Where it is sorted by already, the direction turns, and
+ * the other fields stay. `last`: after descending it is no longer sorted by (a click on a column's head).
+ */
+export function nextSort(sort: Sort, key: string, fields: ViewField[], last?: boolean): Sort {
+	const n = sort.findIndex((s) => sameField(s.key, key, fields));
+	if (n < 0) return [{ key }];
+	if (sort[n]!.desc && last) return sort.filter((_, m) => m !== n);
+	return sort.map((s, m) => (m === n ? { key: s.key, ...(s.desc ? {} : { desc: true }) } : s));
 }

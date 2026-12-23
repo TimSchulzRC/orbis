@@ -11,7 +11,6 @@ import {
 	ArrowUpDown,
 	CalendarDays,
 	ChartGantt,
-	ChevronDown,
 	ChevronLeft,
 	ChevronRight,
 	Copy,
@@ -38,7 +37,7 @@ import { InlineText } from "./fields";
 import { fieldLabel, GroupChip, groupOrderPatch } from "./groups";
 import { Button, IconButton, InCard, MenuItem, Popover } from "./primitives";
 import { KEYS } from "./storage";
-import { FieldIcon, type ViewField } from "./view-fields";
+import { FieldIcon, nextSort, sameField, type ViewField } from "./view-fields";
 
 export { useViewFields } from "./view-fields";
 
@@ -391,7 +390,7 @@ function EyeRow({
 
 /**
  * What a view shows and how: a menu that leads to one page per setting, as in Notion. Every
- * change is saved at once. `part`: that page alone, for a popover of its own (the sort pill, a
+ * change is saved at once. `part`: that page alone, for a popover of its own (the sort button, a
  * query block's tools); "more" is what has no tool there: properties and the date.
  */
 export function ViewSettings({
@@ -417,8 +416,6 @@ export function ViewSettings({
 	const { t } = useT();
 	const ix = useIndex();
 	const [page, setPage] = useState<Part | null>(null);
-	// which sort rule is choosing its field ("new": one more)
-	const [choosing, setChoosing] = useState<number | "new" | null>(null);
 	const [dragged, setDragged] = useState<string | null>(null);
 	const [draggedGroup, setDraggedGroup] = useState<string | null>(null);
 	const hasStatus = [...ix.types.values()].some((x) => statusProp(x.schema));
@@ -434,13 +431,8 @@ export function ViewSettings({
 	];
 	const sortable = [
 		"title",
-		...(hasStatus ? ["status"] : []),
-		...fields
-			.filter(
-				(f) =>
-					f.kind !== "relation" && f.kind !== "tags" && f.kind !== "computed" && f.kind !== "item",
-			)
-			.map((f) => f.key),
+		...(hasStatus && !fields.some((f) => f.builtin === "status") ? ["status"] : []),
+		...fields.filter((f) => f.kind !== "tags").map((f) => f.key),
 	];
 	const dates = fields.filter((f) => f.kind === "date" || f.kind === "builtin-date");
 	const shown = tab.columns ?? columns ?? []; // none chosen yet: the ones shown by default
@@ -519,86 +511,67 @@ export function ViewSettings({
 		</>
 	);
 
-	const setSort = (n: number, patch: Partial<(typeof sorts)[number]>) =>
-		onLook({ sort: sorts.map((x, m) => (m === n ? { ...x, ...patch } : x)) });
-	const sort =
-		choosing !== null ? (
-			sortable
-				.filter((k) => !sorts.some((s, n) => n !== choosing && titleKey(s.key) === titleKey(k)))
-				.map((k) =>
-					fieldRow(k, choosing !== "new" && titleKey(sorts[choosing]!.key) === titleKey(k), () => {
-						if (choosing === "new") onLook({ sort: [...sorts, { key: k }] });
-						else setSort(choosing, { key: k });
-						setChoosing(null);
-					}),
-				)
-		) : (
-			<>
-				<ul>
-					{sorts.map((s, n) => (
-						<li
-							className="flex items-center gap-1 rounded-lg py-0.5 pl-1 pr-1 text-sm"
-							draggable={sorts.length > 1}
-							// biome-ignore lint/suspicious/noArrayIndexKey: sort rules have no id; a rule is its place in the list
-							key={n}
-							onDragOver={(e) => dragged && dragged !== String(n) && e.preventDefault()}
-							onDragStart={() => setDragged(String(n))}
-							onDrop={() => {
-								if (dragged === null) return;
-								const from = Number(dragged);
-								onLook({ sort: moveInArray(sorts, from, from < n ? n + 1 : n) });
-								setDragged(null);
-							}}
+	// every field at once: a click sorts by it, another one turns the direction
+	const sort = (
+		<>
+			{sortable.map((k) => {
+				const n = sorts.findIndex((s) => sameField(s.key, k, fields));
+				const rule = sorts[n];
+				const Arrow = rule?.desc ? ArrowDown : ArrowUp;
+				return (
+					<div className="flex items-center rounded-lg pr-1 hover:bg-hover" key={k}>
+						<Button
+							aria-pressed={!!rule}
+							className={cn(
+								"tap-row flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm",
+								rule && "font-medium",
+							)}
+							onClick={() => onLook({ sort: nextSort(sorts, k, fields) })}
+							variant="plain"
 						>
-							<GripVertical
-								aria-hidden
-								className={cn(
-									"shrink-0 text-faint",
-									sorts.length > 1 ? "cursor-grab" : "invisible",
-								)}
-								size={13}
-							/>
-							<Button
-								aria-label={t("view.sortField", { name: name(s.key) })}
-								className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1 text-left hover:bg-hover"
-								onClick={() => setChoosing(n)}
-								variant="plain"
-							>
-								<FieldIcon kind={kindOf(s.key)} />
-								<span className="min-w-0 flex-1 truncate">{name(s.key)}</span>
-								<ChevronDown className="shrink-0 text-muted-foreground" size={12} />
-							</Button>
-							<Button
-								className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-muted-foreground hover:bg-hover hover:text-fg"
-								onClick={() => setSort(n, { desc: !s.desc || undefined })}
-								variant="plain"
-							>
-								{s.desc ? <ArrowDown size={13} /> : <ArrowUp size={13} />}
-								{s.desc ? t("view.desc") : t("view.asc")}
-							</Button>
+							<FieldIcon kind={kindOf(k)} />
+							<span className="min-w-0 flex-1 truncate">{name(k)}</span>
+							{rule && (
+								<span className="flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground">
+									{sorts.length > 1 && <span className="tabular-nums">{n + 1}.</span>}
+									{t(rule.desc ? "view.desc" : "view.asc")}
+									<Arrow size={13} />
+								</span>
+							)}
+						</Button>
+						{rule ? (
 							<IconButton
 								icon={X}
 								iconSize={13}
-								label={t("view.sortRemove")}
+								label={t("view.sortRemove", { name: name(k) })}
 								onClick={() => onLook({ sort: sorts.filter((_, m) => m !== n) })}
 								size="xs"
 							/>
-						</li>
-					))}
-				</ul>
-				{!sorts.length && (
-					<p className="px-2.5 py-1.5 text-sm text-muted-foreground">{t("view.sortNone")}</p>
-				)}
-				<MenuItem icon={<Plus size={14} />} onClick={() => setChoosing("new")}>
-					{t("view.sortAdd")}
+						) : (
+							sorts.length > 0 && (
+								<IconButton
+									className="text-faint"
+									icon={Plus}
+									iconSize={13}
+									label={t("view.sortThen", { name: name(k) })}
+									onClick={() => onLook({ sort: [...sorts, { key: k }] })}
+									size="xs"
+								/>
+							)
+						)}
+					</div>
+				);
+			})}
+			<div className="my-1 border-t border-line" />
+			{sorts.length ? (
+				<MenuItem icon={<X size={14} />} onClick={() => onLook({ sort: [] })}>
+					{t("view.sortClear")}
 				</MenuItem>
-				{sorts.length > 0 && (
-					<MenuItem danger icon={<Trash2 size={14} />} onClick={() => onLook({ sort: [] })}>
-						{t("view.sortClear")}
-					</MenuItem>
-				)}
-			</>
-		);
+			) : (
+				<p className="px-2.5 py-1.5 text-xs text-muted-foreground">{t("view.sortNone")}</p>
+			)}
+		</>
+	);
 
 	const hiddenGroups = tab.hiddenGroups ?? [];
 	const group = (
@@ -709,7 +682,7 @@ export function ViewSettings({
 			<div className={box}>
 				<Button
 					className="mb-1 flex w-full items-center gap-1 rounded-lg px-1.5 py-1 text-left text-xs font-medium text-muted-foreground hover:text-fg"
-					onClick={() => (choosing !== null ? setChoosing(null) : setPage(null))}
+					onClick={() => setPage(null)}
 					variant="plain"
 				>
 					<ChevronLeft size={13} /> {pages[page].title}
@@ -772,44 +745,5 @@ export function ViewSettings({
 				/>
 			)}
 		</div>
-	);
-}
-
-/** How a view is sorted, as a pill in the line of its filters: its popover holds the rules. */
-export function SortPill({
-	tab,
-	fields,
-	onLook,
-}: {
-	tab: ViewTab;
-	fields: ViewField[];
-	onLook: (patch: Partial<ViewTab>) => void;
-}) {
-	const { t } = useT();
-	const sorts = tab.sort ?? [];
-	if (!sorts.length) return null;
-	const first = sorts[0]!;
-	return (
-		<Popover
-			trigger={(p) => (
-				<Button
-					variant="plain"
-					{...p}
-					className="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-surface px-2.5 text-[13px] text-fg hover:bg-hover aria-expanded:border-focus"
-				>
-					{first.desc ? (
-						<ArrowDown className="text-muted-foreground" size={13} />
-					) : (
-						<ArrowUp className="text-muted-foreground" size={13} />
-					)}
-					{sorts.length > 1
-						? t("view.sortCount", { count: sorts.length })
-						: fieldLabel(first.key, t, fields)}
-					<ChevronDown className="text-muted-foreground" size={12} />
-				</Button>
-			)}
-		>
-			<ViewSettings fields={fields} onLook={onLook} part="sort" tab={tab} />
-		</Popover>
 	);
 }
