@@ -296,7 +296,7 @@ export function resetInbox(w: Writer) {
 export function runSetup(w: Writer, lang: Lang, origin?: string) {
 	const fresh = !w.get(SYS.project);
 	restoreDefaultTypes(w, lang, origin);
-	// order under "Types" and in the phone's bar; projects and tasks show there also while it is folded
+	// order under "Types" and in the phone's bar; projects and tasks are also tiles at the top
 	if (fresh) {
 		const order = [SYS.project, SYS.task, SYS.card];
 		const pos = keysFor(order.length);

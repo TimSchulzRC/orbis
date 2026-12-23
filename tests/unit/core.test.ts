@@ -217,9 +217,6 @@ describe("inbox and sidebar", () => {
 			[SYS.task, "Ask,Test"],
 			["files", "Offer.pdf"],
 		]);
-		// pinned ones first: the setup's projects and tasks, then also the files
-		m.change(SETTINGS_ID, (d) => setSettings(d, { filesPinned: true }));
-		expect(typeRows(m.index())).toEqual([SYS.project, SYS.task, "files", SYS.card]);
 		// dragged under "Types": files first, tasks before projects
 		m.change(SETTINGS_ID, (d) => setSettings(d, { filesPos: "A" }));
 		m.change(SYS.task, (d) => setSchemaField(d, "pos", "B"));

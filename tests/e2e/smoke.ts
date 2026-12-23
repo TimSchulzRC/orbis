@@ -743,8 +743,8 @@ async function twoWorkspaces(browser: import("playwright").Browser, server: Serv
 		await p.getByText("Anheften", { exact: true }).click();
 		if (
 			!(await p
-				.locator("aside section[aria-label='Persönlich'] nav")
-				.getByText("Karten", { exact: true })
+				.locator("aside section[aria-label='Persönlich'] nav[aria-label='Angeheftete Typen']")
+				.getByRole("link", { name: "Karten", exact: true })
 				.first()
 				.waitFor({ timeout: 3000 })
 				.then(

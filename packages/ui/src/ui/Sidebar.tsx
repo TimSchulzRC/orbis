@@ -28,11 +28,8 @@ import {
 	History,
 	House,
 	Link2,
-	PanelBottom,
-	PanelTop,
 	Paperclip,
 	Pencil,
-	Pin,
 	Plus,
 	Search,
 	Settings,
@@ -321,9 +318,7 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 	useLinkDrags(space.id, here, !touch);
 	const ix = repo.index();
 	const roots = sidebarRoots(ix);
-	const settings = repo.get(SETTINGS_ID)?.settings;
-	const ready = !!settings;
-	const typesBelow = !!settings?.typesBelow;
+	const ready = !!repo.get(SETTINGS_ID);
 	const row = cn(
 		"flex items-center gap-2 rounded-lg pr-2",
 		touch ? "py-2 text-[15px]" : "py-1 text-sm",
@@ -435,19 +430,6 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 								>
 									{t("nav.graph")}
 								</MenuItem>
-								{ready && (
-									<MenuItem
-										icon={typesBelow ? <PanelTop size={14} /> : <PanelBottom size={14} />}
-										onClick={() => {
-											close();
-											repo.change(SETTINGS_ID, (d) =>
-												setSettings(d, { typesBelow: typesBelow ? null : true }),
-											);
-										}}
-									>
-										{t(typesBelow ? "types.above" : "types.below")}
-									</MenuItem>
-								)}
 								{/* as unticking it in the selector above; the last one shown stays */}
 								{shown.length > 1 && (
 									<MenuItem
@@ -500,9 +482,9 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 			)}
 			{open && ready && (
 				<div className={cn("flex flex-col gap-2.5", !touch && "px-2")}>
-					{!typesBelow && <TypeNav here={here} touch={touch} />}
+					<TypeTiles here={here} touch={touch} />
 					<PinnedTree here={here} touch={touch} />
-					{typesBelow && <TypeNav here={here} touch={touch} />}
+					<TypeNav here={here} touch={touch} />
 				</div>
 			)}
 		</section>
@@ -766,11 +748,82 @@ function orderTypeRows(repo: ReturnType<typeof useRepo>, order: string[]) {
 	});
 }
 
-/**
- * The types of a workspace and the files, above its notes (or below, set in the workspace's menu):
- * folded only the pinned ones, open all, the pinned first and marked. A row dragged changes its place
- * within its part (synced); a new type comes last.
- */
+/** Is the page of this type (or "Files") open, in this workspace? */
+function useTypeOpen(id: string, here: boolean) {
+	const route = useRoute();
+	if (!here) return false;
+	return id === FILES
+		? route.path.startsWith("/files")
+		: route.parts[0] === "i" && route.parts[1] === id;
+}
+const typeHref = (space: string, id: string) =>
+	spaceHref(space, id === FILES ? "/files" : itemPath(id));
+
+/** The pinned types (and "Files") as tiles above the notes, in the order of "Types". */
+function TypeTiles({ touch, here }: { touch?: boolean; here: boolean }) {
+	const { t } = useT();
+	const ix = useRepo().index();
+	const ids = typeRows(ix).filter((id) => isTypePinned(id, ix));
+	if (!ids.length) return null;
+	return (
+		<nav
+			aria-label={t("types.pinned")}
+			className="grid grid-cols-[repeat(auto-fit,minmax(3rem,1fr))] gap-1.5 pt-1"
+		>
+			{ids.map((id) => (
+				<TypeTile here={here} id={id} key={id} touch={touch} />
+			))}
+		</nav>
+	);
+}
+
+/** Only the icon, the name as its tooltip. A right click opens the type's menu. */
+function TypeTile({ id, touch, here }: { id: string; touch?: boolean; here: boolean }) {
+	const { t } = useT();
+	const ix = useRepo().index();
+	const space = useSpaceId()!;
+	const menu = useContextMenu();
+	const active = useTypeOpen(id, here);
+	const label = id === FILES ? t("nav.files") : ix.typePlural(id);
+	return (
+		// biome-ignore lint/a11y/noStaticElementInteractions: the right-click menu; the type's row in "Types" carries it for keys
+		<div className="relative" onContextMenu={touch ? undefined : menu.onContextMenu}>
+			<Tip label={label}>
+				<a
+					aria-current={active ? "page" : undefined}
+					aria-label={label}
+					className={cn(
+						"grid place-items-center rounded-lg border",
+						touch ? "h-11" : "h-9",
+						active
+							? "border-line bg-hover text-fg"
+							: "border-line bg-surface text-muted-foreground hover:bg-hover hover:text-fg",
+					)}
+					draggable={false}
+					href={typeHref(space, id)}
+				>
+					{id === FILES ? (
+						<Paperclip size={17} />
+					) : (
+						<TypeGlyph schema={ix.get(id)?.schema} size={17} />
+					)}
+				</a>
+			</Tip>
+			{!touch && (
+				<TypeMenu
+					aria-hidden
+					className="pointer-events-none absolute right-0 top-0 opacity-0"
+					id={id}
+					menu={menu}
+					size="xs"
+					tabIndex={-1}
+				/>
+			)}
+		</div>
+	);
+}
+
+/** Every type of a workspace and the files, below its notes, in an order of their own (synced); a new type comes last. */
 function TypeNav({ touch, here }: { touch?: boolean; here: boolean }) {
 	const { t } = useT();
 	const repo = useRepo();
@@ -783,19 +836,11 @@ function TypeNav({ touch, here }: { touch?: boolean; here: boolean }) {
 		dragging = null;
 		live.reset();
 	});
-	/** The part `id` stands in: the pinned rows or the others. */
-	const partOf = (id: string) => ids.filter((x) => isTypePinned(x, ix) === isTypePinned(id, ix));
-	/** All rows, with one part in this order. */
-	const withPart = (part: string[]) => {
-		let n = 0;
-		return ids.map((id) => (part.includes(id) ? part[n++]! : id));
-	};
-	const rows = live.order ? withPart(live.order) : ids;
 	const ours = () => dragging?.from === "types" && dragging.space === space;
 	const over = (e: React.DragEvent) => {
 		if (!ours()) return;
 		e.preventDefault();
-		live.over(e.clientY, dragging!.id, partOf(dragging!.id));
+		live.over(e.clientY, dragging!.id, ids);
 	};
 	return (
 		<div>
@@ -830,37 +875,35 @@ function TypeNav({ touch, here }: { touch?: boolean; here: boolean }) {
 					size="xs"
 				/>
 			</div>
-			<nav
-				aria-label={t("nav.types")}
-				className="flex flex-col"
-				onDragEnter={over}
-				onDragLeave={(e) => left(e) && live.reset()}
-				onDragOver={over}
-				onDrop={(e) => {
-					if (!ours()) return;
-					e.preventDefault();
-					const { id } = dragging!;
-					const order = withPart(live.over(e.clientY, id, partOf(id)));
-					dragging = null;
-					live.reset();
-					if (order.join() !== ids.join()) orderTypeRows(repo, order);
-				}}
-				ref={live.area}
-			>
-				{rows
-					.filter((id) => open || isTypePinned(id, ix))
-					.map((id) => (
+			{open && (
+				<nav
+					aria-label={t("nav.types")}
+					className="flex flex-col"
+					onDragEnter={over}
+					onDragLeave={(e) => left(e) && live.reset()}
+					onDragOver={over}
+					onDrop={(e) => {
+						if (!ours()) return;
+						e.preventDefault();
+						const order = live.over(e.clientY, dragging!.id, ids);
+						dragging = null;
+						live.reset();
+						if (order.join() !== ids.join()) orderTypeRows(repo, order);
+					}}
+					ref={live.area}
+				>
+					{(live.order ?? ids).map((id) => (
 						<div data-type-row={id} key={id}>
 							<TypeRow
 								dragged={!!live.order && dragging?.id === id}
 								here={here}
 								id={id}
-								marked={open && isTypePinned(id, ix)}
 								touch={touch}
 							/>
 						</div>
 					))}
-			</nav>
+				</nav>
+			)}
 		</div>
 	);
 }
@@ -874,25 +917,19 @@ function TypeRow({
 	touch,
 	here,
 	dragged,
-	marked,
 }: {
 	id: string;
 	touch?: boolean;
 	here: boolean;
 	dragged: boolean;
-	/** says with a pin that it stays when the types are folded */
-	marked: boolean;
 }) {
 	const { t } = useT();
 	const ix = useRepo().index();
 	const space = useSpaceId()!;
-	const route = useRoute();
 	const menu = useContextMenu();
 	const files = id === FILES;
 	const label = files ? t("nav.files") : ix.typePlural(id);
-	const active =
-		here &&
-		(files ? route.path.startsWith("/files") : route.parts[0] === "i" && route.parts[1] === id);
+	const active = useTypeOpen(id, here);
 	return (
 		// biome-ignore lint/a11y/noStaticElementInteractions: dragging and the right-click menu; the "…" button carries the menu for keys
 		<div
@@ -918,23 +955,10 @@ function TypeRow({
 				aria-current={active ? "page" : undefined}
 				className="min-w-0 flex-1 truncate after:absolute after:inset-0 after:rounded-lg"
 				draggable={false}
-				href={spaceHref(space, files ? "/files" : itemPath(id))}
+				href={typeHref(space, id)}
 			>
 				{label}
 			</a>
-			{marked && (
-				<span
-					// at the end of the row, where the buttons show on hover
-					className={cn(
-						"pointer-events-none shrink-0 text-faint",
-						!touch &&
-							"absolute right-2 group-hover/row:opacity-0 pointer-coarse:static pointer-coarse:opacity-100!",
-					)}
-					title={t("place.pinned")}
-				>
-					<Pin aria-label={t("place.pinned")} size={12} />
-				</span>
-			)}
 			{treeModeOf(id, ix) === "hide" && (
 				<span
 					className="pointer-events-none shrink-0 text-muted-foreground"

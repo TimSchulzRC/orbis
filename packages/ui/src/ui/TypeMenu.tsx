@@ -1,5 +1,5 @@
 // The one menu of a type (or "Files"): behind the "…" and the right click on its row in the
-// sidebar, and behind the "…" on its page.
+// sidebar, the right click on its tile there, and behind the "…" on its page.
 
 import { SETTINGS_ID, setSchemaField, setSettings } from "@orbis/core/model";
 import { FILES, isTypePinned, treeModeOf } from "@orbis/core/placement";
