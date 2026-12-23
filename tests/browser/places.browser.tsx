@@ -1,11 +1,13 @@
 // The place of an entry: the link button in the head lists it under "Teil von", and there as in the
 // page menu it is taken out, with a notice that puts it back where it was.
+import { SYS } from "@orbis/core/setup";
 import { toast } from "sonner";
 import { afterEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import { AppToaster } from "../../packages/ui/src/ui/toasts";
 import { ItemPage } from "../../packages/ui/src/views/ItemPage";
+import { InboxPanel } from "../../packages/ui/src/views/Review";
 import { workspace } from "./workspace";
 
 // no notice left for the next test: closing one only hides it from the toaster on screen, the next
@@ -62,4 +64,28 @@ test("the page menu takes the page out of its place; Undo puts it back at its ol
 	await expect.poll(() => repo.get(id)!.place).toBeUndefined();
 	await undo("„Pitch“ aus „Work“ entfernt").click();
 	await expect.poll(() => repo.get(id)!.place).toMatchObject({ parent: work, sort: "zz" });
+});
+
+test("an inbox entry sorted already is moved by sorting it again, stays there, and Undo puts it back", async () => {
+	const repo = await workspace(false);
+	const work = repo.create({ title: "Work", type: SYS.project });
+	const sales = repo.create({ title: "Sales", type: SYS.project });
+	const id = repo.create({ title: "Offer", type: SYS.task, inbox: Date.now() });
+	await render(
+		<main>
+			<InboxPanel desktop />
+			<AppToaster />
+		</main>,
+	);
+	const pick = async (button: RegExp, place: string) => {
+		await page.getByRole("button", { name: button }).click();
+		await page.getByRole("dialog").getByText(place, { exact: true }).click();
+	};
+	await pick(/^Einsortieren/, "Work");
+	await expect.poll(() => repo.get(id)!.place?.parent).toBe(work);
+	await pick(/^Ort ändern/, "Sales");
+	await expect.poll(() => repo.get(id)!.place?.parent).toBe(sales);
+	expect(repo.get(id)!.inbox).toBeGreaterThan(0);
+	await undo("einsortiert unter Sales").click();
+	await expect.poll(() => repo.get(id)!.place?.parent).toBe(work);
 });

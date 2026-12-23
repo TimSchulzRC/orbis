@@ -344,6 +344,7 @@ export function Triage({ items }: { items: Item[] }) {
 					<Detail item={current} onPlaced={(p) => act.place([current], p)} />
 				) : null}
 				<ActionBar
+					moves={!many && !!current && !!ix.parentOf(current.id)}
 					onPlace={() => pick.setPlacing(targets())}
 					onToType={(type) => act.giveType(targets(), type)}
 					onTrash={() => trash(targets())}
@@ -481,12 +482,15 @@ function Detail({ item, onPlaced }: { item: Item; onPlaced: (p: string) => void 
 
 /** The fixed action bar under the detail: Place (primary), Choose type, To card, Delete; key hints below. */
 function ActionBar({
+	moves,
 	onPlace,
 	onType,
 	toType,
 	onToType,
 	onTrash,
 }: {
+	/** The entry has a place already: placing it moves it. */
+	moves: boolean;
 	onPlace: () => void;
 	onType: () => void;
 	toType?: string;
@@ -499,7 +503,7 @@ function ActionBar({
 		<div className="shrink-0 border-t border-line">
 			<div className="flex items-center gap-1.5 px-7 py-3">
 				<Button onClick={onPlace} variant="primary">
-					<FolderInput size={15} /> {t("triage.place")} <Kbd>e</Kbd>
+					<FolderInput size={15} /> {t(moves ? "place.change" : "triage.place")} <Kbd>e</Kbd>
 				</Button>
 				<Button onClick={onType} variant="outline">
 					{t("triage.type")} <Kbd>y</Kbd>
