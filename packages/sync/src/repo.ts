@@ -73,7 +73,9 @@ export const PUSH_DELAY = 300;
 const MERGE_MAX = 200;
 
 const SEARCH_DEBOUNCE_MS = 400;
-/** Texts are indexed in the background: this long at a time, then as long a pause for the app. */
+/** After a start the app shows its pages and syncs first, then the texts are indexed. */
+const INDEX_START_MS = 1000;
+/** Texts are indexed in the background, this long at a time: taps and drawing get in between. */
 const INDEX_SLICE_MS = 8;
 /** A search waits this long for texts not indexed yet, then answers with what is there. */
 const INDEX_WAIT_MS = 50;
@@ -257,7 +259,7 @@ export class Repo {
 				.sort((a, b) => files(a) - files(b) || b.updated - a.updated)
 				.map((i) => i.id),
 		);
-		this.indexSoon(0);
+		this.indexSoon(INDEX_START_MS);
 		this.status.loaded = true;
 		this.emit();
 		this.compact(toCompact).catch((e) => console.warn("compact failed", e));
@@ -383,7 +385,7 @@ export class Repo {
 				this.indexNews = now;
 				this.emit();
 			}
-			if (this.searchDirty.size) this.indexSoon(INDEX_SLICE_MS);
+			if (this.searchDirty.size) this.indexSoon(0);
 		}, delay);
 	}
 

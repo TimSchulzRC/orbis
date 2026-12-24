@@ -1,0 +1,15 @@
+diff --git a/build/SQLiteDatabase.js b/build/SQLiteDatabase.js
+index 95045b9678438c81ec39df8ad60b0ade385b50fd..7d3db4961ba80bafc95459209b73e5b15b0be301 100644
+--- a/build/SQLiteDatabase.js
++++ b/build/SQLiteDatabase.js
+@@ -413,7 +413,9 @@ import { createDatabasePath } from './pathUtils';
+  */ export const defaultDatabaseDirectory = ExpoSQLite.defaultDatabaseDirectory;
+ /**
+  * The pre-bundled SQLite extensions.
+- */ export const bundledExtensions = ExpoSQLite.bundledExtensions;
++ *
++ * Orbis uses none: reading them at import searches every loaded library, on the JS thread at start.
++ */ export const bundledExtensions = {};
+ /**
+  * Open a database.
+  *
