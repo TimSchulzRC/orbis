@@ -247,7 +247,6 @@ export interface SettingsRecord {
 	setupLang?: string;
 	format?: number;
 	icon?: string; // the workspace's icon in the sidebar (ICONS); unset: the default one
-	captureTypes: string[]; // pinned types in the capture type picker
 	filesPos?: string; // where "Files" stands among the types in the sidebar
 	filesPinned?: boolean; // "Files" is a tile at the top of the sidebar
 	filesTree?: TreeMode; // files hidden in the sidebar tree; unset: shown
@@ -518,7 +517,6 @@ export function readItem(id: string, doc: Y.Doc): Item | null {
 			setupLang: s.setupLang,
 			format: typeof s.format === "number" ? s.format : undefined,
 			icon: typeof s.icon === "string" ? s.icon : undefined,
-			captureTypes: s.captureTypes ?? [],
 			filesPos: s.filesPos ?? undefined,
 			filesPinned: s.filesPinned === true || undefined,
 			filesTree: treeMode(s.filesTree),

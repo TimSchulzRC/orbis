@@ -124,12 +124,6 @@ export class Index {
 		return [...this.types.values()].sort((a, b) => a.schema.name.localeCompare(b.schema.name));
 	}
 
-	captureTypes(): string[] {
-		return (this.all.get(SETTINGS_ID)?.settings?.captureTypes ?? []).filter((id) =>
-			this.types.has(id),
-		);
-	}
-
 	/** Singular and plural both match (Task/Tasks, Project/Projects). */
 	typeByName(name: string): string | undefined {
 		const k = titleKey(name);

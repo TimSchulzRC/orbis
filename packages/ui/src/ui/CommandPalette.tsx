@@ -115,14 +115,6 @@ function PaletteBody({
 	const captureIn = captureSpace() ?? shown[0]!.id;
 	const repo = repoOf(captureIn);
 	const ix = repo.index();
-	const pinnedTypes = ix.captureTypes();
-	const captureTypes = [
-		...pinnedTypes,
-		...ix
-			.typesByName()
-			.filter((x) => !pinnedTypes.includes(x.id))
-			.map((x) => x.id),
-	];
 	const cmds: [string, () => void][] = [
 		[t("palette.cmd.sortInbox"), () => openShelf()],
 		[t("nav.settings"), openSettings],
@@ -174,7 +166,11 @@ function PaletteBody({
 		out.push(...hits.map(({ h, space }) => ({ kind: "item" as const, id: h.id, space })));
 		if (query)
 			out.push(
-				...[null, ...captureTypes].map((type) => ({ kind: "create" as const, type, title: query })),
+				...[null, ...ix.typesByName().map((x) => x.id)].map((type) => ({
+					kind: "create" as const,
+					type,
+					title: query,
+				})),
 			);
 		else out.push(...navs.map(toNav));
 		return out;

@@ -169,8 +169,6 @@ export function restoreDefaultTypes(w: Writer, lang: Lang, origin?: string): str
 	return changed;
 }
 
-const DEFAULT_CAPTURE_TYPES = [SYS.task, SYS.project];
-
 /**
  * Names and columns are in the setup language, like the type names. A view named like its kind
  * has no name, so it follows the UI language.
@@ -312,6 +310,6 @@ export function runSetup(w: Writer, lang: Lang, origin?: string) {
 	if (!w.get(SETTINGS_ID))
 		w.change(SETTINGS_ID, (doc) => {
 			initItem(doc, { kind: "settings", title: "Settings" });
-			setSettings(doc, { setupLang: lang, format: FORMAT, captureTypes: DEFAULT_CAPTURE_TYPES });
+			setSettings(doc, { setupLang: lang, format: FORMAT });
 		});
 }

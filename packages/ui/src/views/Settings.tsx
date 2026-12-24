@@ -26,7 +26,6 @@ import {
 	KeyRound,
 	Layers,
 	Link2,
-	ListPlus,
 	type LucideIcon,
 	Mic,
 	Palette,
@@ -88,7 +87,6 @@ import {
 import { Checkbox } from "../components/ui/checkbox";
 import { DialogContent, Dialog as DialogRoot, DialogTitle } from "../components/ui/dialog";
 import { Input } from "../components/ui/input";
-import { NativeSelect } from "../components/ui/native-select";
 import { Switch } from "../components/ui/switch";
 import { navigate, useOnChange, useRepo } from "../hooks";
 import { setLang, useT } from "../i18n";
@@ -1190,7 +1188,6 @@ const APP_ICONS: Record<AppSection, LucideIcon> = {
 const SPACE_ICONS: Record<SpaceSection, LucideIcon> = {
 	general: SlidersHorizontal,
 	members: Users,
-	capture: ListPlus,
 	agents: Bot,
 	sync: RefreshCw,
 };
@@ -1517,17 +1514,6 @@ function SpaceSettings({ space, section }: { space: Space; section: SpaceSection
 	};
 	const status = repo.status;
 	const ix = repo.index();
-	const capture = repo.get(SETTINGS_ID)?.settings?.captureTypes ?? [];
-	const types = [...ix.types.values()].sort((a, b) => a.schema!.name.localeCompare(b.schema!.name));
-	const without = (id: string) => capture.filter((other) => other !== id);
-	const toggleCapture = (id: string) =>
-		repo.change(SETTINGS_ID, (doc) =>
-			setSettings(doc, { captureTypes: capture.includes(id) ? without(id) : [...capture, id] }),
-		);
-	// the first capture type is the one "c" files to in the inbox
-	const setFirst = (id: string) =>
-		repo.change(SETTINGS_ID, (doc) => setSettings(doc, { captureTypes: [id, ...without(id)] }));
-	const chosen = capture.filter((id) => ix.types.has(id));
 
 	if (section === "members")
 		return (
@@ -1535,51 +1521,6 @@ function SpaceSettings({ space, section }: { space: Space; section: SpaceSection
 				<MembersGroup onRemoved={() => setRemoved((n) => n + 1)} space={space} />
 				{space.role === "owner" && <InviteLinksGroup space={space} version={removed} />}
 			</div>
-		);
-	if (section === "capture")
-		return (
-			<SettingsGroup title={t("settings.capture")}>
-				<SettingRow hint={t("settings.captureHint")} title={t("settings.captureTypes")}>
-					<div className="flex flex-wrap gap-1.5">
-						{types.map((type) => (
-							<Button
-								aria-pressed={capture.includes(type.id)}
-								className={cn(
-									"tap-y inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs",
-									capture.includes(type.id)
-										? "border-focus text-fg"
-										: "border-line text-muted-foreground",
-								)}
-								key={type.id}
-								onClick={() => toggleCapture(type.id)}
-								variant="plain"
-							>
-								<TypeGlyph schema={type.schema} size={12} /> {type.schema!.name}
-							</Button>
-						))}
-					</div>
-				</SettingRow>
-				{chosen.length > 0 && (
-					<SettingRow
-						control={
-							<NativeSelect
-								aria-label={t("settings.captureDefault")}
-								className="tap-row rounded-md border border-line bg-bg px-2 py-1 text-sm"
-								onChange={(e) => setFirst(e.target.value)}
-								value={chosen[0]}
-							>
-								{chosen.map((id) => (
-									<option key={id} value={id}>
-										{ix.types.get(id)!.schema!.name}
-									</option>
-								))}
-							</NativeSelect>
-						}
-						hint={t("settings.captureDefaultHint")}
-						title={t("settings.captureDefault")}
-					/>
-				)}
-			</SettingsGroup>
 		);
 	if (section === "agents")
 		return (
