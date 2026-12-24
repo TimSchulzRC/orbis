@@ -170,7 +170,8 @@ const movable = (d: typeof dragging) => !!d && d.from !== "types" && !d.link;
 const rowIconSize = (touch?: boolean) => (touch ? 17 : 15);
 /** Where a tree row's icon starts: per level under the title of the row above (icon and gap). */
 const rowIndent = (depth: number, touch?: boolean) => 4 + depth * (rowIconSize(touch) + 4);
-export function Sidebar({ onSearch }: { onSearch: () => void }) {
+/** `toggle`: the button that closes it, at the end of its top row. */
+export function Sidebar({ onSearch, toggle }: { onSearch: () => void; toggle: React.ReactNode }) {
 	const { t, lang } = useT();
 	const route = useRoute();
 	const { shown } = useAccounts();
@@ -217,8 +218,9 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
 			data-sidebar
 			style={{ width, minWidth: SIDEBAR_WIDTH.min }}
 		>
-			<div className="titlebar titlebar-lights flex items-center px-2 pb-px pt-2">
+			<div className="titlebar titlebar-lights flex h-11 shrink-0 items-center gap-1 px-2">
 				<SpaceSelector className="flex-1" onNew={() => setCreating(true)} />
+				{toggle}
 			</div>
 			{/* search and home stay at the top; only the workspaces below scroll */}
 			<nav aria-label={t("nav.main")} className="flex flex-col gap-px px-2 pb-1">

@@ -717,9 +717,9 @@ tr:hover .cell-tools button:not(.tap-y) {
 	padding-inline: 24px;
 	padding-bottom: 24px;
 }
-/* the page bar stays on top while scrolling */
-.page-read:has(> .page-bar),
-.page-full:has(> .page-bar) {
+/* the page's path and tools are above it (PageParts.tsx: Crumbs): on a phone the page bar, which
+   stays on top while scrolling, else the row over the page */
+[data-column]:has([data-crumbs]) :is(.page-read, .page-full) {
 	padding-top: 0;
 }
 @media (max-width: 767px) {

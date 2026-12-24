@@ -27,7 +27,7 @@ async function setup() {
 	await render(
 		<ScopeContext.Provider value={{ id: "w1", repo, files: noFiles }}>
 			<div style={{ display: "flex", height: 800 }}>
-				<Sidebar onSearch={noop} />
+				<Sidebar onSearch={noop} toggle={null} />
 				<div className="relative flex flex-1 flex-col" data-column>
 					<main className="@container min-h-0 flex-1 overflow-y-auto">
 						<ItemPage id={project} isNew={false} />

@@ -19,7 +19,7 @@ async function setup() {
 	await render(
 		<ScopeContext.Provider value={{ id: "w1", repo, files: noFiles }}>
 			<div style={{ display: "flex", height: 400 }}>
-				<Sidebar onSearch={noop} />
+				<Sidebar onSearch={noop} toggle={null} />
 			</div>
 		</ScopeContext.Provider>,
 	);

@@ -38,6 +38,7 @@ import { HistoryButtons } from "./ui/HistoryButtons";
 import { ICON } from "./ui/icons";
 import { syncShelf, useInboxItems, useShelf } from "./ui/inbox";
 import { LightboxHost } from "./ui/Lightbox";
+import { PageTop } from "./ui/PageParts";
 import { Button, Dialog, IconButton, PagePlaceholder } from "./ui/primitives";
 import { Sidebar, SpaceTree } from "./ui/Sidebar";
 import { NewSpaceDialog, SpaceScope, SpaceSelector, useReplicas } from "./ui/Spaces";
@@ -177,6 +178,7 @@ function Main() {
 	const [palette, setPalette] = useState<string | null>(null); // the query it opens with; null: closed
 	const [menu, setMenu] = useState(false);
 	const [sidebar, setSidebar] = useLocalStorage(KEYS.sidebarOpen, true);
+	const [top, setTop] = useState<HTMLElement | null>(null); // where the page's path and tools go
 	useOnChange(route.path, () => setMenu(false));
 	// leaving the page closes the tray's panel, except for "#/inbox" and pages it was open at
 	useOnChange(route.path, syncShelf);
@@ -259,6 +261,23 @@ function Main() {
 	})();
 	const isGraph = route.parts[0] === "graph";
 	const tray = !!settings;
+	// at the end of the sidebar's top row; with the sidebar closed at the start of the page's
+	const toggle = (
+		<IconButton
+			aria-expanded={sidebar}
+			data-sidebar-toggle
+			icon={sidebar ? PanelLeftClose : PanelLeftOpen}
+			label={t(sidebar ? "nav.hideSidebar" : "nav.showSidebar")}
+			onClick={(e) => {
+				setSidebar(!sidebar);
+				// pressed by keyboard: the focus moves along to its other place
+				if (e.detail === 0)
+					requestAnimationFrame(() =>
+						document.querySelector<HTMLElement>("[data-sidebar-toggle]")?.focus(),
+					);
+			}}
+		/>
+	);
 
 	return (
 		<div className="flex h-full">
@@ -269,7 +288,7 @@ function Main() {
 			>
 				{t("nav.skip")}
 			</Button>
-			{wide && sidebar && <Sidebar onSearch={() => setPalette("")} />}
+			{wide && sidebar && <Sidebar onSearch={() => setPalette("")} toggle={toggle} />}
 
 			<div className="relative flex flex-1 flex-col" data-column>
 				{!wide && (
@@ -304,24 +323,20 @@ function Main() {
 				)}
 				<SignedOut />
 				<TooNew />
-				{/* a row of their own above the page, where a browser has its arrows: pages fill their
-            width, so there is no free corner to put them in. The sidebar's button is here, not in
-            the sidebar, so it stays where it is when the sidebar is closed. In the desktop app it is
-            the window's title bar, next to the sidebar's top row (styles.css: titlebar) */}
+				{/* a row of its own above the page: back and forward, then the page's path and tools
+            (Crumbs); before them the button that opens the sidebar again once it is closed. In the
+            desktop app it is the window's title bar, next to the sidebar's top row (styles.css:
+            titlebar) */}
 				{wide && (
 					<div
 						className={cn(
-							"titlebar titlebar-end flex shrink-0 px-2 pt-2",
+							"titlebar titlebar-end flex h-11 shrink-0 items-center px-2",
 							!sidebar && "titlebar-lights",
 						)}
 					>
-						<IconButton
-							aria-expanded={sidebar}
-							icon={sidebar ? PanelLeftClose : PanelLeftOpen}
-							label={t(sidebar ? "nav.hideSidebar" : "nav.showSidebar")}
-							onClick={() => setSidebar(!sidebar)}
-						/>
+						{!sidebar && toggle}
 						<HistoryButtons forward />
+						<div className="min-w-0 flex-1" ref={setTop} />
 					</div>
 				)}
 				<main
@@ -334,11 +349,13 @@ function Main() {
 					tabIndex={-1}
 				>
 					{/* keyed by workspace so a switch remounts the page on the other replica */}
-					<PageBoundary
-						key={`${global ? "" : active?.id}${route.path === "/inbox" || route.path === "/review" ? "/" : route.path}`}
-					>
-						{page}
-					</PageBoundary>
+					<PageTop value={wide ? top : null}>
+						<PageBoundary
+							key={`${global ? "" : active?.id}${route.path === "/inbox" || route.path === "/review" ? "/" : route.path}`}
+						>
+							{page}
+						</PageBoundary>
+					</PageTop>
 				</main>
 				{tray && <Tray desktop={wide} />}
 				{!wide && <MobileNav />}
