@@ -17,7 +17,7 @@ afterEach(() => cleanup());
 test("Notes leads the types without a type editor; its page lists the loose notes out of the inbox", async () => {
 	const repo = await workspace(false);
 	const area = repo.create({ title: "Area", pinned: "a" });
-	repo.create({ title: "Placed", parents: [area] });
+	repo.create({ title: "Placed", parent: area });
 	repo.create({ title: "A task", type: SYS.task });
 	const thought = repo.create({ title: "Thought" });
 	await render(
@@ -58,7 +58,7 @@ test("a note made under a place group returns to the inbox when it loses that pl
 	const inbox = () => runQuery({ where: { inbox: true } }, { ix: repo.index() }).items;
 	await Promise.resolve();
 	expect(inbox()).toEqual([]);
-	repo.removeParent(id, area);
+	repo.place(id, null);
 	await Promise.resolve();
 	expect(inbox().map((i) => i.id)).toEqual([id]);
 });

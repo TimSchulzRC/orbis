@@ -131,7 +131,7 @@ export function ItemPicker({
 
 function PathHint({ item }: { item: Item }) {
 	const ix = useIndex();
-	const path = ix.homePath(item.id);
+	const path = ix.ancestors(item.id);
 	if (!path.length) return null;
 	return (
 		<span className="max-w-[45%] shrink-0 truncate text-xs text-muted-foreground">

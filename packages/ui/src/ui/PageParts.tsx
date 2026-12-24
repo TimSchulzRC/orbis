@@ -5,16 +5,17 @@ import type { Index } from "@orbis/core/graph";
 import { fmtDate, fmtRecent, type T } from "@orbis/core/i18n";
 import { type Item, META_TYPE } from "@orbis/core/model";
 import { hasPlace, isInInbox } from "@orbis/core/placement";
-import { ChevronRight, Link2, Pin, PinOff, Plus, RotateCcw, Star, X } from "lucide-react";
+import { ChevronRight, Link2, Pin, PinOff, Plus, RotateCcw, X } from "lucide-react";
 import { useState } from "react";
+import { rememberPlace } from "../actions";
 import { Tip } from "../components/ui/tooltip";
 import { itemHref, useIndex, usePhone } from "../hooks";
 import { titleOf, tr, useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { repo } from "../repo";
 import { ItemIcon, ItemLink } from "./item-look";
-import { ItemPicker } from "./Picker";
-import { Button, IconButton, MenuItem, MoreMenu, Popover, REVEAL } from "./primitives";
+import { ItemPicker, PlacePicker } from "./Picker";
+import { Button, IconButton, Popover, REVEAL } from "./primitives";
 import { notify } from "./toasts";
 
 /**
@@ -25,20 +26,33 @@ const REVEAL_IN_MENU =
 	"opacity-0 group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100";
 
 /**
- * Takes the entry out of one place; the notice puts it back where it was, the home too. Undo goes to
- * the workspace the entry is in, even after switching to another one.
+ * Moves the entry below `parent`, or with null out of its place; the notice puts it back where it
+ * was. Undo goes to the workspace the entry is in, even after switching to another one.
  */
-export function removePlace(store: typeof repo, item: Item, parent: string) {
-	const link = item.parents[parent];
-	const wasHome = store.index().home(item.id) === parent;
-	const place = store.get(parent);
-	store.removeParent(item.id, parent);
-	notify.undo(
-		tr("place.removed", { title: titleOf(item), place: place ? titleOf(place) : parent }),
-		() => {
-			store.addParent(item.id, parent, link?.sort);
-			if (wasHome) store.setHome(item.id, parent);
-		},
+export function placeWithUndo(store: typeof repo, item: Item, parent: string | null) {
+	const before = item.place;
+	const place = store.get(parent ?? before?.parent);
+	if (!store.place(item.id, parent)) return;
+	const values = { title: titleOf(item), place: place ? titleOf(place) : "" };
+	notify.undo(tr(parent ? "triage.placedOne" : "place.removed", values), () =>
+		store.place(item.id, before?.parent ?? null, before?.sort),
+	);
+}
+
+/** Picks the place of the page. */
+export function PlaceDialog({ item, onClose }: { item: Item; onClose: () => void }) {
+	const { t } = useT();
+	return (
+		<PlacePicker
+			list={[item]}
+			onClose={onClose}
+			onPick={(parent) => {
+				placeWithUndo(repo, item, parent);
+				rememberPlace(parent);
+				onClose();
+			}}
+			title={useIndex().parentOf(item.id) ? t("place.change") : t("place.add")}
+		/>
 	);
 }
 
@@ -54,8 +68,7 @@ export function Crumbs({
 	const ix = useIndex();
 	const { t } = useT();
 	const narrow = usePhone();
-	const path = ix.homePath(item.id);
-	const others = ix.parentsOf(item.id).length - 1;
+	const path = ix.ancestors(item.id);
 	const link = "max-w-[16rem] truncate hover:text-fg hover:underline";
 	let lead: React.ReactNode = null;
 	if (path.length) {
@@ -76,7 +89,6 @@ export function Crumbs({
 						</a>
 					</span>
 				))}
-				{others > 0 && <PlacesMenu count={others} item={item} onPlace={onPlace} />}
 			</>
 		);
 	} else if (isInInbox(item, ix)) {
@@ -113,98 +125,6 @@ export function Crumbs({
 	);
 }
 
-/** "+N" in the path: every place of the entry, the home first, each with its path. */
-function PlacesMenu({ item, count, onPlace }: { item: Item; count: number; onPlace: () => void }) {
-	const ix = useIndex();
-	const { t } = useT();
-	const home = ix.home(item.id);
-	const parents = [...ix.parentsOf(item.id)].sort((a, b) => (a === home ? -1 : b === home ? 1 : 0));
-	return (
-		<Popover
-			trigger={(p) => (
-				<Button
-					variant="plain"
-					{...p}
-					className="tap-y ml-1 shrink-0 whitespace-nowrap rounded-full border border-line px-1.5 text-xs hover:text-fg aria-expanded:border-faint aria-expanded:text-fg"
-					title={t("refs.places")}
-				>
-					+{count}
-				</Button>
-			)}
-		>
-			{(close) => (
-				<div className="w-80 max-w-[calc(100vw-2rem)]">
-					<p className="px-2.5 pb-1 pt-1.5 text-xs font-semibold text-muted-foreground">
-						{t("refs.places")} <span className="font-normal tabular-nums">{parents.length}</span>
-					</p>
-					{parents.map((p) => {
-						const place = ix.get(p);
-						if (!place) return null;
-						const above = ix.homePath(p).map((id) => titleOf(ix.get(id)!, t));
-						return (
-							<div
-								className="group flex min-h-9 items-center gap-2 rounded-lg px-2.5 hover:bg-hover"
-								key={p}
-							>
-								<ItemIcon className="shrink-0" item={place} size={14} />
-								<a className="flex min-w-0 flex-1 flex-col py-1" href={itemHref(p)} onClick={close}>
-									<span className="truncate text-sm text-fg">{titleOf(place, t)}</span>
-									{above.length > 0 && (
-										<span className="truncate text-xs text-muted-foreground">
-											{above.join(" › ")}
-										</span>
-									)}
-								</a>
-								{p === home && (
-									<span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-										<Star aria-hidden size={11} /> {t("place.home")}
-									</span>
-								)}
-								<MoreMenu className={cn("text-faint", REVEAL_IN_MENU)} iconSize={13} size="xs">
-									{(closeMenu) => (
-										<>
-											{p !== home && (
-												<MenuItem
-													onClick={() => {
-														closeMenu();
-														repo.setHome(item.id, p);
-													}}
-												>
-													{t("place.makeHome")}
-												</MenuItem>
-											)}
-											<MenuItem
-												onClick={() => {
-													closeMenu();
-													close();
-													removePlace(repo, item, p);
-												}}
-											>
-												{t("place.removeHere")}
-											</MenuItem>
-										</>
-									)}
-								</MoreMenu>
-							</div>
-						);
-					})}
-					<div className="mt-1 border-t border-line pt-1">
-						<MenuItem
-							icon={<Plus size={14} />}
-							onClick={() => {
-								close();
-								onPlace();
-							}}
-						>
-							{t("place.addAnother")}
-						</MenuItem>
-					</div>
-				</div>
-			)}
-		</Popover>
-	);
-}
-
 export function TrashBanner({ onRestore }: { onRestore: () => void }) {
 	const { t } = useT();
 	return (
@@ -231,47 +151,27 @@ function linkGroups(
 	usedIn: { item: Item; note?: string }[],
 ): LinkGroup[] {
 	const groups: LinkGroup[] = [];
-	// the places it lies in: a file has its own "Change place" and "Used in"
-	const parents = item.kind === "note" ? ix.parentsOf(item.id) : [];
-	const home = ix.home(item.id);
-	if (parents.length)
+	// the place it lies in: a file has its own "Change place" and "Used in"
+	const parent = item.kind === "note" ? ix.get(ix.parentOf(item.id)) : undefined;
+	if (parent)
 		groups.push({
-			key: "parents",
+			key: "parent",
 			label: t("links.partOf"),
-			items: [...parents]
-				.sort((a, b) => (a === home ? -1 : b === home ? 1 : 0))
-				.map((p) => ix.get(p))
-				.filter((x): x is Item => !!x)
-				.map((x) => ({
-					item: x,
-					note: parents.length > 1 && x.id === home && (
-						<span className="flex items-center gap-1">
-							<Star aria-hidden size={11} /> {t("place.home")}
-						</span>
-					),
+			items: [
+				{
+					item: parent,
 					tools: !item.deleted && (
-						<>
-							{parents.length > 1 && x.id !== home && (
-								<IconButton
-									className={cn("text-faint", REVEAL_IN_MENU)}
-									icon={Star}
-									iconSize={12}
-									label={t("place.makeHome")}
-									onClick={() => repo.setHome(item.id, x.id)}
-									size="xs"
-								/>
-							)}
-							<IconButton
-								className={cn("text-faint", REVEAL_IN_MENU)}
-								icon={X}
-								iconSize={12}
-								label={t("place.removeFrom", { place: titleOf(x, t) })}
-								onClick={() => removePlace(repo, item, x.id)}
-								size="xs"
-							/>
-						</>
+						<IconButton
+							className={cn("text-faint", REVEAL_IN_MENU)}
+							icon={X}
+							iconSize={12}
+							label={t("place.removeFrom", { place: titleOf(parent, t) })}
+							onClick={() => placeWithUndo(repo, item, null)}
+							size="xs"
+						/>
 					),
-				})),
+				},
+			],
 		});
 	const linkingIds = new Set(
 		ix
@@ -290,10 +190,8 @@ function linkGroups(
 				!usedIn.some((u) => u.item.id === x.id),
 		);
 	const where = (x: Item) => {
-		const homePath = ix.homePath(x.id);
-		return homePath.length ? (
-			<span className="truncate">{ix.get(homePath.at(-1)!)?.title}</span>
-		) : undefined;
+		const parent = ix.get(ix.parentOf(x.id));
+		return parent && <span className="truncate">{parent.title}</span>;
 	};
 	if (usedIn.length)
 		groups.push({
@@ -370,8 +268,8 @@ function linkGroups(
 }
 
 /**
- * The link button in the page head: the number of all links, both ways, and of the places the page
- * lies in; a click lists them, the places first. None, no button.
+ * The link button in the page head: the number of all links, both ways, and of the place the page
+ * lies in; a click lists them, the place first. None, no button.
  */
 export function LinksMenu({
 	item,
@@ -450,7 +348,7 @@ function PlaceHere({ target, page }: { target: Item; page: Item }) {
 			className="tap-y rounded-md px-1.5 py-0.5 text-xs text-link hover:bg-hover"
 			onClick={(e) => {
 				e.preventDefault();
-				repo.addParent(target.id, page.id);
+				repo.place(target.id, page.id);
 			}}
 			variant="plain"
 		>

@@ -4,10 +4,12 @@
 // settings doc).
 //
 // Top-level Yjs types of a document:
-//   meta     Y.Map   scalars: kind, title, type, home, pinned, created, updated, deleted, later,
+//   meta     Y.Map   scalars: kind, title, type, pinned, created, updated, deleted, later,
 //                    inbox (kept in the inbox since; 0: checked off though it has no type and no place;
 //                    without it: in it while it belongs nowhere) …
-//   parents  Y.Map   parentId -> { sort, at }  (sort is per parent, at = when added)
+//   parents  Y.Map   parentId -> { sort, at }  (the one place, at = when placed; moved on two devices at
+//                    once it holds both, and the newest counts; entries that had several places before
+//                    keep the one in meta.home until they are moved)
 //   props    Y.Map   propId -> value
 //   extra    Y.Map   name -> { k, v }          (left over from a removed type or property; k "list": v is string[])
 //   rels     Y.Map   propId -> Y.Map<targetId, true>
@@ -161,10 +163,13 @@ export interface FreeValue {
 	v: string | number | boolean | string[];
 }
 
-export interface ParentLink {
+/** Where an entry lies: below `parent`, at `sort` among its siblings, since `at`. */
+export interface Place {
+	parent: string;
 	sort: string;
 	at: number;
 }
+type StoredPlace = Omit<Place, "parent">;
 
 export interface UpdateEntry {
 	id: string;
@@ -205,7 +210,7 @@ export interface FileMeta {
 
 export interface Suggestion {
 	type?: string;
-	parents?: string[];
+	parent?: string;
 	props?: Record<string, Value>;
 	note?: string;
 	by: string;
@@ -296,9 +301,8 @@ export interface Item {
 	area: string;
 	title: string;
 	type: string | null;
-	home: string | null; // stored; the effective home comes from the index
 	pinned?: string; // sort key when pinned to the top of the sidebar (counts as a place)
-	parents: Record<string, ParentLink>;
+	place?: Place; // as stored; Index.parentOf leaves out deleted parents and cycles
 	props: Record<string, Value>;
 	extra: Record<string, FreeValue>;
 	rels: Record<string, string[]>;
@@ -437,7 +441,19 @@ export function readSchema(doc: Y.Doc): TypeSchema {
  * Bump when readItem returns something else for the same document. Server and devices store
  * readItem's result next to each document's state, and read every document again once this changes.
  */
-export const RECORD_VERSION = 5;
+export const RECORD_VERSION = 6;
+
+function placeOf(doc: Y.Doc): Place | undefined {
+	const places = doc.getMap<StoredPlace>("parents");
+	const home = String(metaMap(doc).get("home"));
+	const kept = places.get(home);
+	if (kept) return { parent: home, ...kept };
+	let place: Place | undefined;
+	for (const [parent, { sort, at }] of places)
+		if (!place || at > place.at || (at === place.at && parent < place.parent))
+			place = { parent, sort, at };
+	return place;
+}
 
 export function readItem(id: string, doc: Y.Doc): Item | null {
 	const meta = metaMap(doc);
@@ -462,9 +478,8 @@ export function readItem(id: string, doc: Y.Doc): Item | null {
 		area: str("area") ?? PERSONAL, // initItem always sets it; the default only guards a malformed document
 		title: str("title") ?? "",
 		type: str("type") ?? null,
-		home: str("home") ?? null,
 		pinned: str("pinned"),
-		parents: doc.getMap<ParentLink>("parents").toJSON() as Record<string, ParentLink>,
+		place: placeOf(doc),
 		props: doc.getMap<Value>("props").toJSON() as Record<string, Value>,
 		extra: doc.getMap<FreeValue>("extra").toJSON() as Record<string, FreeValue>,
 		rels,
@@ -544,7 +559,7 @@ export interface ItemInit {
 	rules?: string;
 	tags?: string[];
 	refs?: string[];
-	parents?: string[]; // first one becomes the home
+	parent?: string;
 	props?: Record<string, Value>;
 	extra?: Record<string, FreeValue>;
 	rels?: Record<string, string[]>;
@@ -572,8 +587,7 @@ export function initItem(doc: Y.Doc, init: ItemInit, now = Date.now()) {
 	if (init.rules?.trim()) doc.getText("rules").insert(0, init.rules);
 	for (const t of init.tags ?? []) setMember(doc, "tags", t, true);
 	for (const r of init.refs ?? []) setMember(doc, "refs", r, true);
-	for (const [i, p] of (init.parents ?? []).entries())
-		addParent(doc, p, undefined, (init.created ?? now) + i);
+	if (init.parent) setPlace(doc, init.parent, undefined, init.created ?? now);
 	for (const [k, v] of Object.entries(init.props ?? {})) setProp(doc, k, v);
 	for (const [k, v] of Object.entries(init.extra ?? {})) setExtra(doc, k, v);
 	for (const [p, ids] of Object.entries(init.rels ?? {}))
@@ -583,7 +597,6 @@ export function initItem(doc: Y.Doc, init: ItemInit, now = Date.now()) {
 export type MetaField =
 	| "title"
 	| "type"
-	| "home"
 	| "pinned"
 	| "deleted"
 	| "source"
@@ -646,41 +659,16 @@ export function touchOnTextEdit(
 	};
 }
 
-/** The first parent becomes the home. */
-export function addParent(doc: Y.Doc, parentId: string, sort?: string, at = Date.now()) {
-	const parents = doc.getMap<ParentLink>("parents");
-	if (parents.has(parentId)) return;
-	// a file has exactly one parent (other uses show under "Used in"), so a new place replaces the old one
+/** Puts the entry below `parentId` and nowhere else, or with null nowhere. Where it lies already, only `sort` changes. */
+export function setPlace(doc: Y.Doc, parentId: string | null, sort?: string, at = Date.now()) {
+	const places = doc.getMap<StoredPlace>("parents");
 	const meta = metaMap(doc);
-	if (meta.get("kind") === "file") for (const k of [...parents.keys()]) parents.delete(k);
-	parents.set(parentId, { sort: sort ?? keyBetween(null, null), at });
-	const home = meta.get("home");
-	if (typeof home !== "string" || !home || !parents.has(home)) meta.set("home", parentId);
-}
-
-export function setParentSort(doc: Y.Doc, parentId: string, sort: string) {
-	const parents = doc.getMap<ParentLink>("parents");
-	const cur = parents.get(parentId);
-	if (cur && cur.sort !== sort) parents.set(parentId, { ...cur, sort });
-}
-
-/** If it was the home, the oldest remaining parent becomes home. */
-export function removeParent(doc: Y.Doc, parentId: string) {
-	const parents = doc.getMap<ParentLink>("parents");
-	if (!parents.has(parentId)) return;
-	parents.delete(parentId);
-	const meta = metaMap(doc);
-	if (meta.get("home") === parentId) {
-		const next = [...parents.entries()].sort(
-			(a, b) => a[1].at - b[1].at || a[0].localeCompare(b[0]),
-		)[0];
-		if (next) meta.set("home", next[0]);
-		else meta.delete("home");
-	}
-}
-
-export function setHome(doc: Y.Doc, parentId: string) {
-	if (doc.getMap("parents").has(parentId)) metaMap(doc).set("home", parentId);
+	if (meta.has("home")) meta.delete("home");
+	for (const p of [...places.keys()]) if (p !== parentId) places.delete(p);
+	if (!parentId) return;
+	const now = places.get(parentId);
+	if (now && (sort === undefined || sort === now.sort)) return;
+	places.set(parentId, { sort: sort ?? keyBetween(null, null), at: now?.at ?? at });
 }
 
 export function setProp(doc: Y.Doc, propId: string, value: Value | null | undefined) {

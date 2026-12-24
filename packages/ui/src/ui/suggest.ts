@@ -17,10 +17,10 @@ export function placeSuggestions(
 		if (target && !out.some((o) => o.id === target.id) && canPlaceIn(item, target, ix))
 			out.push({ id: target.id, reason });
 	};
-	for (const p of item.suggestion?.parents ?? []) add(p, "agent");
+	add(item.suggestion?.parent, "agent");
 	const mentioned = [...ix.textLinks(item).map((l) => l.to), ...item.refs];
 	for (const m of mentioned) add(m, "mentioned");
-	for (const m of mentioned) for (const p of ix.parentsOf(m)) add(p, "parent");
+	for (const m of mentioned) add(ix.parentOf(m), "parent");
 	const words = item.title
 		.split(/\s+/)
 		.filter((w) => w.length > 3)

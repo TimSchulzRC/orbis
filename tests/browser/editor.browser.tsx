@@ -297,8 +297,8 @@ describe("links to entries with one title", () => {
 		const work = repo.create({ title: "Work" });
 		const home = repo.create({ title: "Private" });
 		return {
-			work: repo.create({ title, parents: [work] }),
-			home: repo.create({ title, parents: [home] }),
+			work: repo.create({ title, parent: work }),
+			home: repo.create({ title, parent: home }),
 		};
 	};
 	const options = () => [...document.querySelectorAll(".cm-tooltip-autocomplete li")];

@@ -163,7 +163,7 @@ test("the version covers the content update can overwrite, not places or progres
 		],
 	});
 	const v0 = await getVersion("Website");
-	await tool("place", { ref: "Website", add: ["Folder"] });
+	await tool("place", { ref: "Website", parent: "Folder" });
 	await tool("add_update", { ref: "Website", text: "Kickoff went well" });
 	expect(await getVersion("Website")).toBe(v0);
 	const st = await tool("update", { ref: "Website", properties: { Status: "aktiv" } });

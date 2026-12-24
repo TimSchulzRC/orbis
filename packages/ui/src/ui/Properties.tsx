@@ -492,14 +492,14 @@ function RelationField({
 			: source?.above
 				? !ix.wouldCycle(x.id, item.id)
 				: true;
-	// a value that comes through another place can't be removed here (planAbove names that place)
+	// a value that comes through another entry can't be removed here (planAbove names it)
 	const via = (id: string) => {
 		const plan = prop.above
 			? planAbove(ix, item.id, prop.above, null)
 			: source?.above
 				? planAbove(ix, id, source.above, null)
-				: {};
-		return "error" in plan ? plan.via : undefined;
+				: undefined;
+		return plan && "error" in plan ? plan.via : undefined;
 	};
 	const set = (id: string, on: boolean) => {
 		repo.setRelation(item.id, prop, id, on);

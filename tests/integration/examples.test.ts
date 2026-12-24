@@ -51,8 +51,8 @@ for (const lang of ["de", "en"] as Lang[])
 		expect(ix.get("ex-welcome")!.title).toBe(
 			lang === "de" ? "So funktioniert Orbis" : "How Orbis works",
 		);
-		// a project in two places, progress across levels
-		expect(ix.parentsOf("ex-relaunch")).toEqual(["ex-work", "ex-nordlicht"]);
+		// progress across levels
+		expect(ix.parentOf("ex-relaunch")).toBe("ex-nordlicht");
 		expect(ix.progress("ex-relaunch").done).toBe(2);
 		// the books: own type with an author relation and a status; plural set
 		expect(ix.typePlural(EX_TYPES.book)).toBe(lang === "de" ? "Bücher" : "Books");
@@ -83,8 +83,8 @@ test("removing the examples: unchanged ones by default, types only when nothing 
 	const m = world();
 	// edited by the user, and one with an own entry below it: both marked, not chosen by default
 	m.change("ex-b-city", (d) => touch(d, Date.now() + 1000));
-	const own = m.add({ title: "My note", parents: ["ex-learn"] });
-	const ownBook = m.add({ title: "My book", type: EX_TYPES.article, parents: [own] });
+	const own = m.add({ title: "My note", parent: "ex-learn" });
+	const ownBook = m.add({ title: "My book", type: EX_TYPES.article, parent: own });
 	const list = listExamples(m.index());
 	const by = (id: string) => list.find((e) => e.id === id)!;
 	expect(by("ex-b-city").changed).toBe(true);

@@ -2,7 +2,7 @@
 // archive other programs can read.
 import { afterAll, expect, test } from "bun:test";
 import { join } from "node:path";
-import { addParent, setFileMeta, setMeta } from "@orbis/core/model";
+import { setFileMeta, setMeta, setPlace } from "@orbis/core/model";
 import {
 	archivePaths,
 	crc32,
@@ -22,8 +22,8 @@ const bytes = (s: string) => new TextEncoder().encode(s);
 function world() {
 	const m = new MemRepo();
 	let n = 0;
-	const file = (name: string, parents: string[], size = 10) => {
-		const id = m.add({ kind: "file", title: name, parents });
+	const file = (name: string, parent: string, size = 10) => {
+		const id = m.add({ kind: "file", title: name, parent });
 		m.change(id, (d) =>
 			setFileMeta(d, {
 				name,
@@ -36,19 +36,19 @@ function world() {
 		return id;
 	};
 	const customer = m.add({ title: "Etimex", pinned: "V" });
-	const invoices = m.add({ title: "E-Rechnungen", parents: [customer] });
-	const tests = m.add({ title: "Tests", parents: [customer] });
-	const run = m.add({ title: "Lauf 29.10. / Postfach", parents: [tests] });
+	const invoices = m.add({ title: "E-Rechnungen", parent: customer });
+	const tests = m.add({ title: "Tests", parent: customer });
+	const run = m.add({ title: "Lauf 29.10. / Postfach", parent: tests });
 	return { m, file, customer, invoices, tests, run };
 }
 const paths = (m: MemRepo, id: string) => archivePaths(filesBelow(id, m.index())).sort();
 
 test("files below an item, at any depth, with the titles on the way as folders", () => {
 	const w = world();
-	w.file("checklist.pdf", [w.customer]);
-	w.file("0074022763.pdf", [w.invoices]);
-	w.file("0074022749.pdf", [w.run]);
-	w.m.add({ title: "Status", parents: [w.customer] }); // a note is not a file
+	w.file("checklist.pdf", w.customer);
+	w.file("0074022763.pdf", w.invoices);
+	w.file("0074022749.pdf", w.run);
+	w.m.add({ title: "Status", parent: w.customer }); // a note is not a file
 	expect(paths(w.m, w.customer)).toEqual([
 		"E-Rechnungen/0074022763.pdf",
 		"Tests/Lauf 29.10. _ Postfach/0074022749.pdf",
@@ -58,34 +58,32 @@ test("files below an item, at any depth, with the titles on the way as folders",
 	expect(paths(w.m, w.invoices)).toEqual(["0074022763.pdf"]);
 });
 
-test("a file with two places comes once, at its home; one in the trash or without content not at all", () => {
+test("a file in the trash or without content is left out", () => {
 	const w = world();
-	const twice = w.file("twice.pdf", [w.run, w.invoices]);
-	w.m.change(twice, (d) => setMeta(d, { home: w.invoices }));
-	const gone = w.file("gone.pdf", [w.invoices]);
+	w.file("kept.pdf", w.invoices);
+	const gone = w.file("gone.pdf", w.invoices);
 	w.m.change(gone, (d) => setMeta(d, { deleted: true }));
-	w.m.add({ kind: "file", title: "still-uploading.pdf", parents: [w.invoices] });
-	expect(paths(w.m, w.customer)).toEqual(["E-Rechnungen/twice.pdf"]);
+	w.m.add({ kind: "file", title: "still-uploading.pdf", parent: w.invoices });
+	expect(paths(w.m, w.customer)).toEqual(["E-Rechnungen/kept.pdf"]);
 });
 
 test("notes that lie below each other do not loop", () => {
 	const w = world();
-	w.m.add({ id: "loop-a", title: "A", parents: [w.tests] });
-	w.m.add({ id: "loop-b", title: "B", parents: ["loop-a"] });
-	w.file("a.pdf", ["loop-b"]);
-	// A also below B, made last: the edge that closes the cycle is ignored (graph.ts), and with its
-	// own timestamp that does not depend on both items being made in the same millisecond
-	w.m.change("loop-a", (d) => addParent(d, "loop-b", undefined, Date.now() + 1000));
-	expect(paths(w.m, w.tests)).toEqual(["A/B/a.pdf"]);
+	w.m.add({ id: "loop-a", title: "A", parent: w.tests });
+	w.m.add({ id: "loop-b", title: "B", parent: "loop-a" });
+	w.file("a.pdf", "loop-b");
+	// A moved below B on another device: the newer move closes the cycle and does not count (graph.ts)
+	w.m.change("loop-a", (d) => setPlace(d, "loop-b", undefined, Date.now() + 1000));
+	expect(paths(w.m, "loop-a")).toEqual(["B/a.pdf"]);
 });
 
 test("the same name twice in one folder gets a number, upper and lower case alike", () => {
 	const w = world();
-	w.file("Druckdaten.PDF", [w.invoices]);
-	w.file("druckdaten.pdf", [w.invoices]);
-	w.file("Druckdaten.PDF", [w.run]);
-	w.file("README", [w.invoices]);
-	w.file("README", [w.invoices]);
+	w.file("Druckdaten.PDF", w.invoices);
+	w.file("druckdaten.pdf", w.invoices);
+	w.file("Druckdaten.PDF", w.run);
+	w.file("README", w.invoices);
+	w.file("README", w.invoices);
 	const ix = w.m.index();
 	expect(archivePaths(filesBelow(w.invoices, ix)).sort()).toEqual([
 		"Druckdaten (2).PDF",
@@ -108,10 +106,10 @@ test("names every system can write", () => {
 
 test("too much for one archive", () => {
 	const w = world();
-	w.file("a.bin", [w.invoices], ZIP_MAX_BYTES - 5);
-	w.file("b.bin", [w.invoices], 5);
+	w.file("a.bin", w.invoices, ZIP_MAX_BYTES - 5);
+	w.file("b.bin", w.invoices, 5);
 	expect(fitsZip(filesBelow(w.customer, w.m.index()))).toBe(true);
-	w.file("c.bin", [w.invoices], 1);
+	w.file("c.bin", w.invoices, 1);
 	expect(fitsZip(filesBelow(w.customer, w.m.index()))).toBe(false);
 });
 

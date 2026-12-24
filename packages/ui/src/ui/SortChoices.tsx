@@ -4,6 +4,7 @@
 import type { Item } from "@orbis/core/model";
 import { Check, Clock, FolderInput, Pin, Shapes, Trash2, Undo2 } from "lucide-react";
 import type { ReactNode } from "react";
+import { useIndex } from "../hooks";
 import { useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { Button, Kbd } from "./primitives";
@@ -37,6 +38,7 @@ export function SortChoices({
 }) {
 	const { t } = useT();
 	const isNote = item.kind === "note";
+	const placed = !!useIndex().parentOf(item.id);
 	const hint = (key: string) =>
 		keys && (
 			<span className="hidden @[780px]:inline-flex">
@@ -80,7 +82,12 @@ export function SortChoices({
 	return (
 		<div className={cn("@container flex shrink-0 gap-2 max-lg:grid max-lg:grid-cols-2", className)}>
 			{tile(<Check size={15} />, t("review.doneAction"), "d", onDone, { primary: true })}
-			{tile(<FolderInput size={15} />, t("review.placeAction"), "e", onPick)}
+			{tile(
+				<FolderInput size={15} />,
+				t(placed ? "place.change" : "review.placeAction"),
+				"e",
+				onPick,
+			)}
 			{tile(<Shapes size={15} />, t("review.convertAction"), "y", onTypes, { disabled: !isNote })}
 			{waiting
 				? tile(<Undo2 size={15} />, t("review.backAction"), "s", onLater)

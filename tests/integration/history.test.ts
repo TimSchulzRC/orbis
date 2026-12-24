@@ -96,7 +96,7 @@ test("activity: text changes as a diff, properties and options by name, updates 
 		],
 	});
 	await tool("create", {
-		items: [{ title: "Check mapping", type: "Task", parents: ["Client North"] }],
+		items: [{ title: "Check mapping", type: "Task", parent: "Client North" }],
 	});
 	const id = idOf("Client North");
 	edit(TIM, id, "# Goal\nSend and receive invoices\n\n# Open\n- Mapping\n- Test run\n");
@@ -202,14 +202,14 @@ test("activity under: an item and everything below it, deleted items included", 
 	});
 	await tool("create", {
 		items: [
-			{ title: "Specification", parents: ["Client East"] },
-			{ title: "West note", parents: ["Client West"] },
+			{ title: "Specification", parent: "Client East" },
+			{ title: "West note", parent: "Client West" },
 		],
 	});
 	await tool("create", {
 		items: [
-			{ title: "Detail", parents: ["Specification"] },
-			{ title: "Old", parents: ["Client East"] },
+			{ title: "Detail", parent: "Specification" },
+			{ title: "Old", parent: "Client East" },
 		],
 	});
 	const cursor = /cursor: (\d+-\d+)/.exec((await tool("activity", { days: 1 })).text)![1]!;
@@ -342,7 +342,7 @@ test("activity without since says how to get the older entries a limit cut off",
 
 test("a deleted item's activity and subtree stay readable by id", async () => {
 	await tool("create", { items: [{ title: "Old project", type: "Projekt" }] });
-	await tool("create", { items: [{ title: "Subitem", parents: ["Old project"] }] });
+	await tool("create", { items: [{ title: "Subitem", parent: "Old project" }] });
 	const id = idOf("Old project");
 	await tool("delete", { ref: "Old project", children: "trash" });
 	const out = await tool("activity", { days: 1, under: id });

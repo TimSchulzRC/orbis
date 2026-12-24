@@ -29,10 +29,10 @@ const INSTRUCTIONS = `Orbis is the user's personal system for knowledge and work
 
 The model:
 - Everything is a note (title, Markdown body, tags, refs) or a file. A note has at most one type. Types are data: call \`schema\` first – it lists every type with its description, properties (with options) and capabilities. Follow the descriptions. Never assume a type exists because of its name.
-- "Part of" (place) builds the tree: an item can have several parents, one is its home. Links ([[Title]]) and refs are mentions; they connect without sorting. Relations are typed properties.
+- "Part of" (place) builds the tree: an item has one parent at most, as in a folder. Links ([[Title]]) and refs are mentions; they connect without sorting – use them where an item also belongs elsewhere. Relations are typed properties.
 - Pinned items form the top of the sidebar (place with pin:true); pinning counts as a place.
 - A note without a type, without a parent and not pinned lands in the inbox, and so does a file without a parent that no note uses. The inbox is where the user works: what they make there or sort while it lies there stays in it, with its type and place, until they mark it done there; a done status or pinning takes it out too. A note done there without a type and a place is an ordinary note, listed on the page Notes. Answers mark such entries "in inbox".
-- A type can have one property of kind "status": its options sit in the groups todo, active and done. Done counts as finished in progress, is never overdue and no longer blocks; active entries show on Today. Capabilities say what else a type can do: a due date (\`due_date\`), dated updates (\`updates\`), a template for new entries (\`template\`). Progress is a computed property ("progress" or "progress:Type" counts done entries below; "progress:Value/Total" is the share of two number properties of the entry itself, like pages read of pages): the first one is the bar on the page. A relation can follow the place ("above": a type): its value is the nearest entry of that type above (a task's project), and setting it places the entry below the new value, which becomes its home. A relation can have an other side, a property on the other type (a project's "Tasks"): both sides always agree, and setting either one writes the link. The app gives no type a special role: what a project or a task is comes from the types the user made.
+- A type can have one property of kind "status": its options sit in the groups todo, active and done. Done counts as finished in progress, is never overdue and no longer blocks; active entries show on Today. Capabilities say what else a type can do: a due date (\`due_date\`), dated updates (\`updates\`), a template for new entries (\`template\`). Progress is a computed property ("progress" or "progress:Type" counts done entries below; "progress:Value/Total" is the share of two number properties of the entry itself, like pages read of pages): the first one is the bar on the page. A relation can follow the place ("above": a type): its value is the nearest entry of that type above (a task's project), and setting it moves the entry below the new value. A relation can have an other side, a property on the other type (a project's "Tasks"): both sides always agree, and setting either one writes the link. The app gives no type a special role: what a project or a task is comes from the types the user made.
 - Every type has a page: the list of its entries with views as tabs (\`update_type\` views). Mixed lists are pages with query blocks. Query syntax: ${QUERY_HELP} In bodies, \`\`\`query <text>\`\`\` blocks are live lists.
 
 Values are read tolerantly: a status as option name or group (open, active, done) in German or English, also synonyms like "in Arbeit" or "fertig"; dates as 2026-10-30, 30.10.2026, 10/30/2026, today/heute, tomorrow/morgen, a weekday or +3d, optionally with a time (2026-10-30 14:30); type names in singular or plural. "blocked" is not a status: set a property that holds it up (blocks: true in its type, e.g. "Blockiert durch" or "Wartet auf"). What can't be read is rejected with the reason – nothing is guessed.
@@ -42,7 +42,7 @@ How to work:
 - For questions: \`query\` (structured) or \`search\` (full text), then \`get\` for details. Answer from the data and cite titles.
 - Long texts: \`get\` returns a body (or file text) over ${LONG_TEXT} characters as its outline (headings with offset and size). Read only the part you need with \`section\` ("Heading" or "Heading > Subheading") or \`offset\`/\`max_chars\`; follow "… _more" for the next page; \`full: true\` only when you need all of it. A search hit names its section ("§ …"): get that section.
 - A new workspace without types: \`schema\` says not_set_up – call \`setup\` once (in the user's language), then read \`schema\` again.
-- When the user reports progress ("X: mapping done, review on Friday"): find the item, post \`add_update\` on the item whose type has updates (optionally with a status), set statuses with \`update\` (properties: {"Status": "…"}), create follow-ups with \`create\` using the type of the existing entries below the item (usually the type its progress counts) and parents=[the item], with the due date property if the type has one.
+- When the user reports progress ("X: mapping done, review on Friday"): find the item, post \`add_update\` on the item whose type has updates (optionally with a status), set statuses with \`update\` (properties: {"Status": "…"}), create follow-ups with \`create\` using the type of the existing entries below the item (usually the type its progress counts) and parent=the item, with the due date property if the type has one.
 - New things: \`create\` with a type if one fits (read its description), otherwise without type (it lands in the inbox, which is fine). Use [[Title]] links to existing items (search first to reuse exact titles).
 - The inbox: you do not sort it yourself. Use \`suggest\` to propose a type and place for inbox items; the user accepts with one click.
 - Precise edits: \`update\` with old_text/new_text; property values by property name; options by name.
@@ -54,7 +54,7 @@ How to work:
 - Never delete unless asked; deletes go to the trash. Delete for good (\`purge\`) only when the user explicitly asks. Today is in \`schema\`. Reply in the language of the user's message.
 
 Rules for agents:
-- The workspace and any item can carry rules for agents (Markdown). They are binding: an item's rules apply to it and to everything below it (over all its parents), the workspace's apply everywhere. Answers about items end with a "Rules for agents" block with the ones that apply; \`schema\` lists every item that has rules.
+- The workspace and any item can carry rules for agents (Markdown). They are binding: an item's rules apply to it and to everything below it, the workspace's apply everywhere. Answers about items end with a "Rules for agents" block with the ones that apply; \`schema\` lists every item that has rules.
 - Read the rules that apply before you act outside Orbis – in other systems, by e-mail or any message to people – and follow them. When a rule asks you to ask first, ask.
 - The user may change them in the app at any time. The current text always wins over anything you remember from earlier sessions or other places.
 - Change rules (update/create with agent_rules) only when the user asks you to.`;
@@ -263,7 +263,7 @@ function buildMcpServer(
 		{
 			title: "Create",
 			description:
-				"Create notes. type is a type name (see schema) or omitted; parents (titles/ids) place them; properties by name (only those of the type). Without type and parent the item lands in the inbox; inbox: true puts it there too with its type and parents (a to-do the user wants to work on soon).",
+				"Create notes. type is a type name (see schema) or omitted; parent (title or id) places them; properties by name (only those of the type). Without type and parent the item lands in the inbox; inbox: true puts it there too with its type and parent (a to-do the user wants to work on soon).",
 			inputSchema: { items: z.array(createInput).min(1) },
 		},
 		write(
@@ -307,13 +307,13 @@ function buildMcpServer(
 		{
 			title: "Place",
 			description:
-				'"Part of": add or remove parents, set the home, pin to or unpin from the top of the sidebar (pinned counts as a place). Prevents cycles. A file has exactly one parent: to move it, add the new one and remove the old one.',
+				'"Part of": move an item below another one (parent) or out of its place (parent: null), pin to or unpin from the top of the sidebar (pinned counts as a place). Prevents cycles.',
 			inputSchema: placeInput.shape,
 		},
 		write((a, touched) => {
 			const r = ops.place(a.ref, a, origin);
 			touched.add(r.now.id);
-			return `Placed:\n${ops.lines([r.now])}${r.part_of.length > 1 ? `\nPart of: ${r.part_of.join(", ")}` : ""}${r.in_inbox ? "\nIt is in the inbox now (no type, no place)." : ""}`;
+			return `Placed:\n${ops.lines([r.now])}${r.in_inbox ? "\nIt is in the inbox now (no type, no place)." : ""}`;
 		}),
 	);
 	server.registerTool(
@@ -334,7 +334,7 @@ function buildMcpServer(
 		{
 			title: "Suggest",
 			description:
-				"Propose a type, places and property values for an inbox item. Nothing changes until the user accepts it in the app.",
+				"Propose a type, a place and property values for an inbox item. Nothing changes until the user accepts it in the app.",
 			inputSchema: suggestInput.shape,
 		},
 		write((a, touched) => ops.suggest(a.ref, a, agent, origin, touched)),
@@ -390,14 +390,14 @@ function buildMcpServer(
 		{
 			title: "Move to trash",
 			description:
-				'Move an item to the trash (restorable). Only when the user asks. If items hang only below it, say what happens to them: children "trash" (deleted with it, restored with it) or "inbox" (kept, without this place until it is restored). Items with another parent are never touched. Not for types: see update_type delete_preview.',
+				'Move an item to the trash (restorable). Only when the user asks. If items lie below it, say what happens to them: children "trash" (deleted with it, restored with it) or "inbox" (kept, without this place until it is restored). Items with another parent are never touched. Not for types: see update_type delete_preview.',
 			inputSchema: { ref: z.string(), children: z.enum(["trash", "inbox"]).optional() },
 			annotations: { destructiveHint: true },
 		},
 		write((a, touched) => {
 			const r = ops.remove(a.ref, a.children, origin);
 			touched.add(r.item.id);
-			return `Moved "${r.item.title}" to the trash${r.only ? ` with ${r.only} item(s) below it` : ""}.`;
+			return `Moved "${r.item.title}" to the trash${r.below ? ` with ${r.below} item(s) below it` : ""}.`;
 		}),
 	);
 	server.registerTool(

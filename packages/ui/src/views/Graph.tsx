@@ -48,7 +48,8 @@ function edgesOf(ix: Index, ids: Set<string>, kinds: Set<EdgeKind>): GLink[] {
 		const item = ix.get(id)!;
 		for (const l of ix.textLinks(item)) add(id, l.to, "link");
 		for (const ref of item.refs) add(id, ref, "link");
-		for (const p of ix.parentsOf(id)) add(id, p, "part");
+		const parent = ix.parentOf(id);
+		if (parent) add(id, parent, "part");
 		for (const targets of Object.values(item.rels)) for (const x of targets) add(id, x, "rel");
 	}
 	return out;

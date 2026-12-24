@@ -29,44 +29,44 @@ function world() {
 	const relaunch = m.add({
 		title: "Relaunch",
 		type: SYS.project,
-		parents: [work],
+		parent: work,
 		props: { p_status: "st_active" },
 	});
 	const fr = m.add({
 		title: "Relaunch France",
 		type: SYS.project,
-		parents: [relaunch],
+		parent: relaunch,
 		props: { p_status: "st_active" },
 	});
 	const nord = m.add({ title: "Nordlicht", pinned: "W", tags: ["client"] });
 	const nordFr = m.add({
 		title: "Nordlicht · France",
 		type: SYS.project,
-		parents: [fr, nord],
+		parent: fr,
 		props: { p_status: "st_planning" },
 	});
 	const t1 = m.add({
 		title: "Create mockups",
 		type: SYS.task,
-		parents: [fr],
+		parent: fr,
 		props: { p_status: "st_active", p_due: addDaysISO(3) },
 	});
 	const t2 = m.add({
 		title: "Pick colours",
 		type: SYS.task,
-		parents: [nordFr],
+		parent: nordFr,
 		props: { p_status: "st_todo", p_due: addDaysISO(-2) },
 	});
 	const t3 = m.add({
 		title: "Kick-off",
 		type: SYS.task,
-		parents: [nordFr],
+		parent: nordFr,
 		props: { p_status: "st_done" },
 	});
 	const sub = m.add({
 		title: "Check required fields",
 		type: SYS.task,
-		parents: [t1],
+		parent: t1,
 		props: { p_status: "st_todo" },
 	});
 	const module = m.add({
@@ -75,7 +75,7 @@ function world() {
 		tags: ["module"],
 		extra: { ECTS: { k: "number", v: 6 }, Grade: { k: "number", v: 1.7 } },
 	});
-	const julia = m.add({ title: "Julia Weber", tags: ["people"], parents: [work] });
+	const julia = m.add({ title: "Julia Weber", tags: ["people"], parent: work });
 	const martin = m.add({ title: "Martin Kleppmann", type: person, tags: ["people", "author"] });
 	const inbox = m.add({ title: "Idea: validation", body: "[[Nordlicht · France]]" });
 	return {
@@ -122,14 +122,16 @@ describe("query language", () => {
 		);
 	});
 
-	test("open = not done; under: aggregates over all levels and parents, each once", () => {
+	test("open = not done; under: aggregates over all levels", () => {
 		const w = world();
 		const r = runQuery(parseQuery("typ:Task status:offen unter:[[Relaunch]]", w.ix).def, {
 			ix: w.ix,
 		});
 		expect(titles(r.items)).toEqual(["Check required fields", "Create mockups", "Pick colours"]);
-		const viaClient = runQuery(parseQuery("typ:Task unter:[[Nordlicht]]", w.ix).def, { ix: w.ix });
-		expect(titles(viaClient.items)).toEqual(["Kick-off", "Pick colours"]);
+		const nested = runQuery(parseQuery("typ:Task unter:[[Nordlicht · France]]", w.ix).def, {
+			ix: w.ix,
+		});
+		expect(titles(nested.items)).toEqual(["Kick-off", "Pick colours"]);
 		expect(
 			titles(runQuery(parseQuery("typ:Task status:neu", w.ix).def, { ix: w.ix }).items),
 		).toEqual(["Check required fields", "Pick colours"]);
@@ -270,23 +272,23 @@ test("blockiert: an open blocker or a waiting-for text; ohne:offene-kinder", () 
 	const m = new MemRepo();
 	runSetup(m.writer, "de");
 	const p = m.add({ title: "Project", type: SYS.project, props: { p_status: "st_active" } });
-	const a = m.add({ title: "A", type: SYS.task, parents: [p], props: { p_status: "st_todo" } });
+	const a = m.add({ title: "A", type: SYS.task, parent: p, props: { p_status: "st_todo" } });
 	m.add({
 		title: "B",
 		type: SYS.task,
-		parents: [p],
+		parent: p,
 		props: { p_status: "st_todo" },
 		rels: { p_blocked: [a] },
 	});
 	const c = m.add({
 		title: "C",
 		type: SYS.task,
-		parents: [p],
+		parent: p,
 		props: { p_status: "st_todo", p_waiting: "Certificate from the client" },
 	});
-	m.add({ title: "C1", type: SYS.task, parents: [c], props: { p_status: "st_done" } });
-	const d = m.add({ title: "D", type: SYS.task, parents: [p], props: { p_status: "st_todo" } });
-	m.add({ title: "D1", type: SYS.task, parents: [d], props: { p_status: "st_todo" } });
+	m.add({ title: "C1", type: SYS.task, parent: c, props: { p_status: "st_done" } });
+	const d = m.add({ title: "D", type: SYS.task, parent: p, props: { p_status: "st_todo" } });
+	m.add({ title: "D1", type: SYS.task, parent: d, props: { p_status: "st_todo" } });
 	const run = (q: string) => {
 		const ix = m.index();
 		return runQuery(parseQuery(q, ix).def, { ix })
@@ -312,12 +314,12 @@ test("files under a project: below it, or used in an entry below it (embedded, l
 	const proj = m.add({ title: "Project" });
 	const note = m.add({
 		title: "Meeting",
-		parents: [proj],
+		parent: proj,
 		body: "See ![[spec.pdf]] and [[plan.pdf]].",
 	});
 	m.add({ kind: "file", title: "spec.pdf" }); // no place of its own: embedded in the meeting
-	m.add({ kind: "file", title: "plan.pdf", parents: [m.add({ title: "Archive" })] }); // placed elsewhere, linked in the meeting
-	m.add({ kind: "file", title: "direct.pdf", parents: [proj] });
+	m.add({ kind: "file", title: "plan.pdf", parent: m.add({ title: "Archive" }) }); // placed elsewhere, linked in the meeting
+	m.add({ kind: "file", title: "direct.pdf", parent: proj });
 	m.add({ kind: "file", title: "other.pdf" });
 	const r = m.add({ kind: "file", title: "ref.pdf" });
 	m.change(note, (d) => setMember(d, "refs", r, true));

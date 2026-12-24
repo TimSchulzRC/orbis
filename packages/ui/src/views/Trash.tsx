@@ -71,14 +71,14 @@ function TrashRow({ item, space }: { item: Item; space?: string }) {
 	const repo = useRepo();
 	const itemHref = useItemHref();
 	const { t } = useT();
-	// where it was: its home and the homes above (so two "R&S" in the trash can be told apart)
+	// where it was: the entries above it (so two "R&S" in the trash can be told apart)
 	const path: string[] = [];
-	let id = item.home ?? Object.keys(item.parents)[0];
+	let id = item.place?.parent;
 	for (let n = 0; id && n < 4; n++) {
 		const place = repo.records.get(id);
 		if (!place) break;
 		path.unshift(titleOf(place, t));
-		id = place.home ?? Object.keys(place.parents)[0];
+		id = place.place?.parent;
 	}
 	const where = [space, path.join(" › ")].filter(Boolean).join(" · ");
 	const children = cascadeCount(repo.records, item.id);
@@ -88,9 +88,9 @@ function TrashRow({ item, space }: { item: Item; space?: string }) {
 		setTimeout(() => {
 			const ix = repo.index();
 			const now = ix.get(item.id);
-			const home = now ? ix.homePath(item.id) : [];
+			const path = now ? ix.ancestors(item.id) : [];
 			const title = titleOf(item, t);
-			if (home.length) notify(t("trash.restoredUnder", { title, place: ix.pathText(home) }));
+			if (path.length) notify(t("trash.restoredUnder", { title, place: ix.pathText(path) }));
 			else
 				notify(
 					now && isInInbox(now, ix)

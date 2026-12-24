@@ -84,7 +84,7 @@ async function addFile(repo: Repo, name: string, parent: string, text: string, l
 	if (!lost) contents.set(hash, blob);
 	const id = newId();
 	repo.change(id, (doc) => {
-		initItem(doc, { kind: "file", title: name, parents: [parent] });
+		initItem(doc, { kind: "file", title: name, parent: parent });
 		setFileMeta(doc, { name, hash, mime: "application/pdf", filetype: "pdf", size: blob.size });
 	});
 	return id;
@@ -96,10 +96,10 @@ async function customer() {
 	setFiles(device);
 	contents.clear();
 	const etimex = repo.create({ title: "Etimex", pinned: "a" });
-	const invoices = repo.create({ title: "E-Rechnungen", parents: [etimex] });
-	const tests = repo.create({ title: "Tests", parents: [etimex] });
-	const run = repo.create({ title: "Postfach 29.10.", parents: [tests] });
-	const status = repo.create({ title: "Status", parents: [etimex] });
+	const invoices = repo.create({ title: "E-Rechnungen", parent: etimex });
+	const tests = repo.create({ title: "Tests", parent: etimex });
+	const run = repo.create({ title: "Postfach 29.10.", parent: tests });
+	const status = repo.create({ title: "Status", parent: etimex });
 	await addFile(repo, "ZUGFeRD_0074022763.pdf", invoices, "invoice 63");
 	await addFile(repo, "ZUGFeRD_0074022773.pdf", invoices, "credit note 73");
 	await addFile(repo, "Druckdaten.PDF", run, "print data");
@@ -187,7 +187,7 @@ test("query block: its … menu offers the files it shows, flat, same names told
 	await addFile(repo, "Druckdaten.PDF", tests, "other print data");
 	const overview = repo.create({
 		title: "Übersicht",
-		parents: [etimex],
+		parent: etimex,
 		body: "```query\ndatei unter:[[Etimex]] Druckdaten\n```\n",
 	});
 	await Promise.resolve();

@@ -498,7 +498,7 @@ export class DeviceFiles {
 			initItem(doc, {
 				kind: "file",
 				title: unique,
-				parents: opts.parent ? [opts.parent] : [],
+				parent: opts.parent,
 				createdBy: this.repo.origin,
 			});
 			setFileMeta(doc, meta);

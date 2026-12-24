@@ -18,7 +18,7 @@ function workspace(lang: "de" | "en" = "de") {
 	return m;
 }
 
-test("a move takes what hangs only below; parents, refs and relations outside stay behind", () => {
+test("a move takes what lies below; the parent, refs and relations outside stay behind", () => {
 	const a = workspace();
 	const b = workspace();
 	const work = a.add({ title: "Work", pinned: "a" });
@@ -26,7 +26,7 @@ test("a move takes what hangs only below; parents, refs and relations outside st
 	const relaunch = a.add({
 		title: "Relaunch",
 		type: SYS.project,
-		parents: [work],
+		parent: work,
 		props: { p_status: "st_active", p_priority: "pr_high" },
 		refs: [other],
 		body: `See [[Elsewhere]] and [[${other}|there]].`,
@@ -34,14 +34,13 @@ test("a move takes what hangs only below; parents, refs and relations outside st
 	const t1 = a.add({
 		title: "Build pages",
 		type: SYS.task,
-		parents: [relaunch],
+		parent: relaunch,
 		props: { p_status: "st_todo" },
 	});
-	const shared = a.add({ title: "Also elsewhere", parents: [relaunch, other] });
 	const blocker = a.add({
 		title: "Blocker",
 		type: SYS.task,
-		parents: [relaunch],
+		parent: relaunch,
 		rels: { p_blocked: [t1] },
 	});
 	expect(
@@ -76,13 +75,12 @@ test("a move takes what hangs only below; parents, refs and relations outside st
 		props: { p_status: "st_active", p_priority: "pr_high" },
 		refs: [],
 	});
-	expect(Object.keys(r.parents)).toEqual([target]);
+	expect(r.place?.parent).toBe(target);
 	expect(r.body).toBe("See [[Elsewhere]] and [[there]].");
 	const nt1 = moved.ids.get(t1)!;
-	expect(Object.keys(bix.get(nt1)!.parents)).toEqual([r.id]);
+	expect(bix.get(nt1)!.place?.parent).toBe(r.id);
 	const nb = bix.get(moved.ids.get(blocker)!)!;
 	expect(Object.values(nb.rels).flat()).toEqual([nt1]);
-	expect(moved.ids.has(shared)).toBe(false);
 });
 
 test("types: same name maps property by property and option by name; a missing type is copied; leftovers become free properties", () => {
@@ -117,7 +115,7 @@ test("types: same name maps property by property and option by name; a missing t
 	expect(got.type).toBe(bBook);
 	expect(got.props).toEqual({ x_state: "x1" });
 	expect(got.extra).toEqual({ Author: { k: "text", v: "Ann" } });
-	expect(got.parents).toEqual({}); // no place: the inbox there
+	expect(got.place).toBeUndefined(); // no place: the inbox there
 
 	// a third workspace without the type: it is copied with its properties
 	const c = new MemRepo();
@@ -152,7 +150,7 @@ test("files bring their contents' hashes; status updates keep their status where
 	);
 	const f = newId();
 	a.change(f, (d) => {
-		initItem(d, { kind: "file", title: "sketch.png", parents: [p] });
+		initItem(d, { kind: "file", title: "sketch.png", parent: p });
 		const m = d.getMap("file");
 		for (const [k, v] of Object.entries({
 			hash: "a".repeat(64),
@@ -177,7 +175,7 @@ test("a move keeps the rules for agents", () => {
 	const a = workspace();
 	const b = workspace();
 	const room = a.add({ title: "Project room", pinned: "a", rules: "Ask first." });
-	a.add({ title: "Below", parents: [room], rules: "Read only." });
+	a.add({ title: "Below", parent: room, rules: "Read only." });
 	const moved = copyToWorkspace(a.index(), room, { w: b.writer, ix: b.index() }, {}, "web:test");
 	const bix = b.index();
 	expect(bix.get(moved.ids.get(room)!)!.rules).toBe("Ask first.");

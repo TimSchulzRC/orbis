@@ -147,13 +147,13 @@ export const createInput = z.object({
 	body: z.string().optional(),
 	tags: z.array(z.string()).optional(),
 	refs: z.array(z.string()).optional(),
-	parents: z.array(z.string()).optional(),
+	parent: z.string().optional(),
 	pin: z.boolean().optional().describe("pin to the top of the sidebar (a place of its own)"),
 	inbox: z
 		.boolean()
 		.optional()
 		.describe(
-			"put it into the user's inbox too, with its type and parents, until they mark it done there (e.g. a to-do for them to work on soon)",
+			"put it into the user's inbox too, with its type and parent, until they mark it done there (e.g. a to-do for them to work on soon)",
 		),
 	properties: values.optional(),
 	agent_rules: z
@@ -205,9 +205,11 @@ export type UpdateInput = Omit<z.infer<typeof updateInput>, "ref">;
 
 export const placeInput = z.object({
 	ref: z.string(),
-	add: z.array(z.string()).optional(),
-	remove: z.array(z.string()).optional(),
-	home: z.string().optional(),
+	parent: z
+		.string()
+		.nullable()
+		.optional()
+		.describe('title or id of the new parent, instead of the current one; null or "": no parent'),
 	pin: z.boolean().optional(),
 });
 export type PlaceInput = Omit<z.infer<typeof placeInput>, "ref">;
@@ -215,7 +217,7 @@ export type PlaceInput = Omit<z.infer<typeof placeInput>, "ref">;
 export const suggestInput = z.object({
 	ref: z.string(),
 	type: z.string().optional(),
-	parents: z.array(z.string()).optional(),
+	parent: z.string().optional(),
 	properties: values.optional(),
 	note: z.string().optional(),
 });

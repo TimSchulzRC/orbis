@@ -1,6 +1,5 @@
 // "Rules for agents": Markdown on an item (its `rules` text) or on the workspace (the settings
-// doc's). They bind agents for the item and everything below it over "Part of" – all parents,
-// not only the home. The MCP server hands them out with every answer that touches items.
+// doc's). They bind agents for the item and everything below it over "Part of". The MCP server hands them out with every answer that touches items.
 
 import type { Index } from "./graph";
 import { type Item, SETTINGS_ID } from "./model";
@@ -44,11 +43,11 @@ export function rulesForAll(ix: Index, ids: Iterable<string>): AgentRule[] {
 	return out;
 }
 
-/** The ancestors of an item, top down; one in the trash: those of the places it had. */
+/** The ancestors of an item, top down; one in the trash: those of the place it had. */
 function above(ix: Index, id: string): string[] {
 	if (ix.get(id)) return ix.ancestors(id);
-	const places = Object.keys(ix.all.get(id)?.parents ?? {}).filter((p) => ix.get(p));
-	return [...new Set(places.flatMap((p) => [...ix.ancestors(p), p]))];
+	const parent = ix.get(ix.all.get(id)?.place?.parent)?.id;
+	return parent ? [...ix.ancestors(parent), parent] : [];
 }
 
 /** The items above `id` whose rules apply to it (not the workspace), top down. */

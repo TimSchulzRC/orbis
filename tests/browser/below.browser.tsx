@@ -38,7 +38,7 @@ test("a click on the plus starts typing; Enter adds an entry of the group's type
 	expect(typingIn()).toBe("Projekt anlegen …");
 	await userEvent.keyboard("Texte{Enter}");
 	await expect.poll(() => found("Texte")?.type).toBe(SYS.project);
-	expect(Object.keys(found("Texte")!.parents)).toEqual(["ex-relaunch"]);
+	expect(found("Texte")!.place?.parent).toBe("ex-relaunch");
 	// ready for the next one
 	expect(typingIn()).toBe("Projekt anlegen …");
 	await expect.element(line).toHaveValue("");

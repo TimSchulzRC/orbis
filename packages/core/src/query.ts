@@ -511,7 +511,7 @@ export function fieldOf(item: Item, name: string, ix: Index): FieldHit | undefin
 			return a ? { kind: "item", value: a } : undefined;
 		}
 		case "above": {
-			const p = ix.home(item.id); // where the entry lives
+			const p = ix.parentOf(item.id);
 			return p ? { kind: "item", value: p } : undefined;
 		}
 		case "progress": {
@@ -710,7 +710,7 @@ function matchField(
 
 /** Belongs nowhere yet: a note without a type, or a file no note uses, with no place and no pin. */
 function isLoose(item: Item, ix: Index): boolean {
-	if (item.pinned || ix.parentsOf(item.id).length) return false;
+	if (item.pinned || ix.parentOf(item.id)) return false;
 	if (item.kind === "file") return ix.usedIn(item.id).length === 0;
 	return item.kind === "note" && item.type !== META_TYPE && ix.typeOf(item) === null;
 }
@@ -744,7 +744,7 @@ export function matches(item: Item, c: Cond, ctx: EvalCtx): boolean {
 	}
 	if ("in" in c) {
 		const id = resolveRef(c.in, ctx);
-		return !!id && ix.parentsOf(item.id).includes(id);
+		return !!id && ix.parentOf(item.id) === id;
 	}
 	if ("linked" in c) {
 		const id = resolveRef(c.linked, ctx);
@@ -770,7 +770,7 @@ export function matches(item: Item, c: Cond, ctx: EvalCtx): boolean {
 			case "type":
 				return item.kind === "note" && item.type !== META_TYPE && ix.typeOf(item) === null;
 			case "parents":
-				return ix.parentsOf(item.id).length === 0;
+				return !ix.parentOf(item.id);
 			case "children":
 				return ix.childrenOf(item.id).length === 0;
 			case "usage":
@@ -1014,7 +1014,7 @@ export function groupItems(
 	const listed = new Set(items.map((x) => x.id));
 	for (const i of items) {
 		if (by === "path") {
-			let path = base ? (ix.relPath(base, i.id) ?? ix.homePath(i.id)) : ix.homePath(i.id);
+			let path = base ? (ix.relPath(base, i.id) ?? ix.ancestors(i.id)) : ix.ancestors(i.id);
 			// A sub-task shows with its parent task's group: cut the path at the first listed ancestor.
 			const inList = path.findIndex((p) => listed.has(p));
 			if (inList >= 0) path = path.slice(0, inList);

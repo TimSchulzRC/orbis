@@ -45,7 +45,7 @@ export function NoteCard({
 	const kind = kindLabel(itemLook(item, ix), t, { inboxAsNote: true });
 	const children = belowOf(item.id, ix);
 	const schema = ix.schemaOf(item);
-	const places = ix.parentsOf(item.id);
+	const place = ix.get(ix.parentOf(item.id));
 	const image = useBlobUrl(
 		item.file?.filetype === "image" ? (item.file.display ?? item.file.hash) : item.file?.thumb,
 		true,
@@ -89,21 +89,15 @@ export function NoteCard({
 								<span className="inline-flex items-center gap-1.5 rounded-full border border-line px-2 py-0.5 text-fg">
 									<ItemIcon item={item} size={13} /> {kind}
 								</span>
-								{places.map((id) => {
-									const place = ix.get(id);
-									return (
-										place && (
-											<a
-												className="inline-flex max-w-[16rem] items-center gap-1 hover:text-fg hover:underline"
-												href={hrefOf(id)}
-												key={id}
-											>
-												<ItemIcon item={place} size={13} />
-												<span className="truncate">{titleOf(place, t)}</span>
-											</a>
-										)
-									);
-								})}
+								{place && (
+									<a
+										className="inline-flex max-w-[16rem] items-center gap-1 hover:text-fg hover:underline"
+										href={hrefOf(place.id)}
+									>
+										<ItemIcon item={place} size={13} />
+										<span className="truncate">{titleOf(place, t)}</span>
+									</a>
+								)}
 								{meta}
 								<span>
 									{t("triage.captured")} <RelTime ts={item.created} />

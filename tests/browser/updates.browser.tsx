@@ -30,7 +30,7 @@ afterEach(() => {
 test("the line opens the panel; a draft survives closing; Ctrl+Enter posts; the focus comes back", async () => {
 	const repo = await workspace(false);
 	const project = repo.create({ title: "Relaunch", type: SYS.project, pinned: "a" });
-	const cms = repo.create({ title: "CMS", type: SYS.project, parents: [project] });
+	const cms = repo.create({ title: "CMS", type: SYS.project, parent: project });
 	repo.change(project, (d) =>
 		appendUpdate(d, { at: Date.now() - 3600_000, text: "Kickoff war gut.", by: "you" }),
 	);

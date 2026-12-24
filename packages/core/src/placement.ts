@@ -5,15 +5,13 @@
 import type * as Y from "yjs";
 import type { Index } from "./graph";
 import {
-	addParent,
 	type Item,
 	isContent,
 	META_TYPE,
 	type PropDef,
-	removeParent,
 	SETTINGS_ID,
-	setHome,
 	setMeta,
+	setPlace,
 	setRel,
 	type TreeMode,
 } from "./model";
@@ -22,7 +20,7 @@ import { cmpKey } from "./sortkey";
 import { isDone } from "./traits";
 
 export function hasPlace(item: Item, ix: Index): boolean {
-	return !!item.pinned || ix.parentsOf(item.id).length > 0;
+	return !!item.pinned || !!ix.parentOf(item.id);
 }
 
 /** Can be in the inbox at all. A drawing is part of the note it is drawn in, never sorted on its own. */
@@ -74,58 +72,36 @@ export function checkOff(doc: Y.Doc, item: Item, ix: Index) {
 }
 
 export function canPlaceIn(item: Item, target: Item, ix: Index): boolean {
-	return target.kind === "note" && !item.parents[target.id] && !ix.wouldCycle(item.id, target.id);
-}
-
-/** What changes when a relation that follows the place is set (planAbove): the new home, added if new, and the place that goes. */
-export interface AboveMove {
-	home?: string;
-	remove?: string;
+	return (
+		target.kind === "note" && item.place?.parent !== target.id && !ix.wouldCycle(item.id, target.id)
+	);
 }
 
 /**
- * A relation that follows the place (a task's project, PropDef.above) is set by placing the entry,
- * so it never needs syncing with the place. The new value becomes the home, or the entry's place that already lies
- * below it. If the old value was the home, it goes; otherwise the entry keeps its places. Emptying
- * works only where the value is the home: the entry leaves it. Errors: `target` is not of type
- * `of` (or no note), lies below the entry, or the value comes `via` another entry and cannot be
- * emptied. `id` undefined: an entry about to be created.
+ * A relation that follows the place (a task's project, PropDef.above) is set by placing the entry
+ * below the new value, so it never needs syncing with the place. Emptying works only where the value
+ * is the parent. Errors: `target` is not of type `of` (or no note), lies below the entry, or the
+ * value comes `via` another entry and cannot be emptied.
  */
 export function planAbove(
 	ix: Index,
-	id: string | undefined,
-	of: string | undefined,
+	id: string,
+	of: string,
 	target: string | null,
-): AboveMove | { error: "type" | "cycle" | "via"; via?: string } {
-	const now = id ? ix.above(id, of) : undefined;
-	if ((target ?? undefined) === now) return {};
-	const home = id ? ix.home(id) : undefined;
-	const remove = now !== undefined && now === home ? now : undefined;
-	// what a place gives: itself if it fits, else the nearest fitting entry above it
-	const gives = (p: string) => (!of || ix.get(p)?.type === of ? p : ix.above(p, of));
+): { parent: string | null } | { error: "type" | "cycle" | "via"; via?: string } {
 	if (!target) {
-		if (!remove) return { error: "via", via: home };
-		// the place that becomes the home may lie in the same one: then the value stays
-		const next = id ? ix.home(id, remove) : undefined;
-		return next && gives(next) === now ? { error: "via", via: next } : { remove };
+		const parent = ix.parentOf(id);
+		return parent === ix.above(id, of) ? { parent: null } : { error: "via", via: parent };
 	}
 	const to = ix.get(target);
-	if (!to || to.deleted || to.kind !== "note" || (of && to.type !== of)) return { error: "type" };
-	const placed = id ? ix.parentsOf(id).find((p) => gives(p) === target) : undefined;
-	if (!placed && id && ix.wouldCycle(id, target)) return { error: "cycle" };
-	return { home: placed ?? target, remove };
-}
-
-export function applyAbove(doc: Y.Doc, move: AboveMove) {
-	if (move.home) addParent(doc, move.home);
-	if (move.remove) removeParent(doc, move.remove);
-	if (move.home) setHome(doc, move.home);
+	if (!to || to.deleted || to.kind !== "note" || to.type !== of) return { error: "type" };
+	return ix.wouldCycle(id, target) ? { error: "cycle" } : { parent: target };
 }
 
 /** One write that sets a relation value: a stored link on entry `id`, or a move of `id` (planAbove). */
 export type RelWrite =
 	| { id: string; prop: string; target: string; on: boolean }
-	| { id: string; move: AboveMove };
+	| { id: string; parent: string | null };
 
 export interface RelError {
 	error: "type" | "cycle" | "via" | "gone";
@@ -165,7 +141,7 @@ export function planRelation(
 	}
 	if (p.above) {
 		const move = planAbove(ix, id, p.above, on ? target : null);
-		return "error" in move ? move : [{ id, move }];
+		return "error" in move ? move : [{ id, ...move }];
 	}
 	const own = item.rels[p.id] ?? [];
 	// a symmetric relation may be stored on the other side
@@ -176,7 +152,7 @@ export function planRelation(
 
 /** Applies a relation write to the document of its entry. */
 export function applyRelWrite(doc: Y.Doc, w: RelWrite) {
-	if ("move" in w) applyAbove(doc, w.move);
+	if ("parent" in w) setPlace(doc, w.parent);
 	else setRel(doc, w.prop, w.target, w.on);
 }
 

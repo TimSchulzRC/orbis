@@ -4,7 +4,6 @@
 import type { PurgeRequest, PurgeResult, UndoRequest } from "@orbis/core/api";
 import { Index } from "@orbis/core/graph";
 import {
-	addParent,
 	addRef,
 	appendUpdate,
 	areaOf,
@@ -22,16 +21,14 @@ import {
 	putBackUpdate,
 	RECORD_VERSION,
 	readItem,
-	removeParent,
 	removeUpdate,
 	renameLinksIn,
 	replaceBody,
 	SETTINGS_ID,
 	setExtra,
-	setHome,
 	setMember,
 	setMeta,
-	setParentSort,
+	setPlace,
 	setProp,
 	setRel,
 	setRules,
@@ -845,35 +842,18 @@ export class Repo {
 		});
 	}
 
-	/** false if it would create a cycle. An entry in the inbox stays there. */
-	addParent(id: string, parent: string, sort?: string): boolean {
+	/**
+	 * Puts the entry below `parent` instead of where it lies, or with null nowhere. false if it would
+	 * create a cycle. An entry in the inbox stays there.
+	 */
+	place(id: string, parent: string | null, sort?: string): boolean {
 		const ix = this.index();
-		if (ix.wouldCycle(id, parent)) return false;
+		if (parent && ix.wouldCycle(id, parent)) return false;
 		this.changeAndTouch(id, (doc) => {
-			keepInInbox(doc, this.records.get(id), ix);
-			addParent(doc, parent, sort);
+			if (parent) keepInInbox(doc, this.records.get(id), ix);
+			setPlace(doc, parent, sort);
 		});
 		return true;
-	}
-	removeParent(id: string, parent: string) {
-		this.changeAndTouch(id, (doc) => removeParent(doc, parent));
-	}
-	/** Replaces the parent the item was dragged from. */
-	moveParent(id: string, from: string | null, to: string, sort?: string): boolean {
-		const ix = this.index();
-		if (ix.wouldCycle(id, to)) return false;
-		this.change(id, (doc) => {
-			keepInInbox(doc, this.records.get(id), ix);
-			const wasHome = from && metaMap(doc).get("home") === from;
-			addParent(doc, to, sort);
-			if (from && from !== to) removeParent(doc, from);
-			if (wasHome) setHome(doc, to);
-			touch(doc);
-		});
-		return true;
-	}
-	setHome(id: string, parent: string) {
-		this.change(id, (doc) => setHome(doc, parent));
 	}
 	/**
 	 * Adds or removes a value of a relation, wherever it is stored: a place, the other side of a
@@ -892,7 +872,7 @@ export class Repo {
 	/** parent null: the position among pinned items (pinning one dragged there leaves the inbox). */
 	setSort(id: string, parent: string | null, sort: string) {
 		this.change(id, (doc) => {
-			if (parent) setParentSort(doc, parent, sort);
+			if (parent) setPlace(doc, parent, sort);
 			else if (metaMap(doc).get("pinned")) setMeta(doc, { pinned: sort });
 			else setPinned(doc, sort);
 		});
@@ -965,7 +945,7 @@ export class Repo {
 		return () => this.change(id, (doc) => putBackUpdate(doc, entry, at));
 	}
 
-	/** Children that hang only here go along, or with "inbox" stay, out of its place until it is restored. */
+	/** What lies below goes along, or with "inbox" stay, out of its place until it is restored. */
 	remove(id: string, children: "trash" | "inbox" = "trash") {
 		deleteItem(this.writer, this.index(), id, children);
 	}

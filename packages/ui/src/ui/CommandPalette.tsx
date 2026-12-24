@@ -239,15 +239,15 @@ function PaletteBody({
 						const ix = repoOf(it.space).index();
 						const item = ix.get(it.id)!;
 						const status = statusOf(item, ix.schemaOf(item));
-						const home = ix.homePath(item.id);
+						const path = ix.ancestors(item.id);
 						return (
 							<Button key={key} variant="plain" {...common}>
 								<ItemIcon item={item} />
 								<span className="min-w-0 flex-1">
 									<span className="block truncate">{titleOf(item, t)}</span>
-									{home.length > 0 ? (
+									{path.length > 0 ? (
 										<span className="block truncate text-xs text-muted-foreground">
-											{shortPath(home)}
+											{shortPath(path)}
 										</span>
 									) : (
 										q.trim() &&

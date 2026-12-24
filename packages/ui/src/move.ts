@@ -1,4 +1,4 @@
-// Moving an item (and what hangs only below it) to another workspace. The originals go to the
+// Moving an item (and what lies below it) to another workspace. The originals go to the
 // source's trash, so each workspace keeps its own undo.
 
 import { drawingImages } from "@orbis/core/drawing";
