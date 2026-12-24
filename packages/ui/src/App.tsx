@@ -31,7 +31,7 @@ import { desktop } from "./platform";
 import { globalPage } from "./scope";
 import { AgentNotice } from "./ui/AgentNotice";
 import { BrandLogo } from "./ui/BrandLogo";
-import { CommandPalette } from "./ui/CommandPalette";
+import { PaletteHost } from "./ui/CommandPalette";
 import { PageBoundary } from "./ui/ErrorBoundary";
 import { ConfirmHost } from "./ui/feedback";
 import { HistoryButtons } from "./ui/HistoryButtons";
@@ -39,6 +39,7 @@ import { ICON } from "./ui/icons";
 import { syncShelf, useInboxItems, useShelf } from "./ui/inbox";
 import { LightboxHost } from "./ui/Lightbox";
 import { PageTop } from "./ui/PageParts";
+import { openPalette } from "./ui/palette-open";
 import { Button, Dialog, IconButton, PagePlaceholder } from "./ui/primitives";
 import { Sidebar, SpaceTree } from "./ui/Sidebar";
 import { NewSpaceDialog, SpaceScope, SpaceSelector, useReplicas } from "./ui/Spaces";
@@ -175,7 +176,6 @@ function Main() {
 	const { t } = useT();
 	const route = useRoute();
 	const wide = useDesktop();
-	const [palette, setPalette] = useState<string | null>(null); // the query it opens with; null: closed
 	const [menu, setMenu] = useState(false);
 	const [sidebar, setSidebar] = useLocalStorage(KEYS.sidebarOpen, true);
 	const [top, setTop] = useState<HTMLElement | null>(null); // where the page's path and tools go
@@ -187,24 +187,14 @@ function Main() {
 			const mod = e.metaKey || e.ctrlKey;
 			// a field may have used it already (⌘K on selected text makes a link)
 			if (e.defaultPrevented) return;
-			if (mod && e.key.toLowerCase() === "k") {
-				e.preventDefault();
-				setPalette((p) => (p === null ? "" : null));
-			}
 			// ⌘, opens the settings, as in every Mac app
 			if (mod && e.key === ",") {
 				e.preventDefault();
 				openSettings();
 			}
 		};
-		const showPalette = (e: Event) =>
-			setPalette((e as CustomEvent<string | undefined>).detail ?? "");
 		window.addEventListener("keydown", on);
-		window.addEventListener("orbis:palette", showPalette);
-		return () => {
-			window.removeEventListener("keydown", on);
-			window.removeEventListener("orbis:palette", showPalette);
-		};
+		return () => window.removeEventListener("keydown", on);
 	}, []);
 
 	// "#/create?title=…": links to items that don't exist yet
@@ -288,7 +278,7 @@ function Main() {
 			>
 				{t("nav.skip")}
 			</Button>
-			{wide && sidebar && <Sidebar onSearch={() => setPalette("")} toggle={toggle} />}
+			{wide && sidebar && <Sidebar onSearch={() => openPalette()} toggle={toggle} />}
 
 			<div className="relative flex flex-1 flex-col" data-column>
 				{!wide && (
@@ -306,7 +296,7 @@ function Main() {
 						<StatusButton />
 						<Button
 							className="tap-row ml-1 flex flex-1 items-center gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-sm text-muted-foreground"
-							onClick={() => setPalette("")}
+							onClick={() => openPalette()}
 							variant="plain"
 						>
 							<Search size={15} /> {t("nav.searchPlaceholder")}
@@ -361,7 +351,7 @@ function Main() {
 				{!wide && <MobileNav />}
 			</div>
 
-			<CommandPalette onClose={() => setPalette(null)} query={palette} />
+			<PaletteHost />
 			{menu && (
 				<Backdrop
 					onClick={(e) => {
