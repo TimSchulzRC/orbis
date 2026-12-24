@@ -261,9 +261,26 @@ function Main() {
 	})();
 	const isGraph = route.parts[0] === "graph";
 	const tray = !!settings;
+	// at the end of the sidebar's top row; with the sidebar closed at the start of the page's
+	const toggle = (
+		<IconButton
+			aria-expanded={sidebar}
+			data-sidebar-toggle
+			icon={sidebar ? PanelLeftClose : PanelLeftOpen}
+			label={t(sidebar ? "nav.hideSidebar" : "nav.showSidebar")}
+			onClick={(e) => {
+				setSidebar(!sidebar);
+				// pressed by keyboard: the focus moves along to its other place
+				if (e.detail === 0)
+					requestAnimationFrame(() =>
+						document.querySelector<HTMLElement>("[data-sidebar-toggle]")?.focus(),
+					);
+			}}
+		/>
+	);
 
 	return (
-		<div className="relative flex h-full">
+		<div className="flex h-full">
 			<Button
 				className="sr-only z-50 rounded-lg border border-line bg-surface text-sm shadow-lg focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:px-3 focus:py-2"
 				onClick={() => document.querySelector("main")?.focus()}
@@ -271,22 +288,7 @@ function Main() {
 			>
 				{t("nav.skip")}
 			</Button>
-			{/* one row across the whole window, over the sidebar and the page, which both leave its height
-          free: the buttons stay where they are, sidebar open or not. In the desktop app it is the
-          window's title bar (styles.css: titlebar). Only the buttons take clicks, the page's part of
-          the row lies below */}
-			{wide && (
-				<div className="titlebar titlebar-lights pointer-events-none absolute inset-x-0 top-[env(safe-area-inset-top)] z-10 flex h-11 items-center px-2 *:pointer-events-auto">
-					<IconButton
-						aria-expanded={sidebar}
-						icon={sidebar ? PanelLeftClose : PanelLeftOpen}
-						label={t(sidebar ? "nav.hideSidebar" : "nav.showSidebar")}
-						onClick={() => setSidebar(!sidebar)}
-					/>
-					<HistoryButtons forward />
-				</div>
-			)}
-			{wide && sidebar && <Sidebar onSearch={() => setPalette("")} />}
+			{wide && sidebar && <Sidebar onSearch={() => setPalette("")} toggle={toggle} />}
 
 			<div className="relative flex flex-1 flex-col" data-column>
 				{!wide && (
@@ -319,21 +321,24 @@ function Main() {
 						</Button>
 					</header>
 				)}
-				{/* the page's part of the top row: its path and tools (Crumbs), right of the buttons once
-            the sidebar is closed */}
+				<SignedOut />
+				<TooNew />
+				{/* a row of its own above the page: back and forward, then the page's path and tools
+            (Crumbs); before them the button that opens the sidebar again once it is closed. In the
+            desktop app it is the window's title bar, next to the sidebar's top row (styles.css:
+            titlebar) */}
 				{wide && (
 					<div
 						className={cn(
-							"page-top titlebar-end mt-[env(safe-area-inset-top)] flex h-11 shrink-0 items-center px-2",
+							"titlebar titlebar-end flex h-11 shrink-0 items-center px-2",
 							!sidebar && "titlebar-lights",
 						)}
 					>
-						{!sidebar && <div className="w-[84px] shrink-0" />}
+						{!sidebar && toggle}
+						<HistoryButtons forward />
 						<div className="min-w-0 flex-1" ref={setTop} />
 					</div>
 				)}
-				<SignedOut />
-				<TooNew />
 				<main
 					className={cn(
 						"@container min-h-0 flex-1 outline-none",
