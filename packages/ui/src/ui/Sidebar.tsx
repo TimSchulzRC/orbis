@@ -3,7 +3,7 @@
 // its middle it goes into it. A link to an item dragged in from the page moves the item below a row,
 // or pins it where it lies. Dropped into another workspace's block, an item moves there. Dragging a
 // workspace's name moves its block among the others, also at once; the order is the account's, on
-// every device.
+// every device (how the workspaces of several servers mix: this device's).
 
 import { type Item, META_TYPE, SETTINGS_ID, setSchemaField, setSettings } from "@orbis/core/model";
 import {
@@ -39,7 +39,7 @@ import {
 	Waypoints,
 } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { moveSpace, type Space, setShown, useAccounts } from "../accounts";
+import { moveSpace, placeOf, type Space, setShown, useAccounts } from "../accounts";
 import { createAndOpen } from "../actions";
 import { Tip } from "../components/ui/tooltip";
 import {
@@ -174,23 +174,17 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
 	const blocks = useLiveOrder<HTMLDivElement>("data-space-block", 14);
 	// a drag let go outside the sidebar (or broken off) leaves the blocks where they were
 	useDragEnd(blocks.reset);
-	/** The blocks `id` can change places with: each server's stay together. */
-	const peers = (id: string) => {
-		const server = shown.find((s) => s.id === id)?.server;
-		return shown.filter((s) => s.server === server).map((s) => s.id);
-	};
+	const ids = shown.map((s) => s.id);
 	// a workspace's block dragged by its name: anywhere in the list. On "enter" too, here and in the
 	// lists below: another row can slide under the pointer right before the drop, and the browser
 	// drops only on what has taken the drag
 	const overBlocks = (e: React.DragEvent) => {
 		if (!draggingSpace) return;
 		e.preventDefault();
-		blocks.over(e.clientY, draggingSpace, peers(draggingSpace));
+		blocks.over(e.clientY, draggingSpace, ids);
 	};
-	let n = 0;
-	const inOrder = shown.map((s) =>
-		blocks.order?.includes(s.id) ? (shown.find((o) => o.id === blocks.order![n++]) ?? s) : s,
-	);
+	const place = (s: Space) => blocks.order?.indexOf(s.id) ?? 0;
+	const inOrder = [...shown].sort((a, b) => place(a) - place(b));
 	const iconCls = (active: boolean) =>
 		cn(
 			"tap inline-flex size-8 shrink-0 items-center justify-center rounded-md",
@@ -237,7 +231,6 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
 					if (!id) return;
 					e.preventDefault();
 					draggingSpace = null;
-					const ids = peers(id);
 					const order = blocks.over(e.clientY, id, ids);
 					blocks.reset();
 					const at = order.indexOf(id);
@@ -375,32 +368,35 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 						void moveTo(dragged!.id, dragged!.space, space.id);
 				}}
 			>
-				<Button
-					aria-expanded={open}
-					className="group/fold -ml-2 flex min-w-0 flex-1 items-center self-stretch pl-1 gap-1 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground hover:text-fg"
-					onClick={() => setOpen(!open)}
-					variant="plain"
-				>
-					{/* with the mouse where a click folds, or by keys, the chevron takes its place; a phone has it at the end */}
-					<span className="grid shrink-0 place-items-center" data-space-icon>
-						<Icon
-							className={cn(
-								"[grid-area:1/1]",
-								!touch && "group-hover/fold:invisible group-focus-visible/fold:invisible",
+				{/* late: it is not to pop up whenever the mouse crosses the sidebar, nor to stay over the row above */}
+				<Tip delay={700} hoverable={false} label={placeOf(space, t)}>
+					<Button
+						aria-expanded={open}
+						className="group/fold -ml-2 flex min-w-0 flex-1 items-center self-stretch pl-1 gap-1 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground hover:text-fg"
+						onClick={() => setOpen(!open)}
+						variant="plain"
+					>
+						{/* with the mouse where a click folds, or by keys, the chevron takes its place; a phone has it at the end */}
+						<span className="grid shrink-0 place-items-center" data-space-icon>
+							<Icon
+								className={cn(
+									"[grid-area:1/1]",
+									!touch && "group-hover/fold:invisible group-focus-visible/fold:invisible",
+								)}
+								size={14}
+							/>
+							{!touch && (
+								<span className="invisible [grid-area:1/1] group-hover/fold:visible group-focus-visible/fold:visible">
+									{chevron}
+								</span>
 							)}
-							size={14}
-						/>
-						{!touch && (
-							<span className="invisible [grid-area:1/1] group-hover/fold:visible group-focus-visible/fold:visible">
-								{chevron}
-							</span>
-						)}
-					</span>
-					<span className="min-w-0 truncate">{space.name}</span>
-					{/* the divider between the workspaces runs on from the name */}
-					<span className="ml-1 h-px min-w-4 flex-1 bg-line" data-space-divider />
-					{touch && chevron}
-				</Button>
+						</span>
+						<span className="min-w-0 truncate">{space.name}</span>
+						{/* the divider between the workspaces runs on from the name */}
+						<span className="ml-1 h-px min-w-4 flex-1 bg-line" data-space-divider />
+						{touch && chevron}
+					</Button>
+				</Tip>
 				{/* on hover, by keys (not after a click) or with the menu open the divider makes room for them;
 				    on a phone always there */}
 				<div
