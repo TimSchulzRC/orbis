@@ -68,7 +68,7 @@ function idbStorage(name: string): ReplicaStorage {
 		},
 		async write(w) {
 			const tx = db.transaction(["updates", "outbox", "meta"], "readwrite");
-			for (const r of w.rows ?? []) tx.objectStore("updates").add({ d: r.d, u: r.u });
+			for (const r of w.rows ?? []) tx.objectStore("updates").add({ d: r.d, u: r.u, r: r.r });
 			for (const o of w.outbox ?? []) tx.objectStore("outbox").put(o);
 			for (const k of w.acked ?? []) tx.objectStore("outbox").delete(k);
 			if (w.cursor) {

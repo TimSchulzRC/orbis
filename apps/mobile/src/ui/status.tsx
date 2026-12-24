@@ -15,6 +15,12 @@ export function SpaceGone() {
 	return <Empty symbol="folder.badge.questionmark" title={t("app.noSpace")} />;
 }
 
+/** What an empty page waits for: this phone's own copy, else the server. */
+function waitingFor(spaces: Space[]) {
+	if (spaces.some((s) => !s.repo.status.loaded)) return "app.opening";
+	return spaces.some((s) => s.repo.status.online) ? "sync.catchingUp" : "sync.reconnecting";
+}
+
 export function SessionNotice({ spaces }: { spaces: Space[] }) {
 	const session = useSession();
 	const lost = session?.accounts.filter((a) => a.lost) ?? [];
@@ -38,9 +44,7 @@ export function SessionNotice({ spaces }: { spaces: Space[] }) {
 	return (
 		<View style={styles.loading}>
 			<ActivityIndicator />
-			<Text style={styles.text}>
-				{spaces.some((s) => s.repo.status.online) ? t("sync.catchingUp") : t("sync.reconnecting")}
-			</Text>
+			<Text style={styles.text}>{t(waitingFor(spaces))}</Text>
 		</View>
 	);
 }

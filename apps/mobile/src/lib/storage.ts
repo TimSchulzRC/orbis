@@ -1,16 +1,35 @@
-// A workspace's replica on the phone: one SQLite database, the same three stores as the browser's
-// IndexedDB (packages/ui/src/browser.ts): Yjs updates, the outbox and the sync cursor.
+// A workspace's replica on the phone: one SQLite database with the documents, the Yjs updates that
+// came since a document was last written whole, the outbox and the sync cursor.
+//
+// A start reads only what the lists need, the documents' records. Their states and the texts of
+// files (most of the data) stay in the database until something asks for them.
 
+import type { Item } from "@orbis/core/model";
 import type { OutItem, ReplicaStorage, StoredRow } from "@orbis/sync";
 import { deleteDatabaseAsync, openDatabaseAsync, type SQLiteDatabase } from "expo-sqlite";
 
+// docs: r = the record (StoredRow.r) without the file's text, x = that text, u = the state. The big
+// columns come last, so reading the records does not touch them.
 const SCHEMA = `
 PRAGMA journal_mode = WAL;
-CREATE TABLE IF NOT EXISTS updates (k INTEGER PRIMARY KEY AUTOINCREMENT, d TEXT NOT NULL, u BLOB NOT NULL, r TEXT);
+CREATE TABLE IF NOT EXISTS docs (d TEXT PRIMARY KEY, r TEXT NOT NULL, x TEXT, u BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS updates (k INTEGER PRIMARY KEY AUTOINCREMENT, d TEXT NOT NULL, u BLOB NOT NULL);
 CREATE INDEX IF NOT EXISTS updates_doc ON updates (d);
 CREATE TABLE IF NOT EXISTS outbox (k TEXT PRIMARY KEY, v TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
 `;
+
+type StoredRecord = NonNullable<StoredRow["r"]>;
+
+const PUT_DOC = "INSERT OR REPLACE INTO docs (d, r, x, u) VALUES (?, ?, ?, ?)";
+
+function docParams(d: string, u: Uint8Array, r: StoredRecord) {
+	const { item } = r;
+	const text = item?.file?.text;
+	const lean: Item | null =
+		text && item?.file ? { ...item, file: { ...item.file, text: undefined } } : item;
+	return [d, JSON.stringify({ v: r.v, item: lean }), text ?? null, u];
+}
 
 export const databaseName = (space: string) => `orbis-ws-${space}.db`;
 
@@ -53,6 +72,17 @@ export function sqliteStorage(space: string, after: Promise<unknown> = Promise.r
 	const meta = async (d: SQLiteDatabase, k: string) =>
 		(await d.getFirstAsync<{ v: string }>("SELECT v FROM meta WHERE k = ?", k))?.v;
 
+	/** The record as readItem made it; a file's text is read when something asks for it. */
+	const recordOf = (d: string, json: string, hasText: number): StoredRecord => {
+		const r = JSON.parse(json) as StoredRecord;
+		if (hasText && r.item?.file)
+			Object.defineProperty(r.item.file, "text", {
+				enumerable: true,
+				get: () => db?.getFirstSync<{ x: string }>("SELECT x FROM docs WHERE d = ?", d)?.x,
+			});
+		return r;
+	};
+
 	return {
 		open() {
 			opening = (async () => {
@@ -65,47 +95,57 @@ export function sqliteStorage(space: string, after: Promise<unknown> = Promise.r
 		},
 		load: () =>
 			serial(async (d) => {
-				const rows = await d.getAllAsync<{ k: number; d: string; u: Uint8Array; r: string | null }>(
-					"SELECT k, d, u, r FROM updates ORDER BY k",
+				const docs = await d.getAllAsync<{ d: string; r: string; t: number }>(
+					"SELECT d, r, x IS NOT NULL AS t FROM docs WHERE d NOT IN (SELECT d FROM updates)",
+				);
+				// changed since: decoded from the state and the updates after it
+				const changed = await d.getAllAsync<{ k: number | null; d: string; u: Uint8Array }>(
+					`SELECT NULL AS k, d, u FROM docs WHERE d IN (SELECT d FROM updates)
+					UNION ALL SELECT k, d, u FROM updates ORDER BY k`,
 				);
 				const outbox = await d.getAllAsync<{ v: string }>("SELECT v FROM outbox ORDER BY k");
 				const lastSeq = await meta(d, "lastSeq");
 				return {
-					rows: rows.map(
-						(row): StoredRow => ({
-							key: row.k,
-							d: row.d,
-							u: row.u,
-							r: row.r ? (JSON.parse(row.r) as StoredRow["r"]) : undefined,
-						}),
-					),
+					rows: [
+						...docs.map((row): StoredRow => ({ d: row.d, r: recordOf(row.d, row.r, row.t) })),
+						...changed.map((row): StoredRow => ({ key: row.k, d: row.d, u: row.u })),
+					],
 					outbox: outbox.map((o) => JSON.parse(o.v) as OutItem),
 					lastSeq: lastSeq === undefined ? undefined : Number(lastSeq),
 					lastId: await meta(d, "lastId"),
 				};
 			}),
+		state(id) {
+			const row = db?.getFirstSync<{ u: Uint8Array }>("SELECT u FROM docs WHERE d = ?", id);
+			if (!row) throw new Error(`${name} has no state of ${id}`);
+			return row.u;
+		},
 		compact: (docs) =>
 			transaction(async (d) => {
 				const remove = await d.prepareAsync("DELETE FROM updates WHERE k = ?");
-				const add = await d.prepareAsync("INSERT INTO updates (d, u, r) VALUES (?, ?, ?)");
+				const put = await d.prepareAsync(PUT_DOC);
 				try {
 					for (const { keys, row } of docs) {
-						for (const k of keys) await remove.executeAsync(k as number);
-						await add.executeAsync(row.d, row.u, row.r ? JSON.stringify(row.r) : null);
+						for (const k of keys) if (typeof k === "number") await remove.executeAsync(k);
+						await put.executeAsync(docParams(row.d, row.u, row.r));
 					}
 				} finally {
 					await remove.finalizeAsync();
-					await add.finalizeAsync();
+					await put.finalizeAsync();
 				}
 			}),
 		write: (w) =>
 			transaction(async (d) => {
 				if (w.rows?.length) {
 					const add = await d.prepareAsync("INSERT INTO updates (d, u) VALUES (?, ?)");
+					const put = await d.prepareAsync(PUT_DOC);
 					try {
-						for (const r of w.rows) await add.executeAsync(r.d, r.u);
+						for (const r of w.rows)
+							if (r.r) await put.executeAsync(docParams(r.d, r.u, r.r));
+							else await add.executeAsync(r.d, r.u);
 					} finally {
 						await add.finalizeAsync();
+						await put.finalizeAsync();
 					}
 				}
 				// puts before deletes (ReplicaStorage.write)
@@ -139,7 +179,10 @@ export function sqliteStorage(space: string, after: Promise<unknown> = Promise.r
 			),
 		drop: (ids) =>
 			transaction(async (d) => {
-				for (const id of ids) await d.runAsync("DELETE FROM updates WHERE d = ?", id);
+				for (const id of ids) {
+					await d.runAsync("DELETE FROM docs WHERE d = ?", id);
+					await d.runAsync("DELETE FROM updates WHERE d = ?", id);
+				}
 				const gone = new Set(ids);
 				for (const o of await d.getAllAsync<{ k: string; v: string }>("SELECT k, v FROM outbox"))
 					if (gone.has((JSON.parse(o.v) as OutItem).d))

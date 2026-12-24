@@ -265,6 +265,23 @@ export function replica(space: string): Repo | undefined {
 	return repo;
 }
 
+/** Resolves once the phone's copies of all workspaces are read, or after `ms`. */
+export function whenLoaded(ms: number): Promise<void> {
+	const repos = (session?.spaces ?? []).flatMap((s) => replica(s.id) ?? []);
+	return new Promise((resolve) => {
+		const offs: (() => void)[] = [];
+		const finish = () => {
+			clearTimeout(timer);
+			for (const off of offs) off();
+			resolve();
+		};
+		const timer = setTimeout(finish, ms);
+		const check = () => repos.every((r) => r.status.loaded) && finish();
+		for (const r of repos) offs.push(r.subscribe(check));
+		check();
+	});
+}
+
 /**
  * A workspace without settings once it is in sync (made on the server or by an agent) is set up
  * like the web app does, so it has its types.

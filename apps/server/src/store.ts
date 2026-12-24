@@ -18,6 +18,7 @@ import {
 	initItem,
 	isContent,
 	isContentKind,
+	META_TYPE,
 	metaMap,
 	newId,
 	PERSONAL,
@@ -900,8 +901,20 @@ export class Store {
 		return row ?? { seq: 0, uid: "" };
 	}
 
+	/**
+	 * The documents changed after `since`. For a new device, all of them, in the order it can use
+	 * them: settings and types, the notes from the last changed on, then files with their long texts.
+	 */
 	docsSince(area: string, since: number): string[] {
-		if (since <= 0) return [...this.areas].filter(([, a]) => a === area).map(([id]) => id);
+		if (since <= 0) {
+			const rank = (r?: Item) =>
+				r?.kind === "settings" || r?.type === META_TYPE ? 0 : r?.kind === "file" ? 2 : 1;
+			return [...this.areas]
+				.filter(([, a]) => a === area)
+				.map(([id]) => ({ id, r: this.records.get(id) }))
+				.sort((a, b) => rank(a.r) - rank(b.r) || (b.r?.updated ?? 0) - (a.r?.updated ?? 0))
+				.map(({ id }) => id);
+		}
 		const rows = this.db
 			.query("SELECT DISTINCT doc FROM updates WHERE area = ? AND seq > ?")
 			.all(area, since) as { doc: string }[];

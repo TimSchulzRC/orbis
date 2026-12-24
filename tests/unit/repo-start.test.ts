@@ -116,3 +116,83 @@ test("a purge drops a document that was never decoded, and it stays gone", async
 	expect(repo.getDoc(a).getText("body").toString()).toBe("");
 	expect(mem.rows.some((r) => r.d === a)).toBe(false);
 });
+
+/** As the phone's: a compacted row comes without its state, which is read when it is needed. */
+function leanStorage(mem: ReturnType<typeof memoryStorage>) {
+	const read: string[] = [];
+	const storage: ReplicaStorage = {
+		...mem.storage,
+		load: async () => ({
+			rows: mem.rows.map((r) =>
+				r.r && mem.rows.filter((x) => x.d === r.d).length === 1 ? { ...r, u: undefined } : r,
+			),
+			outbox: [],
+		}),
+		state(id) {
+			read.push(id);
+			const row = mem.rows.find((r) => r.d === id);
+			if (!row?.u) throw new Error("no state");
+			return row.u;
+		},
+	};
+	return { storage, read };
+}
+
+test("states left in the storage are read on first use only, and changes build on them", async () => {
+	const mem = memoryStorage();
+	const first = await start(mem.storage);
+	const a = first.create({ title: "A", body: "one" });
+	const b = first.create({ title: "B", body: "two" });
+	await first.saved();
+	await start(mem.storage);
+
+	const lean = leanStorage(mem);
+	const repo = await start(lean.storage);
+	expect(repo.get(a)?.body).toBe("one");
+	expect(lean.read).toEqual([]);
+	repo.setBody(a, "one more");
+	await repo.saved();
+	expect(lean.read).toEqual([a]);
+	const again = await start(leanStorage(mem).storage);
+	expect(again.get(a)).toMatchObject({ title: "A", body: "one more" });
+	expect(again.get(b)?.body).toBe("two");
+});
+
+test("a state that cannot be read never becomes an empty document", async () => {
+	const mem = memoryStorage();
+	const first = await start(mem.storage);
+	const a = first.create({ title: "A", body: "one" });
+	await first.saved();
+	await start(mem.storage);
+	const { storage } = leanStorage(mem);
+	const repo = await start({
+		...storage,
+		state: () => {
+			throw new Error("disk");
+		},
+	});
+	const rows = mem.rows.length;
+	expect(() => repo.setBody(a, "x")).toThrow("disk");
+	await repo.saved();
+	expect(mem.rows.length).toBe(rows);
+	expect(repo.get(a)?.body).toBe("one");
+});
+
+test("the data show before the search index is built; an early search hears of the rest", async () => {
+	const mem = memoryStorage();
+	const first = await start(mem.storage);
+	const words = Array.from({ length: 20_000 }, (_, i) => `wort${i}`).join(" ");
+	for (let i = 0; i < 40; i++) first.create({ title: `N${i}`, body: `${words} ziel` });
+	await first.saved();
+	await start(mem.storage);
+
+	const repo = await start(mem.storage);
+	expect(repo.status.loaded).toBe(true);
+	expect(repo.live()).toHaveLength(40);
+	expect(repo.searchReady).toBe(false);
+	expect(repo.search("ziel", 100).length).toBeLessThan(40);
+	const before = repo.version;
+	while (!repo.searchReady) await Bun.sleep(20);
+	expect(repo.version).toBeGreaterThan(before);
+	expect(repo.search("ziel", 100)).toHaveLength(40);
+}, 30_000);

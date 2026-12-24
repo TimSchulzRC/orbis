@@ -73,6 +73,12 @@ export const PUSH_DELAY = 300;
 const MERGE_MAX = 200;
 
 const SEARCH_DEBOUNCE_MS = 400;
+/** Texts are indexed in the background: this long at a time, then as long a pause for the app. */
+const INDEX_SLICE_MS = 8;
+/** A search waits this long for texts not indexed yet, then answers with what is there. */
+const INDEX_WAIT_MS = 50;
+/** How often a search that ran too early hears of newly indexed texts. */
+const INDEX_NEWS_MS = 500;
 /** Typing into the same text continues its undo step while pauses stay shorter than this. */
 const TYPING_STEP_GAP_MS = 120_000;
 const PING_MS = 25_000;
@@ -83,23 +89,29 @@ const MAX_EVENTS = 100;
 
 /**
  * `key` is the storage's own, used for compaction. A compacted row carries readItem's result for
- * its state (`r`), so a start can skip decoding the document while it has no other rows.
+ * its state (`r`), so a start can skip decoding the document while it has no other rows. A storage
+ * with `state` may leave out `u` in such a row.
  */
 export interface StoredRow {
 	key?: unknown;
 	d: string;
-	u: Uint8Array;
+	u?: Uint8Array;
 	r?: { v: number; item: Item | null };
 }
+
+/** With `r`, `u` is the document's whole state and its only row. */
+export type NewRow = Omit<StoredRow, "key" | "u"> & { u: Uint8Array };
 
 /** Every write must be atomic, so a reload in between loses nothing. */
 export interface ReplicaStorage {
 	open(): Promise<void>;
 	load(): Promise<{ rows: StoredRow[]; outbox: OutItem[]; lastSeq?: number; lastId?: string }>;
-	compact(docs: { keys: unknown[]; row: StoredRow }[]): Promise<void>;
+	compact(docs: { keys: unknown[]; row: Required<Omit<StoredRow, "key">> }[]): Promise<void>;
+	/** The state of a document whose row load() gave without `u`. */
+	state?(id: string): Uint8Array;
 	/** Outbox puts happen before the deletes of `acked`. */
 	write(w: {
-		rows?: StoredRow[];
+		rows?: NewRow[];
 		outbox?: OutItem[];
 		acked?: string[];
 		cursor?: { lastSeq: number; lastId?: string };
@@ -166,7 +178,8 @@ type Listener = () => void;
 export class Repo {
 	/** Decoded documents. The others wait in `stored` until first use (getDoc). */
 	docs = new Map<string, Y.Doc>();
-	private stored = new Map<string, Uint8Array>();
+	/** undefined: only in the storage (ReplicaStorage.state). */
+	private stored = new Map<string, Uint8Array | undefined>();
 	records = new Map<string, Item>();
 	version = 0;
 	status: SyncStatus = { loaded: false, online: false, synced: false, pending: 0, lastSeq: 0 };
@@ -179,7 +192,11 @@ export class Repo {
 	private listeners = new Set<Listener>();
 	private eventListeners = new Set<(e: ActivityEvent) => void>();
 	private dirty = new Set<string>();
+	/** Not in the search index yet, in the order they get there. */
 	private searchDirty = new Set<string>();
+	/** A search ran before every text was indexed: its page wants to hear of the rest. */
+	private searchedEarly = false;
+	private indexNews = 0;
 	private flushScheduled = false;
 	private searchTimer: ReturnType<typeof setTimeout> | null = null;
 	private outbox = new Map<string, OutItem>();
@@ -207,35 +224,40 @@ export class Repo {
 		await this.db.open();
 		this.host.persist?.();
 		const { rows, outbox, lastSeq, lastId } = await this.db.load();
-		const byDoc = new Map<string, { keys: unknown[]; updates: Uint8Array[]; r?: StoredRow["r"] }>();
+		const byDoc = new Map<string, { row: StoredRow; keys: unknown[]; updates: Uint8Array[] }>();
 		for (const row of rows) {
-			const e = byDoc.get(row.d) ?? { keys: [], updates: [] };
+			const e = byDoc.get(row.d) ?? { row, keys: [], updates: [] };
 			e.keys.push(row.key);
-			e.updates.push(row.u);
-			e.r = row.r;
+			if (row.u) e.updates.push(row.u);
 			byDoc.set(row.d, e);
 		}
 		const toCompact: [string, unknown[]][] = [];
-		for (const [id, e] of byDoc) {
+		for (const [id, { row, keys, updates }] of byDoc) {
+			if (keys.length === 1) this.stored.set(id, row.u);
 			// one compacted row with a current record: no need to decode the document now
-			if (e.updates.length === 1 && e.r?.v === RECORD_VERSION) {
-				this.stored.set(id, e.updates[0]!);
-				if (e.r.item) this.records.set(id, e.r.item);
-				this.searchDirty.add(id);
+			if (keys.length === 1 && row.r?.v === RECORD_VERSION) {
+				if (row.r.item) this.records.set(id, row.r.item);
 				continue;
 			}
 			const doc = this.getDoc(id);
-			Y.applyUpdate(doc, e.updates.length === 1 ? e.updates[0]! : Y.mergeUpdates(e.updates), LOAD);
+			if (keys.length > 1) Y.applyUpdate(doc, Y.mergeUpdates(updates), LOAD);
 			this.dirty.add(id);
-			this.searchDirty.add(id);
-			toCompact.push([id, e.keys]);
+			toCompact.push([id, keys]);
 		}
 		for (const o of outbox) this.outbox.set(o.k, o);
 		this.status.lastSeq = lastSeq ?? 0;
 		this.lastId = lastId;
 		this.status.pending = this.outbox.size;
 		this.materialize();
-		this.reindex();
+		// Shown right away; the search index takes many times as long and follows in the background.
+		// Notes come first, then the texts of files, each from the last changed on.
+		const files = (i: Item) => Number(i.kind === "file");
+		this.searchDirty = new Set(
+			[...this.records.values()]
+				.sort((a, b) => files(a) - files(b) || b.updated - a.updated)
+				.map((i) => i.id),
+		);
+		this.indexSoon(0);
 		this.status.loaded = true;
 		this.emit();
 		this.compact(toCompact).catch((e) => console.warn("compact failed", e));
@@ -289,13 +311,12 @@ export class Repo {
 	getDoc(id: string): Y.Doc {
 		let doc = this.docs.get(id);
 		if (doc) return doc;
+		// read before anything changes: a state that cannot be read must not become an empty document
+		const state = this.stored.has(id) ? (this.stored.get(id) ?? this.readState(id)) : undefined;
 		doc = new Y.Doc({ guid: id });
 		this.docs.set(id, doc);
-		const stored = this.stored.get(id);
-		if (stored) {
-			this.stored.delete(id);
-			Y.applyUpdate(doc, stored, LOAD);
-		}
+		if (state) Y.applyUpdate(doc, state, LOAD);
+		this.stored.delete(id);
 		doc.on("update", (update: Uint8Array, origin: unknown, _doc: Y.Doc, tr: Y.Transaction) => {
 			if (origin === LOAD) return;
 			if (origin === TAB) {
@@ -309,6 +330,16 @@ export class Repo {
 		return doc;
 	}
 
+	private readState(id: string): Uint8Array {
+		try {
+			return this.db.state!(id);
+		} catch (e) {
+			// what came for it from the server is lost here: fetch it again on the next connect
+			this.persistFailed = true;
+			throw e;
+		}
+	}
+
 	private touch(id: string) {
 		this.dirty.add(id);
 		this.searchDirty.add(id);
@@ -320,7 +351,7 @@ export class Repo {
 				this.emit();
 			});
 		}
-		if (!this.searchTimer) this.searchTimer = setTimeout(() => this.reindex(), SEARCH_DEBOUNCE_MS);
+		this.indexSoon(SEARCH_DEBOUNCE_MS);
 	}
 
 	private materialize() {
@@ -337,13 +368,33 @@ export class Repo {
 		for (const [id, r] of before) if (this.records.get(id) !== r) this.searchDirty.add(id);
 	}
 
-	private reindex() {
-		this.searchTimer = null;
+	/** Every text on this device is in the search index. */
+	get searchReady(): boolean {
+		return this.status.loaded && !this.searchDirty.size;
+	}
+
+	private indexSoon(delay: number) {
+		this.searchTimer ??= setTimeout(() => {
+			this.searchTimer = null;
+			this.indexFor(INDEX_SLICE_MS);
+			const now = Date.now();
+			if (this.searchedEarly && (!this.searchDirty.size || now > this.indexNews + INDEX_NEWS_MS)) {
+				this.searchedEarly = this.searchDirty.size > 0;
+				this.indexNews = now;
+				this.emit();
+			}
+			if (this.searchDirty.size) this.indexSoon(INDEX_SLICE_MS);
+		}, delay);
+	}
+
+	private indexFor(ms: number) {
+		const end = Date.now() + ms;
 		for (const id of this.searchDirty) {
+			this.searchDirty.delete(id);
 			const r = this.records.get(id);
 			if (r) indexRecord(this.searchIndex, r);
+			if (Date.now() >= end) return;
 		}
-		this.searchDirty.clear();
 	}
 
 	// One user action is one step, the undo unit. Changes in the same tick belong together (a
@@ -475,10 +526,10 @@ export class Repo {
 	// Everything one tick changed is stored in one transaction, so a reload right after a big
 	// change (the setup writes dozens of documents) loses nothing. Writes keep their order: a
 	// merged outbox item replaces items an earlier write stored.
-	private toStore: { rows: StoredRow[]; outbox: OutItem[]; acked: string[] }[] = [];
+	private toStore: { rows: NewRow[]; outbox: OutItem[]; acked: string[] }[] = [];
 	private storing: Promise<void> | null = null;
 
-	private store(w: { rows?: StoredRow[]; outbox?: OutItem[]; acked?: string[] }) {
+	private store(w: { rows?: NewRow[]; outbox?: OutItem[]; acked?: string[] }) {
 		this.toStore.push({ rows: w.rows ?? [], outbox: w.outbox ?? [], acked: w.acked ?? [] });
 		this.storing ??= Promise.resolve().then(() => this.storeNow());
 	}
@@ -651,12 +702,19 @@ export class Repo {
 			await this.enqueueFullUpload();
 			await this.flushOutbox();
 		}
-		const rows: StoredRow[] = [];
+		const rows: NewRow[] = [];
 		for (const it of msg.items) {
 			if (this.purged.has(it.d)) continue;
 			const u = fromB64(it.u);
-			Y.applyUpdate(this.getDoc(it.d), u, REMOTE);
-			rows.push({ d: it.d, u });
+			// new here: the server sent all of it, so the next start needs no decoding either
+			const whole = msg.initial && !this.docs.has(it.d) && !this.stored.has(it.d);
+			const doc = this.getDoc(it.d);
+			Y.applyUpdate(doc, u, REMOTE);
+			rows.push({
+				d: it.d,
+				u,
+				r: whole ? { v: RECORD_VERSION, item: readItem(it.d, doc) } : undefined,
+			});
 		}
 		try {
 			await this.db.write({
@@ -772,8 +830,10 @@ export class Repo {
 
 	resolveTitle = (title: string) => this.index().resolveTitle(title);
 
+	/** Right after a start some texts may be missing (searchReady); listeners hear when more are in. */
 	search(q: string, limit = 30): Item[] {
-		this.reindex();
+		this.indexFor(INDEX_WAIT_MS);
+		if (this.searchDirty.size) this.searchedEarly = true;
 		return searchIds(this.searchIndex, q, limit)
 			.map((id) => this.records.get(id)!)
 			.filter((r) => r && isContent(r));

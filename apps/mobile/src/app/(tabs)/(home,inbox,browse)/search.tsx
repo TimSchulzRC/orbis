@@ -8,6 +8,7 @@ import { recentlyChanged } from "@orbis/core/today";
 import { Stack, useNavigation } from "expo-router";
 import type { NativeStackNavigationProp } from "expo-router/native-stack";
 import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, StyleSheet } from "react-native";
 import type { SearchBarCommands } from "react-native-screens";
 import { useShownSpaces } from "../../../lib/hooks";
 import { lang, t } from "../../../lib/i18n";
@@ -50,6 +51,8 @@ export default function Search() {
 				)
 				.sort((a, b) => b.item.updated - a.item.updated)
 				.slice(0, RECENT);
+	// right after a start the texts are still being indexed: more hits may come
+	const ready = spaces.every((space) => space.repo.searchReady);
 	return (
 		<>
 			<Stack.Screen options={{ title: t("nav.search") }} />
@@ -64,7 +67,9 @@ export default function Search() {
 				ref={bar}
 			/>
 			<Screen>
-				{query && !hits.length && <Empty symbol="magnifyingglass" title={t("mobile.noResults")} />}
+				{query && !hits.length && ready && (
+					<Empty symbol="magnifyingglass" title={t("mobile.noResults")} />
+				)}
 				<Section prominent title={query ? undefined : t("today.recentTitle")}>
 					{hits.map(({ space, item }) => {
 						const ix = space.ix!;
@@ -86,7 +91,10 @@ export default function Search() {
 						);
 					})}
 				</Section>
+				{query && !ready && <ActivityIndicator style={styles.more} />}
 			</Screen>
 		</>
 	);
 }
+
+const styles = StyleSheet.create({ more: { marginTop: 24 } });

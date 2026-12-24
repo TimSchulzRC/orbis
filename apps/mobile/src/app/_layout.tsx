@@ -5,17 +5,20 @@ import { DarkTheme, DefaultTheme, SplashScreen, Stack, ThemeProvider } from "exp
 import { useEffect } from "react";
 import { AppState, useColorScheme } from "react-native";
 import { t } from "../lib/i18n";
-import { refresh, useSession } from "../lib/session";
+import { refresh, useSession, whenLoaded } from "../lib/session";
 
 void SplashScreen.preventAutoHideAsync();
 
+/** Longer than this the pages show themselves what they wait for. */
+const SPLASH_MAX_MS = 1000;
 const ACCENT = { light: "#be780a", dark: "#f0b040" };
 
 export default function RootLayout() {
 	const session = useSession();
 	const dark = useColorScheme() === "dark";
 	useEffect(() => {
-		SplashScreen.hide();
+		// the first thing to see is the content, not an empty page
+		void whenLoaded(SPLASH_MAX_MS).then(() => SplashScreen.hide());
 		void refresh();
 		const sub = AppState.addEventListener("change", (state) => {
 			if (state === "active") void refresh();
