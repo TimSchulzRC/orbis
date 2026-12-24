@@ -48,11 +48,6 @@ export function revert(u: Undo) {
 	}
 }
 
-/** The types a workspace offers first (its capture types, as set in its settings). */
-export function captureTypes(space: string): string[] {
-	return replica(space).repo.index().captureTypes();
-}
-
 /**
  * Each action returns its undo (or nothing when nothing happened). A place and a type belong to one
  * workspace, so those act on entries of one workspace only (the pickers enforce it). `quiet`: no
@@ -62,7 +57,6 @@ export function useTriageActions(spaceOf: (i: Item) => string, opts: { quiet?: b
 	const { t } = useT();
 	const last = useRef<Undo | null>(null);
 	const repoOf = (i: Item) => replica(spaceOf(i)).repo;
-	const firstType = (i?: Item) => (i ? captureTypes(spaceOf(i))[0] : undefined);
 	const done = (u: Undo) => {
 		last.current = u;
 		if (!opts.quiet)
@@ -181,7 +175,7 @@ export function useTriageActions(spaceOf: (i: Item) => string, opts: { quiet?: b
 		revert(last.current);
 		last.current = null;
 	};
-	return { firstType, giveType, trash, place, pin, later, checkOff, undo };
+	return { giveType, trash, place, pin, later, checkOff, undo };
 }
 
 export function usePickers(

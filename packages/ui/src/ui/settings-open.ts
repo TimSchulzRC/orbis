@@ -15,7 +15,7 @@ export type AppGroup = keyof typeof APP_GROUPS;
 export type AppSection = (typeof APP_GROUPS)[AppGroup][number];
 /** The sections of the app's settings and of a workspace's (one group without a name). */
 export const APP_SECTIONS: readonly AppSection[] = Object.values(APP_GROUPS).flat();
-export const SPACE_SECTIONS = ["general", "members", "capture", "agents", "sync"] as const;
+export const SPACE_SECTIONS = ["general", "members", "agents", "sync"] as const;
 export type SpaceSection = (typeof SPACE_SECTIONS)[number];
 export type Section = AppSection | SpaceSection;
 

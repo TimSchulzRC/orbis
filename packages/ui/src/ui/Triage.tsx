@@ -23,7 +23,7 @@ import {
 import { titleOf, useT } from "../i18n";
 import { cn, toggled } from "../lib/utils";
 import { NOTE_ICON } from "./icons";
-import { BelowList, ItemIcon, RelTime, Tag, TypeGlyph } from "./item-look";
+import { BelowList, ItemIcon, RelTime, Tag } from "./item-look";
 import { Markdown } from "./Markdown";
 import { Button, Card, Kbd } from "./primitives";
 import { placeSuggestions } from "./suggest";
@@ -147,10 +147,7 @@ export function Triage({ items }: { items: Item[] }) {
 		else if (k === " " && cur) toggle(keyOf(cur));
 		else if (k === "Escape" && marked.size) setMarked(new Set());
 		else if (k === "e" && cur) pick.setPlacing(targets());
-		else if (k === "c" && act.firstType(cur) && cur && new Set(targets().map(spaceOf)).size === 1) {
-			act.giveType(targets(), act.firstType(cur)!);
-			setMarked(new Set());
-		} else if (k === "y" && cur) pick.setTyping(targets().filter((i) => i.kind === "note"));
+		else if (k === "y" && cur) pick.setTyping(targets().filter((i) => i.kind === "note"));
 		else if ((k === "x" || k === "Delete") && cur) trash(targets());
 		else if (k === "u" || k === "z") act.undo();
 		else if ((k === "Enter" || k === "o") && cur) openItem(cur.id, { space: spaceOf(cur) });
@@ -346,17 +343,8 @@ export function Triage({ items }: { items: Item[] }) {
 				<ActionBar
 					moves={!many && !!current && !!ix.parentOf(current.id)}
 					onPlace={() => pick.setPlacing(targets())}
-					onToType={(type) => act.giveType(targets(), type)}
 					onTrash={() => trash(targets())}
 					onType={() => pick.setTyping(targets().filter((i) => i.kind === "note"))}
-					toType={
-						!many &&
-						current?.kind === "note" &&
-						act.firstType(current) &&
-						act.firstType(current) !== current.type
-							? act.firstType(current)
-							: undefined
-					}
 				/>
 			</div>
 			{pick.node}
@@ -480,25 +468,20 @@ function Detail({ item, onPlaced }: { item: Item; onPlaced: (p: string) => void 
 	);
 }
 
-/** The fixed action bar under the detail: Place (primary), Choose type, To card, Delete; key hints below. */
+/** The fixed action bar under the detail: Place (primary), Choose type, Delete; key hints below. */
 function ActionBar({
 	moves,
 	onPlace,
 	onType,
-	toType,
-	onToType,
 	onTrash,
 }: {
 	/** The entry has a place already: placing it moves it. */
 	moves: boolean;
 	onPlace: () => void;
 	onType: () => void;
-	toType?: string;
-	onToType: (t: string) => void;
 	onTrash: () => void;
 }) {
 	const { t } = useT();
-	const ix = useIndex();
 	return (
 		<div className="shrink-0 border-t border-line">
 			<div className="flex items-center gap-1.5 px-7 py-3">
@@ -508,12 +491,6 @@ function ActionBar({
 				<Button onClick={onType} variant="outline">
 					{t("triage.type")} <Kbd>y</Kbd>
 				</Button>
-				{toType && (
-					<Button onClick={() => onToType(toType)} variant="outline">
-						<TypeGlyph schema={ix.types.get(toType)?.schema} size={14} />{" "}
-						{t("triage.toType", { name: ix.typeName(toType) })} <Kbd>c</Kbd>
-					</Button>
-				)}
 				<span className="flex-1" />
 				<Button onClick={onTrash} variant="danger">
 					<Trash2 size={15} /> {t("triage.delete")} <Kbd>x</Kbd>
