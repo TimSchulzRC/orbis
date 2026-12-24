@@ -90,7 +90,10 @@ function TagPicker({ item, onClose }: { item: Item; onClose: () => void }) {
 	const active = Math.min(sel, options.length - 1);
 	const list = useRef<HTMLSpanElement>(null);
 	// the list scrolls: keep the one picked with the arrow keys in view
-	useEffect(() => list.current?.children[active]?.scrollIntoView({ block: "nearest" }), [active]);
+	useEffect(() => {
+		// in braces: newer browsers return a promise here, which React would call as the cleanup
+		list.current?.children[active]?.scrollIntoView({ block: "nearest" });
+	}, [active]);
 	const add = (tags: string[]) => {
 		// only what was not there yet counts as added here – Backspace must not take an older one off
 		const fresh = tags.filter((x) => !item.tags.includes(x));
