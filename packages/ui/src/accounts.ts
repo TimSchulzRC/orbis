@@ -39,6 +39,7 @@ import { moveInArray } from "./lib/utils";
 import { desktop, homeUrl } from "./platform";
 import { setRepo } from "./repo";
 import { globalPage } from "./scope";
+import { withFresh } from "./space-order";
 import { KEYS } from "./ui/storage";
 
 export interface Account {
@@ -151,6 +152,8 @@ export const isHome = (url: string) => url === new URL(homeUrl()).origin;
 
 /** How a server is named to the user: its host. */
 export const serverName = (server?: string) => new URL(baseOf(server)).host;
+/** Where a workspace lies, as told to the user: its server's host, or this device. */
+export const placeOf = (s: Space, t: T) => (isLocal(s) ? t("server.local") : serverName(s.server));
 
 /**
  * What the user typed as a server's address, as its origin: "nas:8480" → http://nas:8480,
@@ -371,10 +374,7 @@ async function refreshServer(server?: string): Promise<Space[]> {
 		...w,
 		...(server ? { server } : {}),
 	}));
-	// the app's own server first, then the others in the order they were added; an id twice: the first
-	spaces = [undefined, ...remotes.map((r) => r.url)]
-		.flatMap((srv) => (srv === server ? fresh : spaces.filter((s) => s.server === srv)))
-		.filter((s, i, all) => all.findIndex((o) => o.id === s.id) === i);
+	spaces = withFresh(spaces, fresh, server);
 	// gone on the server (deleted, or this account removed): the copy here goes too, unless another
 	// server's workspace has that id
 	return mine.filter((s) => !spaces.some((o) => o.id === s.id));
@@ -742,22 +742,26 @@ export async function createSpace(name: string, examples: boolean, server?: stri
 }
 
 /**
- * Put workspace `id` before (or after) `to` in the account's order of workspaces. Shown at once;
- * the server keeps it for every device. Offline or refused: back to the order before, and the error.
- * Only within one server: each account keeps its own order, and the servers stay in their order.
+ * Put workspace `id` before (or after) `to`, whichever servers they lie on. Shown at once. Each
+ * server keeps the order of its own workspaces for every device; how those of several servers mix is
+ * this device's, like the servers connected here. Server offline or refusing: back to the order
+ * before, and the error.
  */
 export async function moveSpace(id: string, to: string, before: boolean) {
 	const from = spaces.findIndex((s) => s.id === id);
 	const at = spaces.findIndex((s) => s.id === to);
 	if (from < 0 || at < 0 || id === to) return;
 	const server = spaces[from]!.server;
-	if (spaces[at]!.server !== server) return;
+	const orderThere = () => spaces.filter((s) => s.server === server).map((s) => s.id);
 	const previous = spaces;
+	const previousThere = orderThere();
 	spaces = moveInArray(spaces, from, at + (before ? 0 : 1));
 	save();
+	// only moved past other servers' workspaces: nothing its server needs to know
+	if (orderThere().join() === previousThere.join()) return;
 	try {
 		await call<Ok>("/api/account/workspaces", {
-			body: { order: spaces.filter((s) => s.server === server).map((s) => s.id) },
+			body: { order: orderThere() },
 			method: "PUT",
 			server,
 		});

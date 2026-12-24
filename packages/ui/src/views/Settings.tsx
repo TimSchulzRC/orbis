@@ -70,6 +70,7 @@ import {
 	mcpTokenInfo,
 	members,
 	passkeys,
+	placeOf,
 	removeMember,
 	removePasskey,
 	renameSpace,
@@ -982,7 +983,7 @@ function WorkspacesGroup() {
 					<span className="min-w-0 flex-1 truncate font-medium">{space.name}</span>
 					{servers && (
 						<span className="min-w-0 truncate text-xs text-muted-foreground">
-							{space.server || !desktop ? serverName(space.server) : t("server.local")}
+							{placeOf(space, t)}
 						</span>
 					)}
 					{!isLocal(space) && (
