@@ -38,7 +38,7 @@ beforeEach(async () => {
 	for (const id of ["ws", "Company", "Club"]) localStorage.setItem(KEYS.sidebarSpace(id), "false");
 	await render(
 		<div style={{ height: 800, display: "flex" }}>
-			<Sidebar onSearch={noop} />
+			<Sidebar onSearch={noop} toggle={null} />
 		</div>,
 	);
 });
