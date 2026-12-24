@@ -6,6 +6,7 @@ import { acceptLang, LANGS, type Lang } from "@orbis/core/i18n";
 import { InputError } from "@orbis/core/input";
 import { todayISO } from "@orbis/core/model";
 import { agentOrigin, type Person, parseOrigin } from "@orbis/core/origin";
+import { PRESETS, type PresetKey } from "@orbis/core/presets";
 import { workspaceRules } from "@orbis/core/rules";
 import { z } from "zod";
 import type { Blobs } from "./blobs";
@@ -41,7 +42,7 @@ How to work:
 - At the start of a session: call \`activity\` with since = the cursor you got at the end of your last session (keep it in your notes), or an ISO time, and under = the project you work on. It shows what changed since then – especially what people changed by hand in the app (by: "people") – with property changes and text diffs. Use \`history\` for a whole text diff or an older version. Note the new cursor for next time.
 - For questions: \`query\` (structured) or \`search\` (full text), then \`get\` for details. Answer from the data and cite titles.
 - Long texts: \`get\` returns a body (or file text) over ${LONG_TEXT} characters as its outline (headings with offset and size). Read only the part you need with \`section\` ("Heading" or "Heading > Subheading") or \`offset\`/\`max_chars\`; follow "… _more" for the next page; \`full: true\` only when you need all of it. A search hit names its section ("§ …"): get that section.
-- A new workspace without types: \`schema\` says not_set_up – call \`setup\` once (in the user's language), then read \`schema\` again.
+- A new workspace without types: \`schema\` says not_set_up – call \`setup\` once (in the user's language, with the ready-made types they want), then read \`schema\` again. \`setup\` also adds ready-made types later (\`schema\` lists them under ready_made_types); prefer one that fits over \`define_type\`.
 - When the user reports progress ("X: mapping done, review on Friday"): find the item, post \`add_update\` on the item whose type has updates (optionally with a status), set statuses with \`update\` (properties: {"Status": "…"}), create follow-ups with \`create\` using the type of the existing entries below the item (usually the type its progress counts) and parent=the item, with the due date property if the type has one.
 - New things: \`create\` with a type if one fits (read its description), otherwise without type (it lands in the inbox, which is fine). Use [[Title]] links to existing items (search first to reuse exact titles).
 - The inbox: you do not sort it yourself. Use \`suggest\` to propose a type and place for inbox items; the user accepts with one click.
@@ -173,12 +174,15 @@ function buildMcpServer(
 	server.registerTool(
 		"setup",
 		{
-			title: "Set up the workspace",
+			title: "Set up the workspace, add ready-made types",
 			description:
-				"Only for a workspace that is not set up yet (schema says not_set_up): creates the default types (project, task) and the settings, as the app does. Refused once it is set up. language: de or en (default: the language of the request, else de).",
-			inputSchema: { language: z.enum(LANGS as [Lang, ...Lang[]]).optional() },
+				"For a workspace that is not set up yet (schema says not_set_up): creates the settings and the ready-made types named in `types`, as the app does; without types there are only notes and files. In a workspace that is set up: adds the ready-made types named in `types` and connects them with the types there (a task's project). language: de or en, only for the first setup (default: the language of the request, else de).",
+			inputSchema: {
+				language: z.enum(LANGS as [Lang, ...Lang[]]).optional(),
+				types: z.array(z.enum(PRESETS as [PresetKey, ...PresetKey[]])).optional(),
+			},
 		},
-		write((a) => ops.setup(a.language ?? lang, origin)),
+		write((a) => ops.setup(a.language ?? lang, a.types ?? [], origin)),
 	);
 	server.registerTool(
 		"query",

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { addDaysISO, setMember } from "@orbis/core/model";
+import { SYS } from "@orbis/core/presets";
 import {
 	blocksAsText,
 	findBlocks,
@@ -12,12 +13,12 @@ import {
 	shownByBlocks,
 	tabDef,
 } from "@orbis/core/query";
-import { runSetup, SYS } from "@orbis/core/setup";
+import { runSetup } from "@orbis/core/setup";
 import { MemRepo } from "../support/helpers";
 
 function world() {
 	const m = new MemRepo();
-	runSetup(m.writer, "de");
+	runSetup(m.writer, "de", ["project", "task"]);
 	const person = "t_person";
 	m.addType(person, {
 		name: "Person",
@@ -270,7 +271,7 @@ test("verknüpft:unter: finds items linked to X or to a descendant of X – e.g.
 
 test("blockiert: an open blocker or a waiting-for text; ohne:offene-kinder", () => {
 	const m = new MemRepo();
-	runSetup(m.writer, "de");
+	runSetup(m.writer, "de", ["project", "task"]);
 	const p = m.add({ title: "Project", type: SYS.project, props: { p_status: "st_active" } });
 	const a = m.add({ title: "A", type: SYS.task, parent: p, props: { p_status: "st_todo" } });
 	m.add({

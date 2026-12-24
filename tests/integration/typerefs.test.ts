@@ -1,7 +1,8 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { replaceBody, setCapability } from "@orbis/core/model";
+import { BLOCKED_BY, SYS } from "@orbis/core/presets";
 import { blockSource, findBlocks, queryFence, readBlock } from "@orbis/core/query";
-import { BLOCKED_BY, SYS, typeTabs } from "@orbis/core/setup";
+import { typeTabs } from "@orbis/core/setup";
 import type { Ops } from "@orbis/server/ops";
 import type { Store } from "@orbis/server/store";
 import { removeTempDirs } from "../support/helpers";

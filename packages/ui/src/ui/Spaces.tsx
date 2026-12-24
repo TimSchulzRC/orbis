@@ -1,6 +1,7 @@
 // Several workspaces side by side. The selector choice is per device; each part of a page that
 // belongs to one workspace sits in its SpaceScope, where useRepo and useFiles read that replica.
 
+import type { PresetKey } from "@orbis/core/presets";
 import type { Repo } from "@orbis/sync";
 import { ChevronsUpDown, Plus } from "lucide-react";
 import { Fragment, useId, useMemo, useState, useSyncExternalStore } from "react";
@@ -18,7 +19,7 @@ import { Checkbox } from "../components/ui/checkbox";
 import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
 import { navigate, openItem, parseHash, useSpaceId } from "../hooks";
-import { titleOf, tr, useT } from "../i18n";
+import { getLang, titleOf, tr, useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { MoveError, moveToSpace, planToSpace } from "../move";
 import { desktop } from "../platform";
@@ -26,6 +27,7 @@ import { globalPage, ScopeContext } from "../scope";
 import { ConnectServer } from "../views/Account";
 import { BrandLogo } from "./BrandLogo";
 import { confirmAction, notify } from "./feedback";
+import { PresetChoice } from "./PresetChoice";
 import { Button, Dialog, MenuItem, Popover } from "./primitives";
 
 /** A part of the page that belongs to workspace `id`. A link clicked inside opens there. */
@@ -243,19 +245,22 @@ export function useReplicas(ids: string[]): Repo[] {
 const OTHER = "+";
 
 /**
- * A new workspace: its name, whether it starts with the examples (set up in the app's language)
- * and where it goes: on the app's own server (in the desktop app: this device) or on a further one
- * connected already, or another one, connected here first with a new account or an existing one.
- * The web app asks only once a further server is connected (Settings connect the first). An account that
- * already has workspaces there brings them along and creates none; otherwise the form stays open
- * with that server chosen.
+ * A new workspace: its name, the ready-made types and the examples it starts with (set up in the
+ * app's language; nothing chosen: only notes and files) and where it goes: on the app's own server
+ * (in the desktop app: this device) or on a further one connected already, or another one,
+ * connected here first with a new account or an existing one. The web app asks only once a further
+ * server is connected (Settings connect the first). An account that already has workspaces there
+ * brings them along and creates none; otherwise the form stays open with that server chosen.
  */
 export function NewSpaceForm({
 	name: initial = "",
+	examples: withExamples = false,
 	onCancel,
 	onDone,
 }: {
 	name?: string;
+	/** Whether the examples are chosen at first. */
+	examples?: boolean;
 	onCancel?: () => void;
 	onDone?: () => void;
 }) {
@@ -264,7 +269,8 @@ export function NewSpaceForm({
 	const examplesId = useId();
 	const { remotes } = useAccounts();
 	const [name, setName] = useState(initial);
-	const [examples, setExamples] = useState(true);
+	const [examples, setExamples] = useState(withExamples);
+	const [presets, setPresets] = useState<PresetKey[]>([]);
 	const [where, setWhere] = useState<"local" | "server">("local");
 	const [server, setServer] = useState(remotes[0]?.url ?? OTHER);
 	const [error, setError] = useState("");
@@ -274,7 +280,7 @@ export function NewSpaceForm({
 	const create = (srv?: string) => {
 		setBusy(true);
 		setError("");
-		return createSpace(name, examples, srv).then(onDone, (err) => {
+		return createSpace(name, { presets, examples }, srv).then(onDone, (err) => {
 			setError(errorText(err, t, "space"));
 			setBusy(false);
 		});
@@ -298,6 +304,13 @@ export function NewSpaceForm({
 						value={name}
 					/>
 				</label>
+			)}
+			{!connecting && (
+				<section aria-label={t("preset.start")} className="mt-5">
+					<h3 className="text-sm font-medium">{t("preset.start")}</h3>
+					<p className="mt-0.5 mb-3 text-xs text-muted-foreground">{t("preset.startHint")}</p>
+					<PresetChoice lang={getLang()} onChange={setPresets} value={presets} />
+				</section>
 			)}
 			{!connecting && (
 				<label

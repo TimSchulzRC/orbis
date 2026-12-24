@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { addDrawing, drawingFence, writeElements } from "@orbis/core/drawing";
 import { addDaysISO, replaceBody, setExtra, todayISO } from "@orbis/core/model";
-import { SYS } from "@orbis/core/setup";
+import { SYS } from "@orbis/core/presets";
 import { deleteItem } from "@orbis/core/trash";
 import { Mirror } from "@orbis/server/mirror";
 import { OpError, type Ops } from "@orbis/server/ops";

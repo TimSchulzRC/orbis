@@ -3,8 +3,8 @@
 // it; a failed load says so and can be tried again. The tests run in German, so the labels below are.
 
 import { replaceBody } from "@orbis/core/model";
+import { SYS } from "@orbis/core/presets";
 import type { ActivityEvent } from "@orbis/core/protocol";
-import { SYS } from "@orbis/core/setup";
 import { useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";

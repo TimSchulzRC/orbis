@@ -1,7 +1,7 @@
 // "Notes": the entries without a type, as a row among the types in the sidebar and a page of its own.
 
+import { SYS } from "@orbis/core/presets";
 import { runQuery } from "@orbis/core/query";
-import { SYS } from "@orbis/core/setup";
 import { afterEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";

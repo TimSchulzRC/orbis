@@ -17,18 +17,16 @@ import {
 	setMeta,
 	todayISO,
 } from "./model";
+import { BLOCKED_BY, SYS } from "./presets";
 import { blockSource, type QueryDef, queryFence } from "./query";
-import { BLOCKED_BY, SYS, type Writer } from "./setup";
+import { startPresets, type Writer } from "./setup";
 import { keysFor } from "./sortkey";
 
 export const EXAMPLE = "example";
 export const EXAMPLE_ORIGIN = "system:examples";
 
-export const EX_TYPES = {
-	book: "ex-type-book",
-	person: "ex-type-person",
-	article: "ex-type-article",
-} as const;
+/** The examples' own type; the others they use are presets. */
+export const EX_ARTICLE = "ex-type-article";
 
 /** Made here, stored by the caller (server: blobs, device: its file store). */
 export interface ExampleFile {
@@ -137,55 +135,18 @@ export function writeExamples(
 		);
 		written.push(id);
 	};
-	const person = "Person";
-	const book = ex("book.name");
+	// marked as examples where the user did not choose them: they go with the examples
+	written.push(
+		...startPresets(w, lang, ["project", "task", "person", "book"], {
+			source: EXAMPLE,
+			createdBy: EXAMPLE_ORIGIN,
+			created: now - 22 * D,
+		}),
+	);
+	const book = t("book.name");
 	const article = ex("article.name");
 	type(
-		EX_TYPES.person,
-		{
-			name: person,
-			icon: "user",
-			color: "teal",
-			description: ex("person.description"),
-			capabilities: {},
-			properties: [],
-		},
-		ex("person.plural"),
-	);
-	type(
-		EX_TYPES.book,
-		{
-			name: book,
-			icon: "book",
-			color: "brown",
-			description: ex("book.description"),
-			capabilities: {},
-			properties: [
-				{
-					id: "p_ex_author",
-					name: ex("book.author"),
-					kind: "relation",
-					multiple: true,
-					target: `${typeKey}:${person}`,
-					inverseName: ex("book.authorInverse"),
-				},
-				{
-					id: "p_ex_read",
-					name: ex("book.reading"),
-					kind: "status",
-					default: "rd_want",
-					options: [
-						{ id: "rd_want", name: ex("book.wantToRead"), group: "todo", color: "gray" },
-						{ id: "rd_now", name: ex("book.readingNow"), group: "active", color: "amber" },
-						{ id: "rd_done", name: ex("book.read"), group: "done", color: "green" },
-					],
-				},
-			],
-		},
-		ex("book.plural"),
-	);
-	type(
-		EX_TYPES.article,
+		EX_ARTICLE,
 		{
 			name: article,
 			icon: "file-text",
@@ -227,6 +188,7 @@ export function writeExamples(
 	const relaunchTitle = ex("relaunch.title");
 	const weekTitle = ex("week.title");
 	const customerTitle = "Studio Nordlicht";
+	const contact = "Mara Lind";
 	put("ex-welcome", {
 		title: ex("welcome.title"),
 		pinned: k0,
@@ -258,12 +220,18 @@ export function writeExamples(
 		title: customerTitle,
 		parent: clients,
 		body:
-			ex("nordlicht.body") +
+			ex("nordlicht.body", { contact }) +
 			block({
 				title: ex("nordlicht.openTasks"),
 				where: { and: [{ type: SYS.task }, { under: here }, { status: "open" }] },
 				sort: [{ key: "due" }],
 			}),
+	});
+	put("ex-p-mara", {
+		type: SYS.person,
+		title: contact,
+		parent: nordlicht,
+		props: { p_role: ex("mara.role"), p_email: "mara.lind@example.org" },
 	});
 	const relaunch = put(
 		"ex-relaunch",
@@ -410,37 +378,31 @@ export function writeExamples(
 			ex("personal.body") +
 			block({
 				title: ex("personal.readingList"),
-				where: { and: [{ type: EX_TYPES.book }, { under: here }] },
+				where: { and: [{ type: SYS.book }, { under: here }] },
 				view: "table",
 			}),
 	});
-	// people need no place: they are on the type's page and on their books
-	const lena = put("ex-p-lena", { type: EX_TYPES.person, title: "Lena Berg" });
-	const jonas = put("ex-p-jonas", { type: EX_TYPES.person, title: "Jonas Falk" });
 	put(
 		"ex-b-city",
 		{
-			type: EX_TYPES.book,
+			type: SYS.book,
 			title: ex("bookCity.title"),
 			parent: personal,
-			props: { p_ex_read: "rd_done" },
-			rels: { p_ex_author: [lena] },
+			props: { p_status: "rd_done", p_author: "Lena Berg", p_rating: "rt_5" },
 		},
 		doneAt(12),
 	);
 	put("ex-b-moor", {
-		type: EX_TYPES.book,
+		type: SYS.book,
 		title: ex("bookMoor.title"),
 		parent: personal,
-		props: { p_ex_read: "rd_now" },
-		rels: { p_ex_author: [lena] },
+		props: { p_status: "rd_now", p_author: "Lena Berg", p_page: 120, p_pages: 280 },
 	});
 	put("ex-b-systems", {
-		type: EX_TYPES.book,
+		type: SYS.book,
 		title: ex("bookSystems.title"),
 		parent: personal,
-		props: { p_ex_read: "rd_want" },
-		rels: { p_ex_author: [jonas] },
+		props: { p_status: "rd_want", p_author: "Jonas Falk" },
 		body: ex("bookSystems.body"),
 	});
 	const blog = put("ex-blog", {
@@ -450,14 +412,14 @@ export function writeExamples(
 	});
 	// the language switch on an article comes from "Language" plus the symmetric "Translation"
 	const artDe = put("ex-art-de", {
-		type: EX_TYPES.article,
+		type: EX_ARTICLE,
 		title: ex("articleDe.title"),
 		parent: blog,
 		props: { p_ex_lang: "lang_de", p_ex_stage: "stage_pub" },
 		body: ex("articleDe.body"),
 	});
 	put("ex-art-en", {
-		type: EX_TYPES.article,
+		type: EX_ARTICLE,
 		title: ex("articleEn.title"),
 		parent: blog,
 		props: { p_ex_lang: "lang_en", p_ex_stage: "stage_draft" },

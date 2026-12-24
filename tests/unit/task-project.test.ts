@@ -5,8 +5,9 @@
 import { describe, expect, test } from "bun:test";
 import { setPlace, setSchemaField, upsertProp } from "@orbis/core/model";
 import { applyRelWrite, planAbove, planRelation } from "@orbis/core/placement";
+import { SYS } from "@orbis/core/presets";
 import { fieldOf, groupItems, parseQuery, printQuery, runQuery } from "@orbis/core/query";
-import { runSetup, SYS, typeTabs } from "@orbis/core/setup";
+import { runSetup, typeTabs } from "@orbis/core/setup";
 import { hasValue, visibleProps } from "@orbis/core/traits";
 import { deleteType } from "@orbis/core/typeops";
 import { mirrorsOf, setMirror } from "@orbis/core/typerefs";
@@ -14,7 +15,7 @@ import { addCard, CARD, MemRepo } from "../support/helpers";
 
 const setup = () => {
 	const m = new MemRepo();
-	runSetup(m.writer, "de");
+	runSetup(m.writer, "de", ["project", "task"]);
 	addCard(m.writer);
 	return m;
 };

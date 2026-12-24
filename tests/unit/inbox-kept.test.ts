@@ -4,8 +4,9 @@ import { describe, expect, test } from "bun:test";
 import { inboxSince } from "@orbis/core/inbox";
 import { setMeta, setPlace, setProp } from "@orbis/core/model";
 import { checkOff, inbox, isInInbox, keepInInbox, laterItems } from "@orbis/core/placement";
+import { SYS } from "@orbis/core/presets";
 import { parseQuery, runQuery } from "@orbis/core/query";
-import { NOTES_WHERE, runSetup, SYS } from "@orbis/core/setup";
+import { NOTES_WHERE, runSetup } from "@orbis/core/setup";
 import { type ReplicaStorage, Repo } from "@orbis/sync";
 import { MemRepo } from "../support/helpers";
 
@@ -17,7 +18,7 @@ const titles = (m: MemRepo) =>
 describe("kept in the inbox", () => {
 	test("stays with a type and a place, also put there pinned; checked off it leaves", () => {
 		const m = new MemRepo();
-		runSetup(m.writer, "de");
+		runSetup(m.writer, "de", ["project", "task"]);
 		const project = m.add({ title: "Relaunch", type: SYS.project, pinned: "a0" });
 		const todo = m.add({ title: "Call Lena", type: SYS.task, parent: project, inbox: 1000 });
 		const note = m.add({ title: "Thought", inbox: 2000 });
@@ -32,7 +33,7 @@ describe("kept in the inbox", () => {
 
 	test("a done status takes it out; reopened, it is back", () => {
 		const m = new MemRepo();
-		runSetup(m.writer, "de");
+		runSetup(m.writer, "de", ["project", "task"]);
 		const todo = m.add({ title: "Send offer", type: SYS.task, inbox: Date.now() });
 		expect(titles(m)).toEqual(["Send offer"]);
 		m.change(todo, (d) => setProp(d, "p_status", "st_done"));
@@ -43,7 +44,7 @@ describe("kept in the inbox", () => {
 
 	test('"Back tomorrow" still sets it aside until then', () => {
 		const m = new MemRepo();
-		runSetup(m.writer, "de");
+		runSetup(m.writer, "de", ["project", "task"]);
 		const id = m.add({ title: "Later", type: SYS.task, inbox: 1 });
 		m.change(id, (d) => setMeta(d, { later: Date.now() + 60_000 }));
 		expect(titles(m)).toEqual([]);
@@ -52,7 +53,7 @@ describe("kept in the inbox", () => {
 
 	test("a loose note checked off is under Notes; sorted and loose again, it is back in the inbox", () => {
 		const m = new MemRepo();
-		runSetup(m.writer, "de");
+		runSetup(m.writer, "de", ["project", "task"]);
 		const project = m.add({ title: "Relaunch", type: SYS.project });
 		const loose = m.add({ title: "Loose", inbox: 1 });
 		const byRule = m.add({ title: "By the rule" });
@@ -79,7 +80,7 @@ describe("kept in the inbox", () => {
 
 	test("sorting an entry there by the rule keeps it, since it was made; one outside stays outside", () => {
 		const m = new MemRepo();
-		runSetup(m.writer, "de");
+		runSetup(m.writer, "de", ["project", "task"]);
 		const idea = m.add({ title: "Idea", created: 5000 });
 		const task = m.add({ title: "Task", type: SYS.task });
 		let ix = m.index();
@@ -128,7 +129,7 @@ async function device() {
 		reload: noop,
 	});
 	await repo.init();
-	runSetup(repo.writer, "de", repo.origin);
+	runSetup(repo.writer, "de", ["project", "task"], repo.origin);
 	return repo;
 }
 

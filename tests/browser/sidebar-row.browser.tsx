@@ -2,7 +2,7 @@
 // its buttons: fold (the icon of a row with entries below), "+" and "…".
 
 import { sidebarChildren } from "@orbis/core/placement";
-import { SYS } from "@orbis/core/setup";
+import { SYS } from "@orbis/core/presets";
 import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
@@ -175,7 +175,7 @@ test("a pinned type is a tile above the notes and stays in Types; a right click 
 			.elements()
 			.map((a) => a.getAttribute("aria-label"));
 	const plural = (id: string) => repo.index().typePlural(id);
-	const pinned = [plural(SYS.project), plural(SYS.task)];
+	const pinned = [SYS.project, SYS.task, SYS.person, SYS.book].map(plural);
 	expect(tiles()).toEqual(pinned);
 	const heading = page.getByRole("button", { name: "Typen", exact: true });
 	if (heading.element().getAttribute("aria-expanded") === "false") await heading.click();

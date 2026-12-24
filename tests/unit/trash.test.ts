@@ -1,13 +1,14 @@
 import { expect, test } from "bun:test";
 import { setMeta, setPlace } from "@orbis/core/model";
 import { isInInbox } from "@orbis/core/placement";
-import { runSetup, SYS } from "@orbis/core/setup";
+import { SYS } from "@orbis/core/presets";
+import { runSetup } from "@orbis/core/setup";
 import { cascadeCount, deleteItem, purgeSet, restoreItem, trashRoots } from "@orbis/core/trash";
 import { fork, MemRepo, sync } from "../support/helpers";
 
 function repo() {
 	const m = new MemRepo();
-	runSetup(m.writer, "de");
+	runSetup(m.writer, "de", ["project", "task"]);
 	return m;
 }
 const del = (m: MemRepo, id: string, children: "trash" | "inbox" = "trash") =>

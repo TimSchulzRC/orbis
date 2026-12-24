@@ -375,26 +375,34 @@ test("schema names every view as its tab shows it; that name finds an unnamed vi
 	expect(after.find((t) => t.kind === "calendar")!.name).toBeUndefined();
 });
 
-test("a workspace no app has set up: schema says so, setup creates the default types once", async () => {
+test("a workspace no app has set up: setup creates the types asked for, and adds more later", async () => {
 	const bare = new ServerStore(tempDir("orbis-mcp-bare-"));
 	const call = (name: string, args: unknown) => storeTool(bare, name, args);
-	const schema = JSON.parse((await call("schema", {})).text);
-	expect(schema.types).toEqual([]);
-	expect(schema.not_set_up).toMatch(/Call setup/);
-	expect((await call("create", { items: [{ title: "X", type: "Projekt" }] })).error).toBe(true);
-	const r = await call("setup", { language: "en" });
+	const schema = async () => JSON.parse((await call("schema", {})).text);
+	const typeNames = async () => (await schema()).types.map((t: { name: string }) => t.name);
+	expect((await schema()).types).toEqual([]);
+	expect((await schema()).not_set_up).toMatch(/Call setup/);
+	const r = await call("setup", { language: "en", types: ["task"] });
 	expect(r.error).toBe(false);
-	expect(r.text).toMatch(/^Set up in English\. Types: Project \(Projects\), Task \(Tasks\)/);
-	const now = JSON.parse((await call("schema", {})).text);
+	expect(r.text).toMatch(/^Set up in English\. Types: Task \(Tasks\)/);
+	const now = await schema();
 	expect(now.not_set_up).toBeUndefined();
 	expect(now.ui_language).toBe("en");
-	expect(now.types.map((t: { name: string }) => t.name)).toEqual(["Project", "Task"]);
-	expect((await call("create", { items: [{ title: "Website", type: "Project" }] })).error).toBe(
-		false,
-	);
-	// never twice: the app (or another agent) finds the settings and leaves it
+	expect(await typeNames()).toEqual(["Task"]);
+	expect(now.ready_made_types.types.map((t: { key: string }) => t.key)).not.toContain("task");
+	// never set up twice: the app (or another agent) finds the settings and leaves it
 	const again = await call("setup", {});
 	expect(again.error).toBe(true);
 	expect(again.text).toMatch(/^Nothing changed\. This workspace is set up already \(language en\)/);
-	expect(bare.index().types.size).toBe(2);
+	// a further one, in the workspace's language, connected with the tasks; none a second time
+	expect((await call("setup", { language: "de", types: ["project"] })).text).toMatch(
+		/^Added: Project \(Projects\)/,
+	);
+	expect(await typeNames()).toEqual(["Task", "Project"]);
+	expect((await call("setup", { types: ["project"] })).text).toMatch(/Already in this workspace/);
+	await call("create", { items: [{ title: "Website", type: "Project" }] });
+	const task = await call("create", {
+		items: [{ title: "Draft", type: "Task", properties: { Project: "Website" } }],
+	});
+	expect(task.error).toBe(false);
 });

@@ -4,7 +4,7 @@
 import { dayOf, timeOf, withTime } from "./date";
 import { LANGS, type Lang } from "./i18n";
 import { addDaysISO, type OptionDef, type PropDef, type StatusGroup } from "./model";
-import { defaultTypes } from "./setup";
+import { PRESETS, presetSpec } from "./presets";
 import { foldUmlauts } from "./text";
 
 export class InputError extends Error {}
@@ -211,8 +211,8 @@ function namesOf(optionId: string): string[] {
 	if (!shippedNames) {
 		shippedNames = new Map();
 		for (const lang of LANGS)
-			for (const spec of Object.values(defaultTypes(lang)))
-				for (const p of spec.properties)
+			for (const key of PRESETS)
+				for (const p of presetSpec(key, lang).properties)
 					for (const o of p.options ?? [])
 						shippedNames.set(o.id, [...(shippedNames.get(o.id) ?? []), foldWord(o.name)]);
 	}

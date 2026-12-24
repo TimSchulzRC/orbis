@@ -4,8 +4,8 @@
 import { expect, test } from "bun:test";
 import { Index } from "@orbis/core/graph";
 import { FORMAT, type Item, PERSONAL, readItem, SETTINGS_ID } from "@orbis/core/model";
+import { SYS } from "@orbis/core/presets";
 import { fromB64 } from "@orbis/core/protocol";
-import { SYS } from "@orbis/core/setup";
 import * as Y from "yjs";
 import format4 from "../support/format-4.json";
 import format5 from "../support/format-5.json";

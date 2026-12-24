@@ -1,8 +1,11 @@
 import type { Index } from "@orbis/core/graph";
-import { type Item, type ItemInit, initType, newId } from "@orbis/core/model";
+import { LANGS, type Lang } from "@orbis/core/i18n";
+import { type Item, type ItemInit, initType, newId, SETTINGS_ID } from "@orbis/core/model";
 import { freshColor } from "@orbis/core/palette";
+import { addPresets, type PresetKey, presetType } from "@orbis/core/presets";
 import type { Repo } from "@orbis/sync";
 import { openItem } from "./hooks";
+import { getLang } from "./i18n";
 import { repo as current } from "./repo";
 import { KEYS } from "./ui/storage";
 
@@ -63,4 +66,20 @@ export function createType(name: string, repo: Repo = current): string {
 		),
 	);
 	return id;
+}
+
+/** The language a workspace was set up in: its types are named in it. */
+export function workspaceLang(ix: Index): Lang {
+	const lang = ix.all.get(SETTINGS_ID)?.settings?.setupLang;
+	return LANGS.find((l) => l === lang) ?? getLang();
+}
+
+/** Adds ready-made types, connected with those the workspace has. Returns their ids. */
+export function addPresetTypes(keys: PresetKey[], repo: Repo = current): string[] {
+	const ix = repo.index();
+	return addPresets(repo.writer, workspaceLang(ix), keys, {
+		find: (key) => presetType(ix, key),
+		newId,
+		createdBy: repo.origin,
+	});
 }

@@ -2,8 +2,7 @@
 // group from the menu, the arrow that opens an entry sits at the end of its line, and each group is
 // a card of its own.
 
-import { EX_TYPES } from "@orbis/core/examples";
-import { SYS } from "@orbis/core/setup";
+import { SYS } from "@orbis/core/presets";
 import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
@@ -80,7 +79,7 @@ test("nothing below yet: the menu opens the first group", async () => {
 	await expect.poll(typingIn).toBe("Buch anlegen …");
 	await expect.element(page.getByText("Tasks", { exact: true })).not.toBeInTheDocument();
 	await userEvent.keyboard("Kleine CMS-Kunde{Enter}");
-	await expect.poll(() => found("Kleine CMS-Kunde")?.type).toBe(EX_TYPES.book);
+	await expect.poll(() => found("Kleine CMS-Kunde")?.type).toBe(SYS.book);
 	await expect.element(page.getByText("Darunter", { exact: true })).toBeVisible();
 	expect(typingIn()).toBe("Buch anlegen …");
 });

@@ -2,8 +2,8 @@
 // its choices beside it, the sort's menu lists the fields. A click on a column's head sorts too.
 
 import type { ViewTab } from "@orbis/core/model";
+import { SYS } from "@orbis/core/presets";
 import type { Cond } from "@orbis/core/query";
-import { SYS } from "@orbis/core/setup";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
