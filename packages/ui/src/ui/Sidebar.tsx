@@ -41,6 +41,7 @@ import {
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { moveSpace, type Space, setShown, useAccounts } from "../accounts";
 import { createAndOpen } from "../actions";
+import { Input } from "../components/ui/input";
 import { Tip } from "../components/ui/tooltip";
 import {
 	itemPath,
@@ -48,6 +49,7 @@ import {
 	navigate,
 	parseHash,
 	spaceHref,
+	useFiles,
 	useLocalStorage,
 	useRepo,
 	useRoute,
@@ -63,12 +65,22 @@ import { NOTE_ICON, spaceIcon } from "./icons";
 import { ItemIcon, TypeGlyph } from "./item-look";
 import { left, useLiveOrder, useSlide } from "./live-order";
 import { placeWithUndo } from "./PageParts";
-import { Button, IconButton, Kbd, MenuItem, MoreMenu, REVEAL, useContextMenu } from "./primitives";
+import {
+	Button,
+	IconButton,
+	Kbd,
+	MenuItem,
+	MoreMenu,
+	Popover,
+	REVEAL,
+	useContextMenu,
+} from "./primitives";
 import { ResizeHandle } from "./ResizeHandle";
 import { moveTo, NewSpaceDialog, SpaceScope, SpaceSelector } from "./Spaces";
 import { StatusButton } from "./StatusButton";
 import { openSettings, openSpaceSettings } from "./settings-open";
 import { KEYS } from "./storage";
+import { TypeChoice } from "./TypeChoice";
 import { pinType, TypeMenu } from "./TypeMenu";
 import { notify } from "./toasts";
 import { useTreeLines } from "./tree-lines";
@@ -1209,19 +1221,32 @@ function TreeNode({
 				{touch && fold}
 				{/* on a phone there is no hover: no invisible buttons to hit by accident */}
 				{!touch && (
-					<Button
-						aria-label={t("tree.newBelow")}
-						className="relative z-10 rounded p-0.5 text-muted-foreground opacity-0 hover:bg-surface-2 hover:text-fg group-hover/row:opacity-100 focus:opacity-100"
-						onClick={() => {
-							if (!isOpen) toggle(key, depth);
-							createAndOpen({ parent: item.id }, repo, space);
-						}}
-						tabIndex={-1}
-						title={t("tree.newBelow")}
-						variant="plain"
+					<Popover
+						trigger={(p) => (
+							<IconButton
+								{...p}
+								className={cn(
+									"relative z-10 hover:bg-surface-2 aria-expanded:opacity-100",
+									REVEAL.row,
+								)}
+								icon={Plus}
+								iconSize={13}
+								label={t("tree.newBelow")}
+								size="xs"
+								tabIndex={-1}
+							/>
+						)}
 					>
-						<Plus size={13} />
-					</Button>
+						{(close) => (
+							<TypeChoice
+								onPick={(type) => {
+									close();
+									if (!isOpen) toggle(key, depth);
+									createAndOpen({ parent: item.id, type: type ?? undefined }, repo, space);
+								}}
+							/>
+						)}
+					</Popover>
 				)}
 				{!touch && (
 					<MoreMenu
@@ -1274,6 +1299,7 @@ function TreeNode({
 							key={`#${r.heading}`}
 							onToggle={() => toggle(r.fold, 0)}
 							open={r.open}
+							parent={item.id}
 							touch={touch}
 						/>
 					) : (
@@ -1307,10 +1333,12 @@ const groupKey = (parent: string, group: string) => `${parent}>@${group}`;
 /**
  * The name of a type (or "Files", "Notes") over its entries below a place, in small capitals like
  * a workspace's name, with some room above, and a short curved branch to it from the line of the row above. A click folds them; the chevron shows on hover, and
- * always while they are folded.
+ * always while they are folded. The plus left of it adds an entry of the type at this place (for
+ * "Files": picks files to add).
  */
 function TypeHeading({
 	group,
+	parent,
 	depth,
 	guide,
 	open,
@@ -1318,6 +1346,8 @@ function TypeHeading({
 	touch,
 }: {
 	group: string;
+	/** the item the entries lie below */
+	parent: string;
 	depth: number;
 	/** where the line of the row above runs past it, and whether it ends here */
 	guide: { left: number; last: boolean };
@@ -1325,44 +1355,92 @@ function TypeHeading({
 	onToggle: () => void;
 	touch?: boolean;
 }) {
+	const { t } = useT();
+	const repo = useRepo();
+	const files = useFiles();
+	const space = useSpaceId()!;
+	const picker = useRef<HTMLInputElement>(null);
 	const label = useTypeLabel(group);
 	const indent = rowIndent(depth, touch);
 	const lines = useTreeLines();
 	return (
-		<Button
-			aria-expanded={open}
-			className="group/head relative flex w-full items-center gap-1 pb-0.5 pr-1.5 pt-3 text-left text-[10px] font-semibold uppercase tracking-[0.06em] text-faint hover:text-muted-foreground"
-			data-tree-heading
-			data-tree-slide
-			onClick={onToggle}
-			// where the icons of the rows start
-			style={{ paddingLeft: indent }}
-			tabIndex={-1}
-			variant="plain"
-		>
-			{lines && (
+		<div className="group/head relative" data-tree-heading data-tree-slide>
+			<Button
+				aria-expanded={open}
+				className="flex w-full items-center gap-1 pb-0.5 pr-1.5 pt-3 text-left text-[10px] font-semibold uppercase tracking-[0.06em] text-faint hover:text-muted-foreground"
+				onClick={onToggle}
+				// where the icons of the rows start
+				style={{ paddingLeft: indent }}
+				tabIndex={-1}
+				variant="plain"
+			>
+				{lines && (
+					<span
+						aria-hidden
+						className="pointer-events-none absolute inset-y-0 w-px bg-line"
+						data-tree-guide={guide.last ? "end" : ""}
+						style={{ left: guide.left }}
+					/>
+				)}
+				{/* a short branch from the line, curving into the height of the name (without lines it
+				    still holds the name's place) */}
 				<span
 					aria-hidden
-					className="pointer-events-none absolute inset-y-0 w-px bg-line"
-					data-tree-guide={guide.last ? "end" : ""}
-					style={{ left: guide.left }}
+					className={cn(
+						"pointer-events-none h-1.5 shrink-0 -translate-y-1/2 rounded-bl-md border-b border-l border-line",
+						!lines && "invisible",
+					)}
+					data-tree-branch
+					style={{ marginLeft: guide.left - indent, width: indent - guide.left - 4 }}
+				/>
+				<span className="min-w-0 flex-1 truncate">{label}</span>
+				{/* the margin is the place of the plus */}
+				<span className={cn("shrink-0", touch ? "ml-8" : "ml-5", open && REVEAL.head)}>
+					{open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+				</span>
+			</Button>
+			{/* beside the fold button, not in it: a button holds no other */}
+			<IconButton
+				className={cn(
+					"absolute",
+					touch ? "bottom-0 right-8" : ["bottom-[1.5px] right-5", REVEAL.head],
+				)}
+				icon={Plus}
+				iconSize={touch ? 14 : 12}
+				label={
+					group === FILES
+						? t("files.add")
+						: t("view.new", { name: repo.index().typeName(group) ?? t("kind.note") })
+				}
+				onClick={() => {
+					if (group === FILES) return picker.current?.click();
+					if (!open) onToggle();
+					createAndOpen({ parent, type: group === NOTES ? undefined : group }, repo, space);
+				}}
+				size="xs"
+				tabIndex={-1}
+			/>
+			{group === FILES && (
+				<Input
+					className="hidden"
+					multiple
+					onChange={async (e) => {
+						const picked = [...(e.target.files ?? [])];
+						// the same file can be picked again
+						e.target.value = "";
+						if (picked.length && !open) onToggle();
+						for (const f of picked) {
+							const { id } = await files.add(f, f.name, { parent });
+							// a file the workspace already has is not added again: it moves here
+							const item = repo.get(id);
+							if (item && item.place?.parent !== parent) placeWithUndo(repo, item, parent);
+						}
+					}}
+					ref={picker}
+					type="file"
+					variant="bare"
 				/>
 			)}
-			{/* a short branch from the line, curving into the height of the name (without lines it
-			    still holds the name's place) */}
-			<span
-				aria-hidden
-				className={cn(
-					"pointer-events-none h-1.5 shrink-0 -translate-y-1/2 rounded-bl-md border-b border-l border-line",
-					!lines && "invisible",
-				)}
-				data-tree-branch
-				style={{ marginLeft: guide.left - indent, width: indent - guide.left - 4 }}
-			/>
-			<span className="min-w-0 flex-1 truncate">{label}</span>
-			<span className={cn("shrink-0", open && REVEAL.head)}>
-				{open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-			</span>
-		</Button>
+		</div>
 	);
 }

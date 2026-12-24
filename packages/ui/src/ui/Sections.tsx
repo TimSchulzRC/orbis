@@ -15,12 +15,12 @@ import { titleOf, useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { repo } from "../repo";
 import { DownloadFilesAction } from "./DownloadFiles";
-import { NOTE_ICON } from "./icons";
-import { DueLabel, RelTime, TypeGlyph } from "./item-look";
-import { Button, Card, Kbd, MenuItem, Popover, SectionAction, SectionTitle } from "./primitives";
+import { DueLabel, RelTime } from "./item-look";
+import { Button, Card, Kbd, Popover, SectionAction, SectionTitle } from "./primitives";
 import { ProgressCount } from "./progress";
 import { RowStatus } from "./Row";
 import { KEYS } from "./storage";
+import { TypeChoice } from "./TypeChoice";
 
 /**
  * The line at the foot of a group that adds an entry. The whole line is the field: a click on the
@@ -226,29 +226,12 @@ export function Below({ item }: { item: Item }) {
 	const addMenu = (
 		<Popover trigger={(p) => <SectionAction {...p}>{t("below.add")}</SectionAction>}>
 			{(close) => (
-				<>
-					<MenuItem
-						icon={<NOTE_ICON size={14} style={{ color: "var(--t-note)" }} />}
-						onClick={() => {
-							close();
-							startAdding("notes");
-						}}
-					>
-						{t("kind.note")}
-					</MenuItem>
-					{ix.typesByName().map((x) => (
-						<MenuItem
-							icon={<TypeGlyph schema={x.schema} size={14} />}
-							key={x.id}
-							onClick={() => {
-								close();
-								startAdding(x.id);
-							}}
-						>
-							{x.schema.name}
-						</MenuItem>
-					))}
-				</>
+				<TypeChoice
+					onPick={(type) => {
+						close();
+						startAdding(type ?? "notes");
+					}}
+				/>
 			)}
 		</Popover>
 	);

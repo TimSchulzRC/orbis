@@ -166,6 +166,40 @@ test("a type's heading folds its entries", async () => {
 		.toEqual(["Work", "Status", "Rollout", "Ask the customer", "Offer.pdf", "Report.pdf"]);
 });
 
+test("the plus in a type's heading adds an entry of that type below the same place", async () => {
+	const { repo, work, tree, titles } = await setup();
+	const index = repo.index();
+	const before = new Set(repo.live().map((i) => i.id));
+	const made = () => repo.live().filter((i) => !before.has(i.id));
+	// also with its entries folded: they unfold, so the new one shows
+	const tasks = tree.getByRole("button", { name: index.typePlural(SYS.task) });
+	await tasks.click();
+	await tree.getByRole("button", { name: `Neu: ${index.typeName(SYS.task)}`, exact: true }).click();
+	await expect.element(tasks).toHaveAttribute("aria-expanded", "true");
+	expect(made()).toMatchObject([{ type: SYS.task, place: { parent: work } }]);
+	await expect.poll(titles).toContain("Ohne Titel");
+	await tree.getByRole("button", { name: "Neu: Notiz", exact: true }).click();
+	expect(made()).toHaveLength(2);
+	const note = made().find((i) => i.type !== SYS.task)!;
+	expect(index.typeOf(note)).toBeNull();
+	expect(note.place?.parent).toBe(work);
+});
+
+test("the plus at a row asks for the type, and adds the entry below that row", async () => {
+	const { repo, tree, titles } = await setup();
+	const status = repo.live().find((i) => i.title === "Status")!;
+	const row = tree.getByRole("link", { name: "Status" }).element().parentElement!;
+	const before = new Set(repo.live().map((i) => i.id));
+	const made = () => repo.live().filter((i) => !before.has(i.id));
+	await page.elementLocator(row).getByRole("button", { name: "Neue Seite darunter" }).click();
+	const task = page.getByRole("button", { name: repo.index().typeName(SYS.task)!, exact: true });
+	await expect.element(page.getByRole("button", { name: "Notiz", exact: true })).toBeVisible();
+	expect(made()).toHaveLength(0);
+	await task.click();
+	expect(made()).toMatchObject([{ type: SYS.task, place: { parent: status.id } }]);
+	await expect.poll(titles).toContain("Ohne Titel");
+});
+
 test("hidden tasks leave the tree, and the row of Types says so", async () => {
 	const { repo, titles, typeRow, hide, openTypes } = await setup();
 	await openTypes();
