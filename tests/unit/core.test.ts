@@ -25,8 +25,8 @@ import {
 	sidebarRoots,
 	typeRows,
 } from "@orbis/core/placement";
+import { SYS } from "@orbis/core/presets";
 import { parseQuery, printQuery } from "@orbis/core/query-text";
-import { restoreDefaultTypes, SYS } from "@orbis/core/setup";
 import { keyAt, keyBetween, keysFor } from "@orbis/core/sortkey";
 import { dueBy, recentlyChanged, running } from "@orbis/core/today";
 import { initialProps, kindPatch, optionIds, statusProp } from "@orbis/core/traits";
@@ -356,16 +356,6 @@ describe("zero types", () => {
 		expect(ix.backlinks(a).map((x) => x.from)).toEqual([b]);
 		expect(sidebarRoots(ix)).toEqual([]);
 		expect(ix.progress(a)).toEqual({ done: 0, total: 0 });
-	});
-
-	test("default types can be deleted and restored", () => {
-		const m = setupRepo("en");
-		expect(m.get(SYS.task)!.schema!.name).toBe("Task");
-		expect(m.index().types.size).toBe(2); // Project, Task
-		m.change(SYS.task, (d) => setMeta(d, { deleted: true }));
-		expect(m.index().types.has(SYS.task)).toBe(false);
-		expect(restoreDefaultTypes(m.writer, "en")).toEqual([SYS.task]);
-		expect(m.index().types.has(SYS.task)).toBe(true);
 	});
 });
 

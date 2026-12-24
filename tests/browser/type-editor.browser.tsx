@@ -2,7 +2,7 @@
 // opens a page of its own with a way back; a status option moves to another group from its colour.
 
 import { removeProp, upsertProp } from "@orbis/core/model";
-import { BLOCKED_BY, SYS } from "@orbis/core/setup";
+import { BLOCKED_BY, SYS } from "@orbis/core/presets";
 import { afterEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";

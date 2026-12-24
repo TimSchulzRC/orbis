@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { setMeta, setPlace } from "@orbis/core/model";
 import { isInInbox } from "@orbis/core/placement";
-import { SYS } from "@orbis/core/setup";
+import { SYS } from "@orbis/core/presets";
 import { cascadeCount, deleteItem, purgeSet, restoreItem, trashRoots } from "@orbis/core/trash";
 import { fork, type MemRepo, setupRepo, sync } from "../support/helpers";
 

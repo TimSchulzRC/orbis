@@ -21,7 +21,7 @@ function NoSpace() {
 			title={desktop ? t("setup.welcome") : t("account.noSpace")}
 		>
 			<div className="mt-4">
-				<NewSpaceForm name={t("account.personal")} />
+				<NewSpaceForm examples name={t("account.personal")} />
 			</div>
 		</AuthCard>
 	);

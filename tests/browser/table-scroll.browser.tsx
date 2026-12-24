@@ -4,8 +4,8 @@
 // at the top of the page.
 
 import type { ViewTab } from "@orbis/core/model";
+import { SYS } from "@orbis/core/presets";
 import { tabDef } from "@orbis/core/query";
-import { SYS } from "@orbis/core/setup";
 import type { ReactNode } from "react";
 import { afterEach, expect, test } from "vitest";
 import { commands } from "vitest/browser";

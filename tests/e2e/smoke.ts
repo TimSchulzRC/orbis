@@ -218,7 +218,7 @@ const ROUTES = [
 	"/#/i/sys%3Aproject",
 	"/#/i/sys%3Atask",
 	"/#/notes",
-	"/#/i/ex-type-book",
+	"/#/i/sys%3Abook",
 	"/#/files",
 	"/#/files?kind=image",
 ];
@@ -560,7 +560,7 @@ async function firstWorkspace(browser: Browser, server: Server) {
 }
 
 /**
- * A second workspace next to the first: created from the sidebar, without the examples; the
+ * A second workspace next to the first: created from the sidebar with projects only; the
  * inbox is one list of both and shows one when chosen (remembered over a reload, the sidebar keeps
  * both), and has no choice once the sidebar shows one only; a type page can be pinned; a pinned area moves into the other workspace; the new
  * workspace comes first, and the blocks change places from their menu and by dragging (also into
@@ -575,7 +575,9 @@ async function twoWorkspaces(browser: Browser, server: Server) {
 		await p.getByText("Neuer Workspace").click();
 		const dialog = p.getByRole("dialog");
 		await dialog.getByLabel("Name").fill("Firma");
-		await dialog.getByRole("checkbox", { name: /Mit Beispielen starten/ }).uncheck();
+		if (await dialog.getByRole("checkbox", { name: /Mit Beispielen starten/ }).isChecked())
+			failures.push(`${label}: a further workspace starts with the examples unasked`);
+		await dialog.getByRole("button", { name: "Projekte" }).click();
 		await dialog.getByRole("button", { name: "Workspace anlegen" }).click();
 		if (
 			!(await shows(
@@ -584,6 +586,13 @@ async function twoWorkspaces(browser: Browser, server: Server) {
 			))
 		)
 			failures.push(`${label}: "Firma" not created and set up from the sidebar`);
+		const tiles = sidebarBlock(p, "Firma")
+			.locator("nav[aria-label='Angeheftete Typen']")
+			.getByRole("link");
+		await shows(tiles.first(), 3000);
+		const names = await tiles.evaluateAll((a) => a.map((x) => x.getAttribute("aria-label")).join());
+		if (names !== "Projekte")
+			failures.push(`${label}: "Firma" starts with ${names || "no types"}, not with Projekte`);
 		if (await sidebarBlock(p, "Firma").locator("a[href$='/i/ex-welcome']").count())
 			failures.push(`${label}: "Firma" got the examples`);
 		if (!(await sidebarBlock(p, "Persönlich").locator("a[href$='/i/ex-work']").count()))
@@ -637,14 +646,14 @@ async function twoWorkspaces(browser: Browser, server: Server) {
 		await panel.waitFor({ state: "detached", timeout: 3000 });
 		await toggle("Firma"); // on again
 	});
-	await check(page, label, `/#/w/${personal}/i/ex-type-book`, errors, async (p) => {
+	await check(page, label, `/#/w/${personal}/i/ex-type-article`, errors, async (p) => {
 		await p.locator("[data-column]").getByRole("button", { name: "Mehr" }).first().click();
 		await p.getByText("Anheften", { exact: true }).click();
 		if (
 			!(await shows(
 				sidebarBlock(p, "Persönlich")
 					.locator("nav[aria-label='Angeheftete Typen']")
-					.getByRole("link", { name: "Bücher", exact: true })
+					.getByRole("link", { name: "Artikel", exact: true })
 					.first(),
 				3000,
 			))
@@ -995,12 +1004,17 @@ async function furtherServer(browser: Browser, server: Server) {
 		// opened, the app sets it up there over the sync connection
 		else
 			await check(page, label, `/#/w/${team.id}/`, errors, async () => {
+				const agent = (await post(
+					open.url,
+					`/api/workspaces/${team.id}/mcp-token`,
+					{},
+					there.token,
+				).then((r) => r.json())) as { token: string };
+				// only its settings: a workspace made elsewhere starts without types
 				let synced = false;
 				for (let i = 0; i < 50 && !synced; i++) {
-					const events = await json(
-						get(open.url, `/w/${team.id}/api/activity?limit=5`, there.token),
-					);
-					synced = Array.isArray(events) && events.length > 0;
+					const schema = await mcpTool(open.url, agent.token, "schema", {}, `/w/${team.id}/mcp`);
+					synced = !("not_set_up" in JSON.parse(schema));
 					if (!synced) await Bun.sleep(200);
 				}
 				if (!synced) failures.push(`${label}: the workspace's setup did not reach the server`);

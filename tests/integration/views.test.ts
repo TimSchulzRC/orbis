@@ -1,8 +1,9 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { type Group, groupId, groupItems, orderGroups } from "@orbis/core/groups";
 import { FORMAT, SETTINGS_ID, setSettings, setTab, setTabs } from "@orbis/core/model";
+import { SYS } from "@orbis/core/presets";
 import { runQuery, tabDef } from "@orbis/core/query";
-import { runSetup, SYS, typeTabs, upgradeSetup } from "@orbis/core/setup";
+import { runSetup, typeTabs, upgradeSetup } from "@orbis/core/setup";
 import type { Ops } from "@orbis/server/ops";
 import { typeInfo } from "@orbis/server/ops/types";
 import { storeWriter } from "@orbis/server/setup";
@@ -94,7 +95,7 @@ test("a tab's filter is added to the type (AND)", () => {
 
 test("grouping: status with what is worked on first, with empty options; above, area and status group", () => {
 	const r = new MemRepo();
-	runSetup(r.writer, "de");
+	runSetup(r.writer, "de", ["project", "task"]);
 	const area = r.add({ title: "Work", pinned: "a0" });
 	const p1 = r.add({
 		title: "Portal",
@@ -283,7 +284,7 @@ test("update_type sets the views; the same name keeps its tab; hidden groups are
 
 test("the stored format follows the app, so an older app turns read-only even offline", () => {
 	const r = new MemRepo();
-	runSetup(r.writer, "de");
+	runSetup(r.writer, "de", ["project", "task"]);
 	r.change(SETTINGS_ID, (doc) => setSettings(doc, { format: 1 }));
 	upgradeSetup(r.writer);
 	expect(r.writer.get(SETTINGS_ID)!.settings!.format).toBe(FORMAT);

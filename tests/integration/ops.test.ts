@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { addDaysISO, todayISO } from "@orbis/core/date";
 import { addDrawing, drawingFence, writeElements } from "@orbis/core/drawing";
 import { replaceBody, setExtra, setFileMeta } from "@orbis/core/model";
-import { SYS } from "@orbis/core/setup";
+import { SYS } from "@orbis/core/presets";
 import { deleteItem } from "@orbis/core/trash";
 import { Mirror } from "@orbis/server/mirror";
 import { OpError, type Ops } from "@orbis/server/ops";

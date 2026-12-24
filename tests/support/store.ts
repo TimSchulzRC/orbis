@@ -26,7 +26,7 @@ import { MCP_ACCEPT, type RpcAnswer, rpcBody, toolText } from "./server";
 export function setupStore(prefix: string, cacheSize?: number) {
 	const dir = tempDir(prefix);
 	const s = new Store(dir, cacheSize);
-	runSetup(storeWriter(s, "system:setup"), "de");
+	runSetup(storeWriter(s, "system:setup"), "de", ["project", "task"]);
 	s.flush();
 	const ops = opsOn(s);
 	return { dir, s, ops, agent: agentOn(ops) };

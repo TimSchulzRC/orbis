@@ -1,6 +1,7 @@
 // A query block with a single view keeps all that is set in it, as a type's view does.
+
+import { SYS } from "@orbis/core/presets";
 import type { QueryDef } from "@orbis/core/query";
-import { SYS } from "@orbis/core/setup";
 import { useState } from "react";
 import { afterEach, expect, test } from "vitest";
 import { page } from "vitest/browser";

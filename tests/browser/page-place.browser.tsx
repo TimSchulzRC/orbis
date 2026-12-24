@@ -1,6 +1,6 @@
 // Back opens a page as it was left: at the same row, with the filter that is not saved yet.
 
-import { SYS } from "@orbis/core/setup";
+import { SYS } from "@orbis/core/presets";
 import { useRef } from "react";
 import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";

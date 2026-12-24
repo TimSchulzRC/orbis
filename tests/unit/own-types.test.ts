@@ -3,7 +3,7 @@
 import { expect, test } from "bun:test";
 import { matchOption } from "@orbis/core/input";
 import { type PropDef, removeProp, upsertProp } from "@orbis/core/model";
-import { SYS } from "@orbis/core/setup";
+import { SYS } from "@orbis/core/presets";
 import { running } from "@orbis/core/today";
 import { hasValue, progressSpec } from "@orbis/core/traits";
 import { deleteType } from "@orbis/core/typeops";
