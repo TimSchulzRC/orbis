@@ -98,17 +98,16 @@ export function StatusButton({ className }: { className?: string }) {
 						? turning(t("app.updateLoading"))
 						: busy === "checking"
 							? turning(t("app.checking"))
-							: pending
-								? turning(t("sync.pending", { count: pending }))
-								: !synced
-									? turning(t("sync.catchingUp"))
-									: {
-											key: "ok",
-											icon: Cloud,
-											label: t("sync.ok"),
-											hint: t("app.clickCheck"),
-											run: () => void lookForUpdate(),
-										};
+							: !synced
+								? turning(t("sync.catchingUp"))
+								: {
+										// own changes on their way do not turn the arrows: that would be on every key press
+										key: "ok",
+										icon: Cloud,
+										label: pending ? t("sync.pending", { count: pending }) : t("sync.ok"),
+										hint: t("app.clickCheck"),
+										run: () => void lookForUpdate(),
+									};
 	const changes = look.key === "update" && notes?.changes.length ? notes : null;
 	return (
 		<Tip
