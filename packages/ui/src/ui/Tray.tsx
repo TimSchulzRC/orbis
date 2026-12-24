@@ -1,5 +1,5 @@
 // The inbox tray below every page; on a desktop it floats over the page, centred in the window, or
-// beside the middle where a wide sidebar or side panel would lie over it. The tray opens its panel, the list and an entry to sort; the button beside it (on a phone the pen) the
+// beside the middle where a wide sidebar or side panel would lie over it. The tray opens its panel, the list and an entry to sort; the pen beside it the
 // panel at a new note.
 
 import { inboxSince } from "@orbis/core/inbox";
@@ -113,24 +113,26 @@ export function Tray({ desktop }: { desktop: boolean }) {
 						</div>
 					)}
 					{desktop ? (
-						// the inbox, "Neu" and, all sorted, a word on it: side by side in one frame
+						// the inbox, the pen and, all sorted, a word on it: side by side in one frame
 						// the room at the right starts with the sidebar's width (what the window has more than
 						// the column), which centres the bar in the window; it never gets below the docked panel's
 						<div className="flex overflow-x-clip">
 							<span className="min-w-3 flex-[1_1_0px]" />
 							<ButtonGroup className="pointer-events-auto shrink-0 rounded-xl shadow-[0_6px_24px_-12px_rgb(0_0_0/0.35)]">
 								{tray}
-								<Button
-									className={cn(
-										SEGMENT,
-										"tap-y flex min-h-11 items-center gap-2.5 py-1.5 pl-3 pr-2.5 text-sm font-semibold hover:bg-hover",
-									)}
-									onClick={() => newNote()}
-									variant="plain"
-								>
-									{t("tray.new")}
-									<SquarePen aria-hidden className="shrink-0 text-muted-foreground" size={16} />
-								</Button>
+								<Tip label={t("quick.title")}>
+									<Button
+										aria-label={t("quick.title")}
+										className={cn(
+											SEGMENT,
+											"tap flex min-h-11 w-11 shrink-0 items-center justify-center text-muted-foreground hover:bg-hover hover:text-fg",
+										)}
+										onClick={() => newNote()}
+										variant="plain"
+									>
+										<SquarePen aria-hidden size={18} />
+									</Button>
+								</Tip>
 								{empty}
 							</ButtonGroup>
 							<span className="min-w-[calc(var(--docked-panel,0px)+0.75rem)] flex-[1_1_calc(100vw-100%)]" />
