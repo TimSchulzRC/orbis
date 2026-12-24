@@ -1141,7 +1141,6 @@
 	"tray.backNow": "Back into the inbox now",
 	"tray.empty": "All done",
 	"tray.inTray": "In the inbox",
-	"tray.new": "New",
 	"tray.open": "Inbox: {count, plural, one {# entry} other {# entries}}",
 	"tray.openFull": "Open fully",
 	"tray.title": "Inbox",

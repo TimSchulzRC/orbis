@@ -1141,7 +1141,6 @@
 	"tray.backNow": "Jetzt zurück in den Eingang",
 	"tray.empty": "Alles erledigt",
 	"tray.inTray": "Im Eingang",
-	"tray.new": "Neu",
 	"tray.open": "Eingang: {count, plural, one {# Eintrag} other {# Einträge}}",
 	"tray.openFull": "Ganz öffnen",
 	"tray.title": "Eingang",
