@@ -1,5 +1,6 @@
 // The status button with a new version of the desktop app: hovering it shows what the update
-// changes, release by release; a click still updates. Afterwards the settings list it.
+// changes, release by release; a click still updates. Afterwards the settings list it. Saving a
+// change does not move the button.
 
 import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
@@ -15,7 +16,7 @@ afterEach(() => {
 	setUpdate("none");
 	setInstalledChanges([]);
 	vi.restoreAllMocks();
-	Object.assign(repo.status, { online: false, synced: false });
+	Object.assign(repo.status, { online: false, synced: false, pending: 0 });
 });
 
 test("hovering the update button lists what the update brings", async () => {
@@ -50,6 +51,15 @@ test("hovering the update button lists what the update brings", async () => {
 		.toHaveAttribute("href", "https://example.org/releases/v0.0.1-nightly.20261208.1");
 	await button.click();
 	expect(applied).toBe(1);
+});
+
+test("the status icon stays still while a change is being saved", async () => {
+	setLang("de");
+	Object.assign(repo.status, { online: true, synced: true, pending: 1 });
+	await render(<StatusButton />);
+	const button = page.getByRole("button", { name: "Gleiche 1 Änderung ab…" });
+	await expect.element(button).toHaveAttribute("data-status", "ok");
+	expect(button.element().querySelector(".animate-spin")).toBeNull();
 });
 
 test("the settings list what the last update brought", async () => {
