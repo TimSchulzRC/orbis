@@ -3,8 +3,8 @@
 // page (below the room kept for the inbox) while the table reaches below it.
 
 import type { ViewTab } from "@orbis/core/model";
+import { SYS } from "@orbis/core/presets";
 import { tabDef } from "@orbis/core/query";
-import { SYS } from "@orbis/core/setup";
 import { afterEach, expect, test } from "vitest";
 import { commands } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";

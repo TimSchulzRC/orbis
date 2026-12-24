@@ -27,6 +27,7 @@ import { type ExampleFile, exampleFiles, fileFacts, writeExamples } from "@orbis
 import type { T } from "@orbis/core/i18n";
 import { type FileMeta, SETTINGS_ID } from "@orbis/core/model";
 import { firstName } from "@orbis/core/origin";
+import type { PresetKey } from "@orbis/core/presets";
 import { runSetup } from "@orbis/core/setup";
 import { Repo } from "@orbis/sync";
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
@@ -230,8 +231,13 @@ export function replica(id: string): { repo: Repo; files: DeviceFiles } {
 	return entry;
 }
 
-/** Workspaces created on this device and not set up yet; value: with examples. */
-const created = new Map<string, boolean>();
+/** What a new workspace starts with, besides notes and files. */
+export interface SpaceStart {
+	presets: PresetKey[];
+	examples: boolean;
+}
+/** Workspaces created on this device and not set up yet. */
+const created = new Map<string, SpaceStart>();
 
 /**
  * One created here is set up as soon as its storage is open; any other (made by the server or an
@@ -240,15 +246,15 @@ const created = new Map<string, boolean>();
 function setUpWhenEmpty(id: string, { repo, files }: { repo: Repo; files: DeviceFiles }) {
 	const off = repo.subscribe(() => {
 		if (repo.get(SETTINGS_ID)) return void off();
-		const examples = created.get(id);
-		if (!repo.status.loaded || (examples === undefined && !repo.status.synced)) return;
+		const start = created.get(id);
+		if (!repo.status.loaded || (!start && !repo.status.synced)) return;
 		off();
 		created.delete(id);
-		void setUp(repo, files, examples ?? false);
+		void setUp(repo, files, start ?? { presets: [], examples: false });
 	});
 }
 
-async function setUp(repo: Repo, files: DeviceFiles, examples: boolean) {
+async function setUp(repo: Repo, files: DeviceFiles, { presets, examples }: SpaceStart) {
 	const lang = getLang();
 	// the files first (stored here, uploaded later), then everything in one go
 	const metas: Partial<Record<ExampleFile["key"], FileMeta>> = {};
@@ -257,8 +263,8 @@ async function setUp(repo: Repo, files: DeviceFiles, examples: boolean) {
 			const meta = await files.prepare(new Blob([f.bytes], { type: f.mime }), f.name);
 			metas[f.key] = { ...fileFacts(f, meta.hash), ...meta };
 		}
-	// set up meanwhile by another device: the examples chosen here still come (they skip what is there)
-	if (!repo.get(SETTINGS_ID)) runSetup(repo.writer, lang, repo.origin);
+	// set up meanwhile by another device: what was chosen here still comes (it skips what is there)
+	runSetup(repo.writer, lang, presets, repo.origin);
 	if (examples) writeExamples(repo.writer, lang, metas);
 }
 
@@ -732,10 +738,10 @@ async function forget(s: Space) {
 	});
 }
 
-/** With the examples or without; then opens it. */
-export async function createSpace(name: string, examples: boolean, server?: string) {
+/** Creates it with what `start` says, then opens it. */
+export async function createSpace(name: string, start: SpaceStart, server?: string) {
 	const w = await call<WorkspaceInfo>("/api/workspaces", { body: { name }, server });
-	created.set(w.id, examples);
+	created.set(w.id, start);
 	if (shown) shown = [...shown, w.id];
 	await refresh();
 	navigate("/", { space: w.id });

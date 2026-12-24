@@ -380,7 +380,7 @@ test("attach: any type, one step with undo; base64 limits point to the HTTP uplo
 test("a file whose text was not read yet (e.g. the server stopped) is read when the workspace opens", async () => {
 	const dir = tempDir("orbis-backfill-");
 	const s = new Store(dir);
-	runSetup(storeWriter(s, "system:setup"), "de");
+	runSetup(storeWriter(s, "system:setup"), "de", ["project", "task"]);
 	const content = "old note with content";
 	mkdirSync(join(dir, "blobs"), { recursive: true });
 	await Bun.write(join(dir, "blobs", sha256(content)), content);
@@ -425,7 +425,7 @@ test("a long text stays on the server: the facts carry its start, get and search
 test("the facts of a file hold at most the start of its text; the whole text stays beside the content", async () => {
 	const dir = tempDir("orbis-facts-text-");
 	const s = new Store(dir);
-	runSetup(storeWriter(s, "system:setup"), "de");
+	runSetup(storeWriter(s, "system:setup"), "de", ["project", "task"]);
 	const fresh = `New\n${"one more line\n".repeat(600)}Footer Traceword`;
 	mkdirSync(join(dir, "blobs"), { recursive: true });
 	await Bun.write(join(dir, "blobs", sha256(fresh)), fresh);

@@ -2,6 +2,7 @@
 
 import { addExamples, EXAMPLE_ORIGIN, fileFacts } from "@orbis/core/examples";
 import type { Lang } from "@orbis/core/i18n";
+import type { PresetKey } from "@orbis/core/presets";
 import { runSetup, type Writer } from "@orbis/core/setup";
 import { type Blobs, sha256 } from "./blobs";
 import type { Store } from "./store";
@@ -20,9 +21,9 @@ export async function setUp(
 	store: Store,
 	blobs: Blobs,
 	lang: Lang,
-	opts: { examples?: boolean; quiet?: boolean } = {},
+	opts: { presets?: PresetKey[]; examples?: boolean; quiet?: boolean } = {},
 ) {
-	runSetup(storeWriter(store, SETUP_ORIGIN, opts.quiet), lang, SETUP_ORIGIN);
+	runSetup(storeWriter(store, SETUP_ORIGIN, opts.quiet), lang, opts.presets ?? [], SETUP_ORIGIN);
 	if (opts.examples)
 		await addExamples(storeWriter(store, EXAMPLE_ORIGIN, opts.quiet), lang, async (f) => {
 			const hash = sha256(f.bytes);

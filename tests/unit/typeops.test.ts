@@ -13,7 +13,7 @@ import { addCard, CARD, MemRepo } from "../support/helpers";
 
 function books() {
 	const m = new MemRepo();
-	runSetup(m.writer, "de");
+	runSetup(m.writer, "de", ["project", "task"]);
 	addCard(m.writer);
 	m.addType("t_person", { name: "Person", icon: "user", color: "pink" });
 	m.addType("t_book", {
@@ -147,7 +147,7 @@ test("a symmetric blocking relation blocks only the entry that holds the link", 
 
 test("delete preview: kept children without type land in the inbox, typed ones do not", () => {
 	const m = new MemRepo();
-	runSetup(m.writer, "de");
+	runSetup(m.writer, "de", ["project", "task"]);
 	const p = m.add({ title: "Blog-Relaunch" });
 	const note = m.add({ title: "Thought", parent: p });
 	addCard(m.writer);
@@ -158,7 +158,7 @@ test("delete preview: kept children without type land in the inbox, typed ones d
 
 test("pages show every property of a type, empty ones too – computed ones once they have something", () => {
 	const m = new MemRepo();
-	runSetup(m.writer, "de");
+	runSetup(m.writer, "de", ["project", "task"]);
 	m.addType("t_book", {
 		name: "Book",
 		properties: [

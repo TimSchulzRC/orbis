@@ -53,7 +53,7 @@ export async function workspace(examples = true) {
 		reload: noop,
 	});
 	await repo.init();
-	runSetup(repo.writer, "de", repo.origin);
+	runSetup(repo.writer, "de", ["project", "task"], repo.origin);
 	if (examples) writeExamples(repo.writer, "de", {});
 	setRepo(repo);
 	setFiles(noFiles);

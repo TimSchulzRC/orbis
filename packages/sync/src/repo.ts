@@ -801,9 +801,11 @@ export class Repo {
 		});
 	}
 
+	/** Reads what it just wrote; the records follow at the end of the tick. */
 	writer: Writer = {
 		change: (id, fn) => this.change(id, fn),
-		get: (id) => this.records.get(id),
+		get: (id) =>
+			this.dirty.has(id) ? (readItem(id, this.docs.get(id)!) ?? undefined) : this.records.get(id),
 	};
 
 	create(init: ItemInit, id = newId()): string {

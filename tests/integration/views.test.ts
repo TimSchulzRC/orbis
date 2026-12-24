@@ -1,7 +1,8 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { FORMAT, SETTINGS_ID, setSettings, setTab, setTabs } from "@orbis/core/model";
+import { SYS } from "@orbis/core/presets";
 import { type Group, groupId, groupItems, orderGroups, runQuery, tabDef } from "@orbis/core/query";
-import { runSetup, SYS, typeTabs, upgradeSetup } from "@orbis/core/setup";
+import { runSetup, typeTabs, upgradeSetup } from "@orbis/core/setup";
 import type { Ops } from "@orbis/server/ops";
 import { storeWriter } from "@orbis/server/setup";
 import type { Store } from "@orbis/server/store";
@@ -97,7 +98,7 @@ test("a tab's filter is added to the type (AND)", () => {
 
 test("grouping: status with what is worked on first, with empty options; above, area and status group", () => {
 	const r = new MemRepo();
-	runSetup(r.writer, "de");
+	runSetup(r.writer, "de", ["project", "task"]);
 	const area = r.add({ title: "Work", pinned: "a0" });
 	const p1 = r.add({
 		title: "Portal",
@@ -293,7 +294,7 @@ test("update_type sets the views; the same name keeps its tab; hidden groups are
 
 test("views live in the type: shipped types get theirs at setup, own types one table", () => {
 	const r = new MemRepo();
-	runSetup(r.writer, "de");
+	runSetup(r.writer, "de", ["project", "task"]);
 	expect(
 		r
 			.index()

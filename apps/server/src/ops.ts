@@ -73,6 +73,7 @@ import {
 	type RelWrite,
 	setPinned,
 } from "@orbis/core/placement";
+import { addPresets, PRESETS, type PresetKey, presetSpec, presetType } from "@orbis/core/presets";
 import type { ActivityEvent, FieldChange } from "@orbis/core/protocol";
 import { fromB64 } from "@orbis/core/protocol";
 import {
@@ -433,15 +434,16 @@ export class Ops {
 			today: todayISO(),
 			...(!setUp
 				? {
-						not_set_up: `This workspace is not set up yet${types.length ? "" : ", so it has no types"}. Call setup (language de or en) to create the default types (project, task) and the settings – the same the app does when it opens the workspace. Or ask the user to open it in the app once.`,
+						not_set_up: `This workspace is not set up yet${types.length ? "" : ", so it has no types"}. Call setup (language de or en, types: the ready-made ones the user wants) – the same the app does when it opens the workspace. Or ask the user to open it in the app once.`,
 					}
 				: !types.length
 					? {
 							no_types:
-								"This workspace has no types (they were deleted). Define them with define_type, or ask the user to restore the default types in the app (Settings).",
+								"This workspace has no types, only notes and files. Add ready-made ones with setup (types), or define your own with define_type.",
 						}
 					: {}),
 			types,
+			ready_made_types: this.readyMade(ix),
 			rules_for_agents: {
 				workspace: workspaceRules(ix)?.text,
 				owners: ruleOwners(ix).map((i) => ({
@@ -462,22 +464,48 @@ export class Ops {
 		};
 	}
 
+	/** The presets this workspace could still get: what `setup` takes as types. */
+	readyMade(ix: Index) {
+		const open = PRESETS.filter((key) => !presetType(ix, key));
+		return open.length
+			? {
+					types: open.map((key) => ({
+						key,
+						description: presetSpec(key, this.store.lang()).description,
+					})),
+					note: "Not in this workspace. Add them with setup (types) when the user wants them.",
+				}
+			: undefined;
+	}
+
 	/**
-	 * The first setup of a workspace no app has set up yet: the default types in `lang` and the
-	 * settings, as the app writes them. Refused once the settings exist, so it never runs after the
-	 * app's (which waits until it is in step with the server and then sees them).
+	 * The first setup of a workspace no app has set up yet: the settings in `lang` and the presets
+	 * asked for, as the app writes them. Later calls add presets; without any they are refused, so
+	 * the first setup never runs after the app's (which waits until it is in step with the server
+	 * and then sees the settings).
 	 */
-	setup(lang: Lang, origin: string) {
-		if (this.store.records.get(SETTINGS_ID))
+	setup(lang: Lang, keys: PresetKey[], origin: string) {
+		const names = (ids: string[]) =>
+			ids.map((id) => `${this.ix.typeName(id)} (${this.ix.typePlural(id)})`).join(", ");
+		const w = this.writer(origin);
+		if (!this.store.records.get(SETTINGS_ID)) {
+			runSetup(w, lang, keys, origin);
+			const types = this.ix.typesInOrder().map((t) => t.id);
+			return `Set up in ${lang === "de" ? "German" : "English"}. Types: ${names(types) || "none"}. Read schema for their properties and capabilities.`;
+		}
+		if (!keys.length)
 			throw new OpError(
-				`This workspace is set up already (language ${this.store.lang()}). Its types are in schema; change them with define_type / update_type.`,
+				`This workspace is set up already (language ${this.store.lang()}). Its types are in schema; add ready-made ones with types, change them with define_type / update_type.`,
 			);
-		runSetup(this.writer(origin), lang, origin);
 		const ix = this.ix;
-		return `Set up in ${lang === "de" ? "German" : "English"}. Types: ${ix
-			.typesInOrder()
-			.map((t) => `${t.schema.name} (${ix.typePlural(t.id)})`)
-			.join(", ")}. Read schema for their properties and capabilities.`;
+		const there = keys.flatMap((key) => ix.typeName(presetType(ix, key)) ?? []);
+		if (there.length) throw new OpError(`Already in this workspace: ${there.join(", ")}.`);
+		const added = addPresets(w, this.store.lang(), keys, {
+			find: (key) => presetType(ix, key),
+			newId,
+			createdBy: origin,
+		});
+		return `Added: ${names(added)}. Read schema for their properties and capabilities.`;
 	}
 
 	typeInfo(t: TypeItem) {

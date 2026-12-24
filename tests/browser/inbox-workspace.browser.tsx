@@ -1,7 +1,7 @@
 // With several workspaces, the card of any inbox entry says which one it lies in and moves it to
 // another: there it waits in the inbox again and stays open, at its position in the list.
 
-import { SYS } from "@orbis/core/setup";
+import { SYS } from "@orbis/core/presets";
 import type { Repo } from "@orbis/sync";
 import { beforeEach, expect, test, vi } from "vitest";
 import { commands, page } from "vitest/browser";

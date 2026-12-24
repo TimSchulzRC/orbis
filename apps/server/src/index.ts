@@ -19,6 +19,7 @@ import type {
 } from "@orbis/core/api";
 import { acceptLang, LANGS, type Lang } from "@orbis/core/i18n";
 import { agentOrigin, firstName, personOrigin } from "@orbis/core/origin";
+import { isPreset, PRESETS } from "@orbis/core/presets";
 import { upgradeSetup } from "@orbis/core/setup";
 import type { Server, ServerWebSocket } from "bun";
 import { AccountError, Accounts, FRESH_SECONDS, randomToken, SIGNUP_COOKIE } from "./accounts";
@@ -309,18 +310,22 @@ async function accountApi(req: Request, path: string, url: URL): Promise<Respons
 			return json<Ok>({ ok: true });
 		}
 		if (path === "/api/workspaces" && req.method === "POST") {
-			const b = await body<{ name?: string; setup?: unknown }>(req);
+			const b = await body<{ name?: string; setup?: unknown; types?: unknown }>(req);
 			if (!b?.name?.trim()) return fail(400, "name required");
-			// setup: set it up here (the default types) for clients without the app – the app sends none and sets it up itself
+			// setup: set it up here, with the ready-made types named in `types`, for clients without the app – the app sends none and sets it up itself
 			const setup = b.setup;
 			if (setup !== undefined && typeof setup !== "boolean" && !LANGS.includes(setup as Lang))
 				return fail(400, `setup must be true, false or one of ${LANGS.join(", ")}`);
+			const types = b.types ?? [];
+			if (!Array.isArray(types) || !types.every(isPreset))
+				return fail(400, `types must be a list of ${PRESETS.join(", ")}`);
+			if (types.length && !setup) return fail(400, "types need setup");
 			const info = accounts.createWorkspace(user.id, b.name);
 			if (!setup) return json(info);
 			const lang =
 				setup === true ? acceptLang(req.headers.get("accept-language")) : (setup as Lang);
 			const w = workspace(info.id)!;
-			await setUp(w.store, w.blobs, lang);
+			await setUp(w.store, w.blobs, lang, { presets: types });
 			return json({ ...info, setup: lang });
 		}
 		if (path.startsWith(INVITES) && req.method === "POST")

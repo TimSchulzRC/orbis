@@ -8,13 +8,14 @@ import {
 	writeElements,
 } from "@orbis/core/drawing";
 import { initItem, newId, setMeta } from "@orbis/core/model";
-import { runSetup, SYS } from "@orbis/core/setup";
+import { SYS } from "@orbis/core/presets";
+import { runSetup } from "@orbis/core/setup";
 import { copyToWorkspace, movedItems, planMove } from "@orbis/core/transfer";
 import { MemRepo } from "../support/helpers";
 
 function workspace(lang: "de" | "en" = "de") {
 	const m = new MemRepo();
-	runSetup(m.writer, lang);
+	runSetup(m.writer, lang, ["project", "task"]);
 	return m;
 }
 

@@ -26,8 +26,9 @@ import {
 	sidebarRoots,
 	typeRows,
 } from "@orbis/core/placement";
+import { SYS } from "@orbis/core/presets";
 import { parseQuery, printQuery, runQuery } from "@orbis/core/query";
-import { restoreDefaultTypes, runSetup, SYS } from "@orbis/core/setup";
+import { runSetup } from "@orbis/core/setup";
 import { keyAt, keyBetween, keysFor } from "@orbis/core/sortkey";
 import { dueBy, recentlyChanged, running } from "@orbis/core/today";
 import { initialProps, kindPatch, optionIds, statusProp } from "@orbis/core/traits";
@@ -146,7 +147,7 @@ describe("part of", () => {
 describe("inbox and sidebar", () => {
 	test("inbox = no type and no parent; refs, links and tags do not count", () => {
 		const m = new MemRepo();
-		runSetup(m.writer, "de");
+		runSetup(m.writer, "de", ["project", "task"]);
 		const p = m.add({ title: "Nordlicht · France", type: SYS.project });
 		const loose = m.add({
 			title: "Idea",
@@ -182,7 +183,7 @@ describe("inbox and sidebar", () => {
 
 	test("pinned items form the top of the sidebar", () => {
 		const m = new MemRepo();
-		runSetup(m.writer, "de");
+		runSetup(m.writer, "de", ["project", "task"]);
 		const work = m.add({ title: "Work", pinned: "V" });
 		const business = m.add({ title: "Business", pinned: "W" }); // empty, pinned: a place, not in the inbox
 		const clients = m.add({ title: "Clients", parent: work });
@@ -220,7 +221,7 @@ describe("inbox and sidebar", () => {
 
 	test("below a place the sidebar groups the entries in the order of Types, the notes first until dragged elsewhere", () => {
 		const m = new MemRepo();
-		runSetup(m.writer, "de");
+		runSetup(m.writer, "de", ["project", "task"]);
 		const work = m.add({ title: "Work", pinned: "V" });
 		// made in a muddle, as an agent files them
 		m.add({ kind: "file", title: "Offer.pdf", parent: work });
@@ -270,7 +271,7 @@ describe("inbox and sidebar", () => {
 
 	test("a keyword with notes below, not pinned, stays in the inbox as a bundle; pinning places it", () => {
 		const m = new MemRepo();
-		runSetup(m.writer, "de");
+		runSetup(m.writer, "de", ["project", "task"]);
 		const kw = m.add({ title: "Blog-Relaunch" });
 		m.add({ title: "Note 1", parent: kw });
 		let ix = m.index();
@@ -288,7 +289,7 @@ describe("inbox and sidebar", () => {
 describe("set aside", () => {
 	test("pinned leaves the inbox, later until its time", () => {
 		const m = new MemRepo();
-		runSetup(m.writer, "de");
+		runSetup(m.writer, "de", ["project", "task"]);
 		const pinned = m.add({ title: "Thought" });
 		const later = m.add({ title: "Tomorrow" });
 		const back = m.add({ title: "Back again" });
@@ -323,7 +324,7 @@ describe("set aside", () => {
 describe("today", () => {
 	test("due by today, active projects with their last change, changed last without the inbox", () => {
 		const m = new MemRepo();
-		runSetup(m.writer, "de");
+		runSetup(m.writer, "de", ["project", "task"]);
 		const relaunch = m.add({
 			title: "Relaunch",
 			type: SYS.project,
@@ -374,23 +375,12 @@ describe("zero types", () => {
 		expect(sidebarRoots(ix)).toEqual([]);
 		expect(ix.progress(a)).toEqual({ done: 0, total: 0 });
 	});
-
-	test("default types can be deleted and restored", () => {
-		const m = new MemRepo();
-		runSetup(m.writer, "en");
-		expect(m.get(SYS.task)!.schema!.name).toBe("Task");
-		expect(m.index().types.size).toBe(2); // Project, Task
-		m.change(SYS.task, (d) => setMeta(d, { deleted: true }));
-		expect(m.index().types.has(SYS.task)).toBe(false);
-		expect(restoreDefaultTypes(m.writer, "en")).toEqual([SYS.task]);
-		expect(m.index().types.has(SYS.task)).toBe(true);
-	});
 });
 
 describe("progress", () => {
 	test("counts done descendants with a status, filter optional and survives type deletion", () => {
 		const m = new MemRepo();
-		runSetup(m.writer, "de");
+		runSetup(m.writer, "de", ["project", "task"]);
 		const p = m.add({ title: "Relaunch", type: SYS.project, props: { p_status: "st_active" } });
 		const sub = m.add({
 			title: "France",

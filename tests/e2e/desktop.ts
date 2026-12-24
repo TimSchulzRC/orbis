@@ -178,6 +178,7 @@ try {
 	// a new account has no workspace there: the form stays, with that server chosen
 	await dialog.getByRole("button", { name: "Workspace anlegen" }).waitFor();
 	await dialog.getByLabel("Name", { exact: true }).fill("Team");
+	await dialog.getByRole("button", { name: "Tasks" }).click();
 	await dialog.getByRole("button", { name: "Workspace anlegen" }).click();
 	expect(await opened(page, "Team"), "server workspace: not opened");
 

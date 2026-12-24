@@ -4,7 +4,7 @@
 // While a row is dragged the tree already shows it where it would land.
 
 import { sidebarChildren, sidebarRoots, typeRows } from "@orbis/core/placement";
-import { SYS } from "@orbis/core/setup";
+import { SYS } from "@orbis/core/presets";
 import { toast } from "sonner";
 import { afterEach, expect, test } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";

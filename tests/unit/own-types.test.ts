@@ -3,7 +3,8 @@
 import { expect, test } from "bun:test";
 import { matchOption } from "@orbis/core/input";
 import { type PropDef, removeProp, upsertProp } from "@orbis/core/model";
-import { runSetup, SYS } from "@orbis/core/setup";
+import { SYS } from "@orbis/core/presets";
+import { runSetup } from "@orbis/core/setup";
 import { running } from "@orbis/core/today";
 import { hasValue, progressSpec } from "@orbis/core/traits";
 import { deleteType } from "@orbis/core/typeops";
@@ -102,7 +103,7 @@ test("blocked and done come from the marks and groups, under any name and withou
 
 test("renaming the shipped properties and options changes nothing; a look-alike name without the mark does nothing", () => {
 	const m = new MemRepo();
-	runSetup(m.writer, "en");
+	runSetup(m.writer, "en", ["project", "task"]);
 	m.change(SYS.task, (doc) => {
 		upsertProp(doc, "p_blocked", { name: "Depends on" });
 		upsertProp(doc, "p_waiting", { name: "Pending with" });

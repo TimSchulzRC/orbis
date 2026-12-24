@@ -1,6 +1,6 @@
 // The side panel's left edge sets its width, remembered per device, and the page beside it makes
 // room. Sidebar and panel have no widest width, but both edges stay on screen.
-import { SYS } from "@orbis/core/setup";
+import { SYS } from "@orbis/core/presets";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { commands, page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
