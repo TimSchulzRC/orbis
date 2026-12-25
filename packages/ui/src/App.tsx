@@ -153,7 +153,7 @@ function Main() {
 					{/* keyed by workspace so a switch remounts the page on the other replica */}
 					<PageTop value={wide ? top : null}>
 						<PageBoundary
-							key={`${globalPage(route.parts, route.space) ? "" : active?.id}${route.path === "/inbox" || route.path === "/review" ? "/" : route.path}`}
+							key={`${globalPage(route.parts, route.space) ? "" : active?.id}${route.path === "/inbox" ? "/" : route.path}`}
 						>
 							<Page />
 						</PageBoundary>
@@ -200,8 +200,7 @@ function Page() {
 	switch (parts[0]) {
 		case undefined:
 		case "inbox":
-		case "review":
-			// "#/inbox": Home, with the tray's panel open (syncShelf); "#/review": with it open to sort
+			// with the tray's panel open (syncShelf)
 			return <Today />;
 		case "create":
 			return <CreateFromLink title={query.get("title") ?? ""} />;

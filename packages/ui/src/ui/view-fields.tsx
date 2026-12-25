@@ -39,7 +39,7 @@ const mirrored = perIndex((ix) =>
 
 type Icon = ComponentType<{ size?: number; className?: string }>;
 
-export const PROP_ICON: Record<PropKind, Icon> = {
+const PROP_ICON: Record<PropKind, Icon> = {
 	text: Type,
 	number: Hash,
 	date: Calendar,

@@ -21,8 +21,8 @@ repo=$GITHUB_REPOSITORY
 image=ghcr.io/${repo,,}
 out=${GITHUB_OUTPUT:-/dev/stdout}
 GAP_HOURS=6
-# Stable releases keep this stage in their title while Orbis is in it, like T3 Code (Alpha); the
-# same word as STABLE_STAGE in packages/core/src/release.ts, which puts it into the app's name.
+# Stable releases keep this stage in their title while Orbis is in it; the same word as
+# STABLE_STAGE in packages/core/src/release.ts, which puts it into the app's name.
 STABLE_STAGE=Alpha
 
 skip() {
