@@ -4,13 +4,11 @@ import { runQuery } from "@orbis/core/query";
 import { SYS } from "@orbis/core/setup";
 import { afterEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
-import { cleanup, render } from "vitest-browser-react";
-import type { Space } from "../../packages/ui/src/accounts";
-import { ScopeContext } from "../../packages/ui/src/scope";
+import { cleanup } from "vitest-browser-react";
 import { groupInit } from "../../packages/ui/src/ui/group-value";
-import { SpaceTree } from "../../packages/ui/src/ui/SpaceTree";
 import { NotesPage } from "../../packages/ui/src/views/Lists";
-import { noFiles, workspace } from "./workspace";
+import { openTypes, renderTree } from "./sidebar";
+import { workspace } from "./workspace";
 
 afterEach(() => cleanup());
 
@@ -20,16 +18,13 @@ test("Notes leads the types without a type editor; its page lists the loose note
 	repo.create({ title: "Placed", parent: area });
 	repo.create({ title: "A task", type: SYS.task });
 	const thought = repo.create({ title: "Thought" });
-	await render(
-		<ScopeContext.Provider value={{ id: "w1", repo, files: noFiles }}>
-			<SpaceTree space={{ id: "w1", name: "Test" } as Space} />
-			<main>
-				<NotesPage />
-			</main>
-		</ScopeContext.Provider>,
+	await renderTree(
+		repo,
+		<main>
+			<NotesPage />
+		</main>,
 	);
-	const types = page.getByRole("navigation", { name: "Typen", exact: true });
-	if (!types.query()) await page.getByRole("button", { name: "Typen", exact: true }).click();
+	const types = await openTypes();
 	const rows = () => [...types.element().querySelectorAll<HTMLElement>("[data-type-row]")];
 	expect(rows().map((r) => r.textContent)).toEqual(["Notizen", "Projekte", "Tasks", "Dateien"]);
 	expect(rows()[0]!.querySelector('[aria-label="Typ bearbeiten"]')).toBeNull();

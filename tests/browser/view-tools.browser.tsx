@@ -7,16 +7,15 @@ import { SYS } from "@orbis/core/setup";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { cleanup, render } from "vitest-browser-react";
+import { cleanup } from "vitest-browser-react";
 import { useIndex } from "../../packages/ui/src/hooks";
-import { ScopeContext } from "../../packages/ui/src/scope";
 import { FilterMenu } from "../../packages/ui/src/ui/FilterMenu";
 import { Dialog } from "../../packages/ui/src/ui/primitives";
 import { QueryEditor } from "../../packages/ui/src/ui/QueryEditor";
 import { ViewSettings } from "../../packages/ui/src/ui/ViewSettings";
 import { useViewFields } from "../../packages/ui/src/ui/view-fields";
 import { TypeList } from "../../packages/ui/src/views/Lists";
-import { noFiles, noop, workspace } from "./workspace";
+import { noop, renderIn, workspace } from "./workspace";
 
 beforeEach(() => localStorage.clear());
 afterEach(() => cleanup());
@@ -58,11 +57,7 @@ const Tasks = () => <TypeList type={useIndex().get(SYS.task)!} />;
 
 async function setup(start?: Cond, part?: "sort") {
 	const repo = await workspace();
-	await render(
-		<ScopeContext.Provider value={{ id: "w1", repo, files: noFiles }}>
-			<Tools part={part} start={start} />
-		</ScopeContext.Provider>,
-	);
+	await renderIn(repo, <Tools part={part} start={start} />);
 }
 const button = (name: string | RegExp) => page.getByRole("button", { name });
 const line = (name: string | RegExp) => page.getByRole("menuitem", { name });
@@ -127,11 +122,7 @@ test("what a view is filtered by already stands on its line, whatever it is stor
 
 test("a new pill of the query editor opens the same choices, also in a dialog", async () => {
 	const repo = await workspace();
-	await render(
-		<ScopeContext.Provider value={{ id: "w1", repo, files: noFiles }}>
-			<Editor />
-		</ScopeContext.Provider>,
-	);
+	await renderIn(repo, <Editor />);
 	const set = () => (where as { and: Cond[] }).and[1];
 	await button("Bedingung").click();
 	await userEvent.type(page.getByRole("textbox", { name: "Filtern nach …" }), "Prio");
@@ -195,11 +186,7 @@ test("the sort's menu sorts by a field, turns it round, adds another and clears 
 
 test("a click on a column's head sorts by it: ascending, descending, not at all", async () => {
 	const repo = await workspace();
-	await render(
-		<ScopeContext.Provider value={{ id: "w1", repo, files: noFiles }}>
-			<Tasks />
-		</ScopeContext.Provider>,
-	);
+	await renderIn(repo, <Tasks />);
 	const head = (name: string) => page.getByRole("columnheader", { name, exact: true }).first();
 	const sort = () => repo.get(SYS.task)!.schema!.views![0]!.sort;
 	// the view is sorted by "due", which is this column

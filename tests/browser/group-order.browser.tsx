@@ -19,13 +19,12 @@ import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import { useRepo } from "../../packages/ui/src/hooks";
-import { ScopeContext } from "../../packages/ui/src/scope";
 import { groupOrderPatch, viewGroups } from "../../packages/ui/src/ui/groups";
 import { Results } from "../../packages/ui/src/ui/Results";
 import { ViewSettings } from "../../packages/ui/src/ui/ViewSettings";
 import { useViewFields } from "../../packages/ui/src/ui/view-fields";
 import { ItemPage } from "../../packages/ui/src/views/ItemPage";
-import { noFiles, workspace } from "./workspace";
+import { renderIn, workspace } from "./workspace";
 
 afterEach(() => cleanup());
 
@@ -72,11 +71,7 @@ async function setup(kind: ViewKind) {
 	saved = [];
 	run++;
 	const repo = await projects();
-	await render(
-		<ScopeContext.Provider value={{ id: "w1", repo, files: noFiles }}>
-			<View kind={kind} />
-		</ScopeContext.Provider>,
-	);
+	await renderIn(repo, <View kind={kind} />);
 }
 
 /** Drags the element `from` onto `onto`, near its top (or its left edge). */
@@ -149,11 +144,7 @@ function Settings() {
 test("the view's group settings list the groups in their order; a row dragged moves its group", async () => {
 	saved = [];
 	const repo = await workspace(false);
-	await render(
-		<ScopeContext.Provider value={{ id: "w1", repo, files: noFiles }}>
-			<Settings />
-		</ScopeContext.Provider>,
-	);
+	await renderIn(repo, <Settings />);
 	const li = () => [...document.querySelectorAll<HTMLElement>("li[draggable=true]")];
 	const rows = () => li().map((x) => x.textContent);
 	await expect

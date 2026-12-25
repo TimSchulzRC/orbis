@@ -8,12 +8,10 @@ import { SYS } from "@orbis/core/setup";
 import { toast } from "sonner";
 import { afterEach, expect, test } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
-import { cleanup, render } from "vitest-browser-react";
-import type { Space } from "../../packages/ui/src/accounts";
-import { ScopeContext } from "../../packages/ui/src/scope";
-import { SpaceTree } from "../../packages/ui/src/ui/SpaceTree";
+import { cleanup } from "vitest-browser-react";
 import { AppToaster } from "../../packages/ui/src/ui/toasts";
-import { noFiles, workspace } from "./workspace";
+import { dropOn, renderTree, treeRow } from "./sidebar";
+import { workspace } from "./workspace";
 
 afterEach(async () => {
 	// a failed test leaves no drag behind for the next one
@@ -31,49 +29,31 @@ async function setup() {
 	const c = repo.create({ title: "Gamma", pinned: "c" });
 	const home = repo.create({ title: "Elsewhere" });
 	const loose = repo.create({ title: "Loose page", parent: home });
-	await render(
-		<ScopeContext.Provider value={{ id: "w1", repo, files: noFiles }}>
-			<div style={{ display: "flex", gap: 40 }}>
-				<div style={{ width: 256 }}>
-					<SpaceTree space={{ id: "w1", name: "Test" } as Space} />
+	await renderTree(
+		repo,
+		<>
+			<main>
+				{/* as lists and paths on a page link to an item */}
+				<a href={`#/w/w1/i/${loose}`}>Loose page</a>
+				{/* as a board card: dragged itself, with its item's link and a URL property in it */}
+				<div data-testid="card" draggable>
+					<a draggable={false} href={`#/w/w1/i/${loose}`}>
+						Card
+					</a>
+					<a draggable={false} href="https://example.com/">
+						example.com
+					</a>
 				</div>
-				<main>
-					{/* as lists and paths on a page link to an item */}
-					<a href={`#/w/w1/i/${loose}`}>Loose page</a>
-					{/* as a board card: dragged itself, with its item's link and a URL property in it */}
-					<div data-testid="card" draggable>
-						<a draggable={false} href={`#/w/w1/i/${loose}`}>
-							Card
-						</a>
-						<a draggable={false} href="https://example.com/">
-							example.com
-						</a>
-					</div>
-				</main>
-				<AppToaster />
-			</div>
-		</ScopeContext.Provider>,
+			</main>
+			<AppToaster />
+		</>,
 	);
-	const tree = page.getByRole("region", { name: "Test" });
-	const row = (title: string) =>
-		page.elementLocator(tree.getByRole("link", { name: title }).element().parentElement!);
-	/** Drops on `title`'s row, `at` of its height from the top. */
-	const dropOn = (
-		source: Parameters<typeof userEvent.dragAndDrop>[0],
-		title: string,
-		at: number,
-	) => {
-		const box = row(title).element().getBoundingClientRect();
-		return userEvent.dragAndDrop(source, row(title), {
-			targetPosition: { x: 120, y: box.height * at },
-		});
-	};
 	const pinned = () => sidebarRoots(repo.index()).map((i) => i.title);
-	return { repo, a, b, c, home, loose, row, dropOn, pinned };
+	return { repo, a, b, c, home, loose, pinned };
 }
 
 test("a link from the page dropped on a row moves the item below it, Undo puts it back", async () => {
-	const { repo, a, home, loose, dropOn } = await setup();
+	const { repo, a, home, loose } = await setup();
 	let carried: readonly string[] = [];
 	const seen = (e: DragEvent) => (carried = [...(e.dataTransfer?.types ?? [])]);
 	window.addEventListener("dragstart", seen);
@@ -88,44 +68,43 @@ test("a link from the page dropped on a row moves the item below it, Undo puts i
 });
 
 test("a link from the page dropped between two rows is pinned there", async () => {
-	const { repo, loose, home, dropOn, pinned } = await setup();
+	const { repo, loose, home, pinned } = await setup();
 	await dropOn(page.getByRole("main").getByRole("link", { name: "Loose page" }), "Beta", 0.1);
 	await expect.poll(pinned).toEqual(["Alpha", "Loose page", "Beta", "Gamma"]);
 	expect(repo.get(loose)!.place?.parent).toBe(home);
 });
 
 test("a row dropped a third down another row lands before it, not in it", async () => {
-	const { repo, c, row, dropOn, pinned } = await setup();
-	await dropOn(row("Gamma"), "Alpha", 0.3);
+	const { repo, c, pinned } = await setup();
+	await dropOn(treeRow("Gamma"), "Alpha", 0.3);
 	await expect.poll(pinned).toEqual(["Gamma", "Alpha", "Beta"]);
 	expect(repo.get(c)!.place).toBeUndefined();
 });
 
 test("a row dropped on the middle of another row goes into it", async () => {
-	const { repo, a, c, row, dropOn, pinned } = await setup();
-	await dropOn(row("Gamma"), "Alpha", 0.5);
+	const { repo, a, c, pinned } = await setup();
+	await dropOn(treeRow("Gamma"), "Alpha", 0.5);
 	await expect.poll(() => repo.get(c)!.place?.parent).toBe(a);
 	expect(pinned()).toEqual(["Alpha", "Beta"]);
 });
 
 test("a card with its item's link and a link elsewhere in it is dropped as that item", async () => {
-	const { repo, a, loose, dropOn } = await setup();
+	const { repo, a, loose } = await setup();
 	await dropOn(page.getByTestId("card"), "Alpha", 0.5);
 	await expect.poll(() => repo.get(loose)!.place?.parent).toBe(a);
 });
 
 test("below a place a row lands between the two it is dropped between, though none had an order", async () => {
-	const { repo, a, row, dropOn } = await setup();
+	const { repo, a } = await setup();
 	// filed below Alpha one after the other: each with the same key
 	for (const title of ["One", "Two", "Three"]) repo.create({ title, parent: a });
-	const tree = page.getByRole("region", { name: "Test" });
 	const below = () => sidebarChildren(a, repo.index()).map((i) => i.title);
-	await expect.element(tree.getByRole("link", { name: "Three" })).toBeVisible();
+	await expect.element(page.getByRole("link", { name: "Three" })).toBeVisible();
 	// in the order of their titles, as long as no key tells them apart
 	expect(below()).toEqual(["One", "Three", "Two"]);
-	await dropOn(row("Two"), "Three", 0.1);
+	await dropOn(treeRow("Two"), "Three", 0.1);
 	await expect.poll(below).toEqual(["One", "Two", "Three"]);
-	await dropOn(row("One"), "Two", 0.9);
+	await dropOn(treeRow("One"), "Two", 0.9);
 	await expect.poll(below).toEqual(["Two", "One", "Three"]);
 });
 
@@ -148,15 +127,15 @@ async function pick(el: Element) {
 }
 
 test("while a row is dragged the others make room, and nothing is written before the drop", async () => {
-	const { row, pinned } = await setup();
-	const to = await pick(row("Gamma").element());
-	await to(row("Alpha").element(), 0.2);
+	const { pinned } = await setup();
+	const to = await pick(treeRow("Gamma").element());
+	await to(treeRow("Alpha").element(), 0.2);
 	await expect.poll(seen).toEqual(["Gamma", "Alpha", "Beta"]);
 	expect(pinned()).toEqual(["Alpha", "Beta", "Gamma"]);
 	// let go outside: back to where it was
 	await to(page.getByTestId("card").element(), 0.5);
 	await expect.poll(seen).toEqual(["Alpha", "Beta", "Gamma"]);
-	await to(row("Beta").element(), 0.2);
+	await to(treeRow("Beta").element(), 0.2);
 	await expect.poll(seen).toEqual(["Alpha", "Gamma", "Beta"]);
 	await commands.mouse("up");
 	await expect.poll(pinned).toEqual(["Alpha", "Gamma", "Beta"]);
@@ -164,11 +143,11 @@ test("while a row is dragged the others make room, and nothing is written before
 });
 
 test("a row dragged to another place is shown there and gone from the one it leaves", async () => {
-	const { repo, a, c, row, pinned } = await setup();
+	const { repo, a, c, pinned } = await setup();
 	for (const title of ["One", "Two"]) repo.create({ title, parent: a });
 	await expect.poll(seen).toEqual(["Alpha", "One", "Two", "Beta", "Gamma"]);
-	const to = await pick(row("Gamma").element());
-	await to(row("Two").element(), 0.2);
+	const to = await pick(treeRow("Gamma").element());
+	await to(treeRow("Two").element(), 0.2);
 	await expect.poll(seen).toEqual(["Alpha", "One", "Gamma", "Two", "Beta"]);
 	await commands.mouse("up");
 	await expect.poll(() => repo.get(c)!.place?.parent).toBe(a);
@@ -177,12 +156,12 @@ test("a row dragged to another place is shown there and gone from the one it lea
 });
 
 test("the rows keep still under a resting pointer, whatever place it is over", async () => {
-	const { repo, a, b, row } = await setup();
+	const { repo, a, b } = await setup();
 	for (const title of ["One", "Two"]) repo.create({ title, parent: a });
 	repo.create({ title: "Below Beta", parent: b });
 	await expect.poll(() => seen().length).toBe(6);
 	const tree = document.querySelector("[data-tree-row]")!.parentElement!.getBoundingClientRect();
-	await pick(row("Gamma").element());
+	await pick(treeRow("Gamma").element());
 	for (let y = tree.bottom - 4; y > tree.top; y -= 5) {
 		await commands.mouse("move", tree.x + 120, y);
 		await new Promise((r) => setTimeout(r, 30));
@@ -215,24 +194,24 @@ test("a row can go to the end of a list whose last entry is open", async () => {
 	const one = repo.create({ title: "One", parent: a });
 	const two = repo.create({ title: "Two", parent: a });
 	repo.create({ title: "Deep", parent: two });
-	const link = (name: string) => page.getByRole("link", { name }).element().parentElement!;
+	const row = (title: string) => treeRow(title).element();
 	await expect.poll(() => seen().length).toBe(5);
-	await userEvent.hover(page.elementLocator(link("Two")));
-	link("Two").querySelector<HTMLElement>("[aria-expanded]")!.click();
+	await userEvent.hover(treeRow("Two"));
+	row("Two").querySelector<HTMLElement>("[aria-expanded]")!.click();
 	await expect.poll(seen).toEqual(["Alpha", "One", "Two", "Deep", "Beta", "Gamma"]);
-	const to = await pick(link("One"));
-	await to(link("Two"), 0.9);
+	const to = await pick(row("One"));
+	await to(row("Two"), 0.9);
 	await expect.poll(seen).toEqual(["Alpha", "Two", "Deep", "One", "Beta", "Gamma"]);
 	await commands.mouse("up");
 	await expect.poll(() => sidebarChildren(a, repo.index()).map((i) => i.id)).toEqual([two, one]);
 });
 
 test("a pinned row goes next to an entry of its own that is pinned too", async () => {
-	const { repo, a, b, row, pinned } = await setup();
+	const { repo, a, b, pinned } = await setup();
 	repo.place(b, a);
 	await expect.poll(() => seen().length).toBe(4);
-	const to = await pick(row("Alpha").element());
-	await to(row("Alpha").element(), 0.9);
+	const to = await pick(treeRow("Alpha").element());
+	await to(treeRow("Alpha").element(), 0.9);
 	// Beta at the top, not the one below Alpha
 	const beta = [...document.querySelectorAll("[data-tree-row]")].find(
 		(el) => el.getAttribute("data-tree-row") === `>${b}`,
