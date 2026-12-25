@@ -1,11 +1,12 @@
 import { SETTINGS_ID } from "@orbis/core/model";
 import type { Repo } from "@orbis/sync";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
-import { useState } from "react";
+import { type ComponentType, useEffect, useState } from "react";
 import { useAccounts } from "./accounts";
 import { DrawingHost } from "./drawing/Drawing";
 import {
 	openItem,
+	parseHash,
 	useDesktop,
 	useLocalStorage,
 	useOnChange,
@@ -25,6 +26,7 @@ import { ConfirmHost } from "./ui/feedback";
 import { HistoryButtons } from "./ui/HistoryButtons";
 import { syncShelf } from "./ui/inbox";
 import { LightboxHost } from "./ui/Lightbox";
+import { later, loadAhead } from "./ui/later";
 import { MobileBar, MobileNav } from "./ui/MobileNav";
 import { PageTop } from "./ui/PageParts";
 import { openPalette } from "./ui/palette-open";
@@ -35,16 +37,23 @@ import { KEYS } from "./ui/storage";
 import { TitleTips } from "./ui/TitleTips";
 import { Tray } from "./ui/Tray";
 import { AppToaster } from "./ui/toasts";
-import { Activity } from "./views/Activity";
 import { Gate } from "./views/Gate";
-import { GraphView } from "./views/Graph";
-import { ItemPage } from "./views/ItemPage";
-import { FilesPage, NotesPage } from "./views/Lists";
 import { SettingsHost, SettingsRedirect, SpaceSettingsRedirect } from "./views/Settings";
 import { Today } from "./views/Today";
-import { TrashView } from "./views/Trash";
-import { TypeEditorHost } from "./views/TypePage";
+import { TypeEditorHost } from "./views/TypeEditorHost";
 import { NewTypeHost } from "./views/Types";
+
+const page = <P extends object>(load: () => Promise<ComponentType<P>>) =>
+	later(load, { Waiting: Opening, page: true });
+const ItemPage = page(() => import("./views/ItemPage").then((m) => m.ItemPage));
+const FilesPage = page(() => import("./views/Lists").then((m) => m.FilesPage));
+const NotesPage = page(() => import("./views/Lists").then((m) => m.NotesPage));
+const Activity = page(() => import("./views/Activity").then((m) => m.Activity));
+const TrashView = page(() => import("./views/Trash").then((m) => m.TrashView));
+const GraphView = page(() => import("./views/Graph").then((m) => m.GraphView));
+
+// the app opens on an entry: its code comes at the same time as the data
+if (parseHash().rest.startsWith("/i/")) void ItemPage.ahead();
 
 export function App() {
 	// ConfirmHost sits outside Gate: the sync may ask before the app has loaded
@@ -80,7 +89,9 @@ function Main() {
 	});
 
 	const isGraph = route.parts[0] === "graph";
-	const tray = useRepoValue(isSetUp);
+	const setUp = useRepoValue(isSetUp);
+	// not before: the data come first
+	useEffect(() => void (setUp && loadAhead()), [setUp]);
 	// at the end of the sidebar's top row; with the sidebar closed at the start of the page's
 	const toggle = (
 		<IconButton
@@ -135,7 +146,7 @@ function Main() {
 						"@container min-h-0 flex-1 outline-none",
 						isGraph ? "overflow-hidden" : "overflow-y-auto",
 						// room for the inbox below the last line: instead of the page's own, not on top of it
-						tray && wide && !isGraph && "tray-room",
+						setUp && wide && !isGraph && "tray-room",
 					)}
 					tabIndex={-1}
 				>
@@ -148,7 +159,7 @@ function Main() {
 						</PageBoundary>
 					</PageTop>
 				</main>
-				{tray && <Tray desktop={wide} />}
+				{setUp && <Tray desktop={wide} />}
 				{!wide && <MobileNav />}
 			</div>
 
@@ -161,6 +172,11 @@ function Main() {
 			<DrawingHost />
 		</div>
 	);
+}
+
+function Opening() {
+	const { t } = useT();
+	return <PagePlaceholder fill>{t("app.opening")}</PagePlaceholder>;
 }
 
 const isSetUp = (repo: Repo) => !!repo.get(SETTINGS_ID);
@@ -178,7 +194,7 @@ function Page() {
 	// workspace pages wait until it is set up; global pages show whatever every workspace has
 	const global = globalPage(parts, space);
 	if (!global) {
-		if (!loaded) return <PagePlaceholder fill>{t("app.opening")}</PagePlaceholder>;
+		if (!loaded) return <Opening />;
 		if (!setUp) return <PagePlaceholder fill>{t("app.syncing")}</PagePlaceholder>;
 	}
 	switch (parts[0]) {
