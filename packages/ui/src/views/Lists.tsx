@@ -8,13 +8,11 @@ import {
 	SETTINGS_ID,
 	setTab,
 	setTabs,
-	shortId,
 	type ViewTab,
 } from "@orbis/core/model";
 import { NOTES } from "@orbis/core/placement";
 import { type Cond, type QueryDef, tabDef } from "@orbis/core/query";
 import { NOTES_WHERE, notesTabs, typeTabs } from "@orbis/core/setup";
-import { keyBetween } from "@orbis/core/sortkey";
 import { ArrowUpDown, Plus, SlidersHorizontal, Upload } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { createAndOpen } from "../actions";
@@ -22,21 +20,17 @@ import { Input } from "../components/ui/input";
 import { setParams, useDocumentTitle, useFiles, useRepo, useRoute } from "../hooks";
 import { tr, useT } from "../i18n";
 import { cn } from "../lib/utils";
+import { defaultColumns } from "../ui/cells";
 import { FilterMenu } from "../ui/FilterMenu";
 import { notify } from "../ui/feedback";
 import { viewGroups } from "../ui/groups";
 import { NOTE_ICON } from "../ui/icons";
 import { Button, DraftBar, Empty, IconButton, Popover } from "../ui/primitives";
-import { defaultColumns, Results, useQuery } from "../ui/Results";
+import { Results, useQuery } from "../ui/Results";
 import { SpaceEyebrow } from "../ui/Spaces";
-import {
-	type TabEdit,
-	tabName,
-	useTabChoice,
-	useViewFields,
-	ViewSettings,
-	ViewTabs,
-} from "../ui/Views";
+import { ViewSettings } from "../ui/ViewSettings";
+import { copyTab, newTab, type TabEdit, tabName, useTabChoice, ViewTabs } from "../ui/ViewTabs";
+import { useViewFields } from "../ui/view-fields";
 
 /** A toolbar button while its menu is open. */
 const OPEN = "aria-expanded:bg-hover aria-expanded:text-fg";
@@ -150,28 +144,14 @@ function EntryList({
 		}
 		pickTab(id);
 	};
+	const addTab = ({ id, ...tab }: ViewTab) => {
+		writeTab(id, tab);
+		pick(id);
+	};
 	const tabEdit: TabEdit = {
-		add: (kind) => {
-			const id = shortId("v");
-			writeTab(id, {
-				kind,
-				pos: keyBetween(tabs.at(-1)?.pos ?? null, null),
-				...(kind === "board" ? { group: "status" } : {}),
-			});
-			pick(id);
-		},
+		add: (kind) => addTab(newTab(tabs, kind)),
 		rename: (id, name) => writeTab(id, { name: name || null }),
-		duplicate: (id) => {
-			const n = tabs.findIndex((x) => x.id === id);
-			const { id: _, pos, ...rest } = tabs[n]!;
-			const copyId = shortId("v");
-			writeTab(copyId, {
-				...rest,
-				name: t("view.copyName", { name: tabName(tabs[n]!, t) }),
-				pos: keyBetween(pos, tabs[n + 1]?.pos ?? null),
-			});
-			pick(copyId);
-		},
+		duplicate: (id) => addTab(copyTab(tabs, id, t)),
 		remove: (id) => {
 			const { id: _, ...whole } = tabs.find((x) => x.id === id)!;
 			writeTab(id, null);
@@ -182,6 +162,7 @@ function EntryList({
 		settings: () => setSettingsOpen(true),
 	};
 	const { items, ctx } = useQuery(def);
+	const fields = useViewFields(base, items);
 	const [settingsOpen, setSettingsOpen] = useState(false);
 	const shownTab = { ...tab, where: tabWhere };
 	const settings = (part?: "sort") => (
@@ -194,7 +175,6 @@ function EntryList({
 			tab={shownTab}
 		/>
 	);
-	const fields = useViewFields(base, items);
 	const setTabFilter = (where: QueryDef["where"]) =>
 		!sameValue(where, tabWhere) && setDraft({ tab: tab.id, where });
 	const saveDraft = () => {
@@ -271,7 +251,6 @@ function EntryList({
 				<Results
 					def={def}
 					empty={<Empty title={t("query.empty")} />}
-					keyPrefix={listId}
 					look={{
 						key: `${listId}:${tab.id}`,
 						tab: shownTab,
@@ -354,7 +333,6 @@ export function FilesPage() {
 				def={def}
 				display={kind === "image" ? "gallery" : "list"}
 				empty={<Empty title={t("files.empty")} />}
-				keyPrefix="files"
 			/>
 		</div>
 	);

@@ -8,8 +8,8 @@ import { afterEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import { useRepo } from "../../packages/ui/src/hooks";
+import { groupSetter } from "../../packages/ui/src/ui/group-value";
 import { PropertyBlock } from "../../packages/ui/src/ui/Properties";
-import { groupSetter } from "../../packages/ui/src/ui/Row";
 import { workspace } from "./workspace";
 
 afterEach(() => cleanup());

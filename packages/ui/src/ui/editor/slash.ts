@@ -27,10 +27,10 @@ import { replica } from "../../accounts";
 import { tr } from "../../i18n";
 import { repo } from "../../repo";
 import { DRAWING_ICON } from "../icons";
-import { insertQueryBlock } from "../QueryBlock";
 import { kindHint, linkInner, placeHint } from "../text";
 import { KINDS, kindName, setKind } from "./blocks";
 import { iconHTML } from "./icons";
+import { insertQueryBlock } from "./queryBlocks";
 import { insertTable } from "./tables";
 
 /** The item whose text the editor shows; a drawing made with "/" is kept in it. */

@@ -3,11 +3,11 @@ import type { Item } from "@orbis/core/model";
 import { type EvalCtx, fieldOf } from "@orbis/core/query";
 import { itemHref } from "../hooks";
 import { useT } from "../i18n";
-import { StatusPill, Tag } from "./item-look";
-import { ProgressCount } from "./progress";
+import { AreaChip } from "./groups";
+import { EmptyDash, StatusPill, Tag } from "./item-look";
+import { PercentBar } from "./progress";
 
-// Shared by Results, Table and Board; kept apart so those three don't import each other in a circle.
-
+/** The properties a view shows while none are chosen. */
 export function defaultColumns(items: Item[], ctx: EvalCtx): string[] {
 	const names: string[] = [];
 	for (const i of items.slice(0, 50)) {
@@ -18,6 +18,10 @@ export function defaultColumns(items: Item[], ctx: EvalCtx): string[] {
 	return names.slice(0, 6);
 }
 
+export const hasValue = (value: unknown) =>
+	value !== undefined && value !== null && value !== "" && !(Array.isArray(value) && !value.length);
+
+/** A property of an entry to read, in a table or on a card. */
 export function CellValue({ item, name, ctx }: { item: Item; name: string; ctx: EvalCtx }) {
 	const { lang } = useT();
 	if (name === "tags")
@@ -29,26 +33,14 @@ export function CellValue({ item, name, ctx }: { item: Item; name: string; ctx: 
 			</span>
 		);
 	const hit = fieldOf(item, name, ctx.ix);
-	// computed progress reads as "2/7", like in rows and on the page (the query value stays a percentage)
-	if (hit?.prop?.kind === "computed" && hit.prop.computed?.fn !== "count") {
-		const progress = ctx.ix.progressFor(item, hit.prop.computed);
-		return (
-			<ProgressCount
-				className={progress.total ? undefined : "text-muted-foreground"}
-				done={progress.done}
-				numbers={progress.numbers}
-				total={progress.total}
-			/>
-		);
+	const share = hit?.prop?.kind === "computed" && hit.prop.computed?.fn !== "count";
+	if (share || name === "progress") {
+		const progress = share ? ctx.ix.progressFor(item, hit.prop!.computed) : ctx.ix.progressOf(item);
+		return progress ? <PercentBar {...progress} /> : <EmptyDash />;
 	}
-	const empty =
-		!hit ||
-		hit.value === undefined ||
-		hit.value === null ||
-		hit.value === "" ||
-		(Array.isArray(hit.value) && !hit.value.length);
-	if (empty) return <span className="text-faint">–</span>;
+	if (!hit || !hasValue(hit.value)) return <EmptyDash />;
 	const v = hit.value;
+	if (name === "area") return <AreaChip id={String(v)} />;
 	if (hit.kind === "item") {
 		const target = ctx.ix.get(String(v));
 		return target ? (
@@ -56,7 +48,7 @@ export function CellValue({ item, name, ctx }: { item: Item; name: string; ctx: 
 				{target.title || "–"}
 			</a>
 		) : (
-			<span className="text-faint">–</span>
+			<EmptyDash />
 		);
 	}
 	if (hit.kind === "select" || hit.kind === "status") {

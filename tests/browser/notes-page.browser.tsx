@@ -7,8 +7,8 @@ import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import type { Space } from "../../packages/ui/src/accounts";
 import { ScopeContext } from "../../packages/ui/src/scope";
+import { groupInit } from "../../packages/ui/src/ui/group-value";
 import { SpaceTree } from "../../packages/ui/src/ui/Sidebar";
-import { groupInit } from "../../packages/ui/src/ui/Table";
 import { NotesPage } from "../../packages/ui/src/views/Lists";
 import { noFiles, workspace } from "./workspace";
 

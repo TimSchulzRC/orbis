@@ -13,7 +13,8 @@ import { ScopeContext } from "../../packages/ui/src/scope";
 import { FilterMenu } from "../../packages/ui/src/ui/FilterMenu";
 import { Dialog } from "../../packages/ui/src/ui/primitives";
 import { QueryEditor } from "../../packages/ui/src/ui/QueryEditor";
-import { useViewFields, ViewSettings } from "../../packages/ui/src/ui/Views";
+import { ViewSettings } from "../../packages/ui/src/ui/ViewSettings";
+import { useViewFields } from "../../packages/ui/src/ui/view-fields";
 import { TypeList } from "../../packages/ui/src/views/Lists";
 import { noFiles, noop, workspace } from "./workspace";
 
@@ -34,6 +35,7 @@ function Tools({ start, part }: { start?: Cond; part?: "sort" }) {
 			<FilterMenu base={{ type: SYS.task }} fields={fields} onChange={setCond} where={cond} />
 			<ViewSettings
 				fields={fields}
+				groups={[]}
 				onLook={(p) => setTab({ ...tab, ...p })}
 				part={part}
 				tab={tab}

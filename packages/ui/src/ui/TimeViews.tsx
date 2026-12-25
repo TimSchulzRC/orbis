@@ -6,24 +6,24 @@ import { formatRange, type Item, type PropDef, parseRange, propByName } from "@o
 import {
 	type EvalCtx,
 	fieldOf,
-	type Group,
 	groupItems,
+	orderGroups,
 	type QueryDef,
 	viewTypeIds,
 } from "@orbis/core/query";
 import { dueProp } from "@orbis/core/traits";
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useContext, useEffect, useRef, useState } from "react";
 import { itemHref, openItem, useLocalStorage, useNarrow } from "../hooks";
 import { titleOf, useT } from "../i18n";
 import { startPointerDrag } from "../lib/drag";
 import { cn } from "../lib/utils";
 import { repo } from "../repo";
-import { fieldLabel, GroupChip, HiddenGroups, hiddenPatch, splitHidden } from "./groups";
+import { Foldout, fieldLabel, GroupTitle, HiddenGroups, splitHidden } from "./groups";
 import { ItemIcon, ItemLink } from "./item-look";
 import { Button, IconButton, InCard, Seg } from "./primitives";
 import { KEYS } from "./storage";
-import type { Look } from "./Table";
+import type { ViewProps } from "./view-props";
 
 // Dates are ISO strings, computed in UTC so no time zone moves a day.
 const ms = (iso: string) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
@@ -101,17 +101,7 @@ function draggedSpan(span: Span, mode: "move" | "start" | "end", days: number): 
 	return { start: span.start, end: ms(end) < ms(span.start) ? span.start : end };
 }
 
-export function CalendarView({
-	items,
-	def,
-	ctx,
-	look,
-}: {
-	items: Item[];
-	def: QueryDef;
-	ctx: EvalCtx;
-	look?: Look;
-}) {
+export function CalendarView({ items, def, ctx, look }: ViewProps) {
 	const { t, lang } = useT();
 	const key = dateKey(def, items, ctx, look?.tab?.date);
 	const today = todayISO();
@@ -140,13 +130,7 @@ export function CalendarView({
 		const entry = placed.find((x) => x.item.id === drag.id);
 		if (!entry) return;
 		const days = diffDays(drag.from, day);
-		if (days)
-			writeSpan(
-				entry.item,
-				key,
-				{ start: addDays(entry.span.start, days), end: addDays(entry.span.end, days) },
-				ctx,
-			);
+		if (days) writeSpan(entry.item, key, draggedSpan(entry.span, "move", days), ctx);
 	};
 	if (!key) return <p className="px-2 py-1.5 text-sm text-muted-foreground">{t("view.noDate")}</p>;
 	return (
@@ -295,28 +279,14 @@ export function CalendarView({
 }
 
 function Undated({ items, label }: { items: Item[]; label: string }) {
-	const [open, setOpen] = useState(false);
-	if (!items.length) return null;
 	return (
-		<div className="mt-3 text-sm">
-			<Button
-				aria-expanded={open}
-				className="tap-y flex items-center gap-1.5 text-muted-foreground hover:text-fg"
-				onClick={() => setOpen(!open)}
-				variant="plain"
-			>
-				{open ? <ChevronDown size={14} /> : <ChevronRight size={14} />} {label}
-			</Button>
-			{open && (
-				<ul className="mt-1 space-y-1 pl-5">
-					{items.map((i) => (
-						<li key={i.id}>
-							<ItemLink item={i} />
-						</li>
-					))}
-				</ul>
-			)}
-		</div>
+		<Foldout className="mt-3" label={label}>
+			{items.map((i) => (
+				<li key={i.id}>
+					<ItemLink item={i} />
+				</li>
+			))}
+		</Foldout>
 	);
 }
 
@@ -327,17 +297,7 @@ type Scale = "week" | "month";
 const PX: Record<Scale, number> = { week: 28, month: 7 }; // pixels per day
 
 /** Dragging a bar moves start and end; dragging its edges changes one of them. */
-export function TimelineView({
-	items,
-	def,
-	ctx,
-	look,
-}: {
-	items: Item[];
-	def: QueryDef;
-	ctx: EvalCtx;
-	look?: Look;
-}) {
+export function TimelineView({ items, def, ctx, look }: ViewProps) {
 	const { t, lang } = useT();
 	const inCard = useContext(InCard);
 	const key = dateKey(def, items, ctx, look?.tab?.date);
@@ -375,12 +335,10 @@ export function TimelineView({
 	const by = def.group;
 	const tab = look?.tab;
 	const dated = items.filter((i) => placed.has(i.id));
-	const [groups, hiddenGroups] = by
-		? splitHidden(
-				groupItems(dated, by, ctx).filter((g) => g.items.length),
-				tab,
-			)
-		: [[{ key: "", items: dated } as Group], []];
+	const [groups, hidden] = splitHidden(
+		orderGroups(groupItems(dated, by, ctx), tab?.groupOrder),
+		by ? tab : undefined,
+	);
 	const byLabel = by ? fieldLabel(by, t) : "";
 	// the scale: month names (and week starts in the week scale)
 	const ticks: { day: string; label: string; major: boolean }[] = [];
@@ -539,10 +497,7 @@ export function TimelineView({
 						<div key={g.key || "_"}>
 							{by && (
 								<div className="sticky left-0 flex h-9 w-fit items-center gap-2 px-2">
-									<GroupChip by={by} byLabel={byLabel} g={g} />
-									<span className="text-xs tabular-nums text-muted-foreground">
-										{g.items.length}
-									</span>
+									<GroupTitle by={by} byLabel={byLabel} g={g} />
 								</div>
 							)}
 							{g.items.map(row)}
@@ -550,14 +505,7 @@ export function TimelineView({
 					))}
 				</div>
 			</div>
-			{by && (
-				<HiddenGroups
-					by={by}
-					byLabel={byLabel}
-					groups={hiddenGroups}
-					onShow={look?.onLook ? (g) => look.onLook!(hiddenPatch(tab, g, false)) : undefined}
-				/>
-			)}
+			{by && <HiddenGroups by={by} byLabel={byLabel} groups={hidden} look={look} />}
 			<Undated items={undated} label={t("view.undatedRange", { count: undated.length })} />
 		</div>
 	);

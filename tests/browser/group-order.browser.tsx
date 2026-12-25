@@ -22,7 +22,8 @@ import { useRepo } from "../../packages/ui/src/hooks";
 import { ScopeContext } from "../../packages/ui/src/scope";
 import { groupOrderPatch, viewGroups } from "../../packages/ui/src/ui/groups";
 import { Results } from "../../packages/ui/src/ui/Results";
-import { useViewFields, ViewSettings } from "../../packages/ui/src/ui/Views";
+import { ViewSettings } from "../../packages/ui/src/ui/ViewSettings";
+import { useViewFields } from "../../packages/ui/src/ui/view-fields";
 import { ItemPage } from "../../packages/ui/src/views/ItemPage";
 import { noFiles, workspace } from "./workspace";
 
