@@ -100,7 +100,7 @@ function writeField(doc: Y.Doc, key: string, value: unknown) {
 
 /** Takes back what `stepId` did to one document and notes it in `res`. */
 function undoInDoc(store: Store, id: string, stepId: string, actor: string, res: UndoResult) {
-	// the log reaches back LOG_WINDOW_MS at most (Store.compact), and rows after the step don't matter
+	// the log keeps rows for a while only (Log.fold), and rows after the step don't matter
 	const rows = store.db
 		.query(
 			"SELECT seq, data, step FROM updates WHERE doc = ?1 AND seq <= (SELECT MAX(seq) FROM updates WHERE doc = ?1 AND step = ?2) ORDER BY seq",
@@ -114,8 +114,8 @@ function undoInDoc(store: Store, id: string, stepId: string, actor: string, res:
 	for (const r of rows) if (r.step === stepId) Y.applyUpdate(doc, r.data);
 	const after = fields(doc);
 	const current = fields(store.getDoc(id));
-	const createdByStep = !before.has("meta:kind");
-	if (createdByStep) {
+	// the step made the document
+	if (!before.has("meta:kind")) {
 		if (current.get("meta:deleted") !== true) {
 			store.change(id, actor, (doc) => metaMap(doc).set("deleted", true));
 			res.trashed.push(id);
@@ -124,14 +124,9 @@ function undoInDoc(store: Store, id: string, stepId: string, actor: string, res:
 	}
 	const back: [string, unknown][] = [];
 	for (const key of new Set([...before.keys(), ...after.keys()])) {
-		const stepChanged = !sameValue(before.get(key), after.get(key));
-		if (!stepChanged) continue;
-		const changedSince = !sameValue(current.get(key), after.get(key));
-		if (changedSince) {
-			res.kept.push({ doc: id, field: key });
-			continue;
-		}
-		back.push([key, before.get(key)]);
+		if (sameValue(before.get(key), after.get(key))) continue; // not changed by the step
+		if (sameValue(current.get(key), after.get(key))) back.push([key, before.get(key)]);
+		else res.kept.push({ doc: id, field: key }); // changed again since
 	}
 	if (!back.length) return;
 	store.change(id, actor, (doc) => {
@@ -143,17 +138,15 @@ function undoInDoc(store: Store, id: string, stepId: string, actor: string, res:
 
 export function undoStep(store: Store, stepId: string, actor: string): UndoResult {
 	store.flush();
-	const docs = store.db.query("SELECT DISTINCT doc FROM updates WHERE step = ?").all(stepId) as {
-		doc: string;
-	}[];
+	const docs = store.steps.docs(stepId);
 	if (!docs.length) throw new UndoError(`Unknown step "${stepId}", or too old to undo.`);
-	if (store.activeUndo(stepId)) throw new UndoError(`Step "${stepId}" is already undone.`);
+	if (store.steps.activeUndo(stepId)) throw new UndoError(`Step "${stepId}" is already undone.`);
 	const res: UndoResult = { step: "", undid: stepId, changed: [], trashed: [], kept: [] };
 	res.step = store.step(
 		actor,
 		(newStep) =>
 			store.atomic(() => {
-				for (const { doc: id } of docs) undoInDoc(store, id, stepId, actor, res);
+				for (const id of docs) undoInDoc(store, id, stepId, actor, res);
 				return newStep;
 			}),
 		{ undoes: stepId },
@@ -163,7 +156,14 @@ export function undoStep(store: Store, stepId: string, actor: string): UndoResul
 }
 
 export function redoStep(store: Store, stepId: string, actor: string): UndoResult {
-	const undo = store.activeUndo(stepId);
+	const undo = store.steps.activeUndo(stepId);
 	if (!undo) throw new UndoError(`Step "${stepId}" is not undone.`);
 	return undoStep(store, undo, actor);
+}
+
+/** The last step of `actor` that isn't undone; with `redo`, the one whose undo happened last. */
+export function lastStep(store: Store, actor: string, redo: boolean): string {
+	const id = redo ? store.steps.lastUndone(actor) : store.steps.last(actor);
+	if (!id) throw new UndoError(redo ? "Nothing of yours is undone." : "You have no step to undo.");
+	return id;
 }

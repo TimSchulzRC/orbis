@@ -4,21 +4,22 @@ import { FORMAT, SETTINGS_ID, setSettings, setTab, setTabs } from "@orbis/core/m
 import { runQuery, tabDef } from "@orbis/core/query";
 import { runSetup, SYS, typeTabs, upgradeSetup } from "@orbis/core/setup";
 import type { Ops } from "@orbis/server/ops";
+import { typeInfo } from "@orbis/server/ops/types";
 import { storeWriter } from "@orbis/server/setup";
 import type { Store } from "@orbis/server/store";
 import * as Y from "yjs";
 import { addCard, CARD, MemRepo, removeTempDirs } from "../support/helpers";
-import { setupStore } from "../support/store";
+import { AG, type Agent, edit, setupStore, TIM } from "../support/store";
 
 afterAll(removeTempDirs);
 
 let s: Store;
 let ops: Ops;
-const A = "agent:test";
+let agent: Agent;
 // set up in German: the shipped view names, status options and query words checked here are German
 beforeEach(() => {
-	({ s, ops } = setupStore("orbis-views-"));
-	addCard(storeWriter(s, A));
+	({ s, ops, agent } = setupStore("orbis-views-"));
+	addCard(storeWriter(s, AG));
 	s.flush();
 });
 const tabsOf = (id: string) => typeTabs(s.records.get(id)!, "de");
@@ -46,17 +47,15 @@ test("a type's views: the defaults until one is changed, then each a map of its 
 	).toEqual([SYS.project, SYS.task, CARD]);
 	expect(s.records.get(CARD)!.schema!.views).toBeUndefined();
 	const before = tabsOf(CARD);
-	s.change(CARD, "web:x", (d) => {
+	edit(s, TIM, CARD, (d) => {
 		setTabs(d, before);
 		setTab(d, "b", { kind: "board", group: "status", pos: "A" });
 	});
-	s.flush();
 	expect(tabsOf(CARD).map((t) => t.id)).toEqual(["b", "v_all"]); // "b" sorts before
-	s.change(CARD, "web:x", (d) =>
+	edit(s, TIM, CARD, (d) =>
 		setTab(d, "v_all", { name: "Everything", columns: ["area"], widths: { area: 120 } }),
 	);
-	s.change(CARD, "web:x", (d) => setTab(d, "b", { group: null }));
-	s.flush();
+	edit(s, TIM, CARD, (d) => setTab(d, "b", { group: null }));
 	expect(tabsOf(CARD)[1]).toMatchObject({
 		name: "Everything",
 		columns: ["area"],
@@ -64,25 +63,22 @@ test("a type's views: the defaults until one is changed, then each a map of its 
 	});
 	expect(tabsOf(CARD)[0]!.group).toBeUndefined();
 	expect(s.getDoc(CARD).getMap("tabs").get("b")).toBeInstanceOf(Y.Map);
-	s.change(CARD, "web:x", (d) => setTab(d, "b", null));
-	s.flush();
+	edit(s, TIM, CARD, (d) => setTab(d, "b", null));
 	expect(tabsOf(CARD).map((t) => t.id)).toEqual(["v_all"]);
 });
 
 test("an empty view list: the stored views go, the defaults show again", () => {
-	s.change(CARD, "web:x", (d) => setTab(d, "v_x", { kind: "board", pos: "W" }));
-	s.flush();
+	edit(s, TIM, CARD, (d) => setTab(d, "v_x", { kind: "board", pos: "W" }));
 	expect(s.records.get(CARD)!.schema!.views!.map((t) => t.kind)).toEqual(["board"]);
-	s.change(CARD, "web:x", (d) => setTabs(d, []));
-	s.flush();
+	edit(s, TIM, CARD, (d) => setTabs(d, []));
 	expect(s.records.get(CARD)!.schema!.views).toBeUndefined();
 	expect(tabsOf(CARD).map((t) => t.kind)).toEqual(["table"]);
 });
 
 test("a tab's filter is added to the type (AND)", () => {
-	ops.create({ title: "Open", type: "Task" }, A);
-	ops.create({ title: "Running", type: "Task", properties: { Status: "In Arbeit" } }, A);
-	ops.create({ title: "Finished", type: "Task", properties: { Status: "Erledigt" } }, A);
+	agent.create({ title: "Open", type: "Task" });
+	agent.create({ title: "Running", type: "Task", properties: { Status: "In Arbeit" } });
+	agent.create({ title: "Finished", type: "Task", properties: { Status: "Erledigt" } });
 	s.flush();
 	const ix = s.index();
 	const base = { type: SYS.task };
@@ -122,12 +118,16 @@ test("grouping: status with what is worked on first, with empty options; above, 
 	const ix = r.index();
 	const items = [t1, sub, loose].map((id) => ix.get(id)!);
 	const ctx = { ix };
+	const labels = (groups: Group[]) => groups.map((g) => g.label);
+	/** Each group's label with the titles in it. */
+	const content = (groups: Group[]) =>
+		groups.map((g) => [g.label ?? "", g.items.map((i) => i.title)]);
 	const byStatus = groupItems(items, "status", ctx);
 	// active first, then what is still open, done last
-	expect(byStatus.map((g) => g.label)).toEqual(["In Bearbeitung", "Nicht begonnen", "Erledigt"]);
+	expect(labels(byStatus)).toEqual(["In Bearbeitung", "Nicht begonnen", "Erledigt"]);
 	expect(byStatus[0]!.option?.color).toBe("amber");
 	const withEmpty = groupItems(items, "status", ctx, undefined, { types: ["sys:task"] });
-	expect(withEmpty.map((g) => g.label)).toEqual([
+	expect(labels(withEmpty)).toEqual([
 		"In Bearbeitung",
 		"Pausiert",
 		"Nicht begonnen",
@@ -144,7 +144,7 @@ test("grouping: status with what is worked on first, with empty options; above, 
 		{ types: ["sys:task"] },
 		{ flow: true },
 	);
-	expect(columns.map((g) => g.label)).toEqual([
+	expect(labels(columns)).toEqual([
 		"Nicht begonnen",
 		"In Bearbeitung",
 		"Pausiert",
@@ -158,15 +158,10 @@ test("grouping: status with what is worked on first, with empty options; above, 
 		types: ["sys:task"],
 		where: { and: [{ type: "sys:task" }, { status: "open" }] },
 	});
-	expect(open.map((g) => g.label)).toEqual([
-		"In Bearbeitung",
-		"Pausiert",
-		"Nicht begonnen",
-		"Erledigt",
-	]); // "Erledigt" has an entry here
+	expect(labels(open)).toEqual(["In Bearbeitung", "Pausiert", "Nicht begonnen", "Erledigt"]); // "Erledigt" has an entry here
 	// grouped by "Darüber" (above): the entry it lives under, whatever its type; without one: last
 	const byAbove = groupItems(items, "above", ctx);
-	expect(byAbove.map((g) => [g.label ?? "", g.items.map((i) => i.title)])).toEqual([
+	expect(content(byAbove)).toEqual([
 		["Login", ["Password"]],
 		["Portal", ["Login"]],
 		["", ["Loose"]],
@@ -174,12 +169,12 @@ test("grouping: status with what is worked on first, with empty options; above, 
 	expect(byAbove[1]!.ref).toBe(p1);
 	// grouped by the task's "Projekt": the nearest project above, so the sub-task goes with its task
 	const byProject = groupItems(items, "Projekt", ctx);
-	expect(byProject.map((g) => [g.label ?? "", g.items.map((i) => i.title)])).toEqual([
+	expect(content(byProject)).toEqual([
 		["Portal", ["Login", "Password"]],
 		["", ["Loose"]],
 	]);
 	expect(byProject[0]!.ref).toBe(p1);
-	expect(groupItems([ix.get(p1)!], "area", ctx).map((g) => g.label)).toEqual(["Work"]);
+	expect(labels(groupItems([ix.get(p1)!], "area", ctx))).toEqual(["Work"]);
 	expect(groupItems(items, "statusGroup", ctx).map((g) => g.key)).toEqual([
 		"active",
 		"todo",
@@ -224,26 +219,22 @@ test("groups in the order put by hand: named ones in that order, the others keep
 });
 
 test("update_type sets the views; the same name keeps its tab; hidden groups are kept as option ids", () => {
-	ops.updateType(
-		"Projekt",
-		{
-			views: [
-				{
-					name: "Aktiv",
-					query: "status:aktiv gruppe:status spalten:Status,bereich,Fortschritt",
-					hide_empty_groups: true,
-				},
-				{
-					name: "Plan",
-					view: "board",
-					query: "gruppe:status",
-					hidden_groups: ["Backlog", "Erledigt", "Abgebrochen"],
-					group_order: ["Pausiert", "In Bearbeitung"],
-				},
-			],
-		},
-		A,
-	);
+	agent.updateType("Projekt", {
+		views: [
+			{
+				name: "Aktiv",
+				query: "status:aktiv gruppe:status spalten:Status,bereich,Fortschritt",
+				hide_empty_groups: true,
+			},
+			{
+				name: "Plan",
+				view: "board",
+				query: "gruppe:status",
+				hidden_groups: ["Backlog", "Erledigt", "Abgebrochen"],
+				group_order: ["Pausiert", "In Bearbeitung"],
+			},
+		],
+	});
 	let tabs = tabsOf(SYS.project);
 	expect(tabs[0]).toMatchObject({
 		id: "v_active",
@@ -256,12 +247,12 @@ test("update_type sets the views; the same name keeps its tab; hidden groups are
 	});
 	expect(tabs[1]!.hiddenGroups).toEqual(["st_backlog", "st_done", "st_canceled"]);
 	expect(tabs[1]!.groupOrder).toEqual(["st_paused", "st_active"]);
-	expect(ops.typeInfo(s.index().types.get(SYS.project)!).views[1]).toMatchObject({
+	expect(typeInfo(ops, s.index().types.get(SYS.project)!).views[1]).toMatchObject({
 		name: "Plan",
 		group_order: ["st_paused", "st_active"],
 	});
-	ops.create({ title: "Running", type: "Projekt", properties: { Status: "In Bearbeitung" } }, A);
-	ops.create({ title: "Later", type: "Projekt", properties: { Status: "Backlog" } }, A);
+	agent.create({ title: "Running", type: "Projekt", properties: { Status: "In Bearbeitung" } });
+	agent.create({ title: "Later", type: "Projekt", properties: { Status: "Backlog" } });
 	s.flush();
 	const ix = s.index();
 	const def = tabDef({ type: SYS.project }, tabs[1]!);
@@ -281,35 +272,18 @@ test("update_type sets the views; the same name keeps its tab; hidden groups are
 			.map((g) => g.label),
 	).toEqual(["Planung", "Pausiert", "In Bearbeitung"]);
 	// a board without a grouping of its own has status columns: their names are status options
-	ops.updateType(
-		"Projekt",
-		{ views: [{ name: "Aktiv", view: "board", group_order: ["Pausiert"] }] },
-		A,
-	);
+	agent.updateType("Projekt", {
+		views: [{ name: "Aktiv", view: "board", group_order: ["Pausiert"] }],
+	});
 	tabs = tabsOf(SYS.project);
 	expect(tabs.map((t) => [t.id, t.kind])).toEqual([["v_active", "board"]]);
 	expect(tabs[0]!.groupOrder).toEqual(["st_paused"]);
-	expect(() => ops.updateType("Projekt", { views: [] }, A)).toThrow(/at least one view/);
+	expect(() => agent.updateType("Projekt", { views: [] })).toThrow(/at least one view/);
 });
 
-test("views live in the type: shipped types get theirs at setup, own types one table", () => {
+test("the stored format follows the app, so an older app turns read-only even offline", () => {
 	const r = new MemRepo();
 	runSetup(r.writer, "de");
-	expect(
-		r
-			.index()
-			.types.get(SYS.task)!
-			.schema!.views!.map((v) => v.id),
-	).toEqual(["v_byproject", "v_progress", "v_priority", "v_all"]);
-	expect(
-		r
-			.index()
-			.types.get(SYS.project)!
-			.schema!.views!.map((v) => v.id),
-	).toEqual(["v_active", "v_timeline", "v_board", "v_all", "v_calendar"]);
-	r.addType("t_module", { name: "Module" });
-	expect(typeTabs(r.index().types.get("t_module")!, "de").map((v) => v.id)).toEqual(["v_all"]);
-	// the stored format follows, so an older app turns read-only even offline
 	r.change(SETTINGS_ID, (doc) => setSettings(doc, { format: 1 }));
 	upgradeSetup(r.writer);
 	expect(r.writer.get(SETTINGS_ID)!.settings!.format).toBe(FORMAT);

@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import { join } from "node:path";
 import { initItem, PERSONAL as P } from "@orbis/core/model";
-import { COMPACT_AFTER_ROWS, Store } from "@orbis/server/store";
+import { AreaError, COMPACT_AFTER_ROWS, Store } from "@orbis/server/store";
 import * as Y from "yjs";
 import { docUpdate, removeTempDirs, tempDir } from "../support/helpers";
 
@@ -18,54 +18,52 @@ test("a server restored from an older backup is detected even after another devi
 	server.db.exec(`VACUUM INTO '${join(backup, "orbis.db")}'`);
 	// The phone pushes and remembers the server's cursor (seq 2 + id of that row).
 	server.applyRemote("b", docUpdate({ id: "b", title: "B" }), "web:phone");
-	const phone = { since: server.seq, sinceId: server.lastUid };
+	const phone = { since: server.log.seq, sinceId: server.log.last(P).uid };
 	const serverId = server.serverId;
 	expect(phone.since).toBe(2);
-	expect(server.knowsCursor(P, phone.since, phone.sinceId)).toBe(true);
+	expect(server.log.knowsCursor(P, phone.since, phone.sinceId)).toBe(true);
 	server.flush();
 	server.db.close();
 
 	// The server is restored from the backup; the laptop syncs first and pushes seq back to 2.
 	const restored = new Store(backup);
 	expect(restored.serverId).toBe(serverId);
-	expect(restored.seq).toBe(1);
+	expect(restored.log.seq).toBe(1);
 	restored.applyRemote("c", docUpdate({ id: "c", title: "C" }), "web:laptop");
-	expect(restored.seq).toBe(2);
+	expect(restored.log.seq).toBe(2);
 	// seq alone looks fine (2 is not beyond the log), but the row there is another one.
-	expect(restored.knowsCursor(P, phone.since, phone.sinceId)).toBe(false);
+	expect(restored.log.knowsCursor(P, phone.since, phone.sinceId)).toBe(false);
 	// The laptop's own cursor is valid, and so is any position the backup still holds.
-	expect(restored.knowsCursor(P, restored.seq, restored.lastUid)).toBe(true);
+	expect(restored.log.knowsCursor(P, restored.log.seq, restored.log.last(P).uid)).toBe(true);
 	const row1 = restored.db.query("SELECT uid FROM updates WHERE seq = 1").get() as { uid: string };
-	expect(restored.knowsCursor(P, 1, row1.uid)).toBe(true);
+	expect(restored.log.knowsCursor(P, 1, row1.uid)).toBe(true);
 	// A cursor beyond the log is a reset as before; a fresh replica (0) never is.
-	expect(restored.knowsCursor(P, 5, "x")).toBe(false);
-	expect(restored.knowsCursor(P, 0)).toBe(true);
+	expect(restored.log.knowsCursor(P, 5, "x")).toBe(false);
+	expect(restored.log.knowsCursor(P, 0)).toBe(true);
 });
 
 test("log rows keep their ids across restarts", () => {
 	const dir = tmp();
 	const s = new Store(dir);
 	s.applyRemote("a", docUpdate({ id: "a", title: "A" }), "web:x");
-	expect(s.seq).toBe(1);
+	expect(s.log.seq).toBe(1);
 	s.applyRemote("b", docUpdate({ id: "b", title: "B" }), "web:x");
-	const ids = (s.db.query("SELECT uid FROM updates ORDER BY seq").all() as { uid: string }[]).map(
-		(r) => r.uid,
-	);
+	const ids = s.db.query("SELECT uid FROM updates ORDER BY seq").values().flat() as string[];
 	expect(new Set(ids).size).toBe(2);
 	s.flush();
 	s.db.close();
 	const again = new Store(dir);
-	expect(again.lastUid).toBe(ids[1]!);
-	expect(again.knowsCursor(P, 1, ids[0])).toBe(true);
+	expect(again.log.last(P).uid).toBe(ids[1]!);
+	expect(again.log.knowsCursor(P, 1, ids[0])).toBe(true);
 });
 
 test("a re-sent outbox item does not create a new log row", () => {
 	const s = new Store(tmp());
 	const u = docUpdate({ id: "a", title: "A" });
 	s.applyRemote("a", u, "web:x");
-	const { seq, lastUid } = s;
+	const last = s.log.last(P);
 	s.applyRemote("a", u, "web:x");
-	expect([s.seq, s.lastUid]).toEqual([seq, lastUid]);
+	expect(s.log.last(P)).toEqual(last);
 });
 
 test("timestamps from a device clock far in the future are capped by the server", () => {
@@ -96,21 +94,21 @@ test("old log rows fold into one row per document; sync and loading still see ev
 	const s = new Store(dir);
 	s.applyRemote("a", docUpdate({ id: "a", title: "A" }), "web:x");
 	for (let i = 0; i < 5; i++) s.change("a", "web:x", (d) => d.getText("body").insert(0, `${i}`));
-	const folded = { since: s.seq, sinceId: s.lastUid };
+	const folded = { since: s.log.seq, sinceId: s.log.last(P).uid };
 	s.change("a", "web:x", (d) => d.getText("body").insert(0, "x"));
-	const kept = { since: s.seq, sinceId: s.lastUid }; // a's newest old row: its seq and uid stay
+	const kept = { since: s.log.seq, sinceId: s.log.last(P).uid }; // a's newest old row: its seq and uid stay
 	s.applyRemote("b", docUpdate({ id: "b", title: "B" }), "web:x");
 	s.change("a", "web:x", (d) => d.getText("body").insert(0, "y"));
 	s.flush();
-	const last = s.last(P);
+	const last = s.log.last(P);
 	const old = s.db.query("SELECT seq FROM updates WHERE seq <= ?").all(kept.since).length;
 	s.db.query("UPDATE updates SET ts = 0 WHERE seq <= ?").run(kept.since);
 
 	expect(s.compact()).toBe(old - 1);
 	expect(s.db.query("SELECT COUNT(*) AS n FROM updates").get()).toEqual({ n: 3 });
-	expect(s.last(P)).toEqual(last);
-	expect(s.knowsCursor(P, kept.since, kept.sinceId)).toBe(true);
-	expect(s.knowsCursor(P, folded.since, folded.sinceId)).toBe(false); // gone: the replica resets
+	expect(s.log.last(P)).toEqual(last);
+	expect(s.log.knowsCursor(P, kept.since, kept.sinceId)).toBe(true);
+	expect(s.log.knowsCursor(P, folded.since, folded.sinceId)).toBe(false); // gone: the replica resets
 	expect(s.docsSince(P, kept.since).sort()).toEqual(["a", "b"]);
 	expect(s.compact()).toBe(0);
 	s.db.close();
@@ -124,7 +122,7 @@ test("the log compacts itself after enough writes, without a timer", async () =>
 	s.applyRemote("a", docUpdate({ id: "a", title: "A" }), "web:x");
 	for (let i = 0; i < 3; i++) s.change("a", "web:x", (d) => d.getText("body").insert(0, "o"));
 	s.db.query("UPDATE updates SET ts = 0").run();
-	while (s.seq < COMPACT_AFTER_ROWS)
+	while (s.log.seq < COMPACT_AFTER_ROWS)
 		s.change("a", "web:x", (d) => d.getText("body").insert(0, "n"));
 	const rows = () => (s.db.query("SELECT COUNT(*) AS n FROM updates").get() as { n: number }).n;
 	expect(rows()).toBe(COMPACT_AFTER_ROWS);
@@ -150,7 +148,7 @@ test("compaction never splits a step, even where steps interleave", () => {
 			undefined,
 			step,
 		);
-	const lastOld = s.seq - 1;
+	const lastOld = s.log.seq - 1;
 	s.db.query("UPDATE updates SET ts = 0 WHERE seq <= ?").run(lastOld);
 	s.compact();
 	const steps = s.db
@@ -162,4 +160,42 @@ test("compaction never splits a step, even where steps interleave", () => {
 		{ step: "sA", n: 2 },
 		{ step: "sB", n: 2 },
 	]);
+});
+
+test("server log: every row has its area; cursors and catch-up per area; areas never mix", () => {
+	const s = new Store(tmp());
+	s.applyRemote("p1", docUpdate({ id: "p1", title: "p1" }), "web:x");
+	s.applyRemote(
+		"t1",
+		docUpdate({ id: "t1", title: "t1", area: "team-a" }),
+		"web:x",
+		undefined,
+		undefined,
+		"team-a",
+	);
+	const rows = s.db.query("SELECT doc, area FROM updates ORDER BY seq").all() as {
+		doc: string;
+		area: string;
+	}[];
+	expect(rows).toEqual([
+		{ doc: "p1", area: P },
+		{ doc: "t1", area: "team-a" },
+	]);
+	expect(s.docsSince(P, 0)).toEqual(["p1"]);
+	expect(s.docsSince("team-a", 0)).toEqual(["t1"]);
+	expect(s.log.last(P).seq).toBe(1);
+	// the personal cursor at seq 1 is valid; the team's row is no personal cursor
+	expect(s.log.knowsCursor(P, 1, s.log.last(P).uid)).toBe(true);
+	expect(s.log.knowsCursor(P, 2, s.log.last("team-a").uid)).toBe(false);
+	// a change for a personal document sent as the team's is refused
+	expect(() =>
+		s.applyRemote(
+			"p1",
+			docUpdate({ id: "p1", title: "p1" }),
+			"web:x",
+			undefined,
+			undefined,
+			"team-a",
+		),
+	).toThrow(AreaError);
 });

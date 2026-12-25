@@ -6,20 +6,34 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium, type Page } from "playwright";
 import {
+	type Browser,
+	type BrowserContextOptions,
+	chromium,
+	type Locator,
+	type Page,
+} from "playwright";
+import {
+	auth,
 	bootServer,
+	del,
 	firstAccount,
 	get,
+	json,
+	mcpToken,
 	mcpTool,
+	newWorkspace,
+	PASSWORD,
 	post,
 	ROOT,
 	seedExamples,
+	status,
 } from "../support/server";
 
 const failures: string[] = [];
 let checks = 0;
 
+type Server = Awaited<ReturnType<typeof startServer>>;
 async function startServer(seeded: boolean, noTypes = false, workspace = true) {
 	const dir = mkdtempSync(join(tmpdir(), "orbis-e2e-"));
 	const env = { ...process.env, ORBIS_DATA: dir };
@@ -42,9 +56,7 @@ async function startServer(seeded: boolean, noTypes = false, workspace = true) {
 	const server = { dir, url, proc, file: "", trashed: "", token: session, me };
 	if (seeded && !noTypes) {
 		const ws = me.workspaces[0]!.id;
-		const { token } = (await post(url, `/api/workspaces/${ws}/mcp-token`, {}, session).then((r) =>
-			r.json(),
-		)) as { token: string };
+		const token = await mcpToken(url, ws, session);
 		const mcp = async (name: string, args: unknown) =>
 			/\[([\w-]+)\]/.exec(await mcpTool(url, token, name, args, `/w/${ws}/mcp`))?.[1] ?? "";
 		// a 1×1 PNG below the course
@@ -62,13 +74,15 @@ async function startServer(seeded: boolean, noTypes = false, workspace = true) {
 	return server;
 }
 
-/** A browser context that holds the server's first account, as after signing in on the page. */
-async function signedIn(
-	browser: import("playwright").Browser,
-	server: Awaited<ReturnType<typeof startServer>>,
-	opts: import("playwright").BrowserContextOptions,
-) {
-	const context = await browser.newContext({ baseURL: server.url, ...opts });
+const DESKTOP = { width: 1440, height: 900 };
+
+/** A German browser window on the server with nobody signed in. */
+const newContext = (browser: Browser, server: { url: string }, opts?: BrowserContextOptions) =>
+	browser.newContext({ baseURL: server.url, viewport: DESKTOP, locale: "de-DE", ...opts });
+
+/** A window that holds the server's first account, as after signing in on the page. */
+async function signedIn(browser: Browser, server: Server, opts?: BrowserContextOptions) {
+	const context = await newContext(browser, server, opts);
 	const account = { token: server.token, user: server.me.user };
 	const spaces = server.me.workspaces;
 	await context.addInitScript(
@@ -82,6 +96,20 @@ async function signedIn(
 	);
 	return context;
 }
+
+/** Whether what is waited for came before the timeout. */
+const inTime = (wait: Promise<unknown>) =>
+	wait.then(
+		() => true,
+		() => false,
+	);
+const shows = (element: Locator, timeout: number) => inTime(element.waitFor({ timeout }));
+const goes = (element: Locator, timeout: number) =>
+	inTime(element.waitFor({ state: "detached", timeout }));
+
+/** A workspace's block in the sidebar. */
+const sidebarBlock = (page: Page, name: string) =>
+	page.locator(`aside section[aria-label='${name}']`);
 
 async function settle(page: Page) {
 	await page.waitForSelector("#root > *", { timeout: 10000 });
@@ -171,6 +199,15 @@ function watch(page: Page, errors: string[]) {
 	});
 }
 
+/** A page of the signed-in window, with the errors it runs into. */
+async function openPage(browser: Browser, server: Server, opts?: BrowserContextOptions) {
+	const context = await signedIn(browser, server, opts);
+	const page = await context.newPage();
+	const errors: string[] = [];
+	watch(page, errors);
+	return { context, page, errors };
+}
+
 const ROUTES = [
 	"/",
 	"/#/inbox",
@@ -214,7 +251,7 @@ async function run() {
 		startServer(true, true),
 		startServer(false, false, false),
 	]);
-	const desktop = { name: "desktop", viewport: { width: 1440, height: 900 } };
+	const desktop = { name: "desktop", viewport: DESKTOP };
 	const phone = { name: "phone", viewport: { width: 390, height: 844 }, mobile: true };
 	try {
 		await Promise.all([
@@ -256,31 +293,24 @@ async function run() {
 	);
 }
 
-type Server = Awaited<ReturnType<typeof startServer>>;
-
 /** Every route and, with data, one page per kind of item, in one browser window of the variant. */
 async function pages(
-	browser: import("playwright").Browser,
+	browser: Browser,
 	serverName: string,
 	server: Server,
 	v: { name: string; viewport: { width: number; height: number }; mobile?: boolean },
 ) {
-	const context = await signedIn(browser, server, {
+	const { context, page, errors } = await openPage(browser, server, {
 		viewport: v.viewport,
 		isMobile: !!v.mobile,
 		hasTouch: !!v.mobile,
-		locale: "de-DE",
 	});
-	const page = await context.newPage();
-	const errors: string[] = [];
-	watch(page, errors);
 	const label = `${serverName} ${v.name}`;
 	const phone = !!v.mobile;
 	if (serverName === "empty" && !phone) {
 		// the app has set the workspace up (made through the API: without the examples)
 		await check(page, label, "/", errors, async (p) => {
-			await p
-				.locator("aside section[aria-label='Persönlich']")
+			await sidebarBlock(p, "Persönlich")
 				.getByRole("button", { name: "Typen", exact: true })
 				.waitFor({ timeout: 8000 });
 			if (await p.locator("aside a[href$='/i/ex-welcome']").count())
@@ -304,33 +334,19 @@ async function pages(
 				await p.getByRole("button", { name: "Menü", exact: true }).click();
 				const menu = p.getByRole("dialog", { name: "Menü", exact: true });
 				await menu.waitFor({ state: "visible" });
-				// a moment to settle: a blurred backdrop just before makes headless Chromium (no GPU) slow
-				const reachable = await menu
-					.evaluate((el) => {
-						const box = el.getBoundingClientRect();
-						return el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + 20));
-					})
-					.then(
-						(ok) =>
-							ok ||
-							p
-								.waitForFunction(
-									() => {
-										const el = document.querySelector("[role=dialog][aria-label='Menü']");
-										if (!el) return false;
-										const box = el.getBoundingClientRect();
-										return el.contains(
-											document.elementFromPoint(box.left + box.width / 2, box.top + 20),
-										);
-									},
-									null,
-									{ timeout: 3000 },
-								)
-								.then(
-									() => true,
-									() => false,
-								),
-					);
+				// a blurred backdrop just before makes headless Chromium (no GPU) slow
+				const reachable = await inTime(
+					p.waitForFunction(
+						() => {
+							const el = document.querySelector("[role=dialog][aria-label='Menü']");
+							if (!el) return false;
+							const box = el.getBoundingClientRect();
+							return el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + 20));
+						},
+						null,
+						{ timeout: 10000 },
+					),
+				);
 				if (!reachable) failures.push(`${label}: mobile menu is behind its backdrop`);
 				await p.keyboard.press("Escape");
 				await menu.waitFor({ state: "detached" });
@@ -355,23 +371,13 @@ async function pages(
 			await p.locator(".cm-slash-name", { hasText: "Diagramm" }).first().click({ timeout: 3000 });
 			// a block in the text, opened by a click on it, not at once
 			const block = p.locator(".cm-embed .embed-drawing-svg");
-			if (
-				!(await block.waitFor({ timeout: 5000 }).then(
-					() => true,
-					() => false,
-				))
-			)
+			if (!(await shows(block, 5000)))
 				return void failures.push(`${label}: no drawing block in the text`);
 			if (await p.locator(".drawing-full").count())
 				failures.push(`${label}: "/diagramm" opens the diagram at once`);
 			await block.click();
 			const canvas = p.locator(".drawing-full canvas.interactive");
-			if (
-				!(await canvas.waitFor({ timeout: 20000 }).then(
-					() => true,
-					() => false,
-				))
-			)
+			if (!(await shows(canvas, 20000)))
 				return void failures.push(`${label}: a click on the block does not open the drawing`);
 			const box = (await canvas.boundingBox())!;
 			await p.keyboard.press("r");
@@ -381,25 +387,12 @@ async function pages(
 			await p.mouse.up();
 			// a step in the history: Back closes it, Forward opens it again, closing goes back to the note
 			await p.goBack();
-			if (
-				!(await p
-					.locator(".cm-embed .embed-drawing svg")
-					.waitFor({ timeout: 10000 })
-					.then(
-						() => true,
-						() => false,
-					))
-			)
+			if (!(await shows(p.locator(".cm-embed .embed-drawing svg"), 10000)))
 				return void failures.push(
 					`${label}: Back does not close the drawing, or it does not show in the note`,
 				);
 			await p.goForward();
-			if (
-				!(await canvas.waitFor({ timeout: 10000 }).then(
-					() => true,
-					() => false,
-				))
-			)
+			if (!(await shows(canvas, 10000)))
 				return void failures.push(`${label}: Forward does not open the drawing again`);
 			const note = p.url().split("?")[0];
 			await p.locator(".drawing-close").click();
@@ -429,12 +422,7 @@ async function pages(
 					.first()
 					.click();
 				const panel = p.locator("[data-shelf-panel=open]");
-				if (
-					!(await panel.waitFor({ timeout: 3000 }).then(
-						() => true,
-						() => false,
-					))
-				)
+				if (!(await shows(panel, 3000)))
 					return void failures.push(`${label}: the tray does not open its panel`);
 				// another page and Back: the panel as it was
 				await p.evaluate(() => (location.hash = "#/activity"));
@@ -442,21 +430,10 @@ async function pages(
 					// still there: Back below checks the panel either way
 				});
 				await p.goBack();
-				if (
-					!(await panel.waitFor({ timeout: 3000 }).then(
-						() => true,
-						() => false,
-					))
-				)
+				if (!(await shows(panel, 3000)))
 					failures.push(`${label}: Back to the page does not bring the open panel back`);
 				await p.goBack();
-				if (
-					!(await panel.waitFor({ state: "detached", timeout: 3000 }).then(
-						() => true,
-						() => false,
-					))
-				)
-					failures.push(`${label}: Back does not close the panel`);
+				if (!(await goes(panel, 3000))) failures.push(`${label}: Back does not close the panel`);
 				if (!p.url().includes("/i/ex-relaunch"))
 					failures.push(`${label}: Back with the panel open leaves the page (${p.url()})`);
 			},
@@ -467,14 +444,10 @@ async function pages(
 }
 
 /** A window as wide as a tablet or half a screen still gets the desktop layout, not the phone's. */
-async function sidebarOnTablet(browser: import("playwright").Browser, server: Server) {
-	const context = await signedIn(browser, server, {
+async function sidebarOnTablet(browser: Browser, server: Server) {
+	const { context, page, errors } = await openPage(browser, server, {
 		viewport: { width: 800, height: 900 },
-		locale: "de-DE",
 	});
-	const page = await context.newPage();
-	const errors: string[] = [];
-	watch(page, errors);
 	await check(page, "seeded tablet", "/", errors, async (p) => {
 		if (!(await p.locator("aside").first().isVisible()))
 			failures.push("seeded tablet: no sidebar at 800 px");
@@ -493,29 +466,21 @@ async function sidebarOnTablet(browser: import("playwright").Browser, server: Se
 }
 
 /** Without an account the app asks to sign in; signing in on the page opens the workspace. */
-async function signInPage(browser: import("playwright").Browser, server: { url: string }) {
-	const context = await browser.newContext({
-		baseURL: server.url,
-		viewport: { width: 1440, height: 900 },
-		locale: "de-DE",
-	});
+async function signInPage(browser: Browser, server: { url: string }) {
+	const context = await newContext(browser, server);
 	const page = await context.newPage();
 	const errors: string[] = [];
 	page.on("pageerror", (e) => errors.push(`page error: ${e.message}`));
 	await check(page, "sign-in", "/", errors, async (p) => {
 		await p.getByLabel("E-Mail").fill("e2e@example.org");
-		await p.getByLabel("Passwort").fill("secret12345");
+		await p.getByLabel("Passwort").fill(PASSWORD);
 		await p.getByRole("button", { name: "Anmelden" }).click();
 		// the account's workspace was not set up yet: the app does it, without asking
 		if (
-			!(await p
-				.locator("aside section[aria-label='Persönlich']")
-				.getByRole("button", { name: "Typen", exact: true })
-				.waitFor({ timeout: 8000 })
-				.then(
-					() => true,
-					() => false,
-				))
+			!(await shows(
+				sidebarBlock(p, "Persönlich").getByRole("button", { name: "Typen", exact: true }),
+				8000,
+			))
 		)
 			failures.push("sign-in: the workspace was not set up after signing in");
 	});
@@ -526,51 +491,32 @@ async function signInPage(browser: import("playwright").Browser, server: { url: 
  * An account without a workspace creates its first on the page, with the examples (the default),
  * then removes them in the settings and undoes that.
  */
-async function firstWorkspace(browser: import("playwright").Browser, server: Server) {
-	const context = await signedIn(browser, server, {
-		viewport: { width: 1440, height: 900 },
-		locale: "de-DE",
-	});
-	const page = await context.newPage();
-	const errors: string[] = [];
-	watch(page, errors);
+async function firstWorkspace(browser: Browser, server: Server) {
+	const { context, page, errors } = await openPage(browser, server);
 	const label = "fresh light";
-	const welcome = (p: Page) =>
-		p.locator("aside section[aria-label='Persönlich']").getByText("So funktioniert Orbis");
+	const welcome = (p: Page) => sidebarBlock(p, "Persönlich").getByText("So funktioniert Orbis");
 	await check(page, label, "/", errors, async (p) => {
 		if ((await p.getByLabel("Name").inputValue()) !== "Persönlich")
 			failures.push(`${label}: the first workspace's name is not preset`);
 		if (!(await p.getByRole("checkbox", { name: /Mit Beispielen starten/ }).isChecked()))
 			failures.push(`${label}: "Mit Beispielen starten" is not preset`);
 		await p.getByRole("button", { name: "Workspace anlegen" }).click();
-		if (
-			!(await welcome(p)
-				.waitFor({ timeout: 8000 })
-				.then(
-					() => true,
-					() => false,
-				))
-		)
+		if (!(await shows(welcome(p), 8000)))
 			failures.push(`${label}: no welcome note after creating the workspace`);
 	});
-	server.me = (await fetch(`${server.url}/api/account`, {
-		headers: { authorization: `Bearer ${server.token}` },
-	}).then((r) => r.json())) as typeof server.me;
+	server.me = await json(get(server.url, "/api/account", server.token));
 	// the image is embedded in the lecture note (made on this device, then uploaded)
 	await check(page, label, "/#/i/ex-n-lecture", errors, async (p) => {
-		const shown = await p
-			.waitForFunction(
+		const shown = await inTime(
+			p.waitForFunction(
 				() =>
 					[...document.querySelectorAll("main img")].some(
 						(i) => (i as HTMLImageElement).naturalWidth >= 600,
 					),
 				null,
 				{ timeout: 5000 },
-			)
-			.then(
-				() => true,
-				() => false,
-			);
+			),
+		);
 		if (!shown) failures.push(`${label}: the diagram does not show`);
 	});
 	// the global settings list the workspaces; the examples are a workspace's own
@@ -583,25 +529,12 @@ async function firstWorkspace(browser: import("playwright").Browser, server: Ser
 			.getByRole("button", { name: /Persönlich/ })
 			.click();
 		const own = p.getByRole("dialog", { name: /^Persönlich/ });
-		if (
-			!(await own.waitFor({ timeout: 3000 }).then(
-				() => true,
-				() => false,
-			))
-		)
+		if (!(await shows(own, 3000)))
 			failures.push(`${label}: the workspace's settings do not open from the list`);
 		else if (!(await own.getByRole("button", { name: "Beispiele entfernen …" }).count()))
 			failures.push(`${label}: the workspace's settings miss its examples`);
 		await own.getByRole("button", { name: "Einstellungen" }).click();
-		if (
-			!(await p
-				.getByRole("dialog", { name: "Einstellungen" })
-				.waitFor({ timeout: 3000 })
-				.then(
-					() => true,
-					() => false,
-				))
-		)
+		if (!(await shows(p.getByRole("dialog", { name: "Einstellungen" }), 3000)))
 			failures.push(`${label}: no way back from a workspace's settings`);
 	});
 	await check(page, label, "/", errors, async (p) => {
@@ -618,23 +551,10 @@ async function firstWorkspace(browser: import("playwright").Browser, server: Ser
 			.locator("[data-sonner-toast]")
 			.filter({ hasText: "Beispiele entfernt" })
 			.first();
-		if (
-			!(await toast.waitFor({ timeout: 3000 }).then(
-				() => true,
-				() => false,
-			))
-		)
-			failures.push(`${label}: no notice "Beispiele entfernt"`);
+		if (!(await shows(toast, 3000))) failures.push(`${label}: no notice "Beispiele entfernt"`);
 		if (await welcome(p).count()) failures.push(`${label}: the welcome note is still pinned`);
 		await toast.getByRole("button", { name: /Rückgängig/ }).click();
-		if (
-			!(await welcome(p)
-				.waitFor({ timeout: 3000 })
-				.then(
-					() => true,
-					() => false,
-				))
-		)
+		if (!(await shows(welcome(p), 3000)))
 			failures.push(`${label}: "Rückgängig" did not bring the examples back`);
 	});
 	await context.close();
@@ -647,17 +567,10 @@ async function firstWorkspace(browser: import("playwright").Browser, server: Ser
  * workspace comes first, and the blocks change places from their menu and by dragging (also into
  * the empty space below them).
  */
-async function twoWorkspaces(browser: import("playwright").Browser, server: Server) {
+async function twoWorkspaces(browser: Browser, server: Server) {
 	const personal = server.me.workspaces[0]!.id;
-	const context = await signedIn(browser, server, {
-		viewport: { width: 1440, height: 900 },
-		locale: "de-DE",
-	});
-	const page = await context.newPage();
-	const errors: string[] = [];
-	watch(page, errors);
+	const { context, page, errors } = await openPage(browser, server);
 	const label = "two workspaces";
-	const firma = (p: Page) => p.locator("aside section[aria-label='Firma']");
 	await check(page, label, `/#/w/${personal}/`, errors, async (p) => {
 		await p.getByRole("button", { name: "Workspaces auswählen" }).click();
 		await p.getByText("Neuer Workspace").click();
@@ -666,18 +579,15 @@ async function twoWorkspaces(browser: import("playwright").Browser, server: Serv
 		await dialog.getByRole("checkbox", { name: /Mit Beispielen starten/ }).uncheck();
 		await dialog.getByRole("button", { name: "Workspace anlegen" }).click();
 		if (
-			!(await firma(p)
-				.getByRole("button", { name: "Typen", exact: true })
-				.waitFor({ timeout: 8000 })
-				.then(
-					() => true,
-					() => false,
-				))
+			!(await shows(
+				sidebarBlock(p, "Firma").getByRole("button", { name: "Typen", exact: true }),
+				8000,
+			))
 		)
 			failures.push(`${label}: "Firma" not created and set up from the sidebar`);
-		if (await firma(p).locator("a[href$='/i/ex-welcome']").count())
+		if (await sidebarBlock(p, "Firma").locator("a[href$='/i/ex-welcome']").count())
 			failures.push(`${label}: "Firma" got the examples`);
-		if (!(await p.locator("aside section[aria-label='Persönlich'] a[href$='/i/ex-work']").count()))
+		if (!(await sidebarBlock(p, "Persönlich").locator("a[href$='/i/ex-work']").count()))
 			failures.push(`${label}: the first workspace's block lost its pinned items`);
 	});
 	await check(page, label, "/#/inbox", errors, async (p) => {
@@ -697,7 +607,7 @@ async function twoWorkspaces(browser: import("playwright").Browser, server: Serv
 			(await panel.locator("[aria-pressed=true]").textContent())?.replace(/\s*\d+$/, "") !== "Firma"
 		)
 			failures.push(`${label}: the inbox filter is not remembered`);
-		if (!(await p.locator("aside section[aria-label='Persönlich']").count()))
+		if (!(await sidebarBlock(p, "Persönlich").count()))
 			failures.push(`${label}: the inbox filter changed the workspaces in the sidebar`);
 		// the examples in the inbox are the other workspace's
 		if (await panel.locator("li[data-row]").count())
@@ -732,15 +642,13 @@ async function twoWorkspaces(browser: import("playwright").Browser, server: Serv
 		await p.locator("[data-column]").getByRole("button", { name: "Mehr" }).first().click();
 		await p.getByText("Anheften", { exact: true }).click();
 		if (
-			!(await p
-				.locator("aside section[aria-label='Persönlich'] nav[aria-label='Angeheftete Typen']")
-				.getByRole("link", { name: "Bücher", exact: true })
-				.first()
-				.waitFor({ timeout: 3000 })
-				.then(
-					() => true,
-					() => false,
-				))
+			!(await shows(
+				sidebarBlock(p, "Persönlich")
+					.locator("nav[aria-label='Angeheftete Typen']")
+					.getByRole("link", { name: "Bücher", exact: true })
+					.first(),
+				3000,
+			))
 		)
 			failures.push(`${label}: the pinned type page is not in the sidebar`);
 	});
@@ -749,24 +657,10 @@ async function twoWorkspaces(browser: import("playwright").Browser, server: Serv
 		await p.getByText("In anderen Workspace verschieben").click();
 		await p.getByRole("dialog").getByRole("button", { name: "Firma" }).click();
 		const ask = p.getByRole("dialog").getByRole("button", { name: "Verschieben" });
-		if (
-			await ask.waitFor({ timeout: 3000 }).then(
-				() => true,
-				() => false,
-			)
-		)
-			await ask.click();
-		if (
-			!(await firma(p)
-				.getByText("Arbeit")
-				.waitFor({ timeout: 8000 })
-				.then(
-					() => true,
-					() => false,
-				))
-		)
+		if (await shows(ask, 3000)) await ask.click();
+		if (!(await shows(sidebarBlock(p, "Firma").getByText("Arbeit"), 8000)))
 			failures.push(`${label}: "Arbeit" did not move into "Firma"`);
-		if (await p.locator("aside section[aria-label='Persönlich'] a[href$='/i/ex-work']").count())
+		if (await sidebarBlock(p, "Persönlich").locator("a[href$='/i/ex-work']").count())
 			failures.push(`${label}: "Arbeit" is still in "Persönlich"`);
 	});
 	// the blocks in the sidebar change places: from the "…" menu, then by dragging a name; the server keeps the order
@@ -775,60 +669,43 @@ async function twoWorkspaces(browser: import("playwright").Browser, server: Serv
 			p
 				.locator("aside section[aria-label]")
 				.evaluateAll((s) => s.map((x) => x.getAttribute("aria-label")).join(","));
-		const order = async () =>
-			(
-				(
-					await (
-						await fetch(`${server.url}/api/account`, {
-							headers: { authorization: `Bearer ${server.token}` },
-						})
-					).json()
-				).workspaces as { name: string }[]
-			)
-				.map((w) => w.name)
-				.join(",");
+		const order = async () => {
+			const me: Server["me"] = await json(get(server.url, "/api/account", server.token));
+			return me.workspaces.map((w) => w.name).join(",");
+		};
+		/** Waits until the blocks are in this order; if they are not, `problem` says what went wrong. */
+		const expectBlocks = async (want: string, problem: string) => {
+			await p
+				.waitForFunction(
+					(want) =>
+						[...document.querySelectorAll("aside section[aria-label]")]
+							.map((x) => x.getAttribute("aria-label"))
+							.join() === want,
+					want,
+					{ timeout: 3000 },
+				)
+				.catch(() => {
+					// not in that order in time: the check below reports it
+				});
+			const now = await blocks();
+			if (now !== want) failures.push(`${label}: ${problem}: ${now}`);
+		};
 		if ((await blocks()) !== "Firma,Persönlich")
 			failures.push(`${label}: the new workspace is not on top: ${await blocks()}`);
 		// its "…" takes room on hover: over the name first
-		await firma(p).getByRole("button", { name: "Firma", exact: true }).hover();
-		await firma(p).getByRole("button", { name: "Aktionen für Firma" }).click();
+		await sidebarBlock(p, "Firma").getByRole("button", { name: "Firma", exact: true }).hover();
+		await sidebarBlock(p, "Firma").getByRole("button", { name: "Aktionen für Firma" }).click();
 		await p.locator("[data-popover]").getByRole("button", { name: "Nach unten" }).click();
-		await p
-			.waitForFunction(
-				() =>
-					[...document.querySelectorAll("aside section[aria-label]")]
-						.map((x) => x.getAttribute("aria-label"))
-						.join() === "Persönlich,Firma",
-				undefined,
-				{ timeout: 3000 },
-			)
-			.catch(() => {
-				// not in that order in time: the check below reports it
-			});
-		if ((await blocks()) !== "Persönlich,Firma")
-			failures.push(`${label}: "Nach unten" did not move "Firma" down: ${await blocks()}`);
+		await expectBlocks("Persönlich,Firma", '"Nach unten" did not move "Firma" down');
 		if ((await order()) !== "Persönlich,Firma")
 			failures.push(`${label}: the server did not keep the order: ${await order()}`);
-		await firma(p)
+		await sidebarBlock(p, "Firma")
 			.locator("[draggable=true]")
 			.first()
-			.dragTo(p.locator("aside section[aria-label='Persönlich'] a[href$='/i/ex-welcome']"), {
+			.dragTo(sidebarBlock(p, "Persönlich").locator("a[href$='/i/ex-welcome']"), {
 				targetPosition: { x: 10, y: 2 },
 			});
-		await p
-			.waitForFunction(
-				() =>
-					[...document.querySelectorAll("aside section[aria-label]")]
-						.map((x) => x.getAttribute("aria-label"))
-						.join() === "Firma,Persönlich",
-				undefined,
-				{ timeout: 3000 },
-			)
-			.catch(() => {
-				// not in that order in time: the check below reports it
-			});
-		if ((await blocks()) !== "Firma,Persönlich")
-			failures.push(`${label}: dragging "Firma" above did not move it: ${await blocks()}`);
+		await expectBlocks("Firma,Persönlich", 'dragging "Firma" above did not move it');
 		await p.reload();
 		await settle(p);
 		if ((await blocks()) !== "Firma,Persönlich")
@@ -836,36 +713,19 @@ async function twoWorkspaces(browser: import("playwright").Browser, server: Serv
 		// let go anywhere: the top block dragged into the empty space at the bottom goes last
 		const area = p.locator("aside div.overflow-y-auto").first();
 		const h = (await area.boundingBox())!.height;
-		await firma(p)
+		await sidebarBlock(p, "Firma")
 			.locator("[draggable=true]")
 			.first()
 			.dragTo(area, { targetPosition: { x: 100, y: h - 10 } });
-		await p
-			.waitForFunction(
-				() =>
-					[...document.querySelectorAll("aside section[aria-label]")]
-						.map((x) => x.getAttribute("aria-label"))
-						.join() === "Persönlich,Firma",
-				undefined,
-				{ timeout: 3000 },
-			)
-			.catch(() => {
-				// not in that order in time: the check below reports it
-			});
-		if ((await blocks()) !== "Persönlich,Firma")
-			failures.push(
-				`${label}: dragged into the empty space below, "Firma" did not go last: ${await blocks()}`,
-			);
+		await expectBlocks(
+			"Persönlich,Firma",
+			'dragged into the empty space below, "Firma" did not go last',
+		);
 	});
 	// "Persönlich" hidden in the selector while one of its pages is open: the page gives way, and
 	// nothing of it shows anywhere – not as sorted in the inbox, not in the activity, not in the trash
 	await check(page, label, `/#/w/${personal}/`, errors, async (p) => {
-		const { token } = (await post(
-			server.url,
-			`/api/workspaces/${personal}/mcp-token`,
-			{},
-			server.token,
-		).then((r) => r.json())) as { token: string };
+		const token = await mcpToken(server.url, personal, server.token);
 		const mcp = (name: string, args: unknown) =>
 			mcpTool(server.url, token, name, args, `/w/${personal}/mcp`);
 		const made = await mcp("create", { items: [{ title: "Nur persönlich" }] });
@@ -926,56 +786,36 @@ async function twoWorkspaces(browser: import("playwright").Browser, server: Serv
  * open links (who made it, until when) and one is revoked; a member is made owner and member
  * again, then removed – each confirmed first.
  */
-async function membersOnSettings(browser: import("playwright").Browser, server: Server) {
-	const api = (path: string, init: RequestInit = {}, token = server.token) =>
-		fetch(server.url + path, {
-			...init,
-			headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-		}).then((r) => r.json());
+async function membersOnSettings(browser: Browser, server: Server) {
+	const { url, token } = server;
 	// the first workspace, not "Firma" from before
-	const ws = ((await api("/api/account")).workspaces as { id: string; name: string }[]).find(
-		(w) => w.name === "Persönlich",
-	)!.id;
-	const invite = async () =>
-		(await api(`/api/workspaces/${ws}/invites`, { method: "POST", body: "{}" })).code as string;
-	const { token: bea } = await api("/api/account/signup", {
-		method: "POST",
-		body: JSON.stringify({
-			name: "Bea",
-			email: "bea@example.org",
-			password: "secret12345",
-			invite: await invite(),
-		}),
-	});
+	const me: Server["me"] = await json(get(url, "/api/account", token));
+	const ws = me.workspaces.find((w) => w.name === "Persönlich")!.id;
+	const invite = async (by = token): Promise<string> =>
+		(await json(post(url, `/api/workspaces/${ws}/invites`, {}, by))).code;
+	const signUp = async (name: string, invite: string): Promise<string> => {
+		const email = `${name.toLowerCase()}@example.org`;
+		const body = { name, email, password: PASSWORD, invite };
+		return (await json(post(url, "/api/account/signup", body))).token;
+	};
+	const member = async (name: string): Promise<{ id: string; role: string } | undefined> =>
+		(await json(get(url, `/api/workspaces/${ws}/members`, token))).find(
+			(m: { name: string }) => m.name === name,
+		);
+	const setBea = async (role: string) =>
+		fetch(`${url}/api/workspaces/${ws}/members/${(await member("Bea"))!.id}`, {
+			method: "PATCH",
+			headers: { "content-type": "application/json", ...auth(token) },
+			body: JSON.stringify({ role }),
+		});
+	const bea = await signUp("Bea", await invite());
 	const old = await invite();
 	// a link Bea made while an owner: it goes when Bea is removed
-	const setBea = async (r: string) => {
-		const id = (await api(`/api/workspaces/${ws}/members`)).find(
-			(m: { name: string }) => m.name === "Bea",
-		).id;
-		await api(`/api/workspaces/${ws}/members/${id}`, {
-			method: "PATCH",
-			body: JSON.stringify({ role: r }),
-		});
-	};
 	await setBea("owner");
-	const { code: beas } = await api(
-		`/api/workspaces/${ws}/invites`,
-		{ method: "POST", body: "{}" },
-		bea,
-	);
+	const beas = await invite(bea);
 	await setBea("member");
-	const role = async (name = "Bea") =>
-		(await api(`/api/workspaces/${ws}/members`)).find((m: { name: string }) => m.name === name)
-			?.role as string | undefined;
 	let cem = "";
-	const context = await signedIn(browser, server, {
-		viewport: { width: 1440, height: 900 },
-		locale: "de-DE",
-	});
-	const page = await context.newPage();
-	const errors: string[] = [];
-	watch(page, errors);
+	const { context, page, errors } = await openPage(browser, server);
 	const label = "members";
 	await check(page, label, `/#/w/${ws}/settings/members`, errors, async (p) => {
 		const links = p.getByRole("list", { name: "Einladungslinks" }).getByRole("listitem");
@@ -984,9 +824,9 @@ async function membersOnSettings(browser: import("playwright").Browser, server: 
 			failures.push(
 				`${label}: ${await links.count()} open links instead of the two made by the API`,
 			);
-		const member = (await links.filter({ hasText: old }).textContent()) ?? "";
-		if (!member.includes("Mitglied · Von E2E am"))
-			failures.push(`${label}: the link for a member does not say so: ${member}`);
+		const forMember = (await links.filter({ hasText: old }).textContent()) ?? "";
+		if (!forMember.includes("Mitglied · Von E2E am"))
+			failures.push(`${label}: the link for a member does not say so: ${forMember}`);
 		// a link for an owner, from the menu: whoever joins with it is one, and only one person can
 		await p.getByRole("button", { name: "Neuer Link" }).click();
 		await p.locator("[data-popover]").getByRole("button", { name: "Für einen Besitzer" }).click();
@@ -995,20 +835,10 @@ async function membersOnSettings(browser: import("playwright").Browser, server: 
 		if (!made.includes("Besitzer · Von E2E am"))
 			failures.push(`${label}: the new link does not say its role and who made it: ${made}`);
 		const code = ((await links.first().locator("code").textContent()) ?? "").split("/join/")[1]!;
-		const signup = (email: string) =>
-			api("/api/account/signup", {
-				method: "POST",
-				body: JSON.stringify({
-					name: email.split("@")[0],
-					email,
-					password: "secret12345",
-					invite: code,
-				}),
-			});
-		cem = (await signup("cem@example.org")).token;
-		if ((await role("cem")) !== "owner")
+		cem = await signUp("Cem", code);
+		if ((await member("Cem"))?.role !== "owner")
 			failures.push(`${label}: who joined with the owner link is no owner`);
-		if ((await fetch(`${server.url}/api/invites/${code}`)).status !== 404)
+		if ((await status(get(url, `/api/invites/${code}`))) !== 404)
 			failures.push(`${label}: the single-use link still works after its first use`);
 		// revoking asks first: cancelled, the link stays; confirmed, it goes
 		await links.filter({ hasText: old }).getByRole("button", { name: "Widerrufen" }).click();
@@ -1019,7 +849,7 @@ async function membersOnSettings(browser: import("playwright").Browser, server: 
 		await p
 			.getByRole("dialog", { name: "Link widerrufen?" })
 			.waitFor({ state: "detached", timeout: 3000 });
-		if ((await fetch(`${server.url}/api/invites/${old}`)).status !== 200)
+		if ((await status(get(url, `/api/invites/${old}`))) !== 200)
 			failures.push(`${label}: a cancelled revoke took the link back`);
 		await links.filter({ hasText: old }).getByRole("button", { name: "Widerrufen" }).click();
 		await p
@@ -1027,7 +857,7 @@ async function membersOnSettings(browser: import("playwright").Browser, server: 
 			.getByRole("button", { name: "Widerrufen", exact: true })
 			.click();
 		await links.filter({ hasText: old }).waitFor({ state: "detached", timeout: 3000 });
-		if ((await fetch(`${server.url}/api/invites/${old}`)).status !== 404)
+		if ((await status(get(url, `/api/invites/${old}`))) !== 404)
 			failures.push(`${label}: the revoked link still works`);
 
 		const beaRow = p
@@ -1041,37 +871,26 @@ async function membersOnSettings(browser: import("playwright").Browser, server: 
 		};
 		await choose("Zum Besitzer machen");
 		await beaRow.getByText("Besitzer").waitFor({ timeout: 3000 });
-		if ((await role()) !== "owner") failures.push(`${label}: Bea is no owner on the server`);
+		if ((await member("Bea"))?.role !== "owner")
+			failures.push(`${label}: Bea is no owner on the server`);
 		await choose("Zum Mitglied machen");
 		await beaRow.getByText("Mitglied", { exact: true }).waitFor({ timeout: 3000 });
-		if ((await role()) !== "member") failures.push(`${label}: Bea is no member on the server`);
+		if ((await member("Bea"))?.role !== "member")
+			failures.push(`${label}: Bea is no member on the server`);
 		await choose("Entfernen");
 		await beaRow.waitFor({ state: "detached", timeout: 3000 });
-		if (
-			!(await links
-				.filter({ hasText: beas })
-				.waitFor({ state: "detached", timeout: 3000 })
-				.then(
-					() => true,
-					() => false,
-				))
-		)
+		if (!(await goes(links.filter({ hasText: beas }), 3000)))
 			failures.push(`${label}: the removed member's link is still listed`);
-		if (await role()) failures.push(`${label}: Bea is still in the workspace on the server`);
+		if (await member("Bea")) failures.push(`${label}: Bea is still in the workspace on the server`);
 	});
 	await context.close();
 	// the server's only account again: deleting it later leaves the server as new
 	for (const token of [bea, cem])
-		if (token)
-			await api(
-				"/api/account",
-				{ method: "DELETE", body: JSON.stringify({ password: "secret12345" }) },
-				token,
-			);
+		if (token) await del(url, "/api/account", token, { password: PASSWORD });
 }
 
-async function deleteAccountOnSettings(browser: import("playwright").Browser, server: Server) {
-	const context = await signedIn(browser, server, { locale: "de-DE" });
+async function deleteAccountOnSettings(browser: Browser, server: Server) {
+	const context = await signedIn(browser, server);
 	const page = await context.newPage();
 	const errors: string[] = [];
 	page.on("pageerror", (e) => errors.push(e.message));
@@ -1083,23 +902,18 @@ async function deleteAccountOnSettings(browser: import("playwright").Browser, se
 		await dialog.getByLabel("Passwort").fill("wrong");
 		await dialog.getByRole("button", { name: "Konto endgültig löschen", exact: true }).click();
 		await dialog.getByRole("alert").filter({ hasText: "Das Passwort stimmt nicht." }).waitFor();
-		await dialog.getByLabel("Passwort").fill("secret12345");
+		await dialog.getByLabel("Passwort").fill(PASSWORD);
 		await dialog.getByRole("button", { name: "Konto endgültig löschen", exact: true }).click();
 		await dialog.getByRole("alert").filter({ hasText: "letzter Owner" }).waitFor();
 		await dialog.getByRole("button", { name: "Abbrechen", exact: true }).click();
 		// Use the existing workspace API so the final confirmation also cleans an open local replica.
-		const me = await fetch(`${server.url}/api/account`, {
-			headers: { authorization: `Bearer ${server.token}` },
-		}).then((r) => r.json());
+		const me: Server["me"] = await json(get(server.url, "/api/account", server.token));
 		for (const w of me.workspaces) {
-			const response = await fetch(`${server.url}/api/workspaces/${w.id}`, {
-				method: "DELETE",
-				headers: { authorization: `Bearer ${server.token}` },
-			});
+			const response = await del(server.url, `/api/workspaces/${w.id}`, server.token);
 			if (!response.ok) throw new Error("could not delete test workspace");
 		}
 		await p.getByRole("button", { name: "Konto endgültig löschen", exact: true }).click();
-		await dialog.getByLabel("Passwort").fill("secret12345");
+		await dialog.getByLabel("Passwort").fill(PASSWORD);
 		// the app shows the sign-in once the account is gone, then loads itself afresh (restart in
 		// accounts.ts): the checks below are for the page after that
 		const reloaded = p.waitForEvent("load");
@@ -1129,7 +943,7 @@ async function deleteAccountOnSettings(browser: import("playwright").Browser, se
  * The web app connects a further server: one that does not list the app's origin says what to set
  * there; one that does lets it sign in, and its workspace opens and syncs.
  */
-async function furtherServer(browser: import("playwright").Browser, server: Server) {
+async function furtherServer(browser: Browser, server: Server) {
 	const dirs = [
 		mkdtempSync(join(tmpdir(), "orbis-e2e-")),
 		mkdtempSync(join(tmpdir(), "orbis-e2e-")),
@@ -1140,11 +954,8 @@ async function furtherServer(browser: import("playwright").Browser, server: Serv
 	const label = "further server";
 	try {
 		const there = await firstAccount(open.url, false);
-		await post(open.url, "/api/workspaces", { name: "Team" }, there.token);
-		const context = await signedIn(browser, server, {
-			viewport: { width: 1440, height: 900 },
-			locale: "de-DE",
-		});
+		await newWorkspace(open.url, there.token, "Team");
+		const context = await signedIn(browser, server);
 		const page = await context.newPage();
 		// a server that does not let the app in fails its requests in the console: expected here
 		const errors: string[] = [];
@@ -1154,19 +965,15 @@ async function furtherServer(browser: import("playwright").Browser, server: Serv
 			const dialog = p.getByRole("dialog", { name: "Mit Server verbinden" });
 			await dialog.getByLabel("Adresse des Servers").fill(closed.url);
 			await dialog.getByRole("button", { name: "Weiter" }).click();
-			const refused = await dialog
-				.getByRole("alert")
-				.filter({ hasText: `${origin} dort in ORBIS_APP_ORIGINS` })
-				.waitFor({ timeout: 5000 })
-				.then(
-					() => true,
-					() => false,
-				);
+			const refused = await shows(
+				dialog.getByRole("alert").filter({ hasText: `${origin} dort in ORBIS_APP_ORIGINS` }),
+				5000,
+			);
 			if (!refused) failures.push(`${label}: no hint to list ${origin} in ORBIS_APP_ORIGINS`);
 			await dialog.getByLabel("Adresse des Servers").fill(open.url);
 			await dialog.getByRole("button", { name: "Weiter" }).click();
 			await dialog.getByLabel("E-Mail").fill("e2e@example.org");
-			await dialog.getByLabel("Passwort").fill("secret12345");
+			await dialog.getByLabel("Passwort").fill(PASSWORD);
 			await dialog.getByRole("button", { name: "Anmelden" }).click();
 			await dialog.waitFor({ state: "detached", timeout: 8000 });
 			// two accounts: a list, each on its own page with the way back in the path
@@ -1192,11 +999,9 @@ async function furtherServer(browser: import("playwright").Browser, server: Serv
 			await check(page, label, `/#/w/${team.id}/`, errors, async () => {
 				let synced = false;
 				for (let i = 0; i < 50 && !synced; i++) {
-					const events = await get(
-						open.url,
-						`/w/${team.id}/api/activity?limit=5`,
-						there.token,
-					).then((r) => r.json());
+					const events = await json(
+						get(open.url, `/w/${team.id}/api/activity?limit=5`, there.token),
+					);
 					synced = Array.isArray(events) && events.length > 0;
 					if (!synced) await Bun.sleep(200);
 				}

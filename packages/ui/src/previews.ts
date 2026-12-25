@@ -1,29 +1,33 @@
 // Small versions of a file's content, made on the device that adds it.
 
-export const DISPLAY_WIDTH = 1600;
-export const THUMB_WIDTH = 320;
+const DISPLAY_WIDTH = 1600;
+const THUMB_WIDTH = 320;
 
 const toWebp = (canvas: HTMLCanvasElement) =>
 	new Promise<Blob | null>((done) => canvas.toBlob(done, "image/webp", 0.8));
 
-/** The image at most `width` pixels wide, with its own size; undefined when it can't be read. */
-export async function scaled(
-	image: Blob,
-	width: number,
-): Promise<{ blob: Blob; w: number; h: number } | undefined> {
+/** The image at most `width` pixels wide. */
+function scaled(image: ImageBitmap, width: number) {
+	const factor = Math.min(1, width / image.width);
+	const canvas = document.createElement("canvas");
+	canvas.width = Math.max(1, Math.round(image.width * factor));
+	canvas.height = Math.max(1, Math.round(image.height * factor));
+	canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
+	return toWebp(canvas);
+}
+
+/** An image for the page and one for lists, with its own size; undefined when it can't be read. */
+export async function imagePreviews(image: Blob) {
 	try {
-		const bmp = await createImageBitmap(image);
-		const { width: w, height: h } = bmp;
-		const factor = Math.min(1, width / w);
-		const canvas = document.createElement("canvas");
-		canvas.width = Math.max(1, Math.round(w * factor));
-		canvas.height = Math.max(1, Math.round(h * factor));
-		canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-		bmp.close();
-		const blob = await toWebp(canvas);
-		return blob ? { blob, w, h } : undefined;
+		// once for both: this is what takes the time with a photo
+		const bitmap = await createImageBitmap(image);
+		const { width, height } = bitmap;
+		const previews = [scaled(bitmap, DISPLAY_WIDTH), scaled(bitmap, THUMB_WIDTH)];
+		bitmap.close();
+		const [display, thumb] = await Promise.all(previews);
+		return { width, height, display, thumb };
 	} catch {
-		return undefined;
+		return;
 	}
 }
 
