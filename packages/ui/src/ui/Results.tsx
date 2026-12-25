@@ -1,24 +1,22 @@
 import { todayISO } from "@orbis/core/date";
-import { groupId, groupItems, orderGroups } from "@orbis/core/groups";
-import type { Item, ViewKind } from "@orbis/core/model";
+import { type Group, groupId, groupItems, orderGroups } from "@orbis/core/groups";
+import type { ViewKind } from "@orbis/core/model";
 import { type EvalCtx, pathBase, type QueryDef, runQuery } from "@orbis/core/query";
 import { AlertTriangle } from "lucide-react";
 import { useState } from "react";
-import { useIndex, useRepo } from "../hooks";
+import { useIndex } from "../hooks";
 import { titleOf, useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { BoardView } from "./Board";
 import { GalleryView } from "./Gallery";
-import { fieldLabel, groupOrderPatch, HiddenGroups, hiddenPatch, splitHidden } from "./groups";
+import { fieldLabel, HiddenGroups, LANDING_LINE, useGroups } from "./groups";
 import { openShelf } from "./inbox";
 import { Button } from "./primitives";
-import { Group, ItemRow, pathLabel, treeOrder } from "./Row";
-import { GroupedTable, type Look } from "./Table";
+import { ItemRow, treeOrder } from "./Row";
+import { GroupedTable } from "./Table";
 import { CalendarView, TimelineView } from "./TimeViews";
 import { Triage } from "./Triage";
-
-// Lists and query blocks take the default columns from here, next to Results.
-export { defaultColumns } from "./cells";
+import type { Look, ViewProps } from "./view-props";
 
 export function useQuery(def: QueryDef, thisId?: string) {
 	const ix = useIndex();
@@ -73,14 +71,12 @@ export function Results({
 	thisId,
 	display,
 	empty,
-	keyPrefix = "",
 	look,
 }: {
 	def: QueryDef;
 	thisId?: string;
 	display?: ViewKind;
 	empty?: React.ReactNode;
-	keyPrefix?: string;
 	look?: Look;
 }) {
 	const { t } = useT();
@@ -90,6 +86,7 @@ export function Results({
 	const [shown, setShown] = useState(FIRST_PAGE);
 	const view = display ?? def.view ?? "list";
 	const items = res.items.slice(0, UNPAGED.includes(view) ? undefined : shown);
+	const props: ViewProps = { items, def, ctx, look };
 	return (
 		<div>
 			<MissingTypes ids={missingTypes} />
@@ -98,21 +95,21 @@ export function Results({
 			!(look?.add && (view === "table" || view === "board")) ? (
 				(empty ?? <p className="px-2 py-1.5 text-sm text-muted-foreground">{t("query.empty")}</p>)
 			) : view === "table" ? (
-				<GroupedTable ctx={ctx} def={def} items={items} look={look ?? { key: keyPrefix }} />
+				<GroupedTable {...props} />
 			) : view === "board" ? (
-				<BoardView ctx={ctx} def={def} items={items} look={look} />
+				<BoardView {...props} />
 			) : view === "calendar" ? (
-				<CalendarView ctx={ctx} def={def} items={items} look={look} />
+				<CalendarView {...props} />
 			) : view === "timeline" ? (
-				<TimelineView ctx={ctx} def={def} items={items} look={look} />
+				<TimelineView {...props} />
 			) : view === "tree" ? (
-				<TreeView items={items} />
+				<TreeView {...props} />
 			) : view === "gallery" ? (
-				<GalleryView ctx={ctx} items={items} />
+				<GalleryView {...props} />
 			) : view === "triage" ? (
 				<Triage items={items} />
 			) : (
-				<ListView ctx={ctx} def={def} items={items} look={look} />
+				<ListView {...props} />
 			)}
 			{def.limit &&
 				total > res.items.length &&
@@ -136,40 +133,22 @@ export function Results({
 	);
 }
 
-function ListView({
-	items,
-	def,
-	ctx,
-	look,
-}: {
-	items: Item[];
-	def: QueryDef;
-	ctx: EvalCtx;
-	look?: Look;
-}) {
+function ListView({ items, def, ctx, look }: ViewProps) {
 	const { t } = useT();
-	const base = pathBase(def, ctx);
-	// in the view's order, hidden groups too: a group dragged elsewhere keeps their places
-	const all = def.group
-		? orderGroups(groupItems(items, def.group, ctx, base), look?.tab?.groupOrder)
-		: groupItems(items, def.group, ctx, base);
-	const [groups, hidden] = def.group ? splitHidden(all, look?.tab) : [all, []];
-	// a group dragged by its heading, and the one it would land before or after
-	const [dragging, setDragging] = useState<string | null>(null);
-	const [aim, setAim] = useState<{ id: string; zone: "before" | "after" } | null>(null);
-	const canOrder = !!def.group && !!look?.onLook && groups.length > 1;
-	const zoneOf = (from: string, to: string) => {
-		const ids = all.map(groupId);
-		return ids.indexOf(from) < ids.indexOf(to) ? "after" : "before";
-	};
 	const ix = ctx.ix;
+	const by = def.group;
+	const base = pathBase(def, ctx);
+	const { groups, hidden, canOrder, ...order } = useGroups(
+		orderGroups(groupItems(items, by, ctx, base), look?.tab?.groupOrder),
+		by,
+		look,
+	);
 	// "columns:next" in a list: each entry shows its next task below the title
 	const withNext = def.columns?.includes("next");
-	const by = def.group ?? "";
-	const byLabel = fieldLabel(by, t);
-	const headingOf = (g: (typeof groups)[number]) => {
-		if (!def.group) return;
-		if (def.group === "path") return g.path?.length ? pathLabel(g.path) : t("group.thisLevel");
+	const byLabel = fieldLabel(by ?? "", t);
+	const headingOf = (g: Group) => {
+		if (!by) return;
+		if (by === "path") return g.path?.length ? ix.pathText(g.path) : t("group.thisLevel");
 		return (
 			g.label ||
 			(g.statusGroup ? t(`group.${g.statusGroup}`) : t("group.without", { name: byLabel }))
@@ -177,94 +156,53 @@ function ListView({
 	};
 	return (
 		<div className="-mx-2">
-			{groups.map((g, gi) => (
-				<Group
-					box={
-						canOrder
-							? {
-									className: cn(
-										aim?.id === groupId(g) &&
-											(aim.zone === "before"
-												? "shadow-[inset_0_2px_0_0_var(--marker)]"
-												: "shadow-[inset_0_-2px_0_0_var(--marker)]"),
-									),
-									onDragLeave: (e) =>
-										!e.currentTarget.contains(e.relatedTarget as Node | null) && setAim(null),
-									onDragOver: (e) => {
-										if (dragging === null) return;
-										const id = groupId(g);
-										if (dragging === id) return setAim(null);
-										e.preventDefault();
-										setAim({ id, zone: zoneOf(dragging, id) });
-									},
-									onDrop: (e) => {
-										if (dragging === null) return;
-										e.preventDefault();
-										const patch = groupOrderPatch(all, dragging, groupId(g), look?.tab?.groupOrder);
-										setDragging(null);
-										setAim(null);
-										if (patch) look?.onLook?.(patch);
-									},
-								}
-							: undefined
-					}
-					count={g.items.length}
-					first={gi === 0}
-					head={
-						canOrder
-							? {
-									className: "cursor-grab active:cursor-grabbing",
-									draggable: true,
-									onDragEnd: () => {
-										setDragging(null);
-										setAim(null);
-									},
-									onDragStart: (e) => {
-										setDragging(groupId(g));
-										e.dataTransfer.setData("text/plain", String(headingOf(g) ?? ""));
-										e.dataTransfer.effectAllowed = "move";
-									},
-								}
-							: undefined
-					}
-					heading={headingOf(g)}
-					key={g.key}
-				>
-					{treeOrder(g.items).map(({ item: i, depth }) => {
-						// sub-items whose parent is listed too follow it, indented. Every other entry says
-						// where it lives: relative to the page, or (in global lists) its path.
-						const rel = base ? ix.relPath(base, i.id) : ix.ancestors(i.id);
-						const showPath =
-							def.group !== "path" && !depth && rel && rel.length > 0 ? rel : undefined;
-						const next = withNext ? ix.nextTask(i.id, todayISO()) : undefined;
-						return (
-							<ItemRow
-								item={i}
-								key={i.id}
-								note={next && t("row.next", { title: titleOf(next, t) })}
-								path={showPath}
-								sub={depth}
-							/>
-						);
-					})}
-				</Group>
-			))}
-			{def.group && (
-				<HiddenGroups
-					by={by}
-					byLabel={byLabel}
-					groups={hidden}
-					onShow={look?.onLook ? (g) => look.onLook!(hiddenPatch(look.tab, g, false)) : undefined}
-				/>
-			)}
+			{groups.map((g, gi) => {
+				const heading = headingOf(g);
+				const landing = order.landing(groupId(g));
+				return (
+					<div
+						className={cn(gi > 0 && "mt-2", landing && LANDING_LINE[landing])}
+						key={g.key}
+						{...order.target(groupId(g))}
+					>
+						{heading !== undefined && (
+							<p
+								className={cn(
+									"truncate px-2 pb-1 pt-2 text-xs font-semibold text-muted-foreground",
+									canOrder && "cursor-grab active:cursor-grabbing",
+								)}
+								{...(canOrder && order.source(groupId(g), heading))}
+							>
+								{heading} · {g.items.length}
+							</p>
+						)}
+						{treeOrder(g.items, ix).map(({ item: i, depth }) => {
+							// sub-items whose parent is listed too follow it, indented. Every other entry says
+							// where it lives: relative to the page, or (in global lists) its path.
+							const rel = base ? ix.relPath(base, i.id) : ix.ancestors(i.id);
+							const next = withNext ? ix.nextTask(i.id, todayISO()) : undefined;
+							return (
+								<ItemRow
+									item={i}
+									key={i.id}
+									note={next && t("row.next", { title: titleOf(next, t) })}
+									path={by !== "path" && !depth ? rel : undefined}
+									sub={depth}
+								/>
+							);
+						})}
+					</div>
+				);
+			})}
+			{by && <HiddenGroups by={by} byLabel={byLabel} groups={hidden} look={look} />}
 		</div>
 	);
 }
 
-function TreeView({ items }: { items: Item[] }) {
+function TreeView({ items, ctx }: ViewProps) {
 	return (
 		<div className="-mx-2">
-			{treeOrder(items, useRepo()).map(({ item, depth }) => (
+			{treeOrder(items, ctx.ix).map(({ item, depth }) => (
 				<div key={item.id} style={{ paddingLeft: depth * 18 }}>
 					<ItemRow item={item} />
 				</div>

@@ -1,4 +1,4 @@
-// "+ Task" at the foot of each board column, as in Notion: the new card takes the column's value,
+// "+ Task" at the foot of each board column: the new card takes the column's value,
 // and with sub-rows the row's value too. A row of "Projekt" is a place: the new card goes under it.
 
 import type { ViewTab } from "@orbis/core/model";
@@ -6,10 +6,9 @@ import { tabDef } from "@orbis/core/query";
 import { SYS } from "@orbis/core/setup";
 import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { cleanup, render } from "vitest-browser-react";
-import { ScopeContext } from "../../packages/ui/src/scope";
+import { cleanup } from "vitest-browser-react";
 import { Results } from "../../packages/ui/src/ui/Results";
-import { noFiles, workspace } from "./workspace";
+import { renderIn, workspace } from "./workspace";
 
 afterEach(() => cleanup());
 
@@ -21,13 +20,12 @@ async function setup(look: Partial<ViewTab> = {}) {
 		type: SYS.task,
 		props: { p_status: "st_todo", p_priority: "pr_low" },
 	});
-	await render(
-		<ScopeContext.Provider value={{ id: "w1", repo, files: noFiles }}>
-			<Results
-				def={tabDef({ type: SYS.task }, tab)}
-				look={{ key: `board-add-${Math.random()}`, tab, add: { type: SYS.task } }}
-			/>
-		</ScopeContext.Provider>,
+	await renderIn(
+		repo,
+		<Results
+			def={tabDef({ type: SYS.task }, tab)}
+			look={{ key: `board-add-${Math.random()}`, tab, add: { type: SYS.task } }}
+		/>,
 	);
 	/** The column (in the first row of columns) whose header chip reads `name`. */
 	const column = (name: string) =>

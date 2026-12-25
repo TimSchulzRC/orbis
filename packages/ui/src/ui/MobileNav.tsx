@@ -11,8 +11,8 @@ import { ICON } from "./icons";
 import { useInboxItems, useShelf } from "./inbox";
 import { openPalette } from "./palette-open";
 import { Button, IconButton } from "./primitives";
-import { SpaceTree } from "./Sidebar";
 import { NewSpaceDialog, SpaceScope, SpaceSelector, useReplicas } from "./Spaces";
+import { SpaceTree } from "./SpaceTree";
 import { StatusButton } from "./StatusButton";
 import { openSettings } from "./settings-open";
 
