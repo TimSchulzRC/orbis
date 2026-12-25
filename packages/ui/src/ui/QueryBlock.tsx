@@ -26,17 +26,15 @@ function blockTabs(def: QueryDef): ViewTab[] {
 	if (def.tabs && def.tabs.length > 1) return def.tabs;
 	return [
 		{
+			...(def.tabs?.[0] && ownLook(def.tabs[0])),
 			...singleTab({ display: def.view, sort: def.sort, group: def.group, columns: def.columns }),
-			...(def.tabs?.[0]
-				? {
-						widths: def.tabs[0].widths,
-						name: def.tabs[0].name,
-						order: def.tabs[0].order,
-						groupOrder: def.tabs[0].groupOrder,
-					}
-				: {}),
 		},
 	];
+}
+
+/** What a single view keeps in the block's one tab: all that the block itself has no field for. */
+function ownLook({ id, pos, kind, where, sort, group, columns, ...look }: ViewTab) {
+	return look;
 }
 
 /** The block's own look ("main") turns into a tab with an id of its own once there are several. */
@@ -102,7 +100,7 @@ export function QueryBlockView({
 			group: first.group,
 			columns: first.columns,
 			tabs: one
-				? first.widths || first.name || first.order || first.groupOrder
+				? Object.values(ownLook(first)).some((v) => v !== undefined)
 					? [{ ...first, where: undefined }]
 					: undefined
 				: next,

@@ -43,7 +43,7 @@ export function General({ item }: { item: Item }) {
 				/>
 				<TextRow
 					hint={t("type.pluralHint")}
-					key={`plural ${schema.plural ?? ""}`}
+					key={`plural ${plural}`}
 					onSave={(value) => value !== plural && set("plural", value)}
 					title={t("type.plural")}
 					value={plural}

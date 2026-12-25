@@ -35,6 +35,8 @@ export interface Conn {
 const AREAS = new Set([PERSONAL]);
 /** Documents per message of a first sync. */
 const SYNC_BATCH = 150;
+/** Activity entries per request at most. */
+const MAX_ACTIVITY = 500;
 
 const clientMsg: z.ZodType<ClientMsg> = z.discriminatedUnion("t", [
 	z.object({
@@ -180,9 +182,10 @@ export class Workspace {
 		if (rest === "/api/activity") {
 			const before = Number(url.searchParams.get("before") ?? 0) || undefined;
 			const doc = url.searchParams.get("doc") ?? undefined;
-			return json(
-				store.events.list({ before, doc, limit: Number(url.searchParams.get("limit") ?? 60) }),
-			);
+			const limit = Number(url.searchParams.get("limit") ?? 60);
+			if (!Number.isInteger(limit) || limit < 1 || limit > MAX_ACTIVITY)
+				return fail(400, `limit must be a whole number from 1 to ${MAX_ACTIVITY}`);
+			return json(store.events.list({ before, doc, limit }));
 		}
 
 		// what an activity entry did to an item's text, from the kept versions

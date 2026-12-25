@@ -27,7 +27,12 @@ const storage: ReplicaStorage = {
 
 /** No file contents on this "device": every file counts as missing, nothing is fetched. */
 export const noFiles = new Proxy(
-	{ subscribe: () => noop, getVersion: () => 0, isMissing: () => true } as Record<string, unknown>,
+	{
+		subscribe: () => noop,
+		getVersion: () => 0,
+		isMissing: () => true,
+		status: { uploading: 0 },
+	} as Record<string, unknown>,
 	{
 		get: (t, k) => t[k as string] ?? (async () => undefined),
 	},

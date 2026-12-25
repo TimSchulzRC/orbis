@@ -330,6 +330,9 @@ test("a deleted update leaves the list but stays in the activity, and comes back
 		to: "Erstes.",
 		id: first!.id,
 	});
+	// agents read of it too
+	expect((await tool("activity", { ref: id })).text).toContain('update deleted: "Erstes."');
+	expect((await tool("focus", {})).text).toContain("update deleted: ");
 	// put back at its place, with its id
 	edit(s, TIM, id, (d) => putBackUpdate(d, gone!.entry, gone!.at));
 	expect(updates()).toEqual([first!, second!]);

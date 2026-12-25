@@ -237,9 +237,21 @@ export function followTypeRename(w: Writer, ix: Index, oldName: string, newName:
 /**
  * Stored values in the new kind, where `mapValue` can carry them over (an option becomes its name
  * as text and back). A value it cannot carry stays as it was, so changing the kind back restores it.
+ * A relation that becomes something else ends the link between its two sides.
  */
-export function followKindChange(w: Writer, ix: Index, typeId: string, from: PropDef, to: PropDef) {
+export function followKindChange(
+	w: Writer,
+	ix: Index,
+	typeId: string,
+	from: PropDef,
+	to: PropDef,
+	lang: Lang,
+) {
 	if (from.kind === to.kind && !!from.multiple === !!to.multiple) return;
+	if (from.kind === "relation" && to.kind !== "relation") {
+		if (from.mirror) w.change(typeId, (doc) => upsertProp(doc, from.id, { mirror: null }));
+		else setMirror(w, ix, typeId, from.id, null, lang);
+	}
 	if ([from.kind, to.kind].some((k) => k === "relation" || k === "computed")) return;
 	for (const item of ix.all.values()) {
 		if (item.type !== typeId) continue;
