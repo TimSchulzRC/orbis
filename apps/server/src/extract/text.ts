@@ -1,5 +1,7 @@
 // Bytes as text, HTML without its tags, the readable strings of an Outlook message.
 
+import { replaceEntities } from "@orbis/core/ooxml";
+
 /** Text kept per file, in characters (on the server, beside the content: Blobs.text). */
 export const TEXT_MAX = 100_000;
 
@@ -28,37 +30,28 @@ export function decodeText(b: Uint8Array, cut = false): string | undefined {
 	}
 }
 
-const ENTITIES: Record<string, string> = {
-	amp: "&",
-	lt: "<",
-	gt: ">",
-	quot: '"',
-	apos: "'",
-	nbsp: " ",
-	auml: "ä",
-	ouml: "ö",
-	uuml: "ü",
-	Auml: "Ä",
-	Ouml: "Ö",
-	Uuml: "Ü",
-	szlig: "ß",
-	euro: "€",
-	ndash: "–",
-	mdash: "—",
-	hellip: "…",
-};
-export function decodeEntities(s: string): string {
-	return s.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e: string) => {
-		if (e[0] === "#") {
-			const n =
-				e[1] === "x" || e[1] === "X"
-					? Number.parseInt(e.slice(2), 16)
-					: Number.parseInt(e.slice(1), 10);
-			return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;
-		}
-		return ENTITIES[e] ?? m;
-	});
-}
+const ENTITIES = new Map(
+	Object.entries({
+		amp: "&",
+		lt: "<",
+		gt: ">",
+		quot: '"',
+		apos: "'",
+		nbsp: " ",
+		auml: "ä",
+		ouml: "ö",
+		uuml: "ü",
+		Auml: "Ä",
+		Ouml: "Ö",
+		Uuml: "Ü",
+		szlig: "ß",
+		euro: "€",
+		ndash: "–",
+		mdash: "—",
+		hellip: "…",
+	}),
+);
+export const decodeEntities = (s: string) => replaceEntities(s, (name) => ENTITIES.get(name));
 
 /** An HTML page as its readable text: no scripts, styles, tags; blocks on their own lines. */
 export function htmlText(html: string): string {

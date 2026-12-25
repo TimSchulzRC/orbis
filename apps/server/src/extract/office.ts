@@ -1,19 +1,7 @@
 // The text of Word, PowerPoint, Excel (docx, pptx, xlsx) and OpenDocument (odt, ods, odp) files.
+import { sharedStrings, xmlTokens } from "@orbis/core/ooxml";
 import { decodeEntities, TEXT_MAX } from "./text";
 import type { Zip } from "./zip";
-
-/** Walks the tags and texts of an XML document. */
-function* xmlTokens(
-	xml: string,
-): Generator<{ tag?: string; close?: boolean; self?: boolean; attrs?: string; text?: string }> {
-	const re =
-		/<(\/?)([\w:.-]+)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>|<!\[CDATA\[([\s\S]*?)\]\]>|<[?!][^>]*>|([^<]+)/g;
-	for (const m of xml.matchAll(re)) {
-		if (m[2]) yield { tag: m[2], close: !!m[1], self: !!m[4], attrs: m[3] };
-		else if (m[5] !== undefined) yield { text: m[5] };
-		else if (m[6] !== undefined) yield { text: decodeEntities(m[6]) };
-	}
-}
 
 const attr = (attrs: string | undefined, name: string) =>
 	new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(attrs ?? "")?.[1];
@@ -28,7 +16,7 @@ function markupText(
 ): string {
 	let out = "";
 	let inText = 0;
-	for (const t of xmlTokens(xml)) {
+	for (const t of xmlTokens(xml, decodeEntities)) {
 		if (t.text !== undefined) {
 			if (inText) out += t.text;
 			continue;
@@ -125,7 +113,7 @@ async function openDocumentText(zip: Zip): Promise<string> {
 
 /** Excel: each sheet with its name, a row per line, cells separated by tabs. */
 async function sheetsText(zip: Zip): Promise<string> {
-	const shared = sharedStrings((await zip.text("xl/sharedStrings.xml")) ?? "");
+	const shared = sharedStrings((await zip.text("xl/sharedStrings.xml")) ?? "", decodeEntities);
 	const out: string[] = [];
 	for (const sheet of await sheetParts(zip)) {
 		const xml = sheet.path && (await zip.text(sheet.path));
@@ -134,24 +122,6 @@ async function sheetsText(zip: Zip): Promise<string> {
 		if (out.join("").length > TEXT_MAX) break;
 	}
 	return out.join("\n\n");
-}
-
-/** The workbook's table of texts; cells of the type "s" name one by its index. */
-function sharedStrings(xml: string): string[] {
-	const out: string[] = [];
-	let cur: string | undefined;
-	let inT = 0;
-	let rph = 0; // phonetic runs are not part of the value
-	for (const t of xmlTokens(xml)) {
-		if (t.text !== undefined) {
-			if (cur !== undefined && inT && !rph) cur += t.text;
-		} else if (t.tag === "si") {
-			if (t.close || t.self) out.push(cur ?? "");
-			cur = t.close || t.self ? undefined : "";
-		} else if (t.tag === "t" && !t.self) inT += t.close ? -1 : 1;
-		else if (t.tag === "rPh" && !t.self) rph += t.close ? -1 : 1;
-	}
-	return out;
 }
 
 /** The sheets in the workbook's order, each with the part it lies in. */
@@ -184,7 +154,7 @@ function sheetRows(xml: string, shared: string[]): string[] {
 		if (type === "b") return value && (value === "1" ? "TRUE" : "FALSE");
 		return value;
 	};
-	for (const t of xmlTokens(xml)) {
+	for (const t of xmlTokens(xml, decodeEntities)) {
 		if (t.text !== undefined) {
 			if (inV) value += t.text;
 		} else if (t.tag === "row") {
