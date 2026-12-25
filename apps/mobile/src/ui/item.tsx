@@ -4,7 +4,7 @@
 
 import type { Index } from "@orbis/core/graph";
 import { type Item, todayISO } from "@orbis/core/model";
-import { dueProp, firstOfGroup, isDone, statusOf, statusProp } from "@orbis/core/traits";
+import { dueOf, dueProp, firstOfGroup, isDone, statusOf, statusProp } from "@orbis/core/traits";
 import type { Repo } from "@orbis/sync";
 import * as Haptics from "expo-haptics";
 import { type Href, Link } from "expo-router";
@@ -220,6 +220,7 @@ export function ItemRow({
 	const done = isDone(item, schema);
 	const inbox = inboxAction(item, ix);
 	const due = done ? undefined : dueProp(schema);
+	const day = dueOf(item, schema)?.slice(0, 10);
 	const right: SwipeAction[] = [
 		...(swipes ??
 			(due
@@ -269,6 +270,7 @@ export function ItemRow({
 					<Link.Menu icon="calendar" title={due.name}>
 						{quickDates().map((d) => (
 							<Link.MenuAction
+								isOn={d.day === day}
 								key={d.label}
 								onPress={() => setDue(repo, item, due.id, d.day)}
 								title={d.label}

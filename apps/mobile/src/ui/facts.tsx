@@ -207,7 +207,7 @@ export function Facts({ item, ix, repo, space, tab, open, onOpen }: FactsProps) 
 						accessible
 						style={styles.progress}
 					>
-						<Ring color={accent} share={progress.done / progress.total} size={22} />
+						<Ring color={accent} share={progress.done / progress.total} size={20} />
 						<Text style={styles.progressText}>
 							{progress.done}/{progress.total}
 						</Text>
@@ -290,21 +290,19 @@ function Paragraph({ text }: { text: string }) {
 }
 
 const styles = StyleSheet.create({
-	chips: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 10 },
+	chips: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 5, marginTop: 10 },
 	progress: {
 		alignItems: "center",
 		flexDirection: "row",
-		gap: 6,
+		gap: 4,
 		height: 34,
-		paddingLeft: 2,
 	},
 	progressText: { color: C.secondary, fontSize: 15, fontVariant: ["tabular-nums"] },
 	details: {
 		alignItems: "center",
 		flexDirection: "row",
-		gap: 5,
+		gap: 3,
 		height: 34,
-		paddingLeft: 3,
 	},
 	detailsText: { color: C.accent, fontSize: 15 },
 	blocker: { alignItems: "center", flexDirection: "row", gap: 8, marginTop: 8, minHeight: 28 },
