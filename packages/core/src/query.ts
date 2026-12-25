@@ -11,10 +11,12 @@ import { optionMatches, parseDate, parseNumber } from "./input";
 import {
 	type ComputedDef,
 	type Item,
+	isEmpty,
 	META_TYPE,
 	optionNames,
 	type PropDef,
 	propByName,
+	type StatusGroup,
 	titleKey,
 	type ViewKind,
 	type ViewTab,
@@ -92,7 +94,7 @@ export interface EvalCtx {
 	today?: string;
 }
 
-export interface FieldHit {
+interface FieldHit {
 	kind: string; // property kind or "builtin"
 	value: unknown; // raw stored value
 	prop?: PropDef;
@@ -225,10 +227,6 @@ function resolveRef(r: Ref, ctx: EvalCtx): string | undefined {
 	return "this" in r ? ctx.thisId : r.id;
 }
 
-export function isEmpty(v: unknown) {
-	return v === undefined || v === null || v === "" || (Array.isArray(v) && v.length === 0);
-}
-
 /** A single value as a list, so single and multiple values compare alike. */
 export function asIds(value: unknown): string[] {
 	return Array.isArray(value) ? (value as string[]) : [String(value)];
@@ -282,32 +280,25 @@ function matchField(
 		case "status": {
 			const ids = asIds(hit.value);
 			const names = hit.prop ? optionNames(hit.prop, ids) : ids;
-			// option names in either language and status synonyms ("in Arbeit", "done") match too
-			const opts = ids
-				.map((id) => hit.prop?.options?.find((o) => o.id === id))
-				.filter((o): o is NonNullable<typeof o> => !!o);
 			const has =
 				names.some((n) => titleKey(n) === titleKey(want)) ||
 				ids.includes(want) ||
-				opts.some((o) => optionMatches(hit.prop!, o, want));
+				// option names in either language and status synonyms ("in Arbeit", "done") match too
+				!!hit.prop?.options?.some((o) => ids.includes(o.id) && optionMatches(hit.prop!, o, want));
 			if (c.op === ":") return has;
 			if (c.op === "!=") return !has;
 			return names.some((n) => cmp(titleKey(n), titleKey(want), c.op));
 		}
-		case "list": {
-			// a free list: ":" and "!=" test whether one entry is the value
-			const has = asIds(hit.value).some((x) => titleKey(x) === titleKey(want));
-			return membership(has, c.op);
-		}
-		case "relation": {
-			const ids = hit.value as string[];
-			const titles = ids.map((id) => ctx.ix.get(id)?.title ?? "");
-			const has = titles.some((t) => titleKey(t) === titleKey(want));
-			return membership(has, c.op);
-		}
+		case "list":
+		case "relation":
 		case "item": {
-			const title = ctx.ix.get(String(hit.value))?.title ?? "";
-			return membership(titleKey(title) === titleKey(want), c.op);
+			const ids = asIds(hit.value);
+			// a free list holds texts, the others ids of entries
+			const names = hit.kind === "list" ? ids : ids.map((id) => ctx.ix.get(id)?.title ?? "");
+			return membership(
+				names.some((n) => titleKey(n) === titleKey(want)),
+				c.op,
+			);
 		}
 		default: {
 			const a = String(hit.value).toLowerCase();
@@ -322,11 +313,20 @@ function matchField(
 	}
 }
 
+/** The status groups that `status:open` (or new, active, done) covers. */
+export function statusKeyGroups(key: StatusKey): StatusGroup[] {
+	if (key === "open") return ["todo", "active"];
+	return [key === "new" ? "todo" : key];
+}
+
+const isUntyped = (item: Item, ix: Index) =>
+	item.kind === "note" && item.type !== META_TYPE && ix.typeOf(item) === null;
+
 /** Belongs nowhere yet: a note without a type, or a file no note uses, with no place and no pin. */
 function isLoose(item: Item, ix: Index): boolean {
 	if (item.pinned || ix.parentOf(item.id)) return false;
 	if (item.kind === "file") return ix.usedIn(item.id).length === 0;
-	return item.kind === "note" && item.type !== META_TYPE && ix.typeOf(item) === null;
+	return isUntyped(item, ix);
 }
 
 /**
@@ -373,16 +373,13 @@ export function matches(item: Item, c: Cond, ctx: EvalCtx): boolean {
 	}
 	if ("status" in c) {
 		const s = statusOf(item, ix.schemaOf(item));
-		if (!s) return false;
-		if (c.status === "open") return s.group !== "done";
-		if (c.status === "new") return s.group === "todo";
-		return s.group === c.status;
+		return !!s && statusKeyGroups(c.status).includes(s.group);
 	}
 	if ("inbox" in c) return !setAside(item) && liesInInbox(item, ix);
 	if ("without" in c) {
 		switch (c.without) {
 			case "type":
-				return item.kind === "note" && item.type !== META_TYPE && ix.typeOf(item) === null;
+				return isUntyped(item, ix);
 			case "parents":
 				return !ix.parentOf(item.id);
 			case "children":
@@ -401,15 +398,9 @@ export function matches(item: Item, c: Cond, ctx: EvalCtx): boolean {
 	if ("dormant" in c) return ix.isDormant(item);
 	if ("filetype" in c) return item.file?.filetype === c.filetype;
 	if ("text" in c) {
-		const hay = (
-			item.title +
-			"\n" +
-			item.tags.join(" ") +
-			"\n" +
-			item.body +
-			"\n" +
-			(item.file?.name ?? "")
-		).toLowerCase();
+		const hay = [item.title, item.tags.join(" "), item.body, item.file?.name ?? ""]
+			.join("\n")
+			.toLowerCase();
 		return c.text
 			.toLowerCase()
 			.split(/\s+/)
@@ -428,7 +419,7 @@ function leaves(c: Cond | undefined, out: Cond[] = []): Cond[] {
 }
 
 /** Type ids a query refers to that no longer exist ("type deleted"). */
-export function missingTypes(c: Cond | undefined, ix: Index): string[] {
+function missingTypes(c: Cond | undefined, ix: Index): string[] {
 	return leaves(c).flatMap((x) => {
 		if ("type" in x && x.type !== META_TYPE && !ix.types.has(x.type)) return [x.type];
 		if ("typeName" in x) return [x.typeName];
@@ -465,7 +456,7 @@ export function pathBase(def: QueryDef, ctx: EvalCtx): string | undefined {
 	return base ?? ctx.thisId;
 }
 
-export interface QueryResult {
+interface QueryResult {
 	items: Item[];
 	total: number;
 	missingTypes: string[];
@@ -473,89 +464,80 @@ export interface QueryResult {
 
 export function runQuery(def: QueryDef, ctx: EvalCtx): QueryResult {
 	const ix = ctx.ix;
-	const missing = missingTypes(def.where, ix);
 	const wantTypes = typesIn(def.where).includes(META_TYPE);
-	let items = ix.live.filter(
+	const found = ix.live.filter(
 		(i) => (wantTypes || i.type !== META_TYPE) && (!def.where || matches(i, def.where, ctx)),
 	);
-	items = sortItems(items, def.sort, ix);
+	const items = sortItems(found, def.sort, ix);
 	if (!def.sort?.length && def.order?.length) {
 		const at = new Map(def.order.map((id, n) => [id, n]));
 		const rank = (i: Item) => at.get(i.id) ?? Number.POSITIVE_INFINITY;
 		// stable: what was never placed by hand follows in the usual order
-		items = [...items].sort((a, b) => rank(a) - rank(b) || 0);
+		items.sort((a, b) => rank(a) - rank(b) || 0);
 	}
-	const total = items.length;
-	if (def.limit) items = items.slice(0, def.limit);
-	return { items, total, missingTypes: missing };
+	return {
+		items: def.limit ? items.slice(0, def.limit) : items,
+		total: items.length,
+		missingTypes: missingTypes(def.where, ix),
+	};
 }
 
-const GROUP_RANK: Record<string, number> = { active: 0, todo: 1, done: 3 };
+const GROUP_RANK: Record<StatusGroup, number> = { active: 0, todo: 1, done: 3 };
 const NO_STATUS_RANK = 2; // between not started and done
 
 function sortItems(items: Item[], sort: QueryDef["sort"], ix: Index): Item[] {
 	const keyed = items.map((i) => ({ i, k: sortKeys(i, sort, ix) }));
 	keyed.sort((a, b) => {
 		for (let n = 0; n < a.k.length; n++) {
-			const x = a.k[n]!;
-			const y = b.k[n]!;
-			const desc = sort?.[n]?.desc;
-			if (x.v === y.v) continue;
-			if (x.v === undefined) return 1; // empty values last, in both directions
-			if (y.v === undefined) return -1;
+			const x = a.k[n];
+			const y = b.k[n];
+			if (x === y) continue;
+			if (x === undefined) return 1; // empty values last, in both directions
+			if (y === undefined) return -1;
 			const diff =
-				typeof x.v === "number" && typeof y.v === "number"
-					? x.v - y.v
-					: String(x.v).localeCompare(String(y.v), undefined, { numeric: true });
-			return desc ? -diff : diff;
+				typeof x === "number" && typeof y === "number"
+					? x - y
+					: String(x).localeCompare(String(y), undefined, { numeric: true });
+			return sort?.[n]?.desc ? -diff : diff;
 		}
 		return a.i.title.localeCompare(b.i.title);
 	});
 	return keyed.map((x) => x.i);
 }
 
-function sortKeys(
-	item: Item,
-	sort: QueryDef["sort"],
-	ix: Index,
-): { v: string | number | undefined }[] {
+type SortKey = string | number | undefined;
+
+function sortKeys(item: Item, sort: QueryDef["sort"], ix: Index): SortKey[] {
+	if (sort?.length) return sort.map((s) => sortKey(item, s.key, ix));
 	const schema = ix.schemaOf(item);
-	if (!sort?.length) {
+	const s = statusOf(item, schema);
+	return [s ? GROUP_RANK[s.group] : NO_STATUS_RANK, dueOf(item, schema), item.title.toLowerCase()];
+}
+
+function sortKey(item: Item, name: string, ix: Index): SortKey {
+	if (name === "created" || name === "updated") return item[name];
+	if (name === "title") return item.title.toLowerCase();
+	if (titleKey(name) === "status") {
+		const schema = ix.schemaOf(item);
 		const s = statusOf(item, schema);
-		return [
-			{ v: s ? GROUP_RANK[s.group] : NO_STATUS_RANK },
-			{ v: dueOf(item, schema) },
-			{ v: item.title.toLowerCase() },
-		];
+		return s && GROUP_RANK[s.group] * 100 + (statusProp(schema)?.options?.indexOf(s.option) ?? 0);
 	}
-	return sort.map((s) => {
-		if (s.key === "created") return { v: item.created };
-		if (s.key === "updated") return { v: item.updated };
-		if (s.key === "title") return { v: item.title.toLowerCase() };
-		if (titleKey(s.key) === "status") {
-			const st = statusOf(item, schema);
-			return {
-				v: st
-					? GROUP_RANK[st.group]! * 100 + (statusProp(schema)?.options?.indexOf(st.option) ?? 0)
-					: undefined,
-			};
-		}
-		const hit = fieldOf(item, s.key, ix);
-		if (!hit || isEmpty(hit.value)) return { v: undefined };
-		if (hit.prop?.options && typeof hit.value === "string")
-			return { v: hit.prop.options.findIndex((o) => o.id === hit.value) };
-		// entries named (a project, the place): by their titles, not their ids
-		if (hit.kind === "relation" || hit.kind === "item") {
-			const named = (Array.isArray(hit.value) ? hit.value : [hit.value]).map(
-				(id) => ix.get(String(id))?.title.toLowerCase() ?? "",
-			);
-			return { v: named.join(",") || undefined };
-		}
-		if (Array.isArray(hit.value)) return { v: hit.value.join(",") };
-		if (typeof hit.value === "number") return { v: hit.value };
-		if (typeof hit.value === "boolean") return { v: hit.value ? 1 : 0 };
-		return { v: String(hit.value).toLowerCase() };
-	});
+	const hit = fieldOf(item, name, ix);
+	const v = hit?.value;
+	if (!hit || isEmpty(v)) return undefined;
+	if (hit.prop?.options && typeof v === "string")
+		return hit.prop.options.findIndex((o) => o.id === v);
+	// entries named (a project, the place): by their titles, not their ids
+	if (hit.kind === "relation" || hit.kind === "item")
+		return (
+			asIds(v)
+				.map((id) => ix.get(id)?.title.toLowerCase() ?? "")
+				.join(",") || undefined
+		);
+	if (Array.isArray(v)) return v.join(",");
+	if (typeof v === "number") return v;
+	if (typeof v === "boolean") return v ? 1 : 0;
+	return String(v).toLowerCase();
 }
 
 /** Keeps AND flat so it reads as one line of chips. */

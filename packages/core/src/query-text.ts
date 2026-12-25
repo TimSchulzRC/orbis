@@ -73,7 +73,7 @@ function tables(): Record<string, KwTable> {
 const kw = (cat: keyof typeof KW_KEYS, word: string) => tables()[cat]!.get(fold(word));
 const say = (lang: Lang, cat: string, key: string) => words(lang, `q.${cat}.${key}`)[0] ?? key;
 
-export interface ParseResult {
+interface ParseResult {
 	def: QueryDef;
 	errors: string[];
 }
@@ -156,48 +156,69 @@ export function parseQuery(src: string, ix: Index): ParseResult {
 		return { unresolved: r.unresolved };
 	};
 
-	const term = (raw: string): Cond | null => {
-		if (raw.startsWith("#") && raw.length > 1) return { tag: raw.slice(1).toLowerCase() };
-		const m = /^("[^"]*"|[^:<>!=]+)(<=|>=|!=|:|<|>|=)(.*)$/.exec(raw);
-		if (!m) {
-			const bare = kw("bare", raw);
-			if (bare === "inbox") return { inbox: true };
-			if (bare === "file") return { file: true };
-			if (bare === "pinned") return { pinned: true };
-			if (bare === "blocked") return { blocked: true };
-			if (bare === "dormant") return { dormant: true };
-			if (raw.startsWith("[[")) {
-				const r = ref(raw);
-				return "unresolved" in r ? { unresolved: r.unresolved } : { linked: r };
+	/** `sort:`, `view:` … say how the result shows; false for a key that is a condition. */
+	const setting = (key: string, value: string): boolean => {
+		switch (key) {
+			case "sort":
+				def.sort = value
+					.split(",")
+					.filter(Boolean)
+					.map((s) => {
+						const desc = s.startsWith("-");
+						const name = desc ? s.slice(1) : s;
+						return { key: kw("field", name) ?? name, desc: desc || undefined };
+					});
+				return true;
+			case "group":
+				def.group = kw("groupBy", value) ?? kw("field", value) ?? value;
+				return true;
+			case "view": {
+				const v = kw("view", value) as ViewKind | undefined;
+				if (v) def.view = v;
+				else errors.push(`view:${value}`);
+				return true;
 			}
-			return { text: unquote(raw) };
+			case "columns":
+				def.columns = value
+					.split(",")
+					.map((c) => c.trim())
+					.filter(Boolean)
+					.map((c) => kw("field", c) ?? c);
+				return true;
+			case "limit": {
+				const n = Number(value);
+				if (n > 0) def.limit = Math.floor(n);
+				return true;
+			}
+			case "collapsed":
+				if (kw("value", value) === "yes") def.collapsed = true;
+				return true;
 		}
-		const keyRaw = unquote(m[1]!);
-		const op = (m[2] === "=" ? ":" : m[2]) as Op;
-		const value = unquote(m[3]!);
-		const key = op === ":" ? kw("key", keyRaw) : undefined;
+		return false;
+	};
+
+	/** A condition with a word of its own: `type:`, `under:`, `status:` … */
+	const keyCond = (key: string, value: string): Cond | null => {
 		switch (key) {
 			case "type": {
 				if (!value) return null;
-				const mt = LANGS.some((l) => words(l, "q.metaType").some((w) => fold(w) === fold(value)));
-				if (mt) return { type: META_TYPE };
+				if (LANGS.some((l) => words(l, "q.metaType").some((w) => fold(w) === fold(value))))
+					return { type: META_TYPE };
 				if (ix.types.has(value)) return { type: value };
 				const id = ix.typeByName(value);
 				if (!id) errors.push(`type:${value}`);
 				return id ? { type: id } : { typeName: value };
 			}
 			case "under":
+				return linkCond(value, (r) => ({ under: r }));
 			case "in":
+				return linkCond(value, (r) => ({ in: r }));
 			case "linked": {
 				// linked:under:[[X]]
-				const sub = key === "linked" ? /^([^:[]+):(.*)$/.exec(value) : null;
-				if (sub && kw("key", sub[1]!) === "under")
-					return linkCond(sub[2]!, (r) => ({ linkedUnder: r }));
-				return linkCond(value, (r) => {
-					if (key === "under") return { under: r };
-					if (key === "in") return { in: r };
-					return { linked: r };
-				});
+				const sub = /^([^:[]+):(.*)$/.exec(value);
+				return sub && kw("key", sub[1]!) === "under"
+					? linkCond(sub[2]!, (r) => ({ linkedUnder: r }))
+					: linkCond(value, (r) => ({ linked: r }));
 			}
 			case "status": {
 				const s = kw("status", value) as StatusKey | undefined;
@@ -217,41 +238,27 @@ export function parseQuery(src: string, ix: Index): ParseResult {
 				if (!f) errors.push(`filetype:${value}`);
 				return f ? { filetype: f } : null;
 			}
-			case "sort":
-				def.sort = value
-					.split(",")
-					.filter(Boolean)
-					.map((s) => {
-						const desc = s.startsWith("-");
-						const name = desc ? s.slice(1) : s;
-						return { key: kw("field", name) ?? name, desc: desc || undefined };
-					});
-				return null;
-			case "group":
-				def.group = kw("groupBy", value) ?? kw("field", value) ?? value;
-				return null;
-			case "view": {
-				const v = kw("view", value) as ViewKind | undefined;
-				if (v) def.view = v;
-				else errors.push(`view:${value}`);
-				return null;
-			}
-			case "columns":
-				def.columns = value
-					.split(",")
-					.map((c) => c.trim())
-					.filter(Boolean)
-					.map((c) => kw("field", c) ?? c);
-				return null;
-			case "limit": {
-				const n = Number(value);
-				if (n > 0) def.limit = Math.floor(n);
-				return null;
-			}
-			case "collapsed":
-				if (kw("value", value) === "yes") def.collapsed = true;
-				return null;
 		}
+		return null;
+	};
+
+	const term = (raw: string): Cond | null => {
+		if (raw.startsWith("#") && raw.length > 1) return { tag: raw.slice(1).toLowerCase() };
+		const m = /^("[^"]*"|[^:<>!=]+)(<=|>=|!=|:|<|>|=)(.*)$/.exec(raw);
+		if (!m) {
+			const bare = kw("bare", raw);
+			if (bare) return { [bare]: true } as Cond;
+			if (raw.startsWith("[[")) {
+				const r = ref(raw);
+				return "unresolved" in r ? r : { linked: r };
+			}
+			return { text: unquote(raw) };
+		}
+		const keyRaw = unquote(m[1]!);
+		const op = (m[2] === "=" ? ":" : m[2]) as Op;
+		const value = unquote(m[3]!);
+		const key = op === ":" ? kw("key", keyRaw) : undefined;
+		if (key) return setting(key, value) ? null : keyCond(key, value);
 		const prop = kw("field", keyRaw) ?? keyRaw;
 		const valueKw = kw("value", value);
 		if (valueKw === "empty") return { prop, op: "empty" };

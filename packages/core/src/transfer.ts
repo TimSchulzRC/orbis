@@ -37,7 +37,7 @@ import type { Writer } from "./setup";
 import { statusProp } from "./traits";
 import { mapValue, toFree } from "./typeops";
 
-export interface Moved {
+interface Moved {
 	/** old id → new id, the root first */
 	ids: Map<string, string>;
 	/** file contents (originals, display versions, previews) the other workspace needs */
@@ -48,9 +48,7 @@ export interface Moved {
 
 /** The root and what lies below it, without types. */
 export function movedItems(ix: Index, root: string): Item[] {
-	return [root, ...ix.descendants(root)]
-		.map((id) => ix.get(id))
-		.filter((r): r is Item => !!r && r.type !== META_TYPE);
+	return ix.items([root, ...ix.descendants(root)]).filter((r) => r.type !== META_TYPE);
 }
 
 /** Shown before a move. Empty lists and 0 mean it goes over unchanged. */
@@ -99,6 +97,86 @@ export function planMove(src: Index, root: string, dst: Index): MovePlan {
 	};
 }
 
+/** A type of the items that move, and what stands for it in the other workspace. */
+interface MovedType {
+	id: string;
+	from: TypeSchema;
+	to: TypeSchema;
+}
+
+/** Finds each type of the items in the other workspace, or copies it there (`created`). */
+function moveTypes(
+	src: Index,
+	items: Item[],
+	dst: { w: Writer; ix: Index },
+	by: string,
+	now: number,
+): { types: Map<string, MovedType>; created: string[] } {
+	const types = new Map<string, MovedType>();
+	const created: string[] = [];
+	for (const t of new Set(items.map((r) => r.type))) {
+		const from = src.get(t)?.schema;
+		if (!t || !from) continue;
+		const same = sameType(t, from, dst.ix);
+		if (same) {
+			types.set(t, { id: same, from, to: dst.ix.types.get(same)!.schema });
+			continue;
+		}
+		const id = newId();
+		const { name, plural, icon, color, description, capabilities } = from;
+		const properties = from.properties.map(({ sort: _s, ...p }) => p);
+		dst.w.change(id, (doc) =>
+			initType(
+				doc,
+				{ name, plural, icon, color, description, capabilities, properties },
+				{ createdBy: by },
+				now,
+			),
+		);
+		created.push(id);
+		types.set(t, { id, from, to: from });
+	}
+	return { types, created };
+}
+
+/** Values, relations and updates of an entry, as its type in the other workspace knows them. */
+function copyValues(doc: Y.Doc, r: Item, type: MovedType | undefined, ids: Map<string, string>) {
+	/** The property there for one here. */
+	const there = (p: PropDef | undefined) => (p && type ? target(p, type.to) : undefined);
+	for (const [pid, v] of Object.entries(r.props)) {
+		const p = propOf(type?.from, pid);
+		if (!p) continue;
+		const q = there(p);
+		const value = q && mapValue(p, q, v, { byId: true });
+		if (q && value !== undefined) setProp(doc, q.id, value);
+		else {
+			const free = toFree(p, v);
+			if (free && r.extra[p.name] === undefined) setExtra(doc, p.name, free);
+		}
+	}
+	for (const [pid, targets] of Object.entries(r.rels)) {
+		const q = there(type?.from.properties.find((x) => x.id === pid));
+		for (const t of targets) if (q && ids.has(t)) setRel(doc, q.id, ids.get(t)!, true);
+	}
+	const status = statusProp(type?.from);
+	const statusThere = there(status);
+	for (const { id: _id, status: was, ...u } of r.updates) {
+		const option =
+			was && status && statusThere && mapValue(status, statusThere, was, { byId: true });
+		appendUpdate(doc, { ...u, ...(typeof option === "string" ? { status: option } : {}) });
+	}
+}
+
+function copyDrawings(doc: Y.Doc, r: Item, from: Y.Doc) {
+	for (const d of Object.keys(r.drawings ?? {})) {
+		const scene = readScene(from, d);
+		addDrawing(doc, d);
+		writeElements(doc, d, scene.elements);
+		for (const [fid, f] of Object.entries(scene.files)) setDrawingFile(doc, d, fid, f);
+		setDrawingState(doc, d, scene.state);
+	}
+}
+
 /**
  * The root lands below `place.parent`, pinned, or with neither in the inbox. The caller then
  * trashes the originals and copies the file contents (`hashes`).
@@ -114,49 +192,18 @@ export function copyToWorkspace(
 ): Moved {
 	const items = movedItems(src, root);
 	const ids = new Map(items.map((r) => [r.id, newId()]));
-	const types = new Map<string, { id: string; from: TypeSchema; to: TypeSchema }>();
-	const created: string[] = [];
 	const now = Date.now();
-
-	for (const t of new Set(items.map((r) => r.type).filter((t): t is string => !!t))) {
-		const from = src.get(t)?.schema;
-		if (!from) continue;
-		const same = sameType(t, from, dst.ix);
-		if (same) {
-			types.set(t, { id: same, from, to: dst.ix.types.get(same)!.schema });
-			continue;
-		}
-		const id = newId();
-		dst.w.change(id, (doc) => {
-			const { name, plural, icon, color, description, capabilities } = from;
-			initType(
-				doc,
-				{
-					name,
-					plural,
-					icon,
-					color,
-					description,
-					capabilities,
-					properties: from.properties.map(({ sort: _s, ...p }) => p),
-				},
-				{ createdBy: by },
-				now,
-			);
-		});
-		created.push(id);
-		types.set(t, { id, from, to: from });
-	}
+	const { types, created } = moveTypes(src, items, dst, by, now);
 
 	for (const r of items) {
-		const map = r.type ? types.get(r.type) : undefined;
+		const type = r.type ? types.get(r.type) : undefined;
 		dst.w.change(ids.get(r.id)!, (doc) => {
 			initItem(
 				doc,
 				{
 					kind: r.kind,
 					title: r.title,
-					type: map?.id ?? null,
+					type: type?.id ?? null,
 					body: relink(r.body, src, ids),
 					rules: r.rules,
 					tags: r.tags,
@@ -180,45 +227,8 @@ export function copyToWorkspace(
 				const { history: _h, ...file } = r.file;
 				setFileMeta(doc, file);
 			}
-			if (r.drawings && docOf) {
-				const from = docOf(r.id);
-				for (const d of Object.keys(r.drawings)) {
-					const scene = readScene(from, d);
-					addDrawing(doc, d);
-					writeElements(doc, d, scene.elements);
-					for (const [fid, f] of Object.entries(scene.files)) setDrawingFile(doc, d, fid, f);
-					setDrawingState(doc, d, scene.state);
-				}
-			}
-			for (const [pid, v] of Object.entries(r.props)) {
-				const p = propOf(map?.from, pid);
-				const q = p && map ? target(p, map.to) : undefined;
-				const value = p && q ? mapValue(p, q, v, { byId: true }) : undefined;
-				if (q && value !== undefined) setProp(doc, q.id, value);
-				else if (p) {
-					const free = toFree(p, v);
-					if (free && r.extra[p.name] === undefined) setExtra(doc, p.name, free);
-				}
-			}
-			for (const [pid, targets] of Object.entries(r.rels)) {
-				const p = map?.from.properties.find((x) => x.id === pid);
-				const q = p && map ? target(p, map.to) : undefined;
-				for (const t of targets) if (q && ids.has(t)) setRel(doc, q.id, ids.get(t)!, true);
-			}
-			const status = statusProp(map?.from);
-			const statusThere = status ? target(status, map!.to) : undefined;
-			for (const u of r.updates) {
-				const opt =
-					u.status && status && statusThere
-						? mapValue(status, statusThere, u.status, { byId: true })
-						: undefined;
-				appendUpdate(doc, {
-					at: u.at,
-					text: u.text,
-					by: u.by,
-					...(typeof opt === "string" ? { status: opt } : {}),
-				});
-			}
+			if (r.drawings && docOf) copyDrawings(doc, r, docOf(r.id));
+			copyValues(doc, r, type, ids);
 		});
 	}
 
