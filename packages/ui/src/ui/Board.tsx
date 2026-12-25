@@ -1,5 +1,5 @@
 import { type Group, groupId, groupItems } from "@orbis/core/groups";
-import type { Item } from "@orbis/core/model";
+import { type Item, isEmpty } from "@orbis/core/model";
 import { type EvalCtx, fieldOf } from "@orbis/core/query";
 import { ChevronDown, ChevronRight, EyeOff } from "lucide-react";
 import { useState } from "react";
@@ -7,7 +7,7 @@ import { itemHref, openItem, useRepo } from "../hooks";
 import { titleOf, useT } from "../i18n";
 import { left } from "../lib/drag";
 import { cn, toggled } from "../lib/utils";
-import { CellValue, hasValue } from "./cells";
+import { CellValue } from "./cells";
 import { groupInit, groupSetter, newInit } from "./group-value";
 import { fieldLabel, GroupTitle, HiddenGroups, hiddenPatch, useGroups, viewGroups } from "./groups";
 import { ItemIcon } from "./item-look";
@@ -153,7 +153,7 @@ export function BoardView({ items, def, ctx, look }: ViewProps) {
 
 function BoardCard({ item: i, cols, ctx }: { item: Item; cols: string[]; ctx: EvalCtx }) {
 	const { t } = useT();
-	const shown = cols.filter((c) => hasValue(fieldOf(i, c, ctx.ix)?.value));
+	const shown = cols.filter((c) => !isEmpty(fieldOf(i, c, ctx.ix)?.value));
 	const pr = !cols.length ? ctx.ix.progressOf(i) : undefined;
 	return (
 		// biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the click only widens the title link to the whole card; that link is the way for keyboards

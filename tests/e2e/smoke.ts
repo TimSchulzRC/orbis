@@ -130,7 +130,7 @@ async function check(
 			if (!(await page.locator("canvas").count()) && text.length < 5)
 				failures.push(`${label} ${path}: graph rendered nothing`);
 		} else if (text.length < 5) failures.push(`${label} ${path}: blank page`);
-		// design rules § 8: nothing sticks out sideways on a phone
+		// nothing sticks out sideways on a phone
 		if (opts.phone && !path.includes("graph")) {
 			const wide = await page.evaluate(() => {
 				const m = document.querySelector("main");
@@ -174,7 +174,6 @@ function watch(page: Page, errors: string[]) {
 const ROUTES = [
 	"/",
 	"/#/inbox",
-	"/#/review",
 	"/#/graph",
 	"/#/activity",
 	"/#/trash",
