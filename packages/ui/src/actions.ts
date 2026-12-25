@@ -1,5 +1,4 @@
-import type { Index } from "@orbis/core/graph";
-import { type Item, type ItemInit, initType, newId } from "@orbis/core/model";
+import { type ItemInit, initType, newId } from "@orbis/core/model";
 import { freshColor } from "@orbis/core/palette";
 import type { Repo } from "@orbis/sync";
 import { openItem } from "./hooks";
@@ -13,16 +12,19 @@ export function createAndOpen(init: ItemInit, repo: Repo = current, space?: stri
 }
 
 /** Nothing written and nothing hangs on it: an item opened new and left so is discarded. */
-export function isBlank(item: Item, ix: Index): boolean {
+export function isBlank(repo: Repo, id: string): boolean {
+	const ix = repo.index();
+	const item = ix.get(id);
 	return (
+		!!item &&
 		!item.title.trim() &&
 		!item.body.trim() &&
 		!item.rules.trim() &&
 		!item.tags.length &&
 		!item.refs.length &&
 		!item.updates.length &&
-		!ix.childrenOf(item.id).length &&
-		!ix.backlinks(item.id).length &&
+		!ix.childrenOf(id).length &&
+		!ix.backlinks(id).length &&
 		!Object.keys(item.extra).length
 	);
 }
@@ -34,7 +36,7 @@ const RECENT_KEPT = 30;
 const storedPlaces = () => readJSON<string[]>(KEYS.recentPlaces, []);
 
 /** Newest first. */
-export function recentPlaces(repo: Repo = current): string[] {
+export function recentPlaces(repo: Repo): string[] {
 	const ix = repo.index();
 	return storedPlaces()
 		.filter((id) => ix.get(id)?.kind === "note")
@@ -46,7 +48,7 @@ export function rememberPlace(id: string) {
 	writeJSON(KEYS.recentPlaces, ids);
 }
 
-export function createType(name: string, repo: Repo = current): string {
+export function createType(name: string, repo: Repo): string {
 	const id = newId();
 	repo.change(id, (d) =>
 		initType(

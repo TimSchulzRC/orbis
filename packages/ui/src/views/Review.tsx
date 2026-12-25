@@ -448,8 +448,8 @@ function SpaceChoice({
 		if (fresh) {
 			writeJSON(KEYS.captureSpace, to);
 			const from = replica(entry.space).repo;
-			const item = from.get(entry.item.id);
-			if (!item || isBlank(item, from.index())) return newNote(to);
+			const { id } = entry.item;
+			if (!from.index().get(id) || isBlank(from, id)) return newNote(to);
 		}
 		(document.activeElement as HTMLElement | null)?.blur();
 		const moved = await moveTo(entry.item.id, entry.space, to);

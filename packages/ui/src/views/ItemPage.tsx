@@ -106,9 +106,7 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 		return () => {
 			openItems.delete(item.id);
 			setTimeout(() => {
-				if (openItems.has(item.id)) return;
-				const current = repo.get(item.id);
-				if (current && !current.deleted && isBlank(current, repo.index())) repo.remove(item.id);
+				if (!openItems.has(item.id) && isBlank(repo, item.id)) repo.remove(item.id);
 			}, 50);
 		};
 	}, [repo, item.id, isNew]);

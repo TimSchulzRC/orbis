@@ -56,10 +56,10 @@ export function captureSpace(spaces = shownSpaces()): string | undefined {
 }
 
 /** The new note while the panel shows it: left empty, it goes. */
-const draft = createStore<{ space?: string; id?: string }>({});
+const draft = createStore<{ space: string; id: string } | null>(null);
 export const useDraftKey = () => {
-	const { space, id } = draft.use();
-	return space && id ? entryKey(space, id) : undefined;
+	const note = draft.use();
+	return note ? entryKey(note.space, note.id) : undefined;
 };
 
 /** From the open panel a new note goes to one of the workspaces it lists. */
@@ -73,33 +73,29 @@ const noteSpace = () =>
  */
 export function newNote(space = noteSpace()) {
 	if (!space) return;
+	const { repo } = replica(space);
 	const open = draft.get();
-	if (open.space === space && open.id) {
-		const repo = replica(space).repo;
-		const item = repo.get(open.id);
-		if (item && !item.deleted && isBlank(item, repo.index())) {
-			openShelf(entryKey(space, open.id));
-			requestAnimationFrame(() =>
-				document.querySelector<HTMLElement>("[data-shelf-panel] article textarea")?.focus(),
-			);
-			return;
-		}
+	if (open?.space === space && isBlank(repo, open.id)) {
+		openShelf(entryKey(space, open.id));
+		requestAnimationFrame(() =>
+			document.querySelector<HTMLElement>("[data-shelf-panel] article textarea")?.focus(),
+		);
+		return;
 	}
 	dropDraft();
-	const id = replica(space).repo.create({ title: "", type: null, inbox: Date.now() });
+	const id = repo.create({ title: "", type: null, inbox: Date.now() });
 	draft.set({ space, id });
 	openShelf(entryKey(space, id));
 }
 
 /** The panel leaves the new note: left empty and not pinned, it goes. The item follows its text a moment later. */
 export function dropDraft() {
-	const { space, id } = draft.get();
-	if (!space || !id) return;
-	draft.set({});
+	const note = draft.get();
+	if (!note) return;
+	draft.set(null);
 	setTimeout(() => {
-		const repo = replica(space).repo;
-		const item = repo.get(id);
-		if (item && !item.deleted && !item.pinned && isBlank(item, repo.index())) repo.remove(id);
+		const { repo } = replica(note.space);
+		if (isBlank(repo, note.id) && !repo.get(note.id)!.pinned) repo.remove(note.id);
 	});
 }
 
