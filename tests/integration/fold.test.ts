@@ -164,8 +164,8 @@ test("agents, other people and undos keep entries of their own", () => {
 test("typed and taken back: an entry with nothing left is not shown, and shows again when it grows", () => {
 	const id = note("Fritz");
 	wait(FOLD_PAUSE_MS);
-	rename(TIM, id, "Fritzm");
-	expect(titles(id)).toEqual(["", "Fritz→Fritzm"]);
+	rename(TIM, id, "Fritzh");
+	expect(titles(id)).toEqual(["", "Fritz→Fritzh"]);
 	const seen: number[] = [];
 	s.on({ event: (e) => seen.push(e.changes.length) });
 	rename(TIM, id, "Fritz");
