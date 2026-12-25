@@ -10,7 +10,26 @@ import { workspaceRules } from "@orbis/core/rules";
 import { z } from "zod";
 import type { Blobs } from "./blobs";
 import { MAX_ATTACH } from "./config";
-import { LONG_TEXT, OpError, Ops, QUERY_HELP } from "./ops";
+import { OpError, Ops } from "./ops";
+import { activity } from "./ops/activity";
+import { attach } from "./ops/files";
+import { history } from "./ops/history";
+import {
+	addUpdate,
+	create,
+	place,
+	purge,
+	remove,
+	restore,
+	setStatusGroup,
+	suggest,
+	update,
+} from "./ops/items";
+import { focus, get, LONG_TEXT, QUERY_HELP, query, search } from "./ops/read";
+import { rulesBlock } from "./ops/rules";
+import { convertPreview, defineType, deletePreview, schema, setup, updateType } from "./ops/types";
+import { undo } from "./ops/undo";
+import { written } from "./ops/version";
 import {
 	attachInput,
 	convertInput,
@@ -23,7 +42,7 @@ import {
 	updateTypeInput,
 } from "./schemas";
 import type { Store } from "./store";
-import { redoStep, UndoError, undoStep } from "./undo";
+import { UndoError } from "./undo";
 
 const INSTRUCTIONS = `Orbis is the user's personal system for knowledge and work: notes linked like Obsidian, projects and tasks like Notion, all in one graph. You are their interface: they tell you what happened, you record it; they ask, you answer from the data.
 
@@ -61,16 +80,18 @@ Rules for agents:
 
 /** The instructions, with the workspace's rules for agents as they are now (the server is built per request). */
 function instructions(ops: Ops): string {
-	const ws = workspaceRules(ops.ix);
-	if (!ws) return INSTRUCTIONS;
-	const text =
-		ws.text.length > 8000
-			? `${ws.text.slice(0, 8000).trimEnd()}\n… (shortened – read it in full with schema)`
-			: ws.text;
-	return `${INSTRUCTIONS}\n\nRules for agents of this workspace (binding everywhere, as of now):\n${text}`;
+	const parts = [INSTRUCTIONS];
+	const rules = workspaceRules(ops.ix)?.text;
+	if (rules) {
+		const text =
+			rules.length > 8000
+				? `${rules.slice(0, 8000).trimEnd()}\n… (shortened – read it in full with schema)`
+				: rules;
+		parts.push(`Rules for agents of this workspace (binding everywhere, as of now):\n${text}`);
+	}
+	return [...parts, filesHelp(ops.filesUrl)].join("\n\n");
 }
 
-/** The HTTP file API, for the instructions and the attach description. */
 function filesHelp(url: string) {
 	return `HTTP file API (token: the one this MCP connection uses, as $ORBIS_TOKEN – never write the real token into answers or files):
 - Upload a new file: curl -fsS -X POST -H "Authorization: Bearer $ORBIS_TOKEN" --data-binary @report.pdf "${url}?name=report.pdf&parent=<id>" → JSON with id, hash, size. Always give parent (an id or exact title): without it the file lands in the inbox, and from there you can no longer place it yourself – only suggest a place, which the user has to accept.
@@ -88,16 +109,13 @@ export function agentName(req: Request): string {
 	return "mcp";
 }
 
-const json = (x: unknown) => ({
-	content: [{ type: "text" as const, text: JSON.stringify(x, null, 1) }],
-});
+const asText = (x: unknown) => (typeof x === "string" ? x : JSON.stringify(x, null, 1));
 const text = (s: string) => ({ content: [{ type: "text" as const, text: s }] });
 
 function wrap<A>(fn: (args: A) => unknown, writes = false) {
 	return async (args: A) => {
 		try {
-			const res = await fn(args);
-			return typeof res === "string" ? text(res) : json(res);
+			return text(asText(await fn(args)));
 		} catch (e) {
 			if (e instanceof OpError || e instanceof InputError || e instanceof UndoError)
 				return { ...text(writes ? `Nothing changed. ${e.message}` : e.message), isError: true };
@@ -114,20 +132,11 @@ const userPrompt = (text: string) => ({
 /** The items a tool answer is about: the rules for agents that apply to them end the answer. */
 type Touched = Set<string>;
 
-function buildMcpServer(
-	store: Store,
-	origin: string,
-	blobs?: Blobs,
-	lang: Lang = "de",
-	filesUrl?: string,
-) {
-	const ops = new Ops(store, blobs, filesUrl);
+function buildMcpServer(ops: Ops, origin: string, lang: Lang) {
 	const agent = parseOrigin(origin).name;
 	const server = new McpServer(
 		{ name: "orbis", version: "0.2.0" },
-		{
-			instructions: filesUrl ? `${instructions(ops)}\n\n${filesHelp(filesUrl)}` : instructions(ops),
-		},
+		{ instructions: instructions(ops) },
 	);
 	const ro = { readOnlyHint: true };
 	/** A tool about items: what it touched gets its rules for agents appended (`full`: owners shown uncut). */
@@ -137,20 +146,13 @@ function buildMcpServer(
 			const touched: Touched = new Set();
 			const full: Touched = new Set();
 			const res = await fn(a, touched, full);
-			const block = ops.rulesBlock(touched, full);
-			return block
-				? `${typeof res === "string" ? res : JSON.stringify(res, null, 1)}\n\n${block}`
-				: res;
+			const block = rulesBlock(ops, touched, full);
+			return block ? `${asText(res)}\n\n${block}` : res;
 		};
 	/** All or nothing, with hints and the rules for agents appended to the answer. */
 	const write = <A>(fn: (a: A, touched: Touched) => string | object) =>
 		wrap(
-			ruled((a: A, touched) =>
-				ops.call(origin, () => {
-					const r = fn(a, touched);
-					return typeof r === "string" ? r : JSON.stringify(r, null, 1);
-				}),
-			),
+			ruled((a: A, touched) => ops.call(origin, () => asText(fn(a, touched)))),
 			true,
 		);
 	/** Mark items as touched and pass them on. */
@@ -168,7 +170,7 @@ function buildMcpServer(
 			inputSchema: {},
 			annotations: ro,
 		},
-		wrap(() => ops.schema()),
+		wrap(() => schema(ops)),
 	);
 	server.registerTool(
 		"setup",
@@ -178,7 +180,7 @@ function buildMcpServer(
 				"Only for a workspace that is not set up yet (schema says not_set_up): creates the default types (project, task) and the settings, as the app does. Refused once it is set up. language: de or en (default: the language of the request, else de).",
 			inputSchema: { language: z.enum(LANGS as [Lang, ...Lang[]]).optional() },
 		},
-		write((a) => ops.setup(a.language ?? lang, origin)),
+		write((a) => setup(ops, a.language ?? lang, origin)),
 	);
 	server.registerTool(
 		"query",
@@ -195,7 +197,7 @@ function buildMcpServer(
 		},
 		wrap(
 			ruled((a, touched) => {
-				const r = ops.query(a.query, a);
+				const r = query(ops, a.query, a);
 				mark(touched, r.items);
 				const head = `${r.total} item(s)${r.list ? ` in "${r.list}"` : ""} · ${r.query}${r.missing_types ? ` · ⚠ deleted type(s): ${r.missing_types.join(", ")}` : ""}`;
 				const more =
@@ -215,10 +217,10 @@ function buildMcpServer(
 		wrap(
 			ruled((a, touched, full) => {
 				const { ref, ...opts } = a;
-				const out = ops.get(ref, opts);
-				touched.add(out.id as string);
-				full.add(out.id as string);
-				for (const c of (out.children as { id: string }[] | undefined) ?? []) touched.add(c.id); // listed children bring their own
+				const out = get(ops, ref, opts);
+				touched.add(out.id);
+				full.add(out.id);
+				mark(touched, out.children ?? []); // listed children bring their own
 				return out;
 			}),
 		),
@@ -234,7 +236,7 @@ function buildMcpServer(
 		},
 		wrap(
 			ruled((a, touched) => {
-				const hits = ops.search(a.query, a.limit);
+				const hits = search(ops, a.query, a.limit);
 				for (const h of hits) touched.add(h.item.id);
 				return hits.length
 					? hits
@@ -256,7 +258,7 @@ function buildMcpServer(
 			inputSchema: {},
 			annotations: ro,
 		},
-		wrap(ruled((_a, touched) => ops.focus(touched))),
+		wrap(ruled((_a, touched) => focus(ops, touched))),
 	);
 	server.registerTool(
 		"create",
@@ -268,10 +270,11 @@ function buildMcpServer(
 		},
 		write(
 			(a, touched) =>
-				`Created:\n${ops.written(
+				`Created:\n${written(
+					ops,
 					mark(
 						touched,
-						a.items.map((x) => ops.create(x, origin)),
+						a.items.map((x) => create(ops, x, origin)),
 					),
 				)}`,
 		),
@@ -286,7 +289,7 @@ function buildMcpServer(
 		},
 		write((a, touched) => {
 			const { ref, ...rest } = a;
-			return `Updated:\n${ops.written(mark(touched, [ops.update(ref, rest, origin)]))}`;
+			return `Updated:\n${written(ops, mark(touched, [update(ops, ref, rest, origin)]))}`;
 		}),
 	);
 	server.registerTool(
@@ -299,7 +302,7 @@ function buildMcpServer(
 		},
 		write(
 			(a, touched) =>
-				`Status set:\n${ops.written(mark(touched, ops.setStatusGroup(a.refs, a.status, origin)))}`,
+				`Status set:\n${written(ops, mark(touched, setStatusGroup(ops, a.refs, a.status, origin)))}`,
 		),
 	);
 	server.registerTool(
@@ -311,7 +314,7 @@ function buildMcpServer(
 			inputSchema: placeInput.shape,
 		},
 		write((a, touched) => {
-			const r = ops.place(a.ref, a, origin);
+			const r = place(ops, a.ref, a, origin);
 			touched.add(r.now.id);
 			return `Placed:\n${ops.lines([r.now])}${r.in_inbox ? "\nIt is in the inbox now (no type, no place)." : ""}`;
 		}),
@@ -326,7 +329,7 @@ function buildMcpServer(
 		},
 		write(
 			(a, touched) =>
-				`Update posted:\n${ops.written(mark(touched, [ops.addUpdate(a.ref, a.text, a.status, agent, origin)]))}`,
+				`Update posted:\n${written(ops, mark(touched, [addUpdate(ops, a.ref, a.text, a.status, agent, origin)]))}`,
 		),
 	);
 	server.registerTool(
@@ -337,7 +340,7 @@ function buildMcpServer(
 				"Propose a type, a place and property values for an inbox item. Nothing changes until the user accepts it in the app.",
 			inputSchema: suggestInput.shape,
 		},
-		write((a, touched) => ops.suggest(a.ref, a, agent, origin, touched)),
+		write((a, touched) => suggest(ops, a.ref, a, agent, origin, touched)),
 	);
 	server.registerTool(
 		"define_type",
@@ -347,7 +350,7 @@ function buildMcpServer(
 				"Create a type with properties and capabilities. It gets its page (the list of its entries) in the sidebar.",
 			inputSchema: defineTypeInput.shape,
 		},
-		write((a) => ops.defineType(a, origin)),
+		write((a) => defineType(ops, a, origin)),
 	);
 	server.registerTool(
 		"update_type",
@@ -358,7 +361,7 @@ function buildMcpServer(
 			inputSchema: updateTypeInput.shape,
 		},
 		write((a) =>
-			a.delete_preview ? ops.deletePreview(a.type) : ops.updateType(a.type, a, origin),
+			a.delete_preview ? deletePreview(ops, a.type) : updateType(ops, a.type, a, origin),
 		),
 	);
 	server.registerTool(
@@ -370,18 +373,17 @@ function buildMcpServer(
 			inputSchema: convertInput.shape,
 			annotations: ro,
 		},
-		wrap((a) => ops.convertPreview(a)),
+		wrap((a) => convertPreview(ops, a)),
 	);
 	server.registerTool(
 		"attach",
 		{
 			title: "Attach file",
-			description:
-				`Create a file from a public URL or base64 (small files only; max ${MAX_ATTACH / 1024 / 1024} MB) below a parent, optionally with tags. Any file type. Always give parent: without it the file lands in the inbox, and agents can't place inbox items afterwards (only suggest). replace: put the new content into an existing file instead. ${filesUrl ? `A file on your disk goes over HTTP, not base64: curl -fsS -X POST -H "Authorization: Bearer $ORBIS_TOKEN" --data-binary @file.xsd "${filesUrl}?name=file.xsd&parent=<id>" (PUT ${filesUrl}/<file id> replaces a content). $ORBIS_TOKEN is the token of this MCP connection.` : ""}`.trim(),
+			description: `Create a file from a public URL or base64 (small files only; max ${MAX_ATTACH / 1024 / 1024} MB) below a parent, optionally with tags. Any file type. Always give parent: without it the file lands in the inbox, and agents can't place inbox items afterwards (only suggest). replace: put the new content into an existing file instead. A file on your disk goes over HTTP, not base64: curl -fsS -X POST -H "Authorization: Bearer $ORBIS_TOKEN" --data-binary @file.xsd "${ops.filesUrl}?name=file.xsd&parent=<id>" (PUT ${ops.filesUrl}/<file id> replaces a content). $ORBIS_TOKEN is the token of this MCP connection.`,
 			inputSchema: attachInput.shape,
 		},
 		wrap(
-			ruled((a, touched) => ops.attach(a, origin, touched)),
+			ruled((a, touched) => attach(ops, a, origin, touched)),
 			true,
 		),
 	);
@@ -395,7 +397,7 @@ function buildMcpServer(
 			annotations: { destructiveHint: true },
 		},
 		write((a, touched) => {
-			const r = ops.remove(a.ref, a.children, origin);
+			const r = remove(ops, a.ref, a.children, origin);
 			touched.add(r.item.id);
 			return `Moved "${r.item.title}" to the trash${r.below ? ` with ${r.below} item(s) below it` : ""}.`;
 		}),
@@ -409,7 +411,7 @@ function buildMcpServer(
 			inputSchema: { ref: z.string() },
 		},
 		write((a, touched) => {
-			const r = ops.restore(a.ref, origin);
+			const r = restore(ops, a.ref, origin);
 			touched.add(r.item.id);
 			return `Restored "${r.item.title}"${r.back ? ` with ${r.back} item(s) below it` : ""}.`;
 		}),
@@ -426,8 +428,8 @@ function buildMcpServer(
 		wrap((a: { ref?: string; empty_trash?: boolean }) => {
 			if (!a.ref && !a.empty_trash)
 				throw new OpError("Give ref (an item in the trash) or empty_trash: true.");
-			const title = a.ref && store.records.get(a.ref)?.title;
-			const n = ops.purge(a.empty_trash ? undefined : a.ref).length;
+			const title = a.ref && ops.store.records.get(a.ref)?.title;
+			const n = purge(ops, a.empty_trash ? undefined : a.ref).length;
 			return a.empty_trash
 				? `Emptied the trash: deleted ${n} item(s) for good.`
 				: `Deleted "${title ?? a.ref}"${n > 1 ? ` with ${n - 1} item(s) below it` : ""} for good.`;
@@ -442,36 +444,7 @@ function buildMcpServer(
 			inputSchema: { step: z.string().optional(), redo: z.boolean().optional() },
 		},
 		wrap(
-			ruled((a, touched) => {
-				const step = a.step ?? ops.lastStep(origin, !!a.redo);
-				const r = (a.redo ? redoStep : undoStep)(store, step, origin);
-				const ix = store.index();
-				const items = mark(
-					touched,
-					[...r.changed, ...r.trashed]
-						.map((id) => ix.get(id) ?? store.records.get(id))
-						.filter((i): i is NonNullable<typeof i> => !!i),
-				);
-				const titleOf = (id: string) => `"${store.records.get(id)?.title}"`;
-				for (const k of r.kept) touched.add(k.doc);
-				const keptFields = [
-					...new Set(
-						r.kept.map((k) => `${titleOf(k.doc)} ${k.field.replace(/^\w+[.:]?\w*:/, "")}`),
-					),
-				];
-				const kept = r.kept.length
-					? `\nKept newer values (changed again after that step): ${keptFields.join(", ")}`
-					: "";
-				const trashed = r.trashed.length
-					? `\nTo the trash (created in that step): ${r.trashed.map(titleOf).join(", ")}`
-					: "";
-				const done = `${a.redo ? "Redone" : "Undone"} step ${r.undid}`;
-				const list = items.length
-					? `:\n${ops.lines(items.filter((i) => !i.deleted))}`
-					: " – nothing to change.";
-				const back = `(step ${r.step} – ${a.redo ? "undo" : "redo"} with undo${a.redo ? "" : " redo: true"})`;
-				return `${done}${list}${trashed}${kept}\n${back}`;
-			}),
+			ruled((a, touched) => undo(ops, a, origin, touched)),
 			true,
 		),
 	);
@@ -500,7 +473,7 @@ function buildMcpServer(
 			},
 			annotations: ro,
 		},
-		wrap(ruled((a, touched) => ops.activity(a, origin, touched))),
+		wrap(ruled((a, touched) => activity(ops, a, origin, touched))),
 	);
 	server.registerTool(
 		"history",
@@ -516,7 +489,7 @@ function buildMcpServer(
 			},
 			annotations: ro,
 		},
-		wrap(ruled((a, touched) => ops.history(a.ref, a, touched))),
+		wrap(ruled((a, touched) => history(ops, a.ref, a, touched))),
 	);
 
 	server.registerPrompt(
@@ -554,17 +527,14 @@ Then ask what I want to change. Don't change anything before I answer.`),
 export async function handleMcp(
 	store: Store,
 	req: Request,
-	blobs: Blobs | undefined,
+	blobs: Blobs,
 	person: Person,
-	filesUrl?: string,
+	filesUrl: string,
 ): Promise<Response> {
-	store.flush();
 	const server = buildMcpServer(
-		store,
+		new Ops(store, blobs, filesUrl),
 		agentOrigin(agentName(req), person),
-		blobs,
 		acceptLang(req.headers.get("accept-language")),
-		filesUrl,
 	);
 	const transport = new WebStandardStreamableHTTPServerTransport({
 		sessionIdGenerator: undefined,

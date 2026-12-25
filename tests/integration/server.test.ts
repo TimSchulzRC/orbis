@@ -5,15 +5,33 @@ import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { FORMAT, initItem, PERSONAL } from "@orbis/core/model";
+import { DAY_MS } from "@orbis/core/date";
+import { FORMAT, PERSONAL } from "@orbis/core/model";
 import { type ServerMsg, toB64 } from "@orbis/core/protocol";
-import * as Y from "yjs";
-import { removeTempDirs, tempDir } from "../support/helpers";
-import { bootServer, del, get, mcpPost, mcpTool, post } from "../support/server";
+import { docUpdate, removeTempDirs, tempDir } from "../support/helpers";
+import {
+	type Account,
+	auth,
+	bootServer,
+	del,
+	get,
+	json,
+	mcpPost,
+	mcpToken,
+	mcpTool,
+	newWorkspace,
+	PASSWORD,
+	post,
+	signUp,
+	status,
+} from "../support/server";
 
 // Booting a server can exceed bun's 5 s default on a cold cache in CI. A timeout also kills every
 // spawned server, failing all later tests, so tests get more than bootServer's 20 s.
 setDefaultTimeout(30_000);
+
+/** Another site. */
+const EVIL = "https://evil.example.org";
 
 const procs: ReturnType<typeof Bun.spawn>[] = [];
 async function start(env: Record<string, string>): Promise<string> {
@@ -45,34 +63,57 @@ afterAll(async () => {
 	removeTempDirs();
 });
 
-async function signUp(
-	base: string,
-	email: string,
-	invite?: string,
-): Promise<{ token: string; user: { id: string } }> {
-	const res = await post(base, "/api/account/signup", {
-		name: email.split("@")[0],
-		email,
-		password: "secret12345",
-		invite,
+const account = (base: string, token: string) => json(get(base, "/api/account", token));
+/** The code of a new invite link. */
+const invite = async (base: string, workspace: string, token: string, body = {}): Promise<string> =>
+	(await json(post(base, `/api/workspaces/${workspace}/invites`, body, token))).code;
+const signIn = (base: string, email: string, origin?: string) =>
+	post(base, "/api/auth/sign-in/email", { email, password: PASSWORD }, undefined, {
+		...(origin && { origin }),
 	});
-	if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-	return res.json();
-}
-const account = (base: string, token: string) =>
-	get(base, "/api/account", token).then((r) => r.json());
-/** A new workspace of the account, as the app creates the first one after signing up. */
-const newWorkspace = (base: string, token: string, name = "Personal") =>
-	post(base, "/api/workspaces", { name }, token).then((r) => r.json());
-const patch = (base: string, path: string, body: unknown, token: string) =>
-	fetch(base + path, {
+const setRole = (base: string, workspace: string, user: Account, role: string, token: string) =>
+	fetch(`${base}/api/workspaces/${workspace}/members/${user.user.id}`, {
 		method: "PATCH",
-		headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-		body: JSON.stringify(body),
+		headers: { "content-type": "application/json", ...auth(token) },
+		body: JSON.stringify({ role }),
 	});
 
+/** A sync connection to a workspace that collects what the server sends; the token goes as subprotocol, as in browsers. */
+async function connect(base: string, workspace: string, token: string) {
+	const ws = new WebSocket(`${base.replace("http", "ws")}/w/${workspace}/sync`, [
+		"orbis",
+		`auth.${token}`,
+	]);
+	const msgs: ServerMsg[] = [];
+	ws.onmessage = (e) => msgs.push(JSON.parse(String(e.data)));
+	await new Promise((r, j) => {
+		ws.onopen = r;
+		ws.onerror = j;
+		ws.onclose = j;
+	});
+	const until = async <T>(find: () => T | undefined, what: string): Promise<T> => {
+		for (let i = 0; i < 150; i++) {
+			const found = find();
+			if (found !== undefined) return found;
+			await Bun.sleep(20);
+		}
+		throw new Error(`${what}: ${JSON.stringify(msgs)}`);
+	};
+	let code: number | undefined;
+	ws.onclose = (e) => {
+		code = e.code;
+	};
+	return {
+		ws,
+		send: (msg: object) => ws.send(JSON.stringify(msg)),
+		got: (pred: (m: ServerMsg) => boolean) => until(() => msgs.find(pred), "no such message"),
+		/** The code the server closed the connection with. */
+		closed: () => until(() => code, "the connection stayed open"),
+	};
+}
+
 test("the first account is the admin, without a workspace until it creates one; then only with an invite (default)", async () => {
-	expect(await get(plain, "/api/info").then((r) => r.json())).toMatchObject({
+	expect(await json(get(plain, "/api/info"))).toMatchObject({
 		signup: "invite",
 		firstAccount: true,
 	});
@@ -82,123 +123,87 @@ test("the first account is the admin, without a workspace until it creates one; 
 		user: { email: "ada@example.org" },
 		workspaces: [],
 	});
-	await newWorkspace(plain, ada.token);
-	const me = await account(plain, ada.token);
-	expect(me.workspaces).toEqual([{ id: expect.any(String), name: "Personal", role: "owner" }]);
-	expect(
-		(
-			await post(plain, "/api/account/signup", {
-				email: "eve@example.org",
-				password: "secret12345",
-			})
-		).status,
-	).toBe(403);
-	expect((await get(plain, "/api/account")).status).toBe(401);
+	const { id: ws } = await newWorkspace(plain, ada.token);
+	expect((await account(plain, ada.token)).workspaces).toEqual([
+		{ id: ws, name: "Personal", role: "owner" },
+	]);
+	await expect(signUp(plain, "eve@example.org")).rejects.toThrow("403");
+	expect(await status(get(plain, "/api/account"))).toBe(401);
 
 	// an invite link: Bob joins Ada's workspace
-	const ws = me.workspaces[0].id as string;
-	const { code } = await post(plain, `/api/workspaces/${ws}/invites`, {}, ada.token).then((r) =>
-		r.json(),
-	);
-	expect(await get(plain, `/api/invites/${code}`).then((r) => r.json())).toEqual({
+	const code = await invite(plain, ws, ada.token);
+	expect(await json(get(plain, `/api/invites/${code}`))).toEqual({
 		workspace: "Personal",
 		by: "ada",
 		role: "member",
 		signup: true,
 	});
 	const bob = await signUp(plain, "bob@example.org", code);
-	expect((await account(plain, bob.token)).workspaces).toEqual([
-		{ id: ws, name: "Personal", role: "member" },
-	]);
-	expect((await account(plain, bob.token)).admin).toBe(false);
-	expect(
-		(await get(plain, `/api/workspaces/${ws}/members`, bob.token).then((r) => r.json())).map(
+	expect(await account(plain, bob.token)).toMatchObject({
+		admin: false,
+		workspaces: [{ id: ws, name: "Personal", role: "member" }],
+	});
+	const roles = async () =>
+		(await json(get(plain, `/api/workspaces/${ws}/members`, ada.token))).map(
 			(m: { role: string }) => m.role,
-		),
-	).toEqual(["owner", "member"]);
+		);
+	expect(await roles()).toEqual(["owner", "member"]);
 	// the last owner cannot leave; a member can
-	expect((await del(plain, `/api/workspaces/${ws}/members/${ada.user.id}`, ada.token)).status).toBe(
-		409,
-	);
-	expect((await del(plain, `/api/workspaces/${ws}/members/${bob.user.id}`, bob.token)).status).toBe(
-		200,
-	);
+	const leave = ({ user, token }: Account) =>
+		status(del(plain, `/api/workspaces/${ws}/members/${user.id}`, token));
+	expect(await leave(ada)).toBe(409);
+	expect(await leave(bob)).toBe(200);
 	expect((await account(plain, bob.token)).workspaces).toEqual([]);
-	expect(
-		(await get(plain, `/api/workspaces/${ws}/members`, ada.token).then((r) => r.json())).map(
-			(m: { role: string }) => m.role,
-		),
-	).toEqual(["owner"]);
+	expect(await roles()).toEqual(["owner"]);
 });
 
-test("a workspace is only open to its members – sync, files, activity, MCP", async () => {
+test("a workspace is only open to its members – sync, activity, text history, MCP", async () => {
 	const carla = await signUp(bare, "carla@example.org"); // open signup on this server
 	const dan = await signUp(bare, "dan@example.org");
-	const cw = await newWorkspace(bare, carla.token);
-	const dw = await newWorkspace(bare, dan.token);
-	expect(cw.id).not.toBe(dw.id);
-	expect((await get(bare, `/w/${cw.id}/api/activity`, carla.token)).status).toBe(200);
-	expect((await get(bare, `/w/${cw.id}/api/activity`, dan.token)).status).toBe(403);
-	expect((await get(bare, `/w/${cw.id}/api/activity`)).status).toBe(401);
-	const hash = "0".repeat(64);
-	expect((await get(bare, `/w/${cw.id}/api/blobs/${hash}`, dan.token)).status).toBe(403);
-	expect((await get(bare, `/w/${cw.id}/api/blobs/${hash}?t=${dan.token}`)).status).toBe(401); // a token in the URL counts for nothing
-	expect((await get(bare, `/w/${cw.id}/api/blobs/${hash}?t=${carla.token}`)).status).toBe(401);
-	expect((await get(bare, `/w/${cw.id}/api/blobs/${hash}`, carla.token)).status).toBe(404);
-	await expect(connect(bare, cw.id, dan.token)).rejects.toThrow();
+	const { id: ws } = await newWorkspace(bare, carla.token);
+	const { id: other } = await newWorkspace(bare, dan.token);
+	const activity = (query = "") => `/w/${ws}/api/activity${query}`;
+	expect(await status(get(bare, activity(), carla.token))).toBe(200);
+	expect(await status(get(bare, activity(), dan.token))).toBe(403);
+	expect(await status(get(bare, activity()))).toBe(401);
+	await expect(connect(bare, ws, dan.token)).rejects.toThrow();
 	// MCP: a member's token for one workspace opens that one only
-	const { token, mcpUrl } = await post(
-		bare,
-		`/api/workspaces/${cw.id}/mcp-token`,
-		{},
-		carla.token,
-	).then((r) => r.json());
-	expect(mcpUrl).toEndWith(`/w/${cw.id}/mcp`);
-	const call = (ws: string, t: string) => mcpPost(bare, `/w/${ws}/mcp`, t, "tools/list");
-	expect((await call(cw.id, token)).status).toBe(200);
-	expect((await call(dw.id, token)).status).toBe(401);
-	expect((await call(cw.id, carla.token)).status).toBe(401); // a session is no MCP token
-	// what the agent changes names it and the member whose token it uses
-	await mcpTool(bare, token, "create", { items: [{ title: "From the agent" }] }, `/w/${cw.id}/mcp`);
-	const events = (await get(bare, `/w/${cw.id}/api/activity?limit=5`, carla.token).then((r) =>
-		r.json(),
-	)) as { origin: string; title: string; doc: string }[];
-	expect(events.find((e) => e.title === "From the agent")!.origin).toBe(
-		`agent:mcp;u=${carla.user.id};n=carla`,
+	const { token, mcpUrl } = await json(
+		post(bare, `/api/workspaces/${ws}/mcp-token`, {}, carla.token),
 	);
+	expect(mcpUrl).toEndWith(`/w/${ws}/mcp`);
+	const list = (w: string, t: string) => status(mcpPost(bare, `/w/${w}/mcp`, t, "tools/list"));
+	expect(await list(ws, token)).toBe(200);
+	expect(await list(other, token)).toBe(401);
+	expect(await list(ws, carla.token)).toBe(401); // a session is no MCP token
+	// what the agent changes names it and the member whose token it uses
+	const tool = (name: string, args: unknown) => mcpTool(bare, token, name, args, `/w/${ws}/mcp`);
+	const ref = "From the agent";
+	await tool("create", { items: [{ title: ref }] });
+	const events: { origin: string; title: string; doc: string }[] = await json(
+		get(bare, activity("?limit=5"), carla.token),
+	);
+	const { origin, doc } = events.find((e) => e.title === ref)!;
+	expect(origin).toBe(`agent:mcp;u=${carla.user.id};n=carla`);
 	// what an entry changed in a text: for members only
-	const replace = async (body: string) => {
-		const base_version = JSON.parse(
-			await mcpTool(bare, token, "get", { ref: "From the agent" }, `/w/${cw.id}/mcp`),
-		).version;
-		await mcpTool(
-			bare,
-			token,
-			"update",
-			{ ref: "From the agent", body, base_version },
-			`/w/${cw.id}/mcp`,
-		);
-	};
-	await replace("First draft");
-	await replace("Second draft");
-	const doc = events.find((e) => e.title === "From the agent")!.doc;
-	const latest = (
-		await get(bare, `/w/${cw.id}/api/activity?doc=${doc}&limit=1`, carla.token).then((r) =>
-			r.json(),
-		)
-	)[0];
+	for (const body of ["First draft", "Second draft"]) {
+		const base_version = JSON.parse(await tool("get", { ref })).version;
+		await tool("update", { ref, body, base_version });
+	}
+	const [latest] = await json(get(bare, activity(`?doc=${doc}&limit=1`), carla.token));
 	expect(latest.changes.find((c: { field: string }) => c.field === "body")).toMatchObject({
 		diff: true,
 	});
-	expect((await get(bare, `/w/${cw.id}/api/history?event=${latest.id}`, dan.token)).status).toBe(
-		403,
-	);
-	expect(
-		await get(bare, `/w/${cw.id}/api/history?event=${latest.id}`, carla.token).then((r) =>
-			r.json(),
-		),
-	).toEqual({ doc, before: "First draft", after: "Second draft", from: 1, to: 2 });
-	expect((await get(bare, `/w/${cw.id}/api/history?event=0`, carla.token)).status).toBe(404);
+	const history = (event: number, t: string) => get(bare, `/w/${ws}/api/history?event=${event}`, t);
+	expect(await status(history(latest.id, dan.token))).toBe(403);
+	expect(await json(history(latest.id, carla.token))).toEqual({
+		doc,
+		before: "First draft",
+		after: "Second draft",
+		from: 1,
+		to: 2,
+	});
+	expect(await status(history(0, carla.token))).toBe(404);
 });
 
 test("a workspace made through the API gets the default types with setup (else the agent's setup tool); never twice", async () => {
@@ -255,53 +260,32 @@ test("a workspace made through the API gets the default types with setup (else t
 });
 
 test("the sign-in only from the server's own page; other sites get no CORS answer", async () => {
-	const eve = await signUp(bare, "eve@example.org");
+	const email = "eve@example.org";
+	const eve = await signUp(bare, email);
 	const w = await newWorkspace(bare, eve.token);
-	const res = await fetch(`${bare}/w/${w.id}/api/activity`, {
-		headers: { origin: "https://app.example.org", authorization: `Bearer ${eve.token}` },
+	const res = await get(bare, `/w/${w.id}/api/activity`, eve.token, {
+		origin: "https://app.example.org",
 	});
 	expect(res.headers.get("access-control-allow-origin")).toBeNull();
-	expect(
-		(
-			await post(
-				bare,
-				"/api/auth/sign-in/email",
-				{ email: "eve@example.org", password: "secret12345" },
-				undefined,
-				{ origin: "https://evil.example.org" },
-			)
-		).status,
-	).toBe(403);
-	const own = await post(
-		bare,
-		"/api/auth/sign-in/email",
-		{ email: "eve@example.org", password: "secret12345" },
-		undefined,
-		{ origin: bare },
-	);
+	expect(await status(signIn(bare, email, EVIL))).toBe(403);
+	const own = await signIn(bare, email, bare);
 	expect(own.status).toBe(200);
-	expect(await account(bare, (await own.json()).token)).toMatchObject({
-		user: { email: "eve@example.org" },
-	});
+	expect(await account(bare, (await own.json()).token)).toMatchObject({ user: { email } });
 });
 
-test("the desktop app (orbis://app) and ORBIS_APP_ORIGINS sign in and call the API from their origin; a headless server serves no app", async () => {
+test("the desktop app (orbis://app) and ORBIS_APP_ORIGINS sign in and call the API from their origin", async () => {
 	const app = "orbis://app";
-	const eve = await post(
-		bare,
-		"/api/auth/sign-in/email",
-		{ email: "eve@example.org", password: "secret12345" },
-		undefined,
-		{ origin: app },
-	);
-	expect(eve.status).toBe(200);
-	expect(eve.headers.get("access-control-allow-origin")).toBe(app);
-	expect(eve.headers.get("set-cookie")).toBeNull();
-	const { token } = await eve.json();
+	const cors = (res: Response) => res.headers.get("access-control-allow-origin");
+	const signup = (base: string, email: string, origin: string) =>
+		post(base, "/api/account/signup", { email, password: PASSWORD }, undefined, { origin });
+	const signedIn = await signIn(bare, "eve@example.org", app);
+	expect(signedIn.status).toBe(200);
+	expect(cors(signedIn)).toBe(app);
+	expect(signedIn.headers.get("set-cookie")).toBeNull();
+	const { token } = await signedIn.json();
 	// only signing in: the rest of Better Auth (here: ending every session) stays with the own page
-	expect(
-		(await post(bare, "/api/auth/revoke-sessions", {}, undefined, { origin: app })).status,
-	).toBe(403);
+	const end = post(bare, "/api/auth/revoke-sessions", {}, undefined, { origin: app });
+	expect(await status(end)).toBe(403);
 	const [w] = (await account(bare, token)).workspaces;
 	const preflight = await fetch(`${bare}/w/${w.id}/api/blobs/${"0".repeat(64)}`, {
 		method: "OPTIONS",
@@ -312,41 +296,14 @@ test("the desktop app (orbis://app) and ORBIS_APP_ORIGINS sign in and call the A
 		},
 	});
 	expect(preflight.status).toBe(204);
-	expect(preflight.headers.get("access-control-allow-origin")).toBe(app);
+	expect(cors(preflight)).toBe(app);
 	expect(preflight.headers.get("access-control-allow-headers")).toContain("authorization");
-	const activity = await fetch(`${bare}/w/${w.id}/api/activity`, {
-		headers: { origin: app, authorization: `Bearer ${token}` },
-	});
-	expect(activity.headers.get("access-control-allow-origin")).toBe(app);
-	// an app's sign-up needs no token either
-	const signup = await post(
-		bare,
-		"/api/account/signup",
-		{ name: "Ida", email: "ida@example.org", password: "secret12345" },
-		undefined,
-		{ origin: app },
-	);
-	expect(signup.status).toBe(200);
-	// other sites still get nothing
-	expect(
-		(
-			await fetch(`${bare}/api/info`, {
-				method: "OPTIONS",
-				headers: { origin: "https://evil.example.org" },
-			})
-		).headers.get("access-control-allow-origin"),
-	).toBeNull();
-	expect(
-		(
-			await post(
-				bare,
-				"/api/account/signup",
-				{ email: "gil@example.org", password: "secret12345" },
-				undefined,
-				{ origin: "https://evil.example.org" },
-			)
-		).status,
-	).toBe(403);
+	expect(cors(await get(bare, `/w/${w.id}/api/activity`, token, { origin: app }))).toBe(app);
+	// an app's sign-up needs no token either; other sites still get nothing
+	expect(await status(signup(bare, "ida@example.org", app))).toBe(200);
+	expect(await status(signup(bare, "gil@example.org", EVIL))).toBe(403);
+	const evil = await fetch(`${bare}/api/info`, { method: "OPTIONS", headers: { origin: EVIL } });
+	expect(cors(evil)).toBeNull();
 
 	const web = "https://notes.example.org";
 	const other = await start({
@@ -354,106 +311,56 @@ test("the desktop app (orbis://app) and ORBIS_APP_ORIGINS sign in and call the A
 		ORBIS_WEB_APP: "off",
 		ORBIS_APP_ORIGINS: `${web}/`,
 	});
-	const first = await post(
-		other,
-		"/api/account/signup",
-		{ name: "Hal", email: "hal@example.org", password: "secret12345" },
-		undefined,
-		{ origin: web },
-	);
+	const first = await signup(other, "hal@example.org", web);
 	expect(first.status).toBe(200);
-	expect(first.headers.get("access-control-allow-origin")).toBe(web);
-	expect((await fetch(`${other}/`)).status).toBe(404);
+	expect(cors(first)).toBe(web);
 });
 
 test("without settings only passwords; the passkey routes stay shut; the OAuth cookie is traded only from the own page", async () => {
-	const info = await get(bare, "/api/info").then((r) => r.json());
-	expect(info.login).toEqual({ password: true, emailCode: false, passkey: false, oauth: [] });
-	expect((await get(bare, "/api/auth/passkey/generate-authenticate-options")).status).toBe(404);
-	expect(
-		(await post(bare, "/api/account/claim", {}, undefined, { origin: "https://evil.example.org" }))
-			.status,
-	).toBe(403);
-	// not from the apps either: OAuth runs on the server's own page
-	expect(
-		(await post(bare, "/api/account/claim", {}, undefined, { origin: "orbis://app" })).status,
-	).toBe(403);
-	expect((await post(bare, "/api/account/claim", {}, undefined, { origin: bare })).status).toBe(
-		401,
-	);
+	const { login } = await json(get(bare, "/api/info"));
+	expect(login).toEqual({ password: true, emailCode: false, passkey: false, oauth: [] });
+	expect(await status(get(bare, "/api/auth/passkey/generate-authenticate-options"))).toBe(404);
+	const claim = (origin: string) =>
+		status(post(bare, "/api/account/claim", {}, undefined, { origin }));
+	expect(await claim(EVIL)).toBe(403);
+	expect(await claim("orbis://app")).toBe(403); // OAuth runs on the server's own page
+	expect(await claim(bare)).toBe(401);
 	// the way back from an OAuth provider comes from its site (Better Auth checks the state); nothing else does
-	const back = await fetch(`${bare}/api/auth/callback/github?code=x&state=y`, {
-		headers: { "sec-fetch-site": "cross-site" },
-		redirect: "manual",
-	});
-	expect(back.status).not.toBe(403);
-	expect(
-		(await fetch(`${bare}/api/auth/list-accounts`, { headers: { "sec-fetch-site": "cross-site" } }))
-			.status,
-	).toBe(403);
-	expect(
-		(
-			await post(bare, "/api/auth/callback/github", {}, undefined, {
-				origin: "https://evil.example.org",
-			})
-		).status,
-	).toBe(403);
+	const crossSite = (path: string) =>
+		fetch(bare + path, { headers: { "sec-fetch-site": "cross-site" }, redirect: "manual" });
+	const callback = "/api/auth/callback/github";
+	expect(await status(crossSite(`${callback}?code=x&state=y`))).not.toBe(403);
+	expect(await status(crossSite("/api/auth/list-accounts"))).toBe(403);
+	expect(await status(post(bare, callback, {}, undefined, { origin: EVIL }))).toBe(403);
 	const pw = await signUp(bare, "pw@example.org");
 	expect(await account(bare, pw.token)).toMatchObject({ password: true });
 });
 
 test("linking a provider (its address may differ) needs a sign-in of the last minutes", async () => {
 	const kim = await signUp(bare, "kim@example.org");
-	const link = () =>
-		post(bare, "/api/auth/link-social", { provider: "github", callbackURL: "/" }, kim.token, {
+	const link = (headers: Record<string, string>) =>
+		post(bare, "/api/auth/link-social", { provider: "github", callbackURL: "/" }, undefined, {
 			origin: bare,
+			...headers,
 		});
 	// fresh: on to Better Auth (no GitHub on this server)
-	expect((await link()).status).not.toBe(403);
+	expect(await status(link(auth(kim.token)))).not.toBe(403);
 	const db = new Database(join(bareDir, "accounts.db"));
 	db.query("UPDATE session SET createdAt = ? WHERE userId = ?").run(
 		new Date(Date.now() - 11 * 60_000).toISOString(),
 		kim.user.id,
 	);
 	db.close();
-	const stale = await link();
+	const stale = await link(auth(kim.token));
 	expect(stale.status).toBe(403);
 	expect(await stale.json()).toMatchObject({ error: "sign in again" });
 	// however the token is written (Better Auth also takes "bearer"), and without one
-	const lower = await fetch(`${bare}/api/auth/link-social`, {
-		method: "POST",
-		headers: {
-			"content-type": "application/json",
-			origin: bare,
-			authorization: `bearer ${kim.token}`,
-		},
-		body: JSON.stringify({ provider: "github", callbackURL: "/" }),
-	});
-	expect(lower.status).toBe(403);
+	expect(await status(link({ authorization: `bearer ${kim.token}` }))).toBe(403);
+	expect(await status(link({}))).toBe(403);
 	// a fresh token on the side (the WebSocket way) does not vouch for the stale one Better Auth would use
 	const fresh = await signUp(bare, "kim2@example.org");
-	const mixed = await fetch(`${bare}/api/auth/link-social`, {
-		method: "POST",
-		headers: {
-			"content-type": "application/json",
-			origin: bare,
-			authorization: `Bearer ${kim.token}`,
-			"sec-websocket-protocol": `auth.${fresh.token}`,
-		},
-		body: JSON.stringify({ provider: "github", callbackURL: "/" }),
-	});
-	expect(mixed.status).toBe(403);
-	expect(
-		(
-			await post(
-				bare,
-				"/api/auth/link-social",
-				{ provider: "github", callbackURL: "/" },
-				undefined,
-				{ origin: bare },
-			)
-		).status,
-	).toBe(403);
+	const mixed = { ...auth(kim.token), "sec-websocket-protocol": `auth.${fresh.token}` };
+	expect(await status(link(mixed))).toBe(403);
 });
 
 test("every server brings the web app; ORBIS_WEB_APP=off leaves sync, API and MCP", async () => {
@@ -469,63 +376,40 @@ test("every server brings the web app; ORBIS_WEB_APP=off leaves sync, API and MC
 	expect((await fetch(`${bare}/w/x/mcp`, { method: "POST" })).status).toBe(401); // there, asks for its token
 });
 
-/** A sync connection to a workspace that collects what the server sends; the token goes as subprotocol, as in browsers. */
-async function connect(base: string, workspace: string, token: string) {
-	const ws = new WebSocket(`${base.replace("http", "ws")}/w/${workspace}/sync`, [
-		"orbis",
-		`auth.${token}`,
-	]);
-	const msgs: ServerMsg[] = [];
-	ws.onmessage = (e) => msgs.push(JSON.parse(String(e.data)));
-	await new Promise((r, j) => {
-		ws.onopen = r;
-		ws.onerror = j;
-		ws.onclose = j;
-	});
-	const until = async (pred: (m: ServerMsg) => boolean) => {
-		for (let i = 0; i < 100; i++) {
-			const m = msgs.find(pred);
-			if (m) return m;
-			await Bun.sleep(20);
-		}
-		throw new Error(`no such message: ${JSON.stringify(msgs)}`);
-	};
-	return { ws, msgs, until };
-}
+test("the app's files come packed the way the browser takes them", async () => {
+	for (const [accept, encoding] of [
+		["gzip, deflate, br, zstd", "br"],
+		["gzip, deflate", "gzip"],
+		["identity", null],
+	] as const) {
+		const app = await fetch(`${plain}/`, { headers: { "accept-encoding": accept } });
+		expect(app.headers.get("content-encoding")).toBe(encoding);
+		expect(app.headers.get("content-type")).toContain("text/html");
+		expect(await app.text()).toContain("Orbis under test"); // fetch unpacks it
+	}
+});
 
 test("sync per workspace: members get each other's changes", async () => {
 	const fay = await signUp(bare, "fay@example.org");
 	const w = await newWorkspace(bare, fay.token);
-	const { code } = await post(bare, `/api/workspaces/${w.id}/invites`, {}, fay.token).then((r) =>
-		r.json(),
-	);
-	const gus = await signUp(bare, "gus@example.org", code);
+	const gus = await signUp(bare, "gus@example.org", await invite(bare, w.id, fay.token));
 	const a = await connect(bare, w.id, fay.token);
 	const b = await connect(bare, w.id, gus.token);
-	a.ws.send(JSON.stringify({ t: "hello", area: PERSONAL, since: 0, client: "a", device: "a" }));
-	b.ws.send(JSON.stringify({ t: "hello", area: PERSONAL, since: 0, client: "b" }));
-	expect(await a.until((m) => m.t === "welcome")).toMatchObject({ area: PERSONAL, format: FORMAT });
-	expect(await b.until((m) => m.t === "welcome")).toMatchObject({ area: PERSONAL });
-	await b.until((m) => m.t === "updates" && !!m.done);
+	a.send({ t: "hello", area: PERSONAL, since: 0, device: "a" });
+	b.send({ t: "hello", area: PERSONAL, since: 0 });
+	expect(await a.got((m) => m.t === "welcome")).toMatchObject({ area: PERSONAL, format: FORMAT });
+	expect(await b.got((m) => m.t === "welcome")).toMatchObject({ area: PERSONAL });
+	await b.got((m) => m.t === "updates" && !!m.done);
 
-	const d = new Y.Doc({ guid: "n1" });
-	d.transact(() => initItem(d, { title: "From the test" }));
-	a.ws.send(
-		JSON.stringify({
-			t: "push",
-			area: PERSONAL,
-			items: [{ k: "k1", d: "n1", u: toB64(Y.encodeStateAsUpdate(d)) }],
-		}),
-	);
-	expect(await a.until((m) => m.t === "ack")).toMatchObject({ area: PERSONAL, keys: ["k1"] });
-	const relayed = (await b.until(
-		(m) => m.t === "updates" && m.items.some((i) => i.d === "n1"),
-	)) as Extract<ServerMsg, { t: "updates" }>;
-	expect(relayed.items.find((i) => i.d === "n1")!.o).toBe(`web:fay;u=${fay.user.id};d=a`);
+	const u = toB64(docUpdate({ id: "n1", title: "From the test" }));
+	a.send({ t: "push", area: PERSONAL, items: [{ k: "k1", d: "n1", u }] });
+	expect(await a.got((m) => m.t === "ack")).toMatchObject({ area: PERSONAL, keys: ["k1"] });
+	const relayed = await b.got((m) => m.t === "updates" && m.items.some((i) => i.d === "n1"));
+	expect(relayed).toMatchObject({ items: [{ d: "n1", o: `web:fay;u=${fay.user.id};d=a` }] });
 
 	// another area inside the workspace: refused, the connection stays
-	a.ws.send(JSON.stringify({ t: "hello", area: "team-x", since: 0, client: "a" }));
-	expect(await a.until((m) => m.t === "denied")).toEqual({ t: "denied", area: "team-x" });
+	a.send({ t: "hello", area: "team-x", since: 0 });
+	expect(await a.got((m) => m.t === "denied")).toEqual({ t: "denied", area: "team-x" });
 	for (const c of [a, b]) c.ws.close();
 });
 
@@ -533,270 +417,190 @@ test("an owner deletes a workspace for everyone, with its folder; a member canno
 	const data = tempDir("orbis-server-");
 	const base = await start({ ORBIS_DATA: data, ORBIS_SIGNUP: "open" });
 	const owner = await signUp(base, "olga@example.org");
-	const w = await newWorkspace(base, owner.token);
-	const { code } = await post(base, `/api/workspaces/${w.id}/invites`, {}, owner.token).then((r) =>
-		r.json(),
-	);
-	const member = await signUp(base, "max@example.org", code);
-	const sync = await connect(base, w.id, owner.token); // open, with a connection
-	const closed = new Promise<number>((resolve) => (sync.ws.onclose = (e) => resolve(e.code)));
-	expect(existsSync(join(data, "workspaces", w.id))).toBe(true);
+	const { id } = await newWorkspace(base, owner.token);
+	const member = await signUp(base, "max@example.org", await invite(base, id, owner.token));
+	const sync = await connect(base, id, owner.token); // open, with a connection
+	const folder = join(data, "workspaces", id);
+	expect(existsSync(folder)).toBe(true);
 
-	const remove = (token: string) => del(base, `/api/workspaces/${w.id}`, token);
-	expect((await remove(member.token)).status).toBe(403);
-	expect((await remove(owner.token)).status).toBe(200);
-	expect(await closed).toBe(4404); // the server shut it: its timers stopped, its database closed
-	expect(existsSync(join(data, "workspaces", w.id))).toBe(false);
-	expect((await account(base, owner.token)).workspaces).toEqual([]);
-	expect((await account(base, member.token)).workspaces).toEqual([]);
+	const remove = (token: string) => status(del(base, `/api/workspaces/${id}`, token));
+	expect(await remove(member.token)).toBe(403);
+	expect(await remove(owner.token)).toBe(200);
+	expect(await sync.closed()).toBe(4404); // the server shut it: its timers stopped, its database closed
+	expect(existsSync(folder)).toBe(false);
+	for (const { token } of [owner, member])
+		expect((await account(base, token)).workspaces).toEqual([]);
 	// nothing opens it again into its folder: not the API, not MCP, not a device reconnecting
-	expect((await get(base, `/w/${w.id}/api/activity`, owner.token)).status).toBe(403);
-	expect((await mcpPost(base, `/w/${w.id}/mcp`, owner.token, "tools/list")).status).toBe(401);
-	await expect(connect(base, w.id, owner.token)).rejects.toThrow();
-	expect(existsSync(join(data, "workspaces", w.id))).toBe(false);
+	expect(await status(get(base, `/w/${id}/api/activity`, owner.token))).toBe(403);
+	expect(await status(mcpPost(base, `/w/${id}/mcp`, owner.token, "tools/list"))).toBe(401);
+	await expect(connect(base, id, owner.token)).rejects.toThrow();
+	expect(existsSync(folder)).toBe(false);
 });
 
 test("account deletion requires a password and leaves last-owner workspaces intact", async () => {
-	const user = await signUp(bare, "delete-owner@example.org");
-	const workspace = await newWorkspace(bare, user.token);
-	const remove = (body: unknown, token = user.token) => del(bare, "/api/account", token, body);
-	expect((await remove({ password: "secret12345" }, "invalid")).status).toBe(401);
-	expect((await remove({})).status).toBe(400);
-	expect((await remove({ password: "wrong" })).status).toBe(403);
-	expect((await remove({ password: "secret12345" })).status).toBe(409);
-	expect((await account(bare, user.token)).workspaces).toHaveLength(1);
-	expect((await del(bare, `/api/workspaces/${workspace.id}`, user.token)).status).toBe(200);
-	expect((await remove({ password: "secret12345" })).status).toBe(200);
-	expect((await get(bare, "/api/account", user.token)).status).toBe(401);
-	expect(
-		(
-			await post(bare, "/api/auth/sign-in/email", {
-				email: "delete-owner@example.org",
-				password: "secret12345",
-			})
-		).ok,
-	).toBe(false);
+	const email = "delete-owner@example.org";
+	const { token, user } = await signUp(bare, email);
+	const workspace = await newWorkspace(bare, token);
+	const remove = (body: unknown, t = token) => status(del(bare, "/api/account", t, body));
+	expect(await remove({ password: PASSWORD }, "invalid")).toBe(401);
+	expect(await remove({})).toBe(400);
+	expect(await remove({ password: "wrong" })).toBe(403);
+	expect(await remove({ password: PASSWORD })).toBe(409);
+	expect((await account(bare, token)).workspaces).toHaveLength(1);
+	expect(await status(del(bare, `/api/workspaces/${workspace.id}`, token))).toBe(200);
+	expect(await remove({ password: PASSWORD })).toBe(200);
+	expect(await status(get(bare, "/api/account", token))).toBe(401);
+	expect((await signIn(bare, email)).ok).toBe(false);
 	// Credentials are gone too: the same email can register again.
-	expect((await signUp(bare, "delete-owner@example.org")).user.id).not.toBe(user.user.id);
+	expect((await signUp(bare, email)).user.id).not.toBe(user.id);
 });
 
 test("deleting a member revokes sessions, invites, MCP tokens and live sync without deleting shared data", async () => {
 	const owner = await signUp(bare, "delete-shared-owner@example.org");
-	const workspace = await newWorkspace(bare, owner.token);
-	const { code } = await post(
-		bare,
-		`/api/workspaces/${workspace.id}/invites`,
-		{},
-		owner.token,
-	).then((r) => r.json());
-	const member = await signUp(bare, "delete-member@example.org", code);
-	const second = await post(bare, "/api/auth/sign-in/email", {
-		email: "delete-member@example.org",
-		password: "secret12345",
-	}).then((r) => r.json());
+	const { id } = await newWorkspace(bare, owner.token);
+	const email = "delete-member@example.org";
+	const member = await signUp(bare, email, await invite(bare, id, owner.token));
+	const second = await json(signIn(bare, email));
 	// only owners invite: the member becomes one first
-	expect(
-		(
-			await patch(
-				bare,
-				`/api/workspaces/${workspace.id}/members/${member.user.id}`,
-				{ role: "owner" },
-				owner.token,
-			)
-		).status,
-	).toBe(200);
-	const invite = await post(bare, `/api/workspaces/${workspace.id}/invites`, {}, member.token).then(
-		(r) => r.json(),
-	);
-	const agent = await post(
-		bare,
-		`/api/workspaces/${workspace.id}/mcp-token`,
-		{},
-		member.token,
-	).then((r) => r.json());
-	const live = await connect(bare, workspace.id, member.token);
-	const closed = new Promise<number>((resolve, reject) => {
-		const timeout = setTimeout(
-			() => reject(new Error("deleted account's sync remained open")),
-			3000,
-		);
-		live.ws.onclose = (e) => {
-			clearTimeout(timeout);
-			resolve(e.code);
-		};
-	});
-	expect((await del(bare, "/api/account", member.token, { password: "secret12345" })).status).toBe(
-		200,
-	);
-	expect(await closed).toBe(4401);
+	expect(await status(setRole(bare, id, member, "owner", owner.token))).toBe(200);
+	const code = await invite(bare, id, member.token);
+	const agent = await mcpToken(bare, id, member.token);
+	const live = await connect(bare, id, member.token);
+	expect(await status(del(bare, "/api/account", member.token, { password: PASSWORD }))).toBe(200);
+	expect(await live.closed()).toBe(4401);
 	for (const token of [member.token, second.token])
-		expect((await get(bare, "/api/account", token)).status).toBe(401);
-	expect((await get(bare, `/api/invites/${invite.code}`)).status).toBe(404);
-	expect((await mcpPost(bare, `/w/${workspace.id}/mcp`, agent.token, "tools/list")).status).toBe(
-		401,
-	);
-	expect((await get(bare, `/w/${workspace.id}/api/activity`, owner.token)).status).toBe(200);
-	expect(
-		await get(bare, `/api/workspaces/${workspace.id}/members`, owner.token).then((r) => r.json()),
-	).toHaveLength(1);
+		expect(await status(get(bare, "/api/account", token))).toBe(401);
+	expect(await status(get(bare, `/api/invites/${code}`))).toBe(404);
+	expect(await status(mcpPost(bare, `/w/${id}/mcp`, agent, "tools/list"))).toBe(401);
+	expect(await status(get(bare, `/w/${id}/api/activity`, owner.token))).toBe(200);
+	expect(await json(get(bare, `/api/workspaces/${id}/members`, owner.token))).toHaveLength(1);
 });
 
 test("owners manage members and invite links: list, revoke, roles, remove; members cannot; the last owner stays", async () => {
 	const olga = await signUp(bare, "manage-olga@example.org");
-	const w = await newWorkspace(bare, olga.token);
-	const api = `/api/workspaces/${w.id}`;
-	const max = await signUp(
-		bare,
-		"manage-max@example.org",
-		(await post(bare, `${api}/invites`, {}, olga.token).then((r) => r.json())).code,
-	);
-	const first = await post(bare, `${api}/invites`, {}, olga.token).then((r) => r.json());
-	const role = (user: { user: { id: string } }, r: string, token: string) =>
-		patch(bare, `${api}/members/${user.user.id}`, { role: r }, token);
+	const { id } = await newWorkspace(bare, olga.token);
+	const api = `/api/workspaces/${id}`;
+	const max = await signUp(bare, "manage-max@example.org", await invite(bare, id, olga.token));
+	const role = (user: Account, r: string, by: Account) =>
+		status(setRole(bare, id, user, r, by.token));
+	const remove = (user: Account, by: Account) =>
+		status(del(bare, `${api}/members/${user.user.id}`, by.token));
+	const revoke = (code: string, by: Account) =>
+		status(del(bare, `${api}/invites/${code}`, by.token));
+	const open = (code: string) => status(get(bare, `/api/invites/${code}`));
+	const first = await invite(bare, id, olga.token);
 
 	// a member neither invites nor sees the links, changes roles or removes anyone
-	expect((await post(bare, `${api}/invites`, {}, max.token)).status).toBe(403);
-	expect((await get(bare, `${api}/invites`, max.token)).status).toBe(403);
-	expect((await del(bare, `${api}/invites/${first.code}`, max.token)).status).toBe(403);
-	expect((await role(olga, "member", max.token)).status).toBe(403);
-	expect((await del(bare, `${api}/members/${olga.user.id}`, max.token)).status).toBe(403);
+	expect(await status(post(bare, `${api}/invites`, {}, max.token))).toBe(403);
+	expect(await status(get(bare, `${api}/invites`, max.token))).toBe(403);
+	expect(await revoke(first, max)).toBe(403);
+	expect(await role(olga, "member", max)).toBe(403);
+	expect(await remove(olga, max)).toBe(403);
 
 	// the owner sees every open link (newest first, who made it, until when) and revokes one
-	const second = await post(bare, `${api}/invites`, {}, olga.token).then((r) => r.json());
-	const links = await get(bare, `${api}/invites`, olga.token).then((r) => r.json());
-	expect(links.map((l: { code: string }) => l.code)).toEqual([second.code, first.code]);
-	expect(links[0]).toEqual({
-		code: second.code,
+	const second = await invite(bare, id, olga.token);
+	const links = () => json(get(bare, `${api}/invites`, olga.token));
+	const [newest, ...older] = await links();
+	expect(older.map((l: { code: string }) => l.code)).toEqual([first]);
+	expect(newest).toEqual({
+		code: second,
 		by: "manage-olga",
 		created: expect.any(Number),
 		expires: expect.any(Number),
 		role: "member",
 	});
-	expect(Math.round((links[0].expires - links[0].created) / 86400_000)).toBe(14);
-	expect((await del(bare, `${api}/invites/${first.code}`, olga.token)).status).toBe(200);
-	expect((await del(bare, `${api}/invites/${first.code}`, olga.token)).status).toBe(404);
-	expect((await get(bare, `/api/invites/${first.code}`)).status).toBe(404);
+	expect(Math.round((newest.expires - newest.created) / DAY_MS)).toBe(14);
+	expect(await revoke(first, olga)).toBe(200);
+	expect(await revoke(first, olga)).toBe(404);
+	expect(await open(first)).toBe(404);
 	const late = await signUp(bare, "manage-late@example.org");
-	expect((await post(bare, `/api/invites/${first.code}`, {}, late.token)).status).toBe(404);
-	expect(
-		(await get(bare, `${api}/invites`, olga.token).then((r) => r.json())).map(
-			(l: { code: string }) => l.code,
-		),
-	).toEqual([second.code]);
+	expect(await status(post(bare, `/api/invites/${first}`, {}, late.token))).toBe(404);
+	expect(await links()).toEqual([newest]);
 
 	// roles: only "owner" or "member"; a new owner may invite
-	expect((await role(max, "admin", olga.token)).status).toBe(400);
-	expect((await role(max, "owner", olga.token)).status).toBe(200);
+	expect(await role(max, "admin", olga)).toBe(400);
+	expect(await role(max, "owner", olga)).toBe(200);
 	expect((await account(bare, max.token)).workspaces[0].role).toBe("owner");
-	const maxLink = await post(bare, `${api}/invites`, {}, max.token).then((r) => r.json());
-	expect(maxLink.code).toEqual(expect.any(String));
+	const maxLink = await invite(bare, id, max.token);
+	expect(maxLink).toEqual(expect.any(String));
 	// two owners: one may step back; then the other is the last and stays
-	expect((await role(olga, "member", max.token)).status).toBe(200);
-	expect((await role(max, "member", max.token)).status).toBe(409);
-	expect((await del(bare, `${api}/members/${max.user.id}`, max.token)).status).toBe(409);
-	expect((await role(olga, "owner", max.token)).status).toBe(200);
+	expect(await role(olga, "member", max)).toBe(200);
+	expect(await role(max, "member", max)).toBe(409);
+	expect(await remove(max, max)).toBe(409);
+	expect(await role(olga, "owner", max)).toBe(200);
 
 	// removing someone: their connection ends, their agent token and their links go, the data stays
-	const agent = await post(bare, `${api}/mcp-token`, {}, max.token).then((r) => r.json());
-	const live = await connect(bare, w.id, max.token);
-	const closed = new Promise<number>((resolve, reject) => {
-		const timeout = setTimeout(
-			() => reject(new Error("the removed member's sync remained open")),
-			3000,
-		);
-		live.ws.onclose = (e) => {
-			clearTimeout(timeout);
-			resolve(e.code);
-		};
-	});
-	expect((await del(bare, `${api}/members/${max.user.id}`, olga.token)).status).toBe(200);
-	expect(await closed).toBe(4401);
+	const agent = await mcpToken(bare, id, max.token);
+	const live = await connect(bare, id, max.token);
+	expect(await remove(max, olga)).toBe(200);
+	expect(await live.closed()).toBe(4401);
 	expect((await account(bare, max.token)).workspaces).toEqual([]);
-	expect((await mcpPost(bare, `/w/${w.id}/mcp`, agent.token, "tools/list")).status).toBe(401);
-	expect((await get(bare, `/api/invites/${maxLink.code}`)).status).toBe(404);
-	expect((await get(bare, `/api/invites/${second.code}`)).status).toBe(200);
-	expect((await get(bare, `/w/${w.id}/api/activity`, max.token)).status).toBe(403);
-	expect((await del(bare, `${api}/members/${max.user.id}`, olga.token)).status).toBe(404);
-	expect(
-		(await get(bare, `${api}/members`, olga.token).then((r) => r.json())).map(
-			(m: { role: string }) => m.role,
-		),
-	).toEqual(["owner"]);
-	expect((await role(olga, "member", olga.token)).status).toBe(409);
+	expect(await status(mcpPost(bare, `/w/${id}/mcp`, agent, "tools/list"))).toBe(401);
+	expect(await open(maxLink)).toBe(404);
+	expect(await open(second)).toBe(200);
+	expect(await status(get(bare, `/w/${id}/api/activity`, max.token))).toBe(403);
+	expect(await remove(max, olga)).toBe(404);
+	expect(await json(get(bare, `${api}/members`, olga.token))).toMatchObject([{ role: "owner" }]);
+	expect(await role(olga, "member", olga)).toBe(409);
 });
 
 test("invite links give their role and work for one person, also when two sign up at once", async () => {
 	const otto = await signUp(bare, "links-otto@example.org");
-	const w = await newWorkspace(bare, otto.token);
-	const api = `/api/workspaces/${w.id}`;
-	const link = (b: object) => post(bare, `${api}/invites`, b, otto.token).then((r) => r.json());
-	const listed = () => get(bare, `${api}/invites`, otto.token).then((r) => r.json());
-	const roleIn = async (token: string) =>
-		(await account(bare, token)).workspaces.find((x: { id: string }) => x.id === w.id)?.role;
+	const { id } = await newWorkspace(bare, otto.token);
+	const api = `/api/workspaces/${id}/invites`;
+	const link = (body = {}) => invite(bare, id, otto.token, body);
+	const listed = (code: string) =>
+		json(get(bare, api, otto.token)).then((all: { code: string }[]) =>
+			all.find((l) => l.code === code),
+		);
+	const join = (code: string, { token }: Account) =>
+		status(post(bare, `/api/invites/${code}`, {}, token));
+	const roleIn = async ({ token }: Account) =>
+		(await account(bare, token)).workspaces.find((x: { id: string }) => x.id === id)?.role;
 
 	// only "owner" or "member"
-	expect((await post(bare, `${api}/invites`, { role: "admin" }, otto.token)).status).toBe(400);
+	expect(await status(post(bare, api, { role: "admin" }, otto.token))).toBe(400);
 
 	// a link for an owner: the new account is one at once, and the link is used up
 	const forOwner = await link({ role: "owner" });
-	expect(await get(bare, `/api/invites/${forOwner.code}`).then((r) => r.json())).toMatchObject({
-		role: "owner",
-	});
-	const pia = await signUp(bare, "links-pia@example.org", forOwner.code);
-	expect(await roleIn(pia.token)).toBe("owner");
-	expect((await get(bare, `/api/invites/${forOwner.code}`)).status).toBe(404);
+	expect(await json(get(bare, `/api/invites/${forOwner}`))).toMatchObject({ role: "owner" });
+	const pia = await signUp(bare, "links-pia@example.org", forOwner);
+	expect(await roleIn(pia)).toBe("owner");
+	expect(await status(get(bare, `/api/invites/${forOwner}`))).toBe(404);
 
 	// a link for a member (the default): someone already in keeps their role and does not use it up;
 	// the first one new gets in, nobody after
-	const once = await link({});
-	expect((await listed()).find((l: { code: string }) => l.code === once.code)).toMatchObject({
-		role: "member",
-	});
-	expect((await post(bare, `/api/invites/${once.code}`, {}, pia.token)).status).toBe(200);
-	expect(await roleIn(pia.token)).toBe("owner");
+	const once = await link();
+	expect(await listed(once)).toMatchObject({ role: "member" });
+	expect(await join(once, pia)).toBe(200);
+	expect(await roleIn(pia)).toBe("owner");
 	const quinn = await signUp(bare, "links-quinn@example.org");
 	const rosa = await signUp(bare, "links-rosa@example.org");
-	expect((await post(bare, `/api/invites/${once.code}`, {}, quinn.token)).status).toBe(200);
-	expect(await roleIn(quinn.token)).toBe("member");
-	expect((await post(bare, `/api/invites/${once.code}`, {}, rosa.token)).status).toBe(404);
-	expect(await roleIn(rosa.token)).toBeUndefined();
-	expect((await listed()).map((l: { code: string }) => l.code)).not.toContain(once.code);
+	expect(await join(once, quinn)).toBe(200);
+	expect(await roleIn(quinn)).toBe("member");
+	expect(await join(once, rosa)).toBe(404);
+	expect(await roleIn(rosa)).toBeUndefined();
+	expect(await listed(once)).toBeUndefined();
 
 	// two people at the same moment with one link: one gets in
-	const race = await link({});
-	const [a, b] = await Promise.all(
+	const race = await link();
+	const both = await Promise.all(
 		["links-race-a@example.org", "links-race-b@example.org"].map((e) =>
-			signUp(bare, e, race.code).catch(() => null),
+			signUp(bare, e, race).catch(() => null),
 		),
 	);
-	const ins = await Promise.all([a, b].map((x) => (x ? roleIn(x.token) : undefined)));
-	expect(ins.filter(Boolean)).toEqual(["member"]);
+	const roles = await Promise.all(both.map((x) => x && roleIn(x)));
+	expect(roles.filter(Boolean)).toEqual(["member"]);
 });
 
 test("where only invites let people sign up, a link makes one account, also when two try at once", async () => {
-	const ada = await post(plain, "/api/auth/sign-in/email", {
-		email: "ada@example.org",
-		password: "secret12345",
-	}).then((r) => r.json());
-	const w = await newWorkspace(plain, ada.token);
-	const { code } = await post(plain, `/api/workspaces/${w.id}/invites`, {}, ada.token).then((r) =>
-		r.json(),
-	);
-	const tries = ["once-a@example.org", "once-b@example.org"].map((email) =>
-		post(plain, "/api/account/signup", { name: "x", email, password: "secret12345", invite: code }),
-	);
-	expect((await Promise.all(tries)).map((r) => r.status).sort()).toEqual([200, 403]);
-	expect(
-		(
-			await post(plain, "/api/account/signup", {
-				name: "x",
-				email: "once-c@example.org",
-				password: "secret12345",
-				invite: code,
-			})
-		).status,
-	).toBe(403);
-	expect(
-		await get(plain, `/api/workspaces/${w.id}/members`, ada.token).then((r) => r.json()),
-	).toHaveLength(2);
+	const ada = await json(signIn(plain, "ada@example.org"));
+	const { id } = await newWorkspace(plain, ada.token);
+	const code = await invite(plain, id, ada.token);
+	const attempt = (email: string) =>
+		status(post(plain, "/api/account/signup", { email, password: PASSWORD, invite: code }));
+	const both = await Promise.all(["once-a@example.org", "once-b@example.org"].map(attempt));
+	expect(both.sort()).toEqual([200, 403]);
+	expect(await attempt("once-c@example.org")).toBe(403);
+	expect(await json(get(plain, `/api/workspaces/${id}/members`, ada.token))).toHaveLength(2);
 });

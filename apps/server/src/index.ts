@@ -2,7 +2,7 @@
 // server's own page, only the apps in APP_ORIGINS (the desktop app, a web app served elsewhere) may
 // call the server from a browser (CORS). ORBIS_WEB_APP=off serves no web app (headless).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { extname, join, resolve } from "node:path";
+import { join } from "node:path";
 import type {
 	AccountInfo,
 	InviteCode,
@@ -16,23 +16,24 @@ import type {
 	SignedIn,
 	SignupPolicy,
 	SignupRequest,
+	User,
 } from "@orbis/core/api";
 import { acceptLang, LANGS, type Lang } from "@orbis/core/i18n";
-import { agentOrigin, firstName, personOrigin } from "@orbis/core/origin";
+import { agentOrigin, firstName, type Person, personOrigin } from "@orbis/core/origin";
 import { upgradeSetup } from "@orbis/core/setup";
 import type { Server, ServerWebSocket } from "bun";
-import { AccountError, Accounts, FRESH_SECONDS, randomToken, SIGNUP_COOKIE } from "./accounts";
+import { AccountError, Accounts, randomToken } from "./accounts";
+import { FRESH_SECONDS, SIGNUP_COOKIE } from "./auth";
 import { DATA, MAX_ATTACH, MAX_BLOB, MAX_WS_MESSAGE, PORT } from "./config";
 import { body, fail, json } from "./http";
-import { iconPath } from "./icons";
 import { loginConfig, loginMethods } from "./login";
 import { agentName } from "./mcp";
 import { SETUP_ORIGIN, setUp, storeWriter } from "./setup";
 import { allowedHosts, appOrigins } from "./trust";
+import { serveWebApp } from "./web-app";
 import { type Conn, parseClientMsg, Workspace } from "./workspace";
 
 const HOST = process.env.HOST ?? "127.0.0.1";
-const DIST = resolve(process.env.ORBIS_WEB_DIST ?? join(import.meta.dir, "../../web/dist"));
 const PUBLIC_URL = process.env.ORBIS_PUBLIC_URL ?? "";
 /** Every server brings the web app; ORBIS_WEB_APP=off makes it a server for sync, API and MCP only (headless). */
 const WEB_APP = !/^(off|0|false|no)$/i.test(process.env.ORBIS_WEB_APP ?? "on");
@@ -91,6 +92,10 @@ function closeConnsOf(userId: string, reason: string, keep?: (conn: Conn) => boo
 		for (const ws of w.conns)
 			if (ws.data.userId === userId && !keep?.(ws.data)) ws.close(4401, reason);
 }
+
+/** The address an agent or a script reaches this server at. */
+const baseUrl = (req: Request, url: URL) =>
+	PUBLIC_URL || `${url.protocol}//${req.headers.get("host")}`;
 
 const methods = loginMethods(login);
 const methodNames = [
@@ -167,35 +172,111 @@ function tokenOf(req: Request): string | undefined {
 		?.slice(5);
 }
 
+const personOf = (user: User): Person => ({ id: user.id, name: firstName(user) });
+
 const accountError = (e: unknown) => {
 	if (e instanceof AccountError) return fail(e.status, e.message);
 	throw e;
 };
 
-const IMMUTABLE = "public, max-age=31536000, immutable";
-
-function cacheControl(path: string, isIndex: boolean): string {
-	if (path.startsWith("/assets/")) return IMMUTABLE;
-	if (isIndex || path.endsWith("sw.js")) return "no-cache";
-	return "public, max-age=3600";
-}
-
-async function serveStatic(path: string): Promise<Response> {
-	const clean = iconPath(path.replace(/\.\.+/g, ""), VERSION);
-	let file = Bun.file(join(DIST, clean === "/" ? "index.html" : clean));
-	let isIndex = clean === "/";
-	if (!(await file.exists())) {
-		if (extname(clean)) return new Response("Not found", { status: 404 });
-		file = Bun.file(join(DIST, "index.html"));
-		isIndex = true;
-		if (!(await file.exists()))
-			return new Response("Web app not built. Run `bun run build`.", { status: 503 });
-	}
-	return new Response(file, { headers: { "cache-control": cacheControl(clean, isIndex) } });
-}
-
+const done = () => json<Ok>({ ok: true });
 const INVITES = "/api/invites/";
 const isRole = (role: unknown): role is Role => role === "owner" || role === "member";
+
+/**
+ * After an OAuth sign-in: the session in the cookie becomes the app's token, the cookie goes. Only
+ * on the server's own page, where OAuth runs: no other origin trades a cookie.
+ */
+async function claim(req: Request): Promise<Response> {
+	if (appOrigin(req) || !sameOrigin(req)) return fail(403, "forbidden");
+	const signedIn = await accounts.claim(req.headers);
+	if (!signedIn) return fail(401, "unauthorized");
+	const res = json<SignedIn>(signedIn);
+	const { sessionToken, sessionData, dontRememberToken } = (await accounts.auth.$context)
+		.authCookies;
+	for (const { name } of [sessionToken, sessionData, dontRememberToken])
+		res.headers.append(
+			"set-cookie",
+			`${name}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${name.startsWith("__Secure-") ? "; Secure" : ""}`,
+		);
+	res.headers.append("set-cookie", `${SIGNUP_COOKIE}=; Path=/api/auth; Max-Age=0; SameSite=Lax`);
+	return res;
+}
+
+/** What members do with a workspace (/api/workspaces/<id><sub>); null for paths it does not handle. */
+async function workspaceApi(
+	req: Request,
+	url: URL,
+	user: string,
+	id: string,
+	sub: string,
+): Promise<Response | null> {
+	const role = accounts.role(id, user);
+	if (!role) return fail(403, "not a member");
+	if (sub === "" && req.method === "DELETE") {
+		if (role !== "owner") return fail(403, "only owners delete");
+		open.get(id)?.shut();
+		open.delete(id);
+		accounts.deleteWorkspace(id, user);
+		return done();
+	}
+	if (sub === "" && req.method === "PATCH") {
+		accounts.rename(id, user, (await body<{ name?: string }>(req))?.name ?? "");
+		return done();
+	}
+	if (sub === "/members" && req.method === "GET") return json(accounts.members(id));
+	if (sub.startsWith("/members/") && req.method === "DELETE") {
+		const gone = sub.slice("/members/".length);
+		accounts.removeMember(id, user, gone);
+		// stop their devices now, not at their next message
+		for (const ws of open.get(id)?.conns ?? [])
+			if (ws.data.userId === gone) ws.close(4401, "membership ended");
+		return done();
+	}
+	if (sub.startsWith("/members/") && req.method === "PATCH") {
+		const next = (await body<{ role?: unknown }>(req))?.role;
+		if (!isRole(next)) return fail(400, "role required");
+		accounts.setRole(id, user, sub.slice("/members/".length), next);
+		return done();
+	}
+	if (sub === "/invites" && req.method === "GET")
+		return json<InviteLink[]>(accounts.invites(id, user));
+	if (sub === "/invites" && req.method === "POST") {
+		const { role: as = "member" } = (await body<{ role?: unknown }>(req)) ?? {};
+		if (!isRole(as)) return fail(400, "role invalid");
+		return json<InviteCode>({ code: accounts.createInvite(id, user, as) });
+	}
+	if (sub.startsWith("/invites/") && req.method === "DELETE") {
+		accounts.revokeInvite(id, user, sub.slice("/invites/".length));
+		return done();
+	}
+	if (sub === "/mcp-token" && req.method === "GET")
+		return json<McpTokenInfo>({ created: accounts.mcpTokenCreated(id, user) });
+	if (sub === "/mcp-token" && req.method === "DELETE") {
+		accounts.revokeMcpToken(id, user);
+		return done();
+	}
+	if (sub === "/mcp-token" && req.method === "POST") {
+		const mcpUrl = `${baseUrl(req, url)}/w/${id}/mcp`;
+		const mcpToken = accounts.mcpToken(id, user); // shown only this once
+		return json<McpConnect>({
+			mcpUrl,
+			token: mcpToken,
+			claudeCode: `claude mcp add --transport http orbis ${mcpUrl} --header "Authorization: Bearer ${mcpToken}" -s user`,
+			json: {
+				mcpServers: {
+					orbis: {
+						type: "http",
+						url: mcpUrl,
+						headers: { Authorization: `Bearer ${mcpToken}` },
+					},
+				},
+			},
+			vault: join(accounts.dir(id), "vault"),
+		});
+	}
+	return null;
+}
 
 /** Returns null for paths it does not handle. */
 async function accountApi(req: Request, path: string, url: URL): Promise<Response | null> {
@@ -209,27 +290,7 @@ async function accountApi(req: Request, path: string, url: URL): Promise<Respons
 		});
 	}
 
-	// after an OAuth sign-in: the session in the cookie becomes the app's token, the cookie goes.
-	// Only on the server's own page, where OAuth runs: no other origin trades a cookie.
-	if (path === "/api/account/claim" && req.method === "POST") {
-		if (appOrigin(req) || !sameOrigin(req)) return fail(403, "forbidden");
-		const signedIn = await accounts.claim(req.headers);
-		if (!signedIn) return fail(401, "unauthorized");
-		const res = json<SignedIn>(signedIn);
-		const ctx = await accounts.auth.$context;
-		for (const c of [
-			ctx.authCookies.sessionToken,
-			ctx.authCookies.sessionData,
-			ctx.authCookies.dontRememberToken,
-		])
-			res.headers.append(
-				"set-cookie",
-				`${c.name}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${c.name.startsWith("__Secure-") ? "; Secure" : ""}`,
-			);
-		res.headers.append("set-cookie", `${SIGNUP_COOKIE}=; Path=/api/auth; Max-Age=0; SameSite=Lax`);
-		return res;
-	}
-
+	if (path === "/api/account/claim" && req.method === "POST") return claim(req);
 	if (path === "/api/account/signup" && req.method === "POST") {
 		const b = await body<SignupRequest>(req);
 		if (!login.password) return fail(403, "passwords off");
@@ -286,7 +347,7 @@ async function accountApi(req: Request, path: string, url: URL): Promise<Respons
 			if (missing) return fail(400, "password required");
 			await accounts.deleteAccount(user.id, password as string | undefined, session!.created);
 			closeConnsOf(user.id, "account deleted");
-			return json<Ok>({ ok: true });
+			return done();
 		}
 		if (path === "/api/account/password" && req.method === "POST") {
 			const b = await body<{ current?: unknown; next?: unknown }>(req);
@@ -295,18 +356,18 @@ async function accountApi(req: Request, path: string, url: URL): Promise<Respons
 			await accounts.changePassword(user.id, token!, b.current, b.next);
 			// the other sessions were revoked, so close their connections
 			closeConnsOf(user.id, "password changed", (conn) => conn.session === token);
-			return json<Ok>({ ok: true });
+			return done();
 		}
 		if (path === "/api/account/signout" && req.method === "POST") {
 			await accounts.signOut(token!);
-			return json<Ok>({ ok: true });
+			return done();
 		}
 		if (path === "/api/account/workspaces" && req.method === "PUT") {
 			const b = await body<{ order?: unknown }>(req);
 			if (!Array.isArray(b?.order) || !b.order.every((id) => typeof id === "string"))
 				return fail(400, "order required");
 			accounts.reorder(user.id, b.order as string[]);
-			return json<Ok>({ ok: true });
+			return done();
 		}
 		if (path === "/api/workspaces" && req.method === "POST") {
 			const b = await body<{ name?: string; setup?: unknown }>(req);
@@ -326,75 +387,7 @@ async function accountApi(req: Request, path: string, url: URL): Promise<Respons
 		if (path.startsWith(INVITES) && req.method === "POST")
 			return json(accounts.join(path.slice(INVITES.length), user.id));
 		const route = path.match(/^\/api\/workspaces\/(?<id>[\w-]+)(?<sub>\/[\w/-]*)?$/)?.groups;
-		if (route) {
-			const id = route.id!;
-			const sub = route.sub ?? "";
-			if (!accounts.role(id, user.id)) return fail(403, "not a member");
-			if (sub === "" && req.method === "DELETE") {
-				if (accounts.role(id, user.id) !== "owner") return fail(403, "only owners delete");
-				open.get(id)?.shut();
-				open.delete(id);
-				accounts.deleteWorkspace(id, user.id);
-				return json<Ok>({ ok: true });
-			}
-			if (sub === "" && req.method === "PATCH") {
-				accounts.rename(id, user.id, (await body<{ name?: string }>(req))?.name ?? "");
-				return json<Ok>({ ok: true });
-			}
-			if (sub === "/members" && req.method === "GET") return json(accounts.members(id));
-			if (sub.startsWith("/members/") && req.method === "DELETE") {
-				const gone = sub.slice("/members/".length);
-				accounts.removeMember(id, user.id, gone);
-				// stop their devices now, not at their next message
-				for (const ws of open.get(id)?.conns ?? [])
-					if (ws.data.userId === gone) ws.close(4401, "membership ended");
-				return json<Ok>({ ok: true });
-			}
-			if (sub.startsWith("/members/") && req.method === "PATCH") {
-				const role = (await body<{ role?: unknown }>(req))?.role;
-				if (!isRole(role)) return fail(400, "role required");
-				accounts.setRole(id, user.id, sub.slice("/members/".length), role);
-				return json<Ok>({ ok: true });
-			}
-			if (sub === "/invites" && req.method === "GET")
-				return json<InviteLink[]>(accounts.invites(id, user.id));
-			if (sub === "/invites" && req.method === "POST") {
-				const role = (await body<{ role?: unknown }>(req))?.role;
-				if (role !== undefined && !isRole(role)) return fail(400, "role invalid");
-				return json<InviteCode>({ code: accounts.createInvite(id, user.id, role ?? "member") });
-			}
-			if (sub.startsWith("/invites/") && req.method === "DELETE") {
-				accounts.revokeInvite(id, user.id, sub.slice("/invites/".length));
-				return json<Ok>({ ok: true });
-			}
-			// the token is shown only once
-			if (sub === "/mcp-token" && req.method === "GET")
-				return json<McpTokenInfo>({ created: accounts.mcpTokenCreated(id, user.id) });
-			if (sub === "/mcp-token" && req.method === "DELETE") {
-				accounts.revokeMcpToken(id, user.id);
-				return json<Ok>({ ok: true });
-			}
-			if (sub === "/mcp-token" && req.method === "POST") {
-				const base = PUBLIC_URL || `${url.protocol}//${req.headers.get("host")}`;
-				const mcpUrl = `${base}/w/${id}/mcp`;
-				const mcpToken = accounts.mcpToken(id, user.id);
-				return json<McpConnect>({
-					mcpUrl,
-					token: mcpToken,
-					claudeCode: `claude mcp add --transport http orbis ${mcpUrl} --header "Authorization: Bearer ${mcpToken}" -s user`,
-					json: {
-						mcpServers: {
-							orbis: {
-								type: "http",
-								url: mcpUrl,
-								headers: { Authorization: `Bearer ${mcpToken}` },
-							},
-						},
-					},
-					vault: join(accounts.dir(id), "vault"),
-				});
-			}
-		}
+		if (route) return await workspaceApi(req, url, user.id, route.id!, route.sub ?? "");
 	} catch (e) {
 		return accountError(e);
 	}
@@ -433,6 +426,80 @@ async function capBody(req: Request, max: number): Promise<Request | Response> {
 	return new Request(req, { body: Buffer.concat(chunks) });
 }
 
+/** Better Auth: everything for the server's own page, signing in for the apps in APP_ORIGINS. */
+async function authApi(incoming: Request, path: string): Promise<Response> {
+	let req = incoming;
+	// an OAuth provider sends the browser back from its own site; Better Auth checks the state
+	const callback = req.method === "GET" && path.startsWith("/api/auth/callback/");
+	// an app counts as one even where its origin's host looks like this server's (orbis://app, host "app")
+	const app = appOrigin(req);
+	if (!callback && (app || !sameOrigin(req))) {
+		if (!app || !APP_AUTH.has(path)) return fail(403, "forbidden");
+		// an app signs in with what it sends: cookies the browser keeps for this server stay out
+		const headers = new Headers(req.headers);
+		headers.delete("cookie");
+		req = new Request(req, { headers });
+	}
+	// accounts are created through /api/account/signup
+	if (path.startsWith("/api/auth/sign-up")) return fail(404, "not found");
+	if (path.startsWith("/api/auth/passkey/") && !login.passkey) return fail(404, "not found");
+	// linking a provider (its address may differ) needs a recent sign-in. Ask Better Auth for the
+	// session so it reads the token the same way its handler will.
+	if (path === "/api/auth/link-social") {
+		const s = await accounts.auth.api.getSession({ headers: req.headers }).catch(() => null);
+		if (!s || Date.now() - new Date(s.session.createdAt).getTime() > FRESH_SECONDS * 1000)
+			return fail(403, "sign in again");
+	}
+	const res = await accounts.auth.handler(req);
+	if (!app) return res;
+	// an app keeps the token from the body: no session cookie for this server from another origin
+	const out = new Response(res.body, res);
+	out.headers.delete("set-cookie");
+	return out;
+}
+
+/** Everything of one workspace (/w/<id><rest>): MCP, the file API, sync and its API. Tokens come in the header only, never in the URL. */
+async function workspaceRoute(
+	req: Request,
+	srv: Server<Conn>,
+	url: URL,
+	id: string,
+	rest: string,
+): Promise<Response | undefined> {
+	const token = tokenOf(req);
+	const filesUrl = `${baseUrl(req, url)}/w/${id}/api/files`;
+	const mcp = rest === "/mcp";
+	const files = rest === "/api/files" || rest.startsWith("/api/files/");
+	// the workspace's MCP token opens MCP and the file API: agents and scripts move files with it
+	const agent = token && (mcp || files) ? accounts.mcpUser(id, token) : undefined;
+	if (mcp) {
+		const w = agent && workspace(id);
+		return w ? w.mcp(req, personOf(agent), filesUrl) : fail(401, "unauthorized");
+	}
+	const user = agent ?? (await accounts.userOf(token));
+	if (!user) return fail(401, "unauthorized");
+	if (!agent && !accounts.role(id, user.id)) return fail(403, "not a member");
+	const w = workspace(id);
+	if (!w) return fail(404, "no such workspace");
+	const person = personOf(user);
+	if (rest === "/sync") {
+		const ok = srv.upgrade(req, {
+			data: {
+				workspace: id,
+				areas: new Set<string>(),
+				origin: personOrigin(person),
+				user: person,
+				userId: user.id,
+				session: token,
+			},
+			headers: { "sec-websocket-protocol": "orbis" },
+		});
+		return ok ? undefined : fail(400, "expected WebSocket");
+	}
+	const origin = agent && agentOrigin(agentName(req), person);
+	return w.handle(req, rest, { user: person, origin, filesUrl });
+}
+
 /** A request's answer; undefined once it became a WebSocket. */
 async function route(incoming: Request, srv: Server<Conn>): Promise<Response | undefined> {
 	const url = new URL(incoming.url);
@@ -459,39 +526,10 @@ async function route(incoming: Request, srv: Server<Conn>): Promise<Response | u
 			},
 		});
 	}
-	let req = await capBody(incoming, bodyLimit(incoming, path));
+	const req = await capBody(incoming, bodyLimit(incoming, path));
 	if (req instanceof Response) return req;
 
-	// Better Auth: everything for the server's own page, signing in for the apps in APP_ORIGINS
-	if (path.startsWith("/api/auth/")) {
-		// an OAuth provider sends the browser back from its own site; Better Auth checks the state
-		const callback = req.method === "GET" && path.startsWith("/api/auth/callback/");
-		// an app counts as one even where its origin's host looks like this server's (orbis://app, host "app")
-		const app = appOrigin(req);
-		if (!callback && (app || !sameOrigin(req))) {
-			if (!app || !APP_AUTH.has(path)) return fail(403, "forbidden");
-			// an app signs in with what it sends: cookies the browser keeps for this server stay out
-			const headers = new Headers(req.headers);
-			headers.delete("cookie");
-			req = new Request(req, { headers });
-		}
-		// accounts are created through /api/account/signup
-		if (path.startsWith("/api/auth/sign-up")) return fail(404, "not found");
-		if (path.startsWith("/api/auth/passkey/") && !login.passkey) return fail(404, "not found");
-		// linking a provider (its address may differ) needs a recent sign-in. Ask Better Auth for the
-		// session so it reads the token the same way its handler will.
-		if (path === "/api/auth/link-social") {
-			const s = await accounts.auth.api.getSession({ headers: req.headers }).catch(() => null);
-			if (!s || Date.now() - new Date(s.session.createdAt).getTime() > FRESH_SECONDS * 1000)
-				return fail(403, "sign in again");
-		}
-		const res = await accounts.auth.handler(req);
-		if (!app) return res;
-		// an app keeps the token from the body: no session cookie for this server from another origin
-		const out = new Response(res.body, res);
-		out.headers.delete("set-cookie");
-		return out;
-	}
+	if (path.startsWith("/api/auth/")) return authApi(req, path);
 
 	// CSRF: a change without a token must come from this site or an app in APP_ORIGINS
 	if (api && req.method !== "GET" && !tokenOf(req) && !trusted(req)) return fail(403, "forbidden");
@@ -499,59 +537,13 @@ async function route(incoming: Request, srv: Server<Conn>): Promise<Response | u
 	if (path.startsWith("/api/")) return (await accountApi(req, path, url)) ?? fail(404, "not found");
 
 	const m = path.match(/^\/w\/(?<id>[\w-]{1,40})(?<rest>\/.*)$/)?.groups;
-	if (m) {
-		const id = m.id!;
-		const rest = m.rest!;
-		// tokens come in the header only, never in the URL
-		const token = tokenOf(req);
-		const base = PUBLIC_URL || `${url.protocol}//${req.headers.get("host")}`;
-		const filesUrl = `${base}/w/${id}/api/files`;
-		if (rest === "/mcp") {
-			const user = token && accounts.mcpUser(id, token);
-			if (!user || !workspace(id)) return fail(401, "unauthorized");
-			return workspace(id)!.mcp(req, { id: user.id, name: firstName(user) }, filesUrl);
-		}
-		// the file API (only it) also takes the workspace's MCP token: agents and scripts move files with it
-		const files = rest === "/api/files" || rest.startsWith("/api/files/");
-		const agent = files && token ? accounts.mcpUser(id, token) : undefined;
-		if (agent) {
-			const w = workspace(id);
-			if (!w) return fail(404, "no such workspace");
-			const person = { id: agent.id, name: firstName(agent) };
-			return w.handle(req, rest, {
-				user: person,
-				origin: agentOrigin(agentName(req), person),
-				filesUrl,
-			});
-		}
-		const user = await accounts.userOf(token);
-		if (!user) return fail(401, "unauthorized");
-		if (!accounts.role(id, user.id)) return fail(403, "not a member");
-		const w = workspace(id);
-		if (!w) return fail(404, "no such workspace");
-		const person = { id: user.id, name: firstName(user) };
-		if (rest === "/sync") {
-			const ok = srv.upgrade(req, {
-				data: {
-					workspace: id,
-					areas: new Set<string>(),
-					origin: personOrigin(person),
-					user: person,
-					userId: user.id,
-					session: token,
-				},
-				headers: { "sec-websocket-protocol": "orbis" },
-			});
-			return ok ? undefined : fail(400, "expected WebSocket");
-		}
-		return w.handle(req, rest, { user: person, filesUrl });
-	}
+	if (m) return workspaceRoute(req, srv, url, m.id!, m.rest!);
 
 	if (!WEB_APP)
 		return new Response("This Orbis server serves sync, API and MCP only (ORBIS_WEB_APP=off).", {
 			status: 404,
 		});
-	return serveStatic(path);
+	return serveWebApp(req, path, VERSION);
 }
 
 const server = Bun.serve<Conn>({
@@ -567,6 +559,7 @@ const server = Bun.serve<Conn>({
 	},
 	websocket: {
 		maxPayloadLength: MAX_WS_MESSAGE,
+		perMessageDeflate: true,
 		open(ws) {
 			open.get(ws.data.workspace)?.conns.add(ws);
 		},

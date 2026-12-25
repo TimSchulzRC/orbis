@@ -29,12 +29,11 @@ export function sha256(data: Uint8Array | ArrayBuffer | string): string {
 }
 
 export class Blobs {
+	onStored?: (hash: string) => void;
 	private busy = new Set<string>();
 	private again = new Set<string>();
 	private queue: string[] = [];
 	private running = 0;
-	onStored?: (hash: string) => void;
-
 	private texts: string;
 
 	constructor(
@@ -77,17 +76,21 @@ export class Blobs {
 		return HASH.test(hash) && existsSync(this.path(hash));
 	}
 
-	/** Returns false on a hash mismatch. */
-	async put(hash: string, data: Uint8Array): Promise<boolean> {
-		if (!HASH.test(hash) || sha256(data) !== hash) return false;
+	/** Stores a content; returns its hash. */
+	async put(data: Uint8Array): Promise<string> {
+		const hash = sha256(data);
 		if (!this.has(hash)) {
 			const tmp = `${this.path(hash)}.part`;
 			await Bun.write(tmp, data);
 			renameSync(tmp, this.path(hash));
 		}
+		this.stored(hash);
+		return hash;
+	}
+
+	private stored(hash: string) {
 		this.onStored?.(hash);
 		for (const r of this.store.live()) if (r.file?.hash === hash) this.schedule(r.id);
-		return true;
 	}
 
 	/**
@@ -132,26 +135,13 @@ export class Blobs {
 		}
 		if (this.has(hash)) unlinkSync(tmp);
 		else renameSync(tmp, this.path(hash));
-		this.onStored?.(hash);
-		for (const r of this.store.live()) if (r.file?.hash === hash) this.schedule(r.id);
+		this.stored(hash);
 		return { hash, size };
-	}
-
-	async putFile(srcPath: string): Promise<string> {
-		const data = new Uint8Array(await Bun.file(srcPath).arrayBuffer());
-		const hash = sha256(data);
-		await this.put(hash, data);
-		return hash;
-	}
-
-	/** Includes history and derived versions. */
-	referenced(): Set<string> {
-		return new Set([...this.store.records.values()].flatMap(contentsOf));
 	}
 
 	/** After items were purged: removes their contents (and kept texts) that no other item points to. */
 	forget(items: Item[]) {
-		const keep = this.referenced();
+		const keep = new Set([...this.store.records.values()].flatMap(contentsOf));
 		for (const hash of new Set(items.flatMap(contentsOf))) {
 			if (keep.has(hash) || !HASH.test(hash)) continue;
 			for (const p of [this.path(hash), this.textPath(hash)]) if (existsSync(p)) unlinkSync(p);
@@ -279,9 +269,7 @@ export class Blobs {
 		}
 		const data = new Uint8Array(await Bun.file(out).arrayBuffer());
 		unlinkSync(out);
-		const hash = sha256(data);
-		await this.put(hash, data);
-		return hash;
+		return this.put(data);
 	}
 }
 

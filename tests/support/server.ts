@@ -78,8 +78,10 @@ export async function bootServer(
 	throw new Error("server did not start");
 }
 
-const auth = (token?: string): Record<string, string> =>
+export const auth = (token?: string): Record<string, string> =>
 	token ? { authorization: `Bearer ${token}` } : {};
+export const json = async (res: Promise<Response>) => (await res).json();
+export const status = async (res: Promise<Response>) => (await res).status;
 export const post = (
 	base: string,
 	path: string,
@@ -92,8 +94,12 @@ export const post = (
 		headers: { "content-type": "application/json", ...auth(token), ...headers },
 		body: JSON.stringify(body),
 	});
-export const get = (base: string, path: string, token?: string) =>
-	fetch(base + path, { headers: auth(token) });
+export const get = (
+	base: string,
+	path: string,
+	token?: string,
+	headers: Record<string, string> = {},
+) => fetch(base + path, { headers: { ...auth(token), ...headers } });
 export const del = (base: string, path: string, token?: string, body?: unknown) =>
 	fetch(base + path, {
 		method: "DELETE",
@@ -103,6 +109,34 @@ export const del = (base: string, path: string, token?: string, body?: unknown) 
 		},
 		body: body === undefined ? undefined : JSON.stringify(body),
 	});
+
+/** A file's content as the body: POST makes a file, PUT replaces a content. */
+export const send = (
+	method: "POST" | "PUT",
+	url: string,
+	body: BodyInit,
+	token?: string,
+	headers: Record<string, string> = {},
+) => fetch(url, { method, headers: { ...auth(token), ...headers }, body });
+
+export interface Account {
+	token: string;
+	user: { id: string };
+}
+export const PASSWORD = "secret12345";
+/** A new account, named after its address. */
+export async function signUp(base: string, email: string, invite?: string): Promise<Account> {
+	const name = email.split("@")[0];
+	const res = await post(base, "/api/account/signup", { name, email, password: PASSWORD, invite });
+	if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+	return res.json();
+}
+/** A new workspace of the account, as the app creates the first one after signing up. */
+export const newWorkspace = (base: string, token: string, name = "Personal") =>
+	json(post(base, "/api/workspaces", { name }, token));
+/** The account's MCP token for a workspace; it ends the one before. */
+export const mcpToken = async (base: string, workspace: string, token: string): Promise<string> =>
+	(await json(post(base, `/api/workspaces/${workspace}/mcp-token`, {}, token))).token;
 
 export const mcpPost = (
 	base: string,
@@ -128,21 +162,17 @@ export async function mcpTool(
 	);
 }
 
-/** With `workspace`, creates one if the account has none, as the app would. */
+/** Signs up the server's first account; with `workspace`, creates one if it has none, as the app would. */
 export async function firstAccount(url: string, workspace = true) {
-	const signup = (await post(url, "/api/account/signup", {
-		name: "E2E",
-		email: "e2e@example.org",
-		password: "secret12345",
-	}).then((r) => r.json())) as { token: string };
-	const own = (await get(url, "/api/account", signup.token).then((r) => r.json())) as {
-		workspaces: unknown[];
-	};
-	if (workspace && !own.workspaces.length)
-		await post(url, "/api/workspaces", { name: "Persönlich" }, signup.token);
-	const me = (await get(url, "/api/account", signup.token).then((r) => r.json())) as {
-		user: unknown;
-		workspaces: { id: string }[];
-	};
-	return { token: signup.token, me };
+	const { token } = await json(
+		post(url, "/api/account/signup", { name: "E2E", email: "e2e@example.org", password: PASSWORD }),
+	);
+	const account = (): Promise<{ user: unknown; workspaces: { id: string; name: string }[] }> =>
+		json(get(url, "/api/account", token));
+	let me = await account();
+	if (workspace && !me.workspaces.length) {
+		await newWorkspace(url, token, "Persönlich");
+		me = await account();
+	}
+	return { token, me };
 }

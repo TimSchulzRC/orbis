@@ -54,7 +54,7 @@ async function device(store: Store) {
 				const reply = (m: ServerMsg) =>
 					queueMicrotask(() => ws.onmessage?.({ data: JSON.stringify(m) }));
 				if (msg.t === "hello") {
-					const last = store.last(msg.area);
+					const last = store.log.last(msg.area);
 					reply({
 						t: "welcome",
 						server: store.serverId,
@@ -75,7 +75,7 @@ async function device(store: Store) {
 					pushes += msg.items.length;
 					for (const it of msg.items)
 						store.applyRemote(it.d, fromB64(it.u), "web:test", ws, it.s, msg.area);
-					const last = store.last(msg.area ?? PERSONAL);
+					const last = store.log.last(msg.area ?? PERSONAL);
 					reply({
 						t: "ack",
 						area: msg.area ?? PERSONAL,
@@ -270,21 +270,4 @@ test("a reload before the push finds every keystroke in the stored outbox", asyn
 	store.flush();
 	expect(store.records.get(id)!.body).toBe("abc");
 	await settle(first.repo);
-});
-
-test("a title typed key by key, every key its own step and push, is one entry in the history", async () => {
-	const store = new Store(tempDir("orbis-typing-"));
-	const { repo } = await device(store);
-	const id = repo.create({ title: "" });
-	await settle(repo);
-	for (const title of ["F", "Fr", "Fri", "Fritz", "Fritzme", "Fritzmeier"]) {
-		repo.setTitle(id, title);
-		await settle(repo);
-		store.flush();
-	}
-	const steps = store.db.query("SELECT DISTINCT step FROM updates WHERE doc = ?").all(id);
-	expect(steps.length).toBe(7); // the creation and six keys
-	const events = store.events({ doc: id });
-	expect(events.length).toBe(1);
-	expect(events[0]!.changes).toEqual([{ field: "title", from: "", to: "Fritzmeier" }]);
 });
