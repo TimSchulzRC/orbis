@@ -10,6 +10,7 @@
 //   HTML without its tags
 /// <reference path="./pdfjs-worker.d.ts" />
 import { inflateRawSync } from "node:zlib";
+import { replaceEntities, sharedStrings, xmlTokens } from "@orbis/core/ooxml";
 
 /** Text kept per file, in characters (on the server, beside the content: Blobs.text). */
 export const TEXT_MAX = 100_000;
@@ -122,18 +123,7 @@ const ENTITIES: Record<string, string> = {
 	mdash: "—",
 	hellip: "…",
 };
-export function decodeEntities(s: string): string {
-	return s.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e: string) => {
-		if (e[0] === "#") {
-			const n =
-				e[1] === "x" || e[1] === "X"
-					? Number.parseInt(e.slice(2), 16)
-					: Number.parseInt(e.slice(1), 10);
-			return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;
-		}
-		return ENTITIES[e] ?? m;
-	});
-}
+const decodeEntities = (s: string) => replaceEntities(s, (name) => ENTITIES[name]);
 
 /** An HTML page as its readable text: no scripts, styles, tags; blocks on their own lines. */
 export function htmlText(html: string): string {
@@ -293,19 +283,6 @@ export class Zip {
 
 // ---------- Office ----------
 
-/** Walks the tags and texts of an XML document. */
-function* xmlTokens(
-	xml: string,
-): Generator<{ tag?: string; close?: boolean; self?: boolean; attrs?: string; text?: string }> {
-	const re =
-		/<(\/?)([\w:.-]+)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>|<!\[CDATA\[([\s\S]*?)\]\]>|<[?!][^>]*>|([^<]+)/g;
-	for (const m of xml.matchAll(re)) {
-		if (m[2]) yield { tag: m[2], close: !!m[1], self: !!m[4], attrs: m[3] };
-		else if (m[5] !== undefined) yield { text: m[5] };
-		else if (m[6] !== undefined) yield { text: decodeEntities(m[6]) };
-	}
-}
-
 const attr = (attrs: string | undefined, name: string) =>
 	new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(attrs ?? "")?.[1];
 
@@ -319,7 +296,7 @@ function markupText(
 ): string {
 	let out = "";
 	let inText = 0;
-	for (const t of xmlTokens(xml)) {
+	for (const t of xmlTokens(xml, decodeEntities)) {
 		if (t.text !== undefined) {
 			if (inText) out += t.text;
 			continue;
@@ -419,25 +396,7 @@ async function officeText(zip: Zip): Promise<string | undefined> {
 
 /** Each sheet with its name, a row per line, cells separated by tabs. */
 async function xlsxText(zip: Zip): Promise<string> {
-	const shared: string[] = [];
-	const sst = await zip.text("xl/sharedStrings.xml");
-	if (sst) {
-		let cur: string | undefined;
-		let inT = 0;
-		let rph = 0; // phonetic runs are not part of the value
-		for (const t of xmlTokens(sst)) {
-			if (t.text !== undefined) {
-				if (cur !== undefined && inT && !rph) cur += t.text;
-			} else if (t.tag === "si") {
-				if (t.close) {
-					shared.push(cur ?? "");
-					cur = undefined;
-				} else if (t.self) shared.push("");
-				else cur = "";
-			} else if (t.tag === "t" && !t.self) inT += t.close ? -1 : 1;
-			else if (t.tag === "rPh" && !t.self) rph += t.close ? -1 : 1;
-		}
-	}
+	const shared = sharedStrings((await zip.text("xl/sharedStrings.xml")) ?? "", decodeEntities);
 	const book = (await zip.text("xl/workbook.xml")) ?? "";
 	const rels = (await zip.text("xl/_rels/workbook.xml.rels")) ?? "";
 	const target = new Map<string, string>();
@@ -463,7 +422,7 @@ async function xlsxText(zip: Zip): Promise<string> {
 		let type = "";
 		let value: string | undefined;
 		let inV = 0;
-		for (const t of xmlTokens(xml)) {
+		for (const t of xmlTokens(xml, decodeEntities)) {
 			if (t.text !== undefined) {
 				if (inV) value = (value ?? "") + t.text;
 				continue;
