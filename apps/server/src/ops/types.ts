@@ -384,7 +384,7 @@ function followProps(ops: Ops, type: string, props: PropPlan, origin: string) {
 	for (const { id, was } of props.changed) {
 		const p = now(id);
 		if (!p) continue;
-		followKindChange(w, ops.ix, type, was, p);
+		followKindChange(w, ops.ix, type, was, p, lang);
 		// following another type takes the other side away from the old one, as in the editor
 		if (p.above && mirrorsOf(ops.ix, type, id).some((m) => m.type !== p.above))
 			setMirror(w, ops.ix, type, id, null, lang);
