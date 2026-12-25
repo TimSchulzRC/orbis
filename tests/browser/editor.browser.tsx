@@ -108,6 +108,25 @@ describe("hidden syntax", () => {
 	});
 });
 
+test("a link whose text runs over several lines is drawn on each of them", async () => {
+	const { view } = await openEditor(
+		repo,
+		"See [the first\nand second](https://example.org) here.\n\n> A [quoted\n> link](https://example.org).",
+	);
+	await expect
+		.poll(() => [...document.querySelectorAll(".cm-mdlink")].map((l) => l.textContent))
+		.toEqual(["the first", "and second", "quoted", "link"]);
+	expect(lines().map((l) => l.text)).toEqual([
+		"See the first",
+		"and second here.",
+		"",
+		"A quoted",
+		"link.",
+	]);
+	await chooseOn(".cm-line:nth-child(2) .cm-mdlink", "Link entfernen");
+	await expect.poll(() => view.state.doc.line(2).text).toBe("and second here.");
+});
+
 describe("lists", () => {
 	const long =
 		"Ein langer Punkt, der so viel Text hat, dass er in der Breite des Editors umbrechen muss und weiterläuft";
