@@ -2,7 +2,7 @@
 // the database:
 //   "web:Tim;u=<account id>;d=Mac-x3f9"     a person in the app, on a device
 //   "agent:claude-code;u=<account id>;n=Tim" an agent working with that person's access
-//   "import:notion", "system:clock"          everything else
+//   "import:csv", "system:clock"             everything else
 // The device is recorded for later queries, never shown.
 
 export interface Person {
@@ -10,7 +10,7 @@ export interface Person {
 	name: string;
 }
 
-export interface Actor {
+interface Actor {
 	/** "web", "agent", "import", "system" – or "" for an origin without a kind */
 	kind: string;
 	/** web: the person's name; agent: the agent id ("claude-code"); import: the source */
@@ -50,7 +50,7 @@ export function parseOrigin(origin: string): Actor {
 	return { kind, name, person, device };
 }
 
-/** The origin in plain English for agents and logs: "Tim", "claude-code for Tim", "import:obsidian". */
+/** The origin in plain English for agents and logs: "Tim", "claude-code for Tim", "import:csv". */
 export function originText(origin: string): string {
 	const a = parseOrigin(origin);
 	if (a.kind === "web") return a.person!.name;

@@ -1,7 +1,8 @@
 // What a relation points to, and how it shows from there.
 
 import type { Item, PropDef } from "@orbis/core/model";
-import { parseQuery, printQuery, runQuery } from "@orbis/core/query";
+import { runQuery } from "@orbis/core/query";
+import { parseQuery, printQuery } from "@orbis/core/query-text";
 import { mirrorsOf, setMirror } from "@orbis/core/typerefs";
 import { useState } from "react";
 import { Input } from "../../components/ui/input";

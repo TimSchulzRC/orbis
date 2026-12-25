@@ -2,7 +2,8 @@
 
 import type { Index } from "@orbis/core/graph";
 import { fmtDate, type Lang, type T } from "@orbis/core/i18n";
-import { type Cond, type FieldValue, type Op, printQuery } from "@orbis/core/query";
+import type { Cond, FieldValue, Op } from "@orbis/core/query";
+import { printQuery } from "@orbis/core/query-text";
 import { fieldLabel } from "./groups";
 import { sameField, type ViewField } from "./view-fields";
 
@@ -17,7 +18,7 @@ export interface FieldCond {
 	values: FieldValue[];
 }
 /** What a field holds decides how it can be compared and how its value is chosen. */
-export type Shape = "options" | "date" | "number" | "check" | "ref" | "text";
+type Shape = "options" | "date" | "number" | "check" | "ref" | "text";
 
 export const MODES: Record<Shape, Mode[]> = {
 	options: [":", "!=", "empty", "filled"],
@@ -43,6 +44,8 @@ export const DAYS = [
 	["-7d", "ago7"],
 	["+30d", "in30"],
 ] as const;
+/** The groups of statuses a list can be filtered by. */
+export const STATUS_FILTERS = ["open", "active", "done"] as const;
 const BUILTIN_DATES = ["due", "done", "created", "updated"];
 const BUILTIN_NUMBERS = ["progress", "subtasks"];
 

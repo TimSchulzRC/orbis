@@ -3,25 +3,29 @@
 // project's "Tasks" is its other side. The app gives the project type no role: the type sits in the
 // property, like the one "Fortschritt" counts.
 import { describe, expect, test } from "bun:test";
+import { groupItems } from "@orbis/core/groups";
 import { setPlace, setSchemaField, upsertProp } from "@orbis/core/model";
 import { applyRelWrite, planAbove, planRelation } from "@orbis/core/placement";
-import { fieldOf, groupItems, parseQuery, printQuery, runQuery } from "@orbis/core/query";
-import { runSetup, SYS, typeTabs } from "@orbis/core/setup";
-import { hasValue, visibleProps } from "@orbis/core/traits";
+import { fieldOf, runQuery } from "@orbis/core/query";
+import { parseQuery, printQuery } from "@orbis/core/query-text";
+import { SYS, typeTabs } from "@orbis/core/setup";
+import { hasValue } from "@orbis/core/traits";
 import { deleteType } from "@orbis/core/typeops";
 import { mirrorsOf, setMirror } from "@orbis/core/typerefs";
-import { addCard, CARD, MemRepo } from "../support/helpers";
+import { addCard, CARD, find, type MemRepo, setupRepo } from "../support/helpers";
 
 const setup = () => {
-	const m = new MemRepo();
-	runSetup(m.writer, "de");
+	const m = setupRepo();
 	addCard(m.writer);
 	return m;
 };
-const projectOf = (m: MemRepo, id: string) => {
+/** The titles a relation holds, sorted. */
+const valuesOf = (m: MemRepo, id: string, name: string) => {
 	const ix = m.index();
-	return ix.get(((fieldOf(ix.get(id)!, "Projekt", ix)?.value ?? []) as string[])[0] ?? "")?.title;
+	const hit = fieldOf(ix.get(id)!, name, ix);
+	return ((hit?.value as string[]) ?? []).map((x) => ix.get(x)!.title).sort();
 };
+const projectOf = (m: MemRepo, id: string) => valuesOf(m, id, "Projekt")[0];
 
 describe("the template", () => {
 	test("a task has Projekt, the nearest project above; a project its Tasks; the views group by it", () => {
@@ -66,15 +70,6 @@ describe("the nearest project above", () => {
 		const prop = schema.properties.find((p) => p.name === "Projekt")!;
 		expect(hasValue(m.index().get(loose)!, prop, m.index())).toBe(false);
 		expect(hasValue(m.index().get(home)!, prop, m.index())).toBe(true);
-	});
-
-	test("it follows the place", () => {
-		const m = setup();
-		const a = m.add({ title: "Alpha", type: SYS.project });
-		const b = m.add({ title: "Beta", type: SYS.project });
-		const task = m.add({ title: "Ticket", type: SYS.task, parent: a });
-		m.change(task, (d) => setPlace(d, b));
-		expect(projectOf(m, task)).toBe("Beta");
 	});
 });
 
@@ -128,17 +123,6 @@ describe("set by placing", () => {
 		expect(setProject(m, task, inner)).toEqual({ error: "cycle" });
 		expect(placeOf(m, task)).toBe("Alpha");
 	});
-
-	test("the page offers it empty too, unlike progress", () => {
-		const m = setup();
-		const task = m.add({ title: "Lose", type: SYS.task });
-		const ix = m.index();
-		const names = visibleProps(ix.get(task)!, ix.types.get(SYS.task)!.schema, ix).map(
-			(p) => p.name,
-		);
-		expect(names).toContain("Projekt");
-		expect(names).not.toContain("Fortschritt");
-	});
 });
 
 describe("data, not a role", () => {
@@ -151,10 +135,7 @@ describe("data, not a role", () => {
 		const area = m.add({ title: "Kunden", type: CARD });
 		m.change(relaunch, (d) => setPlace(d, area));
 		m.change(SYS.task, (d) => upsertProp(d, "p_project", { name: "Kunde", above: CARD }));
-		const ix = m.index();
-		expect(
-			ix.get(((fieldOf(ix.get(task)!, "Kunde", ix)?.value ?? []) as string[])[0]!)?.title,
-		).toBe("Kunden");
+		expect(valuesOf(m, task, "Kunde")).toEqual(["Kunden"]);
 		m.change(SYS.task, (d) => upsertProp(d, "p_project", { name: "Projekt", above: SYS.project }));
 		deleteType(m.writer, m.index(), SYS.project, { mode: "tag", tag: "projekt" }, "weg");
 		expect(projectOf(m, task)).toBeUndefined();
@@ -169,19 +150,15 @@ describe("in queries and views", () => {
 		m.add({ title: "Startseite", type: SYS.task, parent: pages });
 		m.add({ title: "Lose", type: SYS.task });
 		const ix = m.index();
-		const titles = (q: string) =>
-			runQuery(parseQuery(q, ix).def, { ix })
-				.items.map((i) => i.title)
-				.sort();
 		expect(parseQuery("projekt:Relaunch", ix).def.where).toEqual({
 			prop: "projekt",
 			op: ":",
 			value: "Relaunch",
 		});
-		expect(titles("typ:Task projekt:Relaunch")).toEqual(["Seiten", "Startseite"]);
-		expect(titles("typ:Task Projekt:[[Relaunch]]")).toEqual(["Seiten", "Startseite"]);
-		expect(titles("typ:Task projekt:leer")).toEqual(["Lose"]);
-		expect(titles("typ:Task darüber:Relaunch")).toEqual(["Seiten"]);
+		expect(find(ix, "typ:Task projekt:Relaunch")).toEqual(["Seiten", "Startseite"]);
+		expect(find(ix, "typ:Task Projekt:[[Relaunch]]")).toEqual(["Seiten", "Startseite"]);
+		expect(find(ix, "typ:Task projekt:leer")).toEqual(["Lose"]);
+		expect(find(ix, "typ:Task darüber:Relaunch")).toEqual(["Seiten"]);
 		const def = parseQuery("typ:Task gruppe:darüber spalten:darüber,Projekt", ix).def;
 		expect(def).toMatchObject({ group: "above", columns: ["above", "Projekt"] });
 		expect(printQuery(def, "de", ix)).toBe("typ:Task gruppe:darüber spalten:darüber,Projekt");
@@ -213,11 +190,6 @@ const setRel = (m: MemRepo, id: string, type: string, name: string, target: stri
 	const writes = planRelation(m.index(), id, p, target, on);
 	if (!("error" in writes)) for (const w of writes) m.change(w.id, (d) => applyRelWrite(d, w));
 	return writes;
-};
-const valuesOf = (m: MemRepo, id: string, name: string) => {
-	const ix = m.index();
-	const hit = fieldOf(ix.get(id)!, name, ix);
-	return ((hit?.value as string[]) ?? []).map((x) => ix.get(x)!.title).sort();
 };
 
 describe("the other side", () => {

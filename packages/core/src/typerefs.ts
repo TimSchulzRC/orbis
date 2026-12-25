@@ -2,6 +2,7 @@
 // When a type changes, these functions carry the change over to every place that names it, so a
 // removed property leaves the table and a renamed one keeps its column, sort and filter.
 
+import { sameValue } from "./equal";
 import type { Index } from "./graph";
 import { LANGS, type Lang, words } from "./i18n";
 import {
@@ -18,16 +19,8 @@ import {
 	upsertProp,
 	type ViewTab,
 } from "./model";
-import {
-	blockSource,
-	type Cond,
-	FIELDS,
-	findBlocks,
-	type QueryDef,
-	queryFence,
-	readBlock,
-	typesIn,
-} from "./query";
+import { type Cond, FIELDS, type QueryDef, typesIn } from "./query";
+import { blockSource, queryFence, readBlock, replaceBlocks } from "./query-blocks";
 import { typeTabs, type Writer } from "./setup";
 import { keyBetween } from "./sortkey";
 import { escapeRe, foldUmlauts as fold } from "./text";
@@ -74,22 +67,29 @@ export function mapCond(cond: Cond | undefined, c: PropChange): Cond | undefined
 	return cond;
 }
 
+/** What tabs and queries have alike: columns, sort and filter. */
+function mapFields<T extends Pick<QueryDef, "columns" | "sort" | "where">>(o: T, c: PropChange): T {
+	const out: T = { ...o };
+	if (o.columns) out.columns = o.columns.flatMap((x) => mapName(x, c) || []);
+	if (o.sort)
+		out.sort = o.sort.flatMap((s) => {
+			const key = mapName(s.key, c);
+			return key === null ? [] : { ...s, key };
+		});
+	if (o.where) out.where = mapCond(o.where, c);
+	return out;
+}
+
 /** The parts of a tab that name properties; the rest stays as it is. */
 export function mapTab<T extends Partial<ViewTab>>(tab: T, c: PropChange): T {
-	const out: T = { ...tab };
-	if (tab.columns)
-		out.columns = tab.columns.map((x) => mapName(x, c)).filter((x): x is string => !!x);
-	if (tab.sort)
-		out.sort = tab.sort.flatMap((s) =>
-			mapName(s.key, c) === null ? [] : [{ ...s, key: mapName(s.key, c)! }],
-		);
+	const out = mapFields(tab, c);
 	if (tab.widths)
 		out.widths = Object.fromEntries(
-			Object.entries(tab.widths).flatMap(([k, w]) =>
-				mapName(k, c) === null ? [] : [[mapName(k, c)!, w]],
-			),
+			Object.entries(tab.widths).flatMap(([k, w]) => {
+				const key = mapName(k, c);
+				return key === null ? [] : [[key, w]];
+			}),
 		);
-	if (tab.where) out.where = mapCond(tab.where, c);
 	if (tab.date) out.date = mapName(tab.date, c) ?? undefined;
 	if (tab.subgroup) out.subgroup = mapName(tab.subgroup, c) ?? undefined;
 	if (tab.group) {
@@ -103,15 +103,8 @@ export function mapTab<T extends Partial<ViewTab>>(tab: T, c: PropChange): T {
 }
 
 export function mapQuery(def: QueryDef, c: PropChange): QueryDef {
-	const out: QueryDef = { ...def };
-	if (def.columns)
-		out.columns = def.columns.map((x) => mapName(x, c)).filter((x): x is string => !!x);
-	if (def.sort)
-		out.sort = def.sort.flatMap((s) =>
-			mapName(s.key, c) === null ? [] : [{ ...s, key: mapName(s.key, c)! }],
-		);
+	const out = mapFields(def, c);
 	if (def.group) out.group = mapName(def.group, c) ?? undefined;
-	if (def.where) out.where = mapCond(def.where, c);
 	if (def.tabs) out.tabs = def.tabs.map((t) => mapTab(t, c));
 	return dropEmpty(out);
 }
@@ -122,8 +115,6 @@ function dropEmpty<T extends object>(o: T): T {
 			delete (o as Record<string, unknown>)[k];
 	return o;
 }
-
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
  * Properties match by name across all types, so a query that does not name this type, or names
@@ -151,12 +142,12 @@ export function followPropChange(w: Writer, ix: Index, c: PropChange, lang: Lang
 	if (type) {
 		const tabs = typeTabs(type, lang);
 		const next = tabs.map((t) => mapTab(t, c));
-		if (!same(tabs, next))
+		if (!sameValue(tabs, next))
 			w.change(type.id, (doc) => {
 				// the default views are not stored yet; stored ones change tab by tab, so an edit to another tab on another device survives
 				if (!type.schema.views) return setTabs(doc, next);
 				for (const [i, { id, pos: _pos, ...t }] of next.entries())
-					if (!same(tabs[i], next[i])) setTab(doc, id, fill(t));
+					if (!sameValue(tabs[i], next[i])) setTab(doc, id, fill(t));
 			});
 		if (c.to === null) {
 			const caps = type.schema.capabilities;
@@ -196,22 +187,13 @@ function fill(t: Omit<ViewTab, "id" | "pos">) {
 }
 
 function followInItem(w: Writer, ix: Index, item: Item, c: PropChange) {
-	const blocks = findBlocks(item.body);
-	if (blocks.length) {
-		let out = "";
-		let pos = 0;
-		for (const b of blocks) {
-			// text-form blocks become JSON when the page is saved next; until then they stay as typed
-			const { def, wasText } = readBlock(b.src, ix);
-			const next = !wasText && belongs(def.where, c, ix) ? mapQuery(def, c) : def;
-			out +=
-				item.body.slice(pos, b.from) +
-				(same(def, next) ? item.body.slice(b.from, b.to) : queryFence(blockSource(next)));
-			pos = b.to;
-		}
-		out += item.body.slice(pos);
-		if (out !== item.body) w.change(item.id, (doc) => replaceBody(doc, out));
-	}
+	const body = replaceBlocks(item.body, (b) => {
+		const { def, wasText } = readBlock(b.src, ix);
+		// text-form blocks become JSON when the page is saved next; until then they stay as typed
+		const next = !wasText && belongs(def.where, c, ix) ? mapQuery(def, c) : def;
+		return sameValue(def, next) ? item.body.slice(b.from, b.to) : queryFence(blockSource(next));
+	});
+	if (body !== item.body) w.change(item.id, (doc) => replaceBody(doc, body));
 }
 
 // The words for "type" in every language: `type:Task`, German `typ:Aufgabe`.
@@ -239,7 +221,6 @@ export function renameTypeIn(target: string, oldName: string, newName: string): 
 export function followTypeRename(w: Writer, ix: Index, oldName: string, newName: string) {
 	if (oldName.trim() === newName.trim()) return;
 	for (const t of ix.types.values()) {
-		if (t.deleted) continue;
 		const changes: [string, string][] = [];
 		for (const p of t.schema.properties) {
 			const next =
@@ -265,7 +246,7 @@ export function followKindChange(w: Writer, ix: Index, typeId: string, from: Pro
 		const v = item.props[from.id];
 		if (v === undefined) continue;
 		const next = mapValue(from, to, v);
-		if (next !== undefined && !same(next, v))
+		if (next !== undefined && !sameValue(next, v))
 			w.change(item.id, (doc) => setProp(doc, from.id, next));
 	}
 }

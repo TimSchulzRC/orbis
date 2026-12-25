@@ -1,4 +1,4 @@
-import { useRepo } from "../../hooks";
+import { useSyncedRepo } from "../../hooks";
 import { useT } from "../../i18n";
 import { Button } from "../../ui/primitives";
 import { SettingRow, SettingsGroup } from "../../ui/SettingRows";
@@ -6,7 +6,7 @@ import { SettingRow, SettingsGroup } from "../../ui/SettingRows";
 /** How a workspace's copy on this device stands to its server. */
 export function Sync() {
 	const { t } = useT();
-	const repo = useRepo();
+	const repo = useSyncedRepo();
 	const status = repo.status;
 	const ix = repo.index();
 	const count = (kind: "note" | "file") => ix.live.filter((item) => item.kind === kind).length;

@@ -8,8 +8,8 @@ import { useIndex, useRepo } from "../hooks";
 import { useT } from "../i18n";
 import { ScopeContext } from "../scope";
 import { Editor } from "./Editor";
+import { queryBlocks } from "./editor/queryBlocks";
 import { toolbarExtract } from "./editor/toolbar";
-import { queryBlocks } from "./QueryBlock";
 
 export function NoteEditor({
 	item,

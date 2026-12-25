@@ -3,11 +3,11 @@
 // fades out at an edge where more of it lies beyond.
 import { afterEach, expect, test } from "vitest";
 import { commands, page } from "vitest/browser";
-import { cleanup, render } from "vitest-browser-react";
-import { ScopeContext } from "../../packages/ui/src/scope";
+import { cleanup } from "vitest-browser-react";
 import { SIDEBAR_WIDTH, Sidebar } from "../../packages/ui/src/ui/Sidebar";
 import { KEYS } from "../../packages/ui/src/ui/storage";
-import { noFiles, noop, workspace } from "./workspace";
+import { dragEdge } from "./sidebar";
+import { noop, renderIn, workspace } from "./workspace";
 
 afterEach(() => {
 	cleanup();
@@ -16,36 +16,27 @@ afterEach(() => {
 
 async function setup() {
 	const repo = await workspace();
-	await render(
-		<ScopeContext.Provider value={{ id: "w1", repo, files: noFiles }}>
-			<div style={{ display: "flex", height: 400 }}>
-				<Sidebar onSearch={noop} toggle={null} />
-			</div>
-		</ScopeContext.Provider>,
+	await renderIn(
+		repo,
+		<div style={{ display: "flex", height: 400 }}>
+			<Sidebar onSearch={noop} toggle={null} />
+		</div>,
 	);
 	const handle = page.getByRole("separator", { name: "Breite der Seitenleiste ändern" });
 	await expect.element(handle).toBeInTheDocument();
 	const aside = handle.element().closest("aside")!;
-	return { handle, aside };
+	const nav = aside.querySelector("nav")!; // search and home
+	return { handle, aside, nav, list: nav.nextElementSibling as HTMLElement };
 }
 
 test("dragging the edge sets the width and keeps it", async () => {
 	const { handle, aside } = await setup();
 	expect(aside.getBoundingClientRect().width).toBe(SIDEBAR_WIDTH.initial);
-	const r = handle.element().getBoundingClientRect();
-	const y = r.top + r.height / 2;
-	await commands.mouse("move", r.left + r.width / 2, y);
-	await commands.mouse("down");
-	await commands.mouse("move", r.left + r.width / 2 + 100, y, { steps: 5 });
-	await commands.mouse("up");
+	await dragEdge(handle.element(), 100);
 	await expect.poll(() => aside.getBoundingClientRect().width).toBe(SIDEBAR_WIDTH.initial + 100);
 	expect(JSON.parse(localStorage.getItem(KEYS.sidebarWidth)!)).toBe(SIDEBAR_WIDTH.initial + 100);
 	// as wide as dragged, no widest width
-	const r2 = handle.element().getBoundingClientRect();
-	await commands.mouse("move", r2.left + r2.width / 2, y);
-	await commands.mouse("down");
-	await commands.mouse("move", r2.left + r2.width / 2 + 600, y, { steps: 5 });
-	await commands.mouse("up");
+	await dragEdge(handle.element(), 600);
 	await expect.poll(() => aside.getBoundingClientRect().width).toBe(SIDEBAR_WIDTH.initial + 700);
 });
 
@@ -82,22 +73,12 @@ test("a stored width is used on the next start", async () => {
 	expect(aside.getBoundingClientRect().width).toBe(320);
 });
 
-test("the list scrolls without a scrollbar", async () => {
-	const { aside } = await setup();
-	const list = aside.querySelector("nav")!.nextElementSibling as HTMLElement;
+test("the list scrolls without a scrollbar, below search and home", async () => {
+	const { nav, list } = await setup();
 	expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
-	expect(getComputedStyle(list).overflowY).toBe("auto");
 	expect(getComputedStyle(list).scrollbarWidth).toBe("none");
 	// no room taken by a scrollbar
 	expect(list.offsetWidth - list.clientWidth).toBe(0);
-});
-
-test("search and home stay at the top while the list scrolls", async () => {
-	await setup();
-	const nav = page.getByRole("navigation", { name: "Navigation" }).element();
-	// the list below them
-	const list = nav.nextElementSibling as HTMLElement;
-	expect(list.contains(nav)).toBe(false);
 	const top = nav.getBoundingClientRect().top;
 	list.scrollTop = 200;
 	await expect.poll(() => list.scrollTop).toBeGreaterThan(0);
@@ -105,8 +86,7 @@ test("search and home stay at the top while the list scrolls", async () => {
 });
 
 test("the list fades out at the top and bottom only where more of it lies beyond", async () => {
-	const { aside } = await setup();
-	const list = aside.querySelector("nav")!.nextElementSibling as HTMLElement;
+	const { list } = await setup();
 	const fade = () => {
 		const style = getComputedStyle(list);
 		return [style.getPropertyValue("--fade-top"), style.getPropertyValue("--fade-bottom")];

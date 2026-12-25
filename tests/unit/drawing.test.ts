@@ -13,7 +13,7 @@ import {
 	setDrawingState,
 	writeElements,
 } from "@orbis/core/drawing";
-import { parseWikiLinks } from "@orbis/core/model";
+import { parseWikiLinks } from "@orbis/core/links";
 import { createIndex, indexRecord, plainText, searchIds } from "@orbis/core/search";
 import { fork, MemRepo, sync } from "../support/helpers";
 

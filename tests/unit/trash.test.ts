@@ -1,15 +1,10 @@
 import { expect, test } from "bun:test";
 import { setMeta, setPlace } from "@orbis/core/model";
 import { isInInbox } from "@orbis/core/placement";
-import { runSetup, SYS } from "@orbis/core/setup";
+import { SYS } from "@orbis/core/setup";
 import { cascadeCount, deleteItem, purgeSet, restoreItem, trashRoots } from "@orbis/core/trash";
-import { fork, MemRepo, sync } from "../support/helpers";
+import { fork, type MemRepo, setupRepo, sync } from "../support/helpers";
 
-function repo() {
-	const m = new MemRepo();
-	runSetup(m.writer, "de");
-	return m;
-}
 const del = (m: MemRepo, id: string, children: "trash" | "inbox" = "trash") =>
 	deleteItem(m.writer, m.index(), id, children);
 const restore = (m: MemRepo, id: string) => restoreItem(m.writer, m.records(), id);
@@ -25,7 +20,7 @@ function project(m: MemRepo) {
 }
 
 test("deleting a project trashes what lies below it; restoring brings exactly that back", () => {
-	const m = repo();
+	const m = setupRepo();
 	const { p, t1, sub, note } = project(m);
 	const earlier = m.add({ title: "Already deleted", type: SYS.task, parent: p });
 	m.change(earlier, (d) => setMeta(d, { deleted: true }));
@@ -41,7 +36,7 @@ test("deleting a project trashes what lies below it; restoring brings exactly th
 });
 
 test('"back to the inbox" keeps the children; restoring puts them back under it as before', () => {
-	const m = repo();
+	const m = setupRepo();
 	const { p, t1, sub, note } = project(m);
 	const before = { t1: m.get(t1)!.place, note: m.get(note)!.place };
 	expect(m.index().childrenOf(p)).toEqual([t1, note]);
@@ -55,7 +50,6 @@ test('"back to the inbox" keeps the children; restoring puts them back under it 
 	restore(m, p);
 	expect(m.index().parentOf(t1)).toBe(p);
 	expect(m.index().parentOf(note)).toBe(p);
-	expect(m.index().parentOf(note)).toBe(p);
 	expect(m.get(t1)!.place).toEqual(before.t1);
 	expect(m.get(note)!.place).toEqual(before.note);
 	expect(m.index().childrenOf(p)).toEqual([t1, note]);
@@ -63,7 +57,7 @@ test('"back to the inbox" keeps the children; restoring puts them back under it 
 });
 
 test("a kept child that came back from an older cascade stays alive", () => {
-	const m = repo();
+	const m = setupRepo();
 	const { work, p, t1, sub } = project(m);
 	del(m, work);
 	restore(m, p);
@@ -75,18 +69,17 @@ test("a kept child that came back from an older cascade stays alive", () => {
 });
 
 test("a kept child placed elsewhere meanwhile keeps its new place", () => {
-	const m = repo();
+	const m = setupRepo();
 	const { work, p, note } = project(m);
 	del(m, p, "inbox");
 	m.change(note, (d) => setPlace(d, work));
-	expect(m.index().parentOf(note)).toBe(work);
 	expect(m.index().parentOf(note)).toBe(work);
 	restore(m, p);
 	expect(m.index().parentOf(note)).toBe(work);
 });
 
 test("a task another device moved away while the project was deleted stays alive", () => {
-	const laptop = repo();
+	const laptop = setupRepo();
 	const { p, t1, sub } = project(laptop);
 	const other = laptop.add({ title: "Other project", type: SYS.project, pinned: "c" });
 	const phone = fork(laptop);
@@ -104,7 +97,7 @@ test("a task another device moved away while the project was deleted stays alive
 });
 
 test("nested projects deleted on two devices: everything stays hidden, restoring leaves no orphan", () => {
-	const laptop = repo();
+	const laptop = setupRepo();
 	const work = laptop.add({ title: "Work", pinned: "a" });
 	const p = laptop.add({ title: "Relaunch", type: SYS.project, parent: work });
 	const s = laptop.add({ title: "France", type: SYS.project, parent: p });
@@ -125,7 +118,7 @@ test("nested projects deleted on two devices: everything stays hidden, restoring
 });
 
 test("restoring an outer root keeps a subtree whose own root is still deleted", () => {
-	const m = repo();
+	const m = setupRepo();
 	const work = m.add({ title: "Work", pinned: "a" });
 	const p = m.add({ title: "Relaunch", type: SYS.project, parent: work });
 	const s = m.add({ title: "France", type: SYS.project, parent: p });
@@ -145,7 +138,7 @@ test("restoring an outer root keeps a subtree whose own root is still deleted", 
 });
 
 test("restoring a single cascaded item brings back only that item", () => {
-	const m = repo();
+	const m = setupRepo();
 	const { p, t1, note } = project(m);
 	del(m, p);
 	restore(m, note);
@@ -156,7 +149,7 @@ test("restoring a single cascaded item brings back only that item", () => {
 });
 
 test("purging takes what was deleted with the item, never what was deleted on its own or moved away", () => {
-	const m = repo();
+	const m = setupRepo();
 	const { work, p, t1, sub, note } = project(m);
 	const earlier = m.add({ title: "Already deleted", type: SYS.task, parent: p });
 	m.change(earlier, (d) => setMeta(d, { deleted: true }));

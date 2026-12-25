@@ -207,13 +207,18 @@ export function SpaceFilter({
 	);
 }
 
-/** The replicas of these workspaces, re-rendering when any of them changes. */
-export const useReplicas = (ids: string[]) => useReplicaPart(ids, "repo");
+/** The replicas of these workspaces, re-rendering when any of them changes (with `status` also its sync status). */
+export const useReplicas = (ids: string[], { status = false } = {}) =>
+	useReplicaPart(ids, "repo", (r) => `${r.getVersion()}.${status ? r.getStatusVersion() : ""}`);
 
 /** The file stores of these workspaces, re-rendering when any of them changes. */
-export const useFileStores = (ids: string[]) => useReplicaPart(ids, "files");
+export const useFileStores = (ids: string[]) => useReplicaPart(ids, "files", (f) => f.getVersion());
 
-function useReplicaPart<P extends keyof Replica>(ids: string[], part: P): Replica[P][] {
+function useReplicaPart<P extends keyof Replica>(
+	ids: string[],
+	part: P,
+	version: (x: Replica[P]) => string | number,
+): Replica[P][] {
 	const parts = ids.map((id) => replica(id)[part]);
 	// a new subscription only when the list of workspaces changes, not with every new array
 	const key = ids.join("\n");
@@ -226,6 +231,6 @@ function useReplicaPart<P extends keyof Replica>(ids: string[], part: P): Replic
 			};
 		};
 	}, [key, part]);
-	useSyncExternalStore(subscribe, () => parts.map((p) => p.getVersion()).join());
+	useSyncExternalStore(subscribe, () => parts.map(version).join());
 	return parts;
 }

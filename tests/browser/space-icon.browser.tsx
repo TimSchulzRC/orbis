@@ -4,25 +4,26 @@
 import { SETTINGS_ID } from "@orbis/core/model";
 import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { cleanup, render } from "vitest-browser-react";
+import { cleanup } from "vitest-browser-react";
 import type { Space } from "../../packages/ui/src/accounts";
-import { ScopeContext } from "../../packages/ui/src/scope";
-import { SpaceTree } from "../../packages/ui/src/ui/Sidebar";
+import { SpaceTree } from "../../packages/ui/src/ui/SpaceTree";
 import { openSpaceSettings } from "../../packages/ui/src/ui/settings-open";
 import { SettingsHost } from "../../packages/ui/src/views/Settings";
-import { noFiles, workspace } from "./workspace";
+import { renderIn, workspace } from "./workspace";
 
 afterEach(() => cleanup());
 
 async function setup() {
 	const repo = await workspace(false);
-	await render(
-		<ScopeContext.Provider value={{ id: "ws", repo, files: noFiles }}>
+	await renderIn(
+		repo,
+		<>
 			<div style={{ width: 256 }}>
 				<SpaceTree space={{ id: "ws", name: "Personal" } as Space} />
 			</div>
 			<SettingsHost />
-		</ScopeContext.Provider>,
+		</>,
+		"ws",
 	);
 	const fold = page.getByRole("button", { name: "Personal", exact: true });
 	const svg = (name: string) =>
