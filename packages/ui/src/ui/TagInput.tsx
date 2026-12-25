@@ -4,22 +4,12 @@ import { Input } from "../components/ui/input";
 import { useRepo } from "../hooks";
 import { tr } from "../i18n";
 import { cn } from "../lib/utils";
+import { moveOnArrow } from "./arrow-keys";
 import { AddButton, Button } from "./primitives";
 
-/** `start`: open as a field right away; `onCancel`: it closed empty. */
-export function TagInput({
-	onAdd,
-	exclude = [],
-	start,
-	onCancel,
-}: {
-	onAdd: (t: string) => void;
-	exclude?: string[];
-	start?: boolean;
-	onCancel?: () => void;
-}) {
+export function TagInput({ onAdd, exclude }: { onAdd: (t: string) => void; exclude: string[] }) {
 	const repo = useRepo();
-	const [editing, setEditing] = useState(!!start);
+	const [editing, setEditing] = useState(false);
 	const [text, setText] = useState("");
 	const [sel, setSel] = useState(0);
 	const q = normalizeTag(text);
@@ -37,10 +27,9 @@ export function TagInput({
 					.slice(0, 8)
 			: [];
 	// Option list: existing tags, plus "create" for a new one when typed text isn't an exact match.
-	const options = suggestions.map((s) => ({ tag: s.tag, count: s.count as number | null }));
+	const options: { tag: string; count: number | null }[] = [...suggestions];
 	if (q && !suggestions.some((s) => s.tag === q)) options.push({ tag: q, count: null });
-	const add = (t?: string) => {
-		const tag = normalizeTag(t ?? "");
+	const add = (tag: string) => {
 		if (tag) onAdd(tag);
 		setText("");
 		setSel(0);
@@ -56,7 +45,6 @@ export function TagInput({
 					setTimeout(() => {
 						setEditing(false);
 						setText("");
-						onCancel?.();
 					}, 150)
 				}
 				onChange={(e) => {
@@ -64,13 +52,8 @@ export function TagInput({
 					setSel(0);
 				}}
 				onKeyDown={(e) => {
-					if (e.key === "ArrowDown") {
-						e.preventDefault();
-						setSel((s) => Math.min(options.length - 1, s + 1));
-					} else if (e.key === "ArrowUp") {
-						e.preventDefault();
-						setSel((s) => Math.max(0, s - 1));
-					} else if (e.key === "Enter" || e.key === "Tab") {
+					if (moveOnArrow(e, options.length, setSel)) return;
+					if (e.key === "Enter" || e.key === "Tab") {
 						if (!q) {
 							if (e.key === "Enter") {
 								e.preventDefault();

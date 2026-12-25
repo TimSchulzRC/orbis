@@ -6,6 +6,7 @@ import { Input } from "../components/ui/input";
 import { useIndex, useRepo } from "../hooks";
 import { titleOf, useT } from "../i18n";
 import { cn } from "../lib/utils";
+import { moveOnArrow } from "./arrow-keys";
 import { ItemIcon } from "./item-look";
 import { Button, Dialog } from "./primitives";
 import { type PickReason, placeSuggestions } from "./suggest";
@@ -69,16 +70,9 @@ export function ItemPicker({
 					setSel(0);
 				}}
 				onKeyDown={(e) => {
-					if (e.key === "ArrowDown") {
-						e.preventDefault();
-						setSel((s) => Math.min(rows.length - 1, s + 1));
-					} else if (e.key === "ArrowUp") {
-						e.preventDefault();
-						setSel((s) => Math.max(0, s - 1));
-					} else if (e.key === "Enter") {
-						e.preventDefault();
-						pick(rows[sel]);
-					}
+					if (moveOnArrow(e, rows.length, setSel) || e.key !== "Enter") return;
+					e.preventDefault();
+					pick(rows[sel]);
 				}}
 				placeholder={t("picker.search")}
 				value={q}

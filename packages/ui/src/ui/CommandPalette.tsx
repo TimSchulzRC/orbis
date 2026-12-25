@@ -33,6 +33,7 @@ import { getLang, setLang, titleOf, useT } from "../i18n";
 import { modName } from "../lib/platform";
 import { cn } from "../lib/utils";
 import { setTheme } from "../theme";
+import { moveOnArrow } from "./arrow-keys";
 import { captureSpace, openShelf } from "./inbox";
 import { InTray, ItemIcon, RelTime, StatusPill, TypeGlyph } from "./item-look";
 import { Button, Kbd } from "./primitives";
@@ -371,15 +372,10 @@ function PaletteBody({
 						setSel(0);
 					}}
 					onKeyDown={(e) => {
-						if (e.key === "ArrowDown") {
+						if (moveOnArrow(e, items.length, setSel)) return;
+						if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && query) {
 							e.preventDefault();
-							setSel((s) => Math.min(items.length - 1, s + 1));
-						} else if (e.key === "ArrowUp") {
-							e.preventDefault();
-							setSel((s) => Math.max(0, s - 1));
-						} else if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && q.trim()) {
-							e.preventDefault();
-							run({ kind: "create", type: null, title: q.trim() });
+							run({ kind: "create", type: null, title: query });
 						} else if (e.key === "Enter" && items[sel]) {
 							e.preventDefault();
 							run(items[sel]!);
