@@ -25,6 +25,8 @@ import type { Store } from "./store";
 
 /** Records change in bursts (typing, imports): the first change starts the timer, and one write covers everything until it fires. */
 const SYNC_DELAY_MS = 1500;
+/** In a large workspace the timer runs longer: writing takes at most this share of the server's time. */
+const MAX_SHARE = 0.03;
 const README =
 	"# Orbis mirror\n\nGenerated from the Orbis database: every note as Markdown below its parent. Read freely; changes made here are overwritten. To change data, use the app or the MCP tools.\n";
 
@@ -32,6 +34,8 @@ export class Mirror {
 	private files = new Map<string, string>(); // relative path -> content signature
 	private timer: ReturnType<typeof setTimeout> | null = null;
 	private stopped = false;
+	/** How long the last write took, in ms. */
+	private took = 0;
 
 	constructor(
 		private store: Store,
@@ -53,14 +57,19 @@ export class Mirror {
 
 	private schedule() {
 		if (this.timer || this.stopped) return;
-		this.timer = setTimeout(() => {
-			this.timer = null;
-			try {
-				this.sync();
-			} catch (e) {
-				console.error("[mirror]", e);
-			}
-		}, SYNC_DELAY_MS);
+		this.timer = setTimeout(
+			() => {
+				this.timer = null;
+				const start = performance.now();
+				try {
+					this.sync();
+				} catch (e) {
+					console.error("[mirror]", e);
+				}
+				this.took = performance.now() - start;
+			},
+			Math.max(SYNC_DELAY_MS, this.took / MAX_SHARE),
+		);
 	}
 
 	stop() {

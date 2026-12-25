@@ -75,7 +75,6 @@ export class Store {
 	/** Also for documents not in memory, since sync's area check needs it. */
 	private areas = new Map<string, string>();
 	readonly records = new Map<string, Item>();
-	readonly searchIndex: SearchIndex = createIndex();
 	/** A file's whole text where it is kept apart from its facts (Blobs.text); the search reads that. */
 	fileText?: (f: FileMeta) => string | undefined;
 	private listeners = new Set<Listener>();
@@ -85,7 +84,10 @@ export class Store {
 	private timer: ReturnType<typeof setTimeout> | null = null;
 	private trimTimer: ReturnType<typeof setTimeout> | null = null;
 	private appended = 0;
-	private _ix: Index | null = null;
+	private _ix?: Index;
+	/** The records changed since `_ix` was made. */
+	private stale = false;
+	private _search?: SearchIndex;
 	private held: Held | null = null;
 
 	constructor(
@@ -141,7 +143,6 @@ export class Store {
 				this.kvSet("flushed", String(this.log.seq));
 			})();
 		resolveCascade(this.records);
-		for (const rec of this.records.values()) this.indexForSearch(rec);
 	}
 
 	/** A document's snapshot and record; `rec` as readItem returned it, before resolveCascade. */
@@ -159,17 +160,22 @@ export class Store {
 		this.loaded.delete(id);
 		this.areas.delete(id);
 		this.records.delete(id);
-		if (this.searchIndex.has(id)) this.searchIndex.discard(id);
+		if (this._search?.has(id)) this._search.discard(id);
+	}
+
+	/** Built by the first search: only agents search here, the app searches its own copy. */
+	get searchIndex(): SearchIndex {
+		if (!this._search) {
+			this._search = createIndex();
+			for (const rec of this.records.values()) this.indexForSearch(rec);
+		}
+		return this._search;
 	}
 
 	private indexForSearch(rec: Item) {
+		if (!this._search) return;
 		const text = rec.file && this.fileText?.(rec.file);
-		indexRecord(this.searchIndex, text ? { ...rec, file: { ...rec.file!, text } } : rec);
-	}
-
-	/** After `fileText` is set: files are searched by their whole text. */
-	reindexFiles() {
-		for (const rec of this.records.values()) if (rec.file) this.indexForSearch(rec);
+		indexRecord(this._search, text ? { ...rec, file: { ...rec.file!, text } } : rec);
 	}
 
 	// ---------- documents ----------
@@ -357,7 +363,7 @@ export class Store {
 		const rec = readItem(id, this.getDoc(id));
 		if (rec) this.records.set(id, rec);
 		resolveCascade(this.records);
-		this._ix = null;
+		this.stale = true;
 	}
 
 	/** Drops changes that never reached the log. Changes logged before stay pending, so the next flush saves them. */
@@ -375,7 +381,7 @@ export class Store {
 			const rec = this.records.get(id);
 			if (rec) this.indexForSearch(rec);
 		}
-		this._ix = null;
+		this.stale = true;
 	}
 
 	/** Logs a change, sends it to the devices and marks the document for the next flush. */
@@ -428,7 +434,7 @@ export class Store {
 			// every log row so far is in a snapshot and a record: write() marks the document pending
 			this.kvSet("flushed", String(this.log.seq));
 		})();
-		this._ix = null;
+		this.stale = true;
 		this.scheduleTrim();
 		const records = [...changed].map((id) => this.records.get(id)!);
 		for (const r of records) this.indexForSearch(r);
@@ -460,7 +466,7 @@ export class Store {
 		this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
 		for (const id of ids) this.forget(id);
 		resolveCascade(this.records);
-		this._ix = null;
+		this.stale = true;
 		for (const [area, of] of byArea) for (const l of this.listeners) l.purge?.(of, area);
 	}
 
@@ -488,9 +494,10 @@ export class Store {
 		return [...this.records.values()].filter(isContent);
 	}
 
-	/** Rebuilt lazily after each flush. */
+	/** Made anew when it is asked for after a change, from the last one where that still holds. */
 	index(): Index {
-		this._ix ??= new Index(this.records);
+		if (!this._ix || this.stale) this._ix = new Index(this.records, this._ix);
+		this.stale = false;
 		return this._ix;
 	}
 

@@ -310,7 +310,7 @@ export function search(ops: Ops, q: string, limit = 15) {
 	const hits = q.trim()
 		? searchHits(ops.store.searchIndex, q, 100)
 		: ix.live
-				.sort((a, b) => b.updated - a.updated)
+				.toSorted((a, b) => b.updated - a.updated)
 				.map((i) => ({ id: i.id, terms: [] as string[] }));
 	return hits
 		.map((h) => ({ i: ix.get(h.id), terms: h.terms }))

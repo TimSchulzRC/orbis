@@ -73,7 +73,6 @@ export class Workspace {
 		this.store = new Store(dir);
 		this.blobs = new Blobs(join(dir, "blobs"), this.store);
 		this.store.fileText = (f) => this.blobs.text(f);
-		this.store.reindexFiles();
 		this.mirror = new Mirror(this.store, join(dir, "vault"), this.blobs);
 		this.store.on({
 			update: (u, from) => {
@@ -237,6 +236,10 @@ export class Workspace {
 	}
 }
 
+/** From this length on a message goes out packed. */
+const PACK_FROM = 1024;
+
 function send(ws: ServerWebSocket<Conn>, msg: ServerMsg) {
-	ws.send(JSON.stringify(msg));
+	const text = JSON.stringify(msg);
+	ws.send(text, text.length >= PACK_FROM);
 }

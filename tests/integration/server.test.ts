@@ -376,6 +376,19 @@ test("every server brings the web app; ORBIS_WEB_APP=off leaves sync, API and MC
 	expect((await fetch(`${bare}/w/x/mcp`, { method: "POST" })).status).toBe(401); // there, asks for its token
 });
 
+test("the app's files come packed the way the browser takes them", async () => {
+	for (const [accept, encoding] of [
+		["gzip, deflate, br, zstd", "br"],
+		["gzip, deflate", "gzip"],
+		["identity", null],
+	] as const) {
+		const app = await fetch(`${plain}/`, { headers: { "accept-encoding": accept } });
+		expect(app.headers.get("content-encoding")).toBe(encoding);
+		expect(app.headers.get("content-type")).toContain("text/html");
+		expect(await app.text()).toContain("Orbis under test"); // fetch unpacks it
+	}
+});
+
 test("sync per workspace: members get each other's changes", async () => {
 	const fay = await signUp(bare, "fay@example.org");
 	const w = await newWorkspace(bare, fay.token);
