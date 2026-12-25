@@ -3,9 +3,11 @@
 // project's "Tasks" is its other side. The app gives the project type no role: the type sits in the
 // property, like the one "Fortschritt" counts.
 import { describe, expect, test } from "bun:test";
+import { groupItems } from "@orbis/core/groups";
 import { setPlace, setSchemaField, upsertProp } from "@orbis/core/model";
 import { applyRelWrite, planAbove, planRelation } from "@orbis/core/placement";
-import { fieldOf, groupItems, parseQuery, printQuery, runQuery } from "@orbis/core/query";
+import { fieldOf, runQuery } from "@orbis/core/query";
+import { parseQuery, printQuery } from "@orbis/core/query-text";
 import { runSetup, SYS, typeTabs } from "@orbis/core/setup";
 import { hasValue, visibleProps } from "@orbis/core/traits";
 import { deleteType } from "@orbis/core/typeops";

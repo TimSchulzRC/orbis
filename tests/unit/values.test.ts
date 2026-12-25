@@ -2,9 +2,11 @@
 import { describe, expect, test } from "bun:test";
 import { dayOf, timeOf } from "@orbis/core/date";
 import type { Index } from "@orbis/core/graph";
+import { groupItems } from "@orbis/core/groups";
 import { dateText, parseDateTime } from "@orbis/core/input";
 import { propByName, readSchema, setExtra, upsertProp } from "@orbis/core/model";
-import { groupItems, parseQuery, runQuery as run } from "@orbis/core/query";
+import { runQuery as run } from "@orbis/core/query";
+import { parseQuery } from "@orbis/core/query-text";
 import { dateEnd, dueOf } from "@orbis/core/traits";
 import { freeDef, mapValue, toFree } from "@orbis/core/typeops";
 import { MemRepo } from "../support/helpers";

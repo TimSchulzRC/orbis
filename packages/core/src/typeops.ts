@@ -22,7 +22,8 @@ import {
 	type Value,
 } from "./model";
 import { isInInbox } from "./placement";
-import { findBlocks, readBlock, typesIn } from "./query";
+import { typesIn } from "./query";
+import { findBlocks, readBlock } from "./query-blocks";
 import type { Writer } from "./setup";
 import { escapeRe } from "./text";
 import { initialProps, isMulti, isSingle, optionIds, progressSpec } from "./traits";

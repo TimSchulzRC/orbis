@@ -1,0 +1,391 @@
+// Queries as text, typed and shown in any UI language:
+//
+//   type:Task status:open under:[[Relaunch]] due<=+7d sort:due group:path
+//   (type:Person | #people) #author
+//   type:Project in:this -status:done view:board group:status
+//
+// Space = AND, | = OR, - = NOT, parentheses group.
+import { FILE_TYPES, type FileType } from "./filetype";
+import type { Index } from "./graph";
+import { LANGS, type Lang, words } from "./i18n";
+import { statusGroupOf } from "./input";
+import { META_TYPE, titleKey, VIEW_KINDS, type ViewKind } from "./model";
+import {
+	type Cond,
+	conjuncts,
+	FIELDS,
+	type Op,
+	type QueryDef,
+	type Ref,
+	type StatusKey,
+	type Without,
+} from "./query";
+import { foldUmlauts as fold } from "./text";
+import { statusProp } from "./traits";
+
+const GROUPS = ["path", "status", "statusGroup", "type"] as const;
+const STATUS_KEYS: StatusKey[] = ["open", "new", "active", "done"];
+const WITHOUT: Without[] = ["type", "parents", "children", "usage", "openChildren"];
+
+type KwTable = Map<string, string>; // word -> neutral key
+let kwCache: Record<string, KwTable> | null = null;
+
+const KW_KEYS = {
+	key: [
+		"type",
+		"under",
+		"in",
+		"linked",
+		"status",
+		"filetype",
+		"without",
+		"sort",
+		"group",
+		"view",
+		"columns",
+		"limit",
+		"collapsed",
+	],
+	bare: ["inbox", "file", "pinned", "blocked", "dormant"],
+	value: ["this", "empty", "today", "yes"],
+	field: [...FIELDS],
+	status: STATUS_KEYS,
+	groupBy: [...GROUPS],
+	view: VIEW_KINDS,
+	filetype: FILE_TYPES,
+	without: WITHOUT,
+} as const;
+
+function tables(): Record<string, KwTable> {
+	if (kwCache) return kwCache;
+	const out: Record<string, KwTable> = {};
+	for (const [cat, keys] of Object.entries(KW_KEYS)) {
+		const m: KwTable = new Map();
+		for (const lang of LANGS)
+			for (const k of keys) for (const w of words(lang, `q.${cat}.${k}`)) m.set(fold(w), k);
+		for (const k of keys) m.set(fold(k), k);
+		out[cat] = m;
+	}
+	kwCache = out;
+	return out;
+}
+
+const kw = (cat: keyof typeof KW_KEYS, word: string) => tables()[cat]!.get(fold(word));
+const say = (lang: Lang, cat: string, key: string) => words(lang, `q.${cat}.${key}`)[0] ?? key;
+
+export interface ParseResult {
+	def: QueryDef;
+	errors: string[];
+}
+
+interface Tok {
+	t: "(" | ")" | "|" | "-" | "term";
+	v?: string;
+}
+
+function tokenize(src: string): Tok[] {
+	const out: Tok[] = [];
+	let i = 0;
+	while (i < src.length) {
+		const c = src[i]!;
+		if (/\s/.test(c)) {
+			i++;
+			continue;
+		}
+		if (c === "(" || c === ")" || c === "|") {
+			out.push({ t: c });
+			i++;
+			continue;
+		}
+		const beforeWord = i + 1 < src.length && !/\s/.test(src[i + 1]!);
+		const afterGap =
+			out.length === 0 || out.at(-1)!.t !== "term" || /\s|\(|\|/.test(src[i - 1] ?? " ");
+		if (c === "-" && beforeWord && afterGap) {
+			out.push({ t: "-" });
+			i++;
+			continue;
+		}
+		// the end of a [[link]] or "quote" opened at `from`, or the end of the source when unclosed
+		const closeAt = (close: string, from: number) => {
+			const end = src.indexOf(close, from);
+			return end < 0 ? src.length : end + close.length;
+		};
+		let j = i;
+		let v = "";
+		while (j < src.length) {
+			const ch = src[j]!;
+			if (src.startsWith("[[", j) || ch === '"') {
+				const stop = ch === '"' ? closeAt('"', j + 1) : closeAt("]]", j);
+				v += src.slice(j, stop);
+				j = stop;
+				continue;
+			}
+			if (/\s/.test(ch) || ch === "(" || ch === ")" || ch === "|") break;
+			v += ch;
+			j++;
+		}
+		out.push({ t: "term", v });
+		i = j;
+	}
+	return out;
+}
+
+const unquote = (s: string) =>
+	s.length >= 2 && s.startsWith('"') && s.endsWith('"') ? s.slice(1, -1) : s;
+
+export function parseQuery(src: string, ix: Index): ParseResult {
+	const toks = tokenize(src);
+	let pos = 0;
+	const errors: string[] = [];
+	const def: QueryDef = {};
+
+	const ref = (raw: string): Ref | { unresolved: string } => {
+		const v = unquote(raw.trim());
+		if (kw("value", v) === "this") return { this: true };
+		const title = v.replace(/^\[\[|\]\]$/g, "").trim();
+		if (ix.get(title)) return { id: title };
+		const id = ix.resolveTitle(title);
+		return id ? { id } : { unresolved: title };
+	};
+
+	/** An unknown link target is reported and becomes an `unresolved` condition. */
+	const linkCond = (raw: string, cond: (r: Ref) => Cond): Cond => {
+		const r = ref(raw);
+		if (!("unresolved" in r)) return cond(r);
+		errors.push(`link:${r.unresolved}`);
+		return { unresolved: r.unresolved };
+	};
+
+	const term = (raw: string): Cond | null => {
+		if (raw.startsWith("#") && raw.length > 1) return { tag: raw.slice(1).toLowerCase() };
+		const m = /^("[^"]*"|[^:<>!=]+)(<=|>=|!=|:|<|>|=)(.*)$/.exec(raw);
+		if (!m) {
+			const bare = kw("bare", raw);
+			if (bare === "inbox") return { inbox: true };
+			if (bare === "file") return { file: true };
+			if (bare === "pinned") return { pinned: true };
+			if (bare === "blocked") return { blocked: true };
+			if (bare === "dormant") return { dormant: true };
+			if (raw.startsWith("[[")) {
+				const r = ref(raw);
+				return "unresolved" in r ? { unresolved: r.unresolved } : { linked: r };
+			}
+			return { text: unquote(raw) };
+		}
+		const keyRaw = unquote(m[1]!);
+		const op = (m[2] === "=" ? ":" : m[2]) as Op;
+		const value = unquote(m[3]!);
+		const key = op === ":" ? kw("key", keyRaw) : undefined;
+		switch (key) {
+			case "type": {
+				if (!value) return null;
+				const mt = LANGS.some((l) => words(l, "q.metaType").some((w) => fold(w) === fold(value)));
+				if (mt) return { type: META_TYPE };
+				if (ix.types.has(value)) return { type: value };
+				const id = ix.typeByName(value);
+				if (!id) errors.push(`type:${value}`);
+				return id ? { type: id } : { typeName: value };
+			}
+			case "under":
+			case "in":
+			case "linked": {
+				// linked:under:[[X]]
+				const sub = key === "linked" ? /^([^:[]+):(.*)$/.exec(value) : null;
+				if (sub && kw("key", sub[1]!) === "under")
+					return linkCond(sub[2]!, (r) => ({ linkedUnder: r }));
+				return linkCond(value, (r) => {
+					if (key === "under") return { under: r };
+					if (key === "in") return { in: r };
+					return { linked: r };
+				});
+			}
+			case "status": {
+				const s = kw("status", value) as StatusKey | undefined;
+				if (s) return { status: s };
+				// a synonym of a whole group ("in Arbeit", "fertig") is the group; option names stay names
+				const g = statusGroupOf(value);
+				if (g && !isStatusOptionName(ix, value)) return { status: g === "todo" ? "new" : g };
+				return { prop: "status", op: ":", value };
+			}
+			case "without": {
+				const w = kw("without", value) as Without | undefined;
+				if (!w) errors.push(`without:${value}`);
+				return w ? { without: w } : null;
+			}
+			case "filetype": {
+				const f = kw("filetype", value) as FileType | undefined;
+				if (!f) errors.push(`filetype:${value}`);
+				return f ? { filetype: f } : null;
+			}
+			case "sort":
+				def.sort = value
+					.split(",")
+					.filter(Boolean)
+					.map((s) => {
+						const desc = s.startsWith("-");
+						const name = desc ? s.slice(1) : s;
+						return { key: kw("field", name) ?? name, desc: desc || undefined };
+					});
+				return null;
+			case "group":
+				def.group = kw("groupBy", value) ?? kw("field", value) ?? value;
+				return null;
+			case "view": {
+				const v = kw("view", value) as ViewKind | undefined;
+				if (v) def.view = v;
+				else errors.push(`view:${value}`);
+				return null;
+			}
+			case "columns":
+				def.columns = value
+					.split(",")
+					.map((c) => c.trim())
+					.filter(Boolean)
+					.map((c) => kw("field", c) ?? c);
+				return null;
+			case "limit": {
+				const n = Number(value);
+				if (n > 0) def.limit = Math.floor(n);
+				return null;
+			}
+			case "collapsed":
+				if (kw("value", value) === "yes") def.collapsed = true;
+				return null;
+		}
+		const prop = kw("field", keyRaw) ?? keyRaw;
+		const valueKw = kw("value", value);
+		if (valueKw === "empty") return { prop, op: "empty" };
+		if (value.startsWith("[[") || valueKw === "this")
+			return linkCond(value, (r) => ({ prop, op, value: { ref: r } }));
+		return { prop, op, value: valueKw === "today" ? "+0d" : value };
+	};
+
+	const parseOr = (): Cond | null => {
+		const parts: Cond[] = [];
+		let cur = parseAnd();
+		if (cur) parts.push(cur);
+		while (toks[pos]?.t === "|") {
+			pos++;
+			cur = parseAnd();
+			if (cur) parts.push(cur);
+		}
+		return joinParts(parts, "or");
+	};
+	const parseAnd = (): Cond | null => {
+		const parts: Cond[] = [];
+		while (pos < toks.length && toks[pos]!.t !== ")" && toks[pos]!.t !== "|") {
+			const c = parseUnary();
+			if (c) parts.push(c);
+		}
+		return joinParts(parts, "and");
+	};
+	const parseUnary = (): Cond | null => {
+		const tok = toks[pos++]!;
+		if (tok.t === "-") {
+			const c = parseUnary();
+			return c ? { not: c } : null;
+		}
+		if (tok.t === "(") {
+			const c = parseOr();
+			if (toks[pos]?.t === ")") pos++;
+			return c;
+		}
+		if (tok.t === "term") return term(tok.v!);
+		return null;
+	};
+	let where: Cond | null = null;
+	while (pos < toks.length) {
+		const c = parseOr();
+		if (c) where = where ? { and: [...conjuncts(where), c] } : c;
+		if (toks[pos]?.t === ")") pos++;
+	}
+	if (where) def.where = where;
+	return { def, errors };
+}
+
+function joinParts(parts: Cond[], op: "and" | "or"): Cond | null {
+	if (parts.length === 0) return null;
+	if (parts.length === 1) return parts[0]!;
+	return op === "and" ? { and: parts } : { or: parts };
+}
+
+function isStatusOptionName(ix: Index, word: string): boolean {
+	const k = titleKey(word);
+	for (const t of ix.types.values())
+		if (statusProp(t.schema)?.options?.some((o) => titleKey(o.name) === k)) return true;
+	return false;
+}
+
+export function printQuery(def: QueryDef, lang: Lang, ix: Index): string {
+	const parts: string[] = [];
+	if (def.where) parts.push(printCond(def.where, lang, ix, true));
+	const k = (key: string) => say(lang, "key", key);
+	const field = (f: string) => printField(f, lang);
+	if (def.sort?.length)
+		parts.push(`${k("sort")}:${def.sort.map((s) => (s.desc ? "-" : "") + field(s.key)).join(",")}`);
+	if (def.group)
+		parts.push(
+			`${k("group")}:${(GROUPS as readonly string[]).includes(def.group) ? say(lang, "groupBy", def.group) : field(def.group)}`,
+		);
+	if (def.view) parts.push(`${k("view")}:${say(lang, "view", def.view)}`);
+	if (def.columns?.length) parts.push(`${k("columns")}:${def.columns.map(field).join(",")}`);
+	if (def.limit) parts.push(`${k("limit")}:${def.limit}`);
+	if (def.collapsed) parts.push(`${k("collapsed")}:${say(lang, "value", "yes")}`);
+	return parts.filter(Boolean).join(" ");
+}
+
+function printField(f: string, lang: Lang) {
+	return (FIELDS as readonly string[]).includes(f) ? say(lang, "field", f) : quoteIf(f);
+}
+
+function quoteIf(s: string) {
+	return /[\s:()|<>!=]/.test(s) ? `"${s}"` : s;
+}
+
+function printRef(r: Ref, lang: Lang, ix: Index) {
+	if ("this" in r) return say(lang, "value", "this");
+	const t = (ix.get(r.id) ?? ix.all.get(r.id))?.title;
+	return `[[${t ?? r.id}]]`;
+}
+
+function printCond(c: Cond, lang: Lang, ix: Index, top = false): string {
+	const k = (key: string) => say(lang, "key", key);
+	if ("and" in c) return c.and.map((x) => printCond(x, lang, ix)).join(" ");
+	if ("or" in c) {
+		const s = c.or.map((x) => printCond(x, lang, ix)).join(" | ");
+		return top ? s : `(${s})`;
+	}
+	// -(a b): without the brackets it would read as -a b
+	if ("not" in c)
+		return "and" in c.not && c.not.and.length > 1
+			? `-(${printCond(c.not, lang, ix)})`
+			: `-${printCond(c.not, lang, ix)}`;
+	if ("type" in c) {
+		if (c.type === META_TYPE) return `${k("type")}:${words(lang, "q.metaType")[0] ?? "Type"}`;
+		return `${k("type")}:${quoteIf(ix.typeName(c.type) ?? c.type)}`;
+	}
+	if ("typeName" in c) return `${k("type")}:${quoteIf(c.typeName)}`;
+	if ("tag" in c) return `#${c.tag}`;
+	if ("under" in c) return `${k("under")}:${printRef(c.under, lang, ix)}`;
+	if ("in" in c) return `${k("in")}:${printRef(c.in, lang, ix)}`;
+	if ("linked" in c) return `${k("linked")}:${printRef(c.linked, lang, ix)}`;
+	if ("linkedUnder" in c)
+		return `${k("linked")}:${k("under")}:${printRef(c.linkedUnder, lang, ix)}`;
+	if ("status" in c) return `${k("status")}:${say(lang, "status", c.status)}`;
+	if ("inbox" in c) return say(lang, "bare", "inbox");
+	if ("pinned" in c) return say(lang, "bare", "pinned");
+	if ("blocked" in c) return say(lang, "bare", "blocked");
+	if ("dormant" in c) return say(lang, "bare", "dormant");
+	if ("without" in c) return `${k("without")}:${say(lang, "without", c.without)}`;
+	if ("file" in c) return say(lang, "bare", "file");
+	if ("filetype" in c) return `${k("filetype")}:${say(lang, "filetype", c.filetype)}`;
+	if ("text" in c) return quoteIf(c.text);
+	if ("unresolved" in c) return `[[${c.unresolved}]]`;
+	const name = printField(c.prop, lang);
+	if (c.op === "empty") return `${name}:${say(lang, "value", "empty")}`;
+	const v = c.value;
+	let vs = typeof v === "object" && v ? printRef(v.ref, lang, ix) : String(v ?? "");
+	if (vs === "+0d") vs = say(lang, "value", "today");
+	else if (typeof v === "string") vs = quoteIf(vs);
+	return `${name}${c.op}${vs}`;
+}

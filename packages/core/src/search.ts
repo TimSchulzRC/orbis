@@ -1,7 +1,9 @@
 import MiniSearch from "minisearch";
 import { findDrawings, replaceDrawings } from "./drawing";
-import { type Item, isContent, mapWikiLinks, stripQueryBlocks } from "./model";
+import { mapWikiLinks } from "./links";
+import { type Item, isContent } from "./model";
 import { headingAt, outline } from "./outline";
+import { stripQueryBlocks } from "./query-blocks";
 import { foldUmlauts, plainVowels } from "./text";
 
 // Shared by server (agents) and devices (offline) so both find the same.

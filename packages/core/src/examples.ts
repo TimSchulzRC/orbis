@@ -1,13 +1,13 @@
 // Example data for "Start with examples". Everything carries meta.source = "example" so
 // "Remove examples" finds exactly these again; fixed ids (ex-*) make a second run a no-op.
 import type * as Y from "yjs";
+import { fileTypeOf } from "./filetype";
 import type { Index } from "./graph";
 import { type Lang, translate, type Values, words } from "./i18n";
 import {
 	addDaysISO,
 	appendUpdate,
 	type FileMeta,
-	fileTypeOf,
 	type ItemInit,
 	initItem,
 	initType,
@@ -17,7 +17,8 @@ import {
 	setMeta,
 	todayISO,
 } from "./model";
-import { blockSource, type QueryDef, queryFence } from "./query";
+import type { QueryDef } from "./query";
+import { blockSource, queryFence } from "./query-blocks";
 import { BLOCKED_BY, SYS, type Writer } from "./setup";
 import { keysFor } from "./sortkey";
 

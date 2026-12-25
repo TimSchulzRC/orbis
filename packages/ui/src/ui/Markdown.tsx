@@ -1,6 +1,7 @@
 import { DRAWING_INFO } from "@orbis/core/drawing";
 import { fmtBytes } from "@orbis/core/i18n";
-import { type Item, wikiLinkRe } from "@orbis/core/model";
+import { wikiLinkRe } from "@orbis/core/links";
+import type { Item } from "@orbis/core/model";
 import type { Repo } from "@orbis/sync";
 import { Marked, type Tokens } from "marked";
 import { useEffect, useMemo, useRef } from "react";

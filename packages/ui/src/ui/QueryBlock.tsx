@@ -17,15 +17,8 @@ import {
 } from "@codemirror/view";
 import { sameValue } from "@orbis/core/equal";
 import { MAIN_TAB, shortId, singleTab, type ViewTab } from "@orbis/core/model";
-import {
-	andWhere,
-	blockSource,
-	findBlocks,
-	type QueryDef,
-	queryFence,
-	readBlock,
-	runQuery,
-} from "@orbis/core/query";
+import { andWhere, type QueryDef, runQuery } from "@orbis/core/query";
+import { blockSource, findBlocks, queryFence, readBlock } from "@orbis/core/query-blocks";
 import { cmpKey, keyBetween } from "@orbis/core/sortkey";
 import { filesAmong } from "@orbis/core/zip";
 import { ArrowUpDown, EyeOff, Funnel, Heading, MoreHorizontal, Rows3, Trash2 } from "lucide-react";

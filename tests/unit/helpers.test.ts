@@ -1,13 +1,8 @@
 import { expect, test } from "bun:test";
 import { addDays, addDaysISO, dateOf, diffDays } from "@orbis/core/date";
 import { sameValue } from "@orbis/core/equal";
-import {
-	displayTitle,
-	mapWikiLinks,
-	optionNames,
-	type PropDef,
-	renameLinksIn,
-} from "@orbis/core/model";
+import { mapWikiLinks, renameLinksIn } from "@orbis/core/links";
+import { displayTitle, optionNames, type PropDef } from "@orbis/core/model";
 import { cmpKey, keyBetween, nextPinKey } from "@orbis/core/sortkey";
 import { escapeRe, foldUmlauts, plainVowels } from "@orbis/core/text";
 import { mapValue } from "@orbis/core/typeops";

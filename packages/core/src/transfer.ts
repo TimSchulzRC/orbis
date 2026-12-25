@@ -14,13 +14,13 @@ import {
 	writeElements,
 } from "./drawing";
 import type { Index } from "./graph";
+import { mapWikiLinks } from "./links";
 import {
 	appendUpdate,
 	type Item,
 	initItem,
 	initType,
 	META_TYPE,
-	mapWikiLinks,
 	newId,
 	type PropDef,
 	setExtra,

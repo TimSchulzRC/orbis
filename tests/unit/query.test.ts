@@ -1,17 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { groupItems } from "@orbis/core/groups";
 import { addDaysISO, setMember } from "@orbis/core/model";
-import {
-	blocksAsText,
-	findBlocks,
-	groupItems,
-	normalizeBlocks,
-	parseQuery,
-	printQuery,
-	readBlock,
-	runQuery,
-	shownByBlocks,
-	tabDef,
-} from "@orbis/core/query";
+import { runQuery, tabDef } from "@orbis/core/query";
+import { blocksAsText, findBlocks, normalizeBlocks, readBlock } from "@orbis/core/query-blocks";
+import { parseQuery, printQuery } from "@orbis/core/query-text";
 import { runSetup, SYS } from "@orbis/core/setup";
 import { MemRepo } from "../support/helpers";
 
@@ -243,14 +235,6 @@ test("a negated AND keeps its brackets when printed", () => {
 	const { ix } = world();
 	const where = { not: { and: [{ type: SYS.task }, { tag: "dringend" }] } };
 	expect(parseQuery(printQuery({ where }, "de", ix), ix).def.where).toEqual(where);
-});
-
-test("a block with in:this in the text hides those children from the automatic Below list", () => {
-	const w = world();
-	w.m.change(w.work, (d) => d.getText("body").insert(0, "```query in:diese typ:Projekt```"));
-	const ix = w.m.index();
-	const hidden = shownByBlocks(ix.get(w.work)!, ix);
-	expect([...hidden].map((id) => ix.get(id)!.title)).toEqual(["Relaunch"]);
 });
 
 test("verknüpft:unter: finds items linked to X or to a descendant of X – e.g. a context inbox", () => {

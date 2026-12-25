@@ -18,16 +18,8 @@ import {
 	upsertProp,
 	type ViewTab,
 } from "./model";
-import {
-	blockSource,
-	type Cond,
-	FIELDS,
-	findBlocks,
-	type QueryDef,
-	queryFence,
-	readBlock,
-	typesIn,
-} from "./query";
+import { type Cond, FIELDS, type QueryDef, typesIn } from "./query";
+import { blockSource, findBlocks, queryFence, readBlock } from "./query-blocks";
 import { typeTabs, type Writer } from "./setup";
 import { keyBetween } from "./sortkey";
 import { escapeRe, foldUmlauts as fold } from "./text";

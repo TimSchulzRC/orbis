@@ -4,14 +4,8 @@
 // Storage is JSON.
 
 import { titleKey } from "@orbis/core/model";
-import {
-	type Cond,
-	parseQuery,
-	printQuery,
-	type QueryDef,
-	type StatusKey,
-	typesIn,
-} from "@orbis/core/query";
+import { type Cond, type QueryDef, type StatusKey, typesIn } from "@orbis/core/query";
+import { parseQuery, printQuery } from "@orbis/core/query-text";
 import { ChevronDown, ChevronLeft, HelpCircle, Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import {

@@ -1,13 +1,6 @@
+import { groupId, groupItems, orderGroups } from "@orbis/core/groups";
 import { type Item, todayISO, type ViewKind } from "@orbis/core/model";
-import {
-	type EvalCtx,
-	groupId,
-	groupItems,
-	orderGroups,
-	pathBase,
-	type QueryDef,
-	runQuery,
-} from "@orbis/core/query";
+import { type EvalCtx, pathBase, type QueryDef, runQuery } from "@orbis/core/query";
 import { AlertTriangle } from "lucide-react";
 import { useState } from "react";
 import { useIndex, useRepo } from "../hooks";

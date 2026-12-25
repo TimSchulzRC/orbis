@@ -28,17 +28,15 @@
 //   drawings Y.Map   notes only: drawingId -> the scene of a drawing block (see drawing.ts)
 import * as Y from "yjs";
 import { type DrawingInfo, drawingsInfo } from "./drawing";
+import type { FileType } from "./filetype";
 import type { Cond } from "./query";
 import { cmpKey, keyBetween } from "./sortkey";
-import { escapeRe } from "./text";
 
 /** The type of every type document ("Type"). Not a document itself, so it cannot be deleted. */
 export const META_TYPE = "sys:type";
 export const SETTINGS_ID = "sys:settings";
 
 export type Kind = "note" | "file" | "op" | "settings";
-export type FileType = "image" | "pdf" | "audio" | "video" | "document" | "other";
-export const FILE_TYPES: FileType[] = ["image", "pdf", "audio", "video", "document", "other"];
 
 export type StatusGroup = "todo" | "active" | "done";
 export const STATUS_GROUPS: StatusGroup[] = ["todo", "active", "done"];
@@ -1064,120 +1062,4 @@ export function isContentKind(kind: Kind) {
 /** Not deleted, and content (isContentKind). */
 export function isContent(i: Item) {
 	return !i.deleted && isContentKind(i.kind);
-}
-
-/**
- * [[Page]], [[Page#Section]], [[Page|text]], ![[file.png|320]]: groups embed mark, target,
- * "#section", "|text". In a table the "|" is escaped ("[[Page\|text]]"); the "\" belongs to no group.
- */
-const WIKILINK = /(!?)\[\[([^\]|#\n]+?)\\?(#[^\]|\n]*?)?\\?(\|[^\]\n]*)?\]\]/g;
-
-/** A fresh copy of the wikilink pattern (its own lastIndex); `anchored` matches only at the start. */
-export function wikiLinkRe(anchored = false): RegExp {
-	return anchored ? new RegExp(`^${WIKILINK.source}`) : new RegExp(WIKILINK.source, "g");
-}
-
-export interface WikiLinkMatch {
-	raw: string;
-	embed: boolean;
-	target: string; // as written, not trimmed
-	section: string; // "#Section" or ""
-	label?: string; // the text after "|"
-}
-
-export function mapWikiLinks(text: string, fn: (l: WikiLinkMatch) => string): string {
-	if (!text.includes("[[")) return text;
-	return text.replace(
-		WIKILINK,
-		(raw, bang: string, target: string, section?: string, label?: string) =>
-			fn({ raw, embed: bang === "!", target, section: section ?? "", label: label?.slice(1) }),
-	);
-}
-
-/** Matches `oldTitle` in any case, with or without section or label; null when nothing changes. */
-export function renameLinksIn(body: string, oldTitle: string, newTitle: string): string | null {
-	if (!newTitle.trim() || !body.includes("[[")) return null;
-	const re = new RegExp(`(!?\\[\\[)${escapeRe(oldTitle)}(?=\\\\?[\\]|#])`, "gi");
-	const next = body.replace(re, (_m, open: string) => open + newTitle);
-	return next === body ? null : next;
-}
-
-export interface WikiLink {
-	target: string;
-	embed: boolean;
-	size?: number; // ![[x.png|320]]
-	alias?: string;
-}
-
-/** Wikilinks outside of ```query blocks. */
-export function parseWikiLinks(body: string): WikiLink[] {
-	const out: WikiLink[] = [];
-	if (!body.includes("[[")) return out;
-	const text = stripQueryBlocks(body);
-	for (const m of text.matchAll(WIKILINK)) {
-		const target = m[2]!.trim();
-		const afterPipe = m[4]?.slice(1).trim();
-		const size =
-			afterPipe && /^\d+(x\d+)?$/.test(afterPipe) ? Number(afterPipe.split("x")[0]) : undefined;
-		out.push({
-			target,
-			embed: m[1] === "!",
-			size,
-			alias: size ? undefined : afterPipe || undefined,
-		});
-	}
-	return out;
-}
-
-export const QUERY_FENCE = /^```query[ \t]*(.*)\n([\s\S]*?)^```[ \t]*$/gm;
-
-export function stripQueryBlocks(body: string) {
-	return body.includes("```") ? body.replace(QUERY_FENCE, "") : body;
-}
-
-const IMAGE_EXT = /\.(png|jpe?g|gif|webp|avif|bmp|svg|heic)$/i;
-
-export function looksLikeFileName(name: string) {
-	return /\.[a-z0-9]{2,5}$/i.test(name) && !/\s\.[a-z]+$/i.test(name);
-}
-
-export function fileTypeOf(name: string, mime = ""): FileType {
-	const n = name.toLowerCase();
-	if (mime.startsWith("image/") || IMAGE_EXT.test(n)) return "image";
-	if (mime === "application/pdf" || n.endsWith(".pdf")) return "pdf";
-	if (mime.startsWith("audio/") || /\.(mp3|m4a|wav|ogg|oga|flac|aac|opus)$/.test(n)) return "audio";
-	if (mime.startsWith("video/") || /\.(mp4|mov|webm|mkv|m4v)$/.test(n)) return "video";
-	if (/\.(docx?|xlsx?|pptx?|odt|ods|odp|txt|md|csv|rtf|pages|numbers|key|excalidraw)$/.test(n))
-		return "document";
-	return "other";
-}
-
-const MIME_BY_EXT: Record<string, string> = {
-	png: "image/png",
-	jpg: "image/jpeg",
-	jpeg: "image/jpeg",
-	gif: "image/gif",
-	webp: "image/webp",
-	avif: "image/avif",
-	bmp: "image/bmp",
-	svg: "image/svg+xml",
-	heic: "image/heic",
-	pdf: "application/pdf",
-	mp3: "audio/mpeg",
-	m4a: "audio/mp4",
-	wav: "audio/wav",
-	ogg: "audio/ogg",
-	flac: "audio/flac",
-	opus: "audio/opus",
-	mp4: "video/mp4",
-	mov: "video/quicktime",
-	webm: "video/webm",
-	txt: "text/plain",
-	md: "text/markdown",
-	csv: "text/csv",
-};
-
-export function mimeOf(name: string): string {
-	const ext = name.toLowerCase().split(".").pop() ?? "";
-	return MIME_BY_EXT[ext] ?? "application/octet-stream";
 }

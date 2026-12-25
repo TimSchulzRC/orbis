@@ -6,6 +6,7 @@ import type { TextVersion } from "@orbis/core/api";
 import { DAY_MS, dateOf } from "@orbis/core/date";
 import { textDiff, unifiedDiff } from "@orbis/core/diff";
 import { findDrawings } from "@orbis/core/drawing";
+import { fileTypeOf, mimeOf } from "@orbis/core/filetype";
 import type { Index } from "@orbis/core/graph";
 import { type Lang, translate } from "@orbis/core/i18n";
 import {
@@ -16,26 +17,23 @@ import {
 	parseNumber,
 	statusGroupOf,
 } from "@orbis/core/input";
+import { parseWikiLinks, renameLinksIn } from "@orbis/core/links";
 import {
 	appendUpdate,
 	type ComputedDef,
 	displayTitle,
-	fileTypeOf,
 	type Item,
 	initItem,
 	initType,
 	isContentKind,
 	META_TYPE,
-	mimeOf,
 	newId,
 	type OptionDef,
 	optionNames,
 	type Patch,
 	type PropDef,
 	type PropKind,
-	parseWikiLinks,
 	propByName,
-	renameLinksIn,
 	replaceBody,
 	SETTINGS_ID,
 	type StatusGroup,
@@ -76,18 +74,16 @@ import {
 import type { ActivityEvent, FieldChange } from "@orbis/core/protocol";
 import { fromB64 } from "@orbis/core/protocol";
 import {
-	blocksAsText,
 	type Cond,
 	matches,
-	normalizeBlocks,
-	parseQuery,
-	printQuery,
 	type QueryDef,
 	relDate,
 	runQuery,
 	tabDef,
 	typesIn,
 } from "@orbis/core/query";
+import { blocksAsText, normalizeBlocks } from "@orbis/core/query-blocks";
+import { parseQuery, printQuery } from "@orbis/core/query-text";
 import { type AgentRule, ruleOwners, rulesForAll, workspaceRules } from "@orbis/core/rules";
 import { excerpt, searchHits, searchIds } from "@orbis/core/search";
 import { runSetup, typeTabs, type Writer } from "@orbis/core/setup";

@@ -26,7 +26,8 @@ import {
 	sidebarRoots,
 	typeRows,
 } from "@orbis/core/placement";
-import { parseQuery, printQuery, runQuery } from "@orbis/core/query";
+import { runQuery } from "@orbis/core/query";
+import { parseQuery, printQuery } from "@orbis/core/query-text";
 import { restoreDefaultTypes, runSetup, SYS } from "@orbis/core/setup";
 import { keyAt, keyBetween, keysFor } from "@orbis/core/sortkey";
 import { dueBy, recentlyChanged, running } from "@orbis/core/today";
