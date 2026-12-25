@@ -183,6 +183,11 @@ function Inbox({
 
 	const space = entry?.space ?? ""; // "": no entry, so nothing to sort
 	const pick = usePickers(space, useTriageActions(space));
+	// what was open for the entry closes when it leaves meanwhile (done on another device)
+	useOnChange(key, () => {
+		pick.setPlacing(null);
+		pick.setTyping(null);
+	});
 	// "Done", "Tomorrow", "Pin" and "Delete" move on and show under "Done"
 	const record = (target: InboxEntry, what: string, undo?: Undo) => {
 		if (!undo) return;
