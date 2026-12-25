@@ -14,8 +14,9 @@ import { noop, workspace } from "./workspace";
 
 afterEach(() => cleanup());
 
-/** Contents only on the server, nothing on this device: loaded with the token, shown from blob: URLs. */
+/** What the page asked to save. */
 const saved: unknown[][] = [];
+/** Contents only on the server, nothing on this device: loaded with the token, shown from blob: URLs. */
 const serverFiles = {
 	subscribe: () => noop,
 	getVersion: () => 0,

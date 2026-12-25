@@ -13,7 +13,6 @@
 		"@orbis/ui": "workspace:*",
 		"react": "^19.3.1",
 		"react-dom": "^19.3.1",
-		"sonner": "^2.0.8",
 		"workbox-window": "^7.4.1"
 	},
 	"devDependencies": {
@@ -22,7 +21,6 @@
 		"@types/react": "^19.3.3",
 		"@types/react-dom": "^19.3.0",
 		"@vitejs/plugin-react": "^6.3.1",
-		"tailwindcss": "^4.3.3",
 		"vite": "^8.4.1",
 		"vite-plugin-pwa": "^2.0.0"
 	}

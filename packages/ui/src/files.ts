@@ -11,91 +11,20 @@ import { type ArchiveFile, archivePaths, type ZipEntry, zipStore } from "@orbis/
 import type { Repo } from "@orbis/sync";
 import { type IDBPDatabase, openDB } from "idb";
 import { useContext, useEffect, useState, useSyncExternalStore } from "react";
+import { type BlobStore, openBlobStore } from "./blob-store";
 import type { SpaceLink } from "./browser";
+import { DISPLAY_WIDTH, pdfPreview, scaled, THUMB_WIDTH } from "./previews";
 import { ScopeContext } from "./scope";
 import { KEYS } from "./ui/storage";
 
 type FileMode = "online" | "local";
-const MODE_KEY = KEYS.fileMode;
 
+/** A content that waits for the server. */
 interface Upload {
 	hash: string;
 	name: string;
-	derived?: boolean;
-}
-
-interface BlobStore {
-	has(hash: string): Promise<boolean>;
-	get(hash: string): Promise<Blob | undefined>;
-	put(hash: string, blob: Blob): Promise<void>;
-	delete(hash: string): Promise<void>;
-	list(): Promise<{ hash: string; size: number }[]>;
-}
-
-async function opfsStore(name: string): Promise<BlobStore | null> {
-	try {
-		const root = await navigator.storage?.getDirectory?.();
-		if (!root) return null;
-		const dir = await root.getDirectoryHandle(name, { create: true });
-		const probe = await dir.getFileHandle(".probe", { create: true });
-		if (typeof probe.createWritable !== "function") return null;
-		return {
-			async has(h) {
-				try {
-					await dir.getFileHandle(h);
-					return true;
-				} catch {
-					return false;
-				}
-			},
-			async get(h) {
-				try {
-					return await (await dir.getFileHandle(h)).getFile();
-				} catch {
-					return;
-				}
-			},
-			async put(h, blob) {
-				const fh = await dir.getFileHandle(h, { create: true });
-				const w = await fh.createWritable();
-				await w.write(blob);
-				await w.close();
-			},
-			async delete(h) {
-				await dir.removeEntry(h).catch(() => {
-					// already gone
-				});
-			},
-			async list() {
-				const out: { hash: string; size: number }[] = [];
-				for await (const [name, handle] of dir.entries()) {
-					if (name.startsWith(".")) continue;
-					out.push({ hash: name, size: (await (handle as FileSystemFileHandle).getFile()).size });
-				}
-				return out;
-			},
-		};
-	} catch {
-		return null;
-	}
-}
-
-function idbStore(db: IDBPDatabase): BlobStore {
-	return {
-		has: async (h) => (await db.getKey("blobs", h)) !== undefined,
-		get: (h) => db.get("blobs", h),
-		put: async (h, b) => void (await db.put("blobs", b, h)),
-		delete: (h) => db.delete("blobs", h),
-		list: async () => {
-			const out: { hash: string; size: number }[] = [];
-			let c = await db.transaction("blobs").store.openCursor();
-			while (c) {
-				out.push({ hash: String(c.key), size: (c.value as Blob).size });
-				c = await c.continue();
-			}
-			return out;
-		},
-	};
+	/** Made from a file (a preview), not added by someone. */
+	derived: boolean;
 }
 
 export async function sha256(blob: Blob): Promise<string> {
@@ -107,10 +36,7 @@ export async function sha256(blob: Blob): Promise<string> {
 	return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-const DISPLAY_WIDTH = 1600;
-const THUMB_WIDTH = 320;
-const PREVIEW_TYPE = "image/webp";
-const PREVIEW_QUALITY = 0.8;
+const PREVIEW_NAME = "preview.webp";
 const MAX_DOWNLOADS = 3;
 /** A file younger than this whose content the server lacks is probably still uploading. */
 const UPLOAD_GRACE_MS = 60 * 60_000;
@@ -123,60 +49,6 @@ function saveAs(url: string, name: string) {
 	setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-async function scaled(
-	file: Blob,
-	width: number,
-): Promise<{ blob: Blob; w: number; h: number } | undefined> {
-	try {
-		const bmp = await createImageBitmap(file);
-		const factor = Math.min(1, width / bmp.width);
-		const w = Math.max(1, Math.round(bmp.width * factor));
-		const h = Math.max(1, Math.round(bmp.height * factor));
-		const canvas = document.createElement("canvas");
-		canvas.width = w;
-		canvas.height = h;
-		canvas.getContext("2d")!.drawImage(bmp, 0, 0, w, h);
-		const blob = await new Promise<Blob | null>((res) =>
-			canvas.toBlob(res, PREVIEW_TYPE, PREVIEW_QUALITY),
-		);
-		const out = { blob: blob!, w: bmp.width, h: bmp.height };
-		bmp.close();
-		return blob ? out : undefined;
-	} catch {
-		return undefined;
-	}
-}
-
-async function pdfPreview(blob: Blob): Promise<{ blob: Blob; pages: number } | undefined> {
-	try {
-		const pdfjs = await import("pdfjs-dist");
-		const worker = (await import("pdfjs-dist/build/pdf.worker.min.mjs?url")).default;
-		pdfjs.GlobalWorkerOptions.workerSrc = worker;
-		// JBIG2/JPEG 2000 decoders, copied to /pdfjs/wasm/ by the build
-		const task = pdfjs.getDocument({
-			data: new Uint8Array(await blob.arrayBuffer()),
-			wasmUrl: "/pdfjs/wasm/",
-		});
-		const doc = await task.promise;
-		const page = await doc.getPage(1);
-		const scale = THUMB_WIDTH / page.getViewport({ scale: 1 }).width;
-		const viewport = page.getViewport({ scale });
-		const canvas = document.createElement("canvas");
-		canvas.width = Math.round(viewport.width);
-		canvas.height = Math.round(viewport.height);
-		await page.render({ canvas, canvasContext: canvas.getContext("2d")!, viewport }).promise;
-		const out = await new Promise<Blob | null>((res) =>
-			canvas.toBlob(res, PREVIEW_TYPE, PREVIEW_QUALITY),
-		);
-		const pages = doc.numPages;
-		await task.destroy();
-		return out ? { blob: out, pages } : undefined;
-	} catch (e) {
-		console.warn("pdf preview failed", e);
-		return undefined;
-	}
-}
-
 interface FileStatus {
 	mode: FileMode;
 	originals: number; // files whose original is on this device
@@ -187,7 +59,7 @@ interface FileStatus {
 }
 
 export class DeviceFiles {
-	mode: FileMode = (localStorage.getItem(MODE_KEY) as FileMode) || "online";
+	mode: FileMode = (localStorage.getItem(KEYS.fileMode) as FileMode) || "online";
 	status: FileStatus = {
 		mode: this.mode,
 		originals: 0,
@@ -202,31 +74,21 @@ export class DeviceFiles {
 	private urls = new Map<string, string>();
 	private loading = new Map<string, Promise<string | undefined>>();
 	private local = new Set<string>();
-	private missing = new Set<string>(); // not on the server (yet)
-	private fresh = new Set<string>(); // stored this session: may belong to a file not written yet, so collect() spares it
+	/** Not on the server (yet). */
+	private missing = new Set<string>();
+	/** Stored this session: may belong to a file not written yet, so collect() spares it. */
+	private fresh = new Set<string>();
+	/** Writes and deletes of one content, one after the other. */
+	private pending = new Map<string, Promise<void>>();
+	private pdfDone = new Set<string>();
 	private collected = false;
-
-	/** Asks the server without downloading. */
-	async check(hash: string): Promise<void> {
-		if (this.local.has(hash) || this.missing.has(hash)) return;
-		const res = await fetch(`${this.link.base}/api/blobs/${hash}?check=1`, {
-			headers: { "x-orbis-probe": "1", ...this.auth },
-		}).catch(() => null);
-		if (res?.headers.get("x-orbis-missing")) {
-			this.missing.add(hash);
-			this.emit();
-		}
-	}
-
-	isMissing(hash?: string): boolean {
-		return !!hash && this.missing.has(hash) && !this.local.has(hash);
-	}
+	/** Contents still to download, and how many are under way. */
 	private queue: string[] = [];
 	private active = 0;
+	private uploading = false;
+	private syncTimer: ReturnType<typeof setTimeout> | null = null;
 	private listeners = new Set<() => void>();
 	private version = 0;
-	private syncTimer: ReturnType<typeof setTimeout> | null = null;
-	private uploading = false;
 
 	constructor(
 		private repo: Repo,
@@ -241,20 +103,18 @@ export class DeviceFiles {
 
 	private async open() {
 		this.db = await openDB(this.link.storage.files, 1, {
-			blocking: () => {
-				this.db.close();
-			},
+			blocking: () => this.db.close(),
 			upgrade(db) {
 				db.createObjectStore("blobs");
 				db.createObjectStore("uploads", { keyPath: "hash" });
 			},
 		});
-		this.store = (await opfsStore(this.link.storage.blobs)) ?? idbStore(this.db);
-		for (const b of await this.store.list()) this.local.add(b.hash);
+		this.store = await openBlobStore(this.link.storage.blobs, this.db);
+		for (const h of await this.store.hashes()) this.local.add(h);
 		this.repo.subscribe(() => this.scheduleSync());
 		// contents only purged items used go once the records are gone, also ones stored this session or not uploaded yet
 		this.repo.onPurge(async (items) => {
-			const used = new Set([...this.repo.records.values()].flatMap(contentsOf));
+			const used = this.usedContents();
 			for (const h of items.flatMap(contentsOf)) {
 				if (used.has(h)) continue;
 				this.fresh.delete(h);
@@ -281,7 +141,7 @@ export class DeviceFiles {
 
 	setMode(m: FileMode) {
 		this.mode = m;
-		localStorage.setItem(MODE_KEY, m);
+		localStorage.setItem(KEYS.fileMode, m);
 		// drops queued originals too; the next sync queues the previews again
 		if (m === "online") this.queue.length = 0;
 		this.scheduleSync(10);
@@ -301,7 +161,7 @@ export class DeviceFiles {
 
 	private async loadUrl(hash: string, opts: { keep?: boolean }): Promise<string | undefined> {
 		await this.ready;
-		let blob = this.local.has(hash) ? await this.store.get(hash) : undefined;
+		let blob = await this.stored(hash);
 		if (!blob) {
 			blob = await this.fetchVerified(hash);
 			if (blob && (opts.keep || this.mode === "local")) {
@@ -312,9 +172,9 @@ export class DeviceFiles {
 			}
 		}
 		if (!blob) return undefined;
-		// stored contents carry no type; images are recognised without one, SVGs are not
-		// an SVG as a data: URL: opened on its own (a new tab) it has no origin, while a blob: URL would
-		// run its scripts as part of the app
+		// contents carry no type: images are recognised without one, SVGs are not. An SVG goes on a
+		// data: URL: opened on its own (a new tab) it has no origin, while a blob: URL would run its
+		// scripts as part of the app
 		const svg =
 			!blob.type && /^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/.test(await blob.slice(0, 256).text());
 		const url = svg
@@ -338,15 +198,9 @@ export class DeviceFiles {
 	 * contents without a token. The caller revokes it.
 	 */
 	async viewUrl(hash: string, mime: string): Promise<string | undefined> {
-		await this.ready;
-		const blob =
-			(this.local.has(hash) ? await this.store.get(hash) : undefined) ??
-			(await this.fetchVerified(hash));
-		return blob
-			? URL.createObjectURL(
-					new Blob([blob], { type: VIEWED.test(mime) ? mime : "application/octet-stream" }),
-				)
-			: undefined;
+		const blob = await this.content(hash);
+		const type = VIEWED.test(mime) ? mime : "application/octet-stream";
+		return blob && URL.createObjectURL(new Blob([blob], { type }));
 	}
 
 	/** Saves the content under its name, loaded like viewUrl. False when it can't be had (offline). */
@@ -404,9 +258,20 @@ export class DeviceFiles {
 		return this.local.has(hash);
 	}
 
-	async isLocal(hash: string) {
-		await this.ready;
-		return this.local.has(hash);
+	/** Asks the server without downloading. */
+	async check(hash: string): Promise<void> {
+		if (this.local.has(hash) || this.missing.has(hash)) return;
+		const res = await fetch(`${this.link.base}/api/blobs/${hash}?check=1`, {
+			headers: { "x-orbis-probe": "1", ...this.auth },
+		}).catch(() => null);
+		if (res?.headers.get("x-orbis-missing")) {
+			this.missing.add(hash);
+			this.emit();
+		}
+	}
+
+	isMissing(hash?: string): boolean {
+		return !!hash && this.missing.has(hash) && !this.local.has(hash);
 	}
 
 	private async fetchVerified(hash: string): Promise<Blob | undefined> {
@@ -430,8 +295,7 @@ export class DeviceFiles {
 		}
 	}
 
-	/** Writes and deletes of one content, one after the other. */
-	private pending = new Map<string, Promise<void>>();
+	/** Runs `fn` after the writes and deletes of this content before it. */
 	private inTurn(hash: string, fn: () => Promise<void>): Promise<void> {
 		const next = (this.pending.get(hash) ?? Promise.resolve()).then(fn, fn);
 		const settled = next.catch(() => {
@@ -455,19 +319,28 @@ export class DeviceFiles {
 		this.fresh.add(hash);
 	}
 
+	/** A content kept on this device. */
+	private async stored(hash: string): Promise<Blob | undefined> {
+		return this.local.has(hash) ? await this.store.get(hash) : undefined;
+	}
+
+	/** A content from this device, else from the server; undefined when it can't be had. */
 	async content(hash: string): Promise<Blob | undefined> {
 		await this.ready;
-		return (
-			(this.local.has(hash) ? await this.store.get(hash) : undefined) ??
-			(await this.fetchVerified(hash))
-		);
+		return (await this.stored(hash)) ?? (await this.fetchVerified(hash));
+	}
+
+	/** Keeps a new content on this device and queues it for the server. */
+	private async keep(hash: string, blob: Blob, name: string, derived = false) {
+		await this.save(hash, blob);
+		const upload: Upload = { hash, name, derived };
+		await this.db.put("uploads", upload);
 	}
 
 	/** For moves between workspaces: kept here and uploaded like a new file. */
-	async adopt(hash: string, blob: Blob, name: string, derived: boolean) {
+	async adopt(hash: string, blob: Blob, name: string, derived = false) {
 		await this.ready;
-		await this.save(hash, blob);
-		await this.enqueueUpload({ hash, name, derived: derived || undefined });
+		await this.keep(hash, blob, name, derived);
 		this.scheduleSync(10);
 	}
 
@@ -505,17 +378,21 @@ export class DeviceFiles {
 		const hash = knownHash ?? (await sha256(file));
 		const mime = file.type || mimeOf(name);
 		const meta: FileMeta = { hash, name, mime, filetype: fileTypeOf(name, mime), size: file.size };
-		await this.save(hash, file);
-		await this.enqueueUpload({ hash, name });
+		await this.keep(hash, file, name);
 		if (meta.filetype === "image" && !/svg/.test(mime)) {
+			const keepPreview = async (blob: Blob) => {
+				const h = await sha256(blob);
+				await this.keep(h, blob, PREVIEW_NAME, true);
+				return h;
+			};
 			const display = await scaled(file, DISPLAY_WIDTH);
 			const thumb = await scaled(file, THUMB_WIDTH);
 			if (display) {
 				meta.width = display.w;
 				meta.height = display.h;
-				meta.display = await this.addDerived(display.blob);
+				meta.display = await keepPreview(display.blob);
 			}
-			if (thumb) meta.thumb = await this.addDerived(thumb.blob);
+			if (thumb) meta.thumb = await keepPreview(thumb.blob);
 		}
 		this.scheduleSync(10);
 		return meta;
@@ -523,23 +400,9 @@ export class DeviceFiles {
 
 	/** An image in a drawing: stored and uploaded like a file's content, without a file of its own. */
 	async addContent(blob: Blob, name: string): Promise<string> {
-		await this.ready;
 		const hash = await sha256(blob);
-		await this.save(hash, blob);
-		await this.enqueueUpload({ hash, name });
-		this.scheduleSync(10);
+		await this.adopt(hash, blob, name);
 		return hash;
-	}
-
-	private async addDerived(blob: Blob): Promise<string> {
-		const h = await sha256(blob);
-		await this.save(h, blob);
-		await this.enqueueUpload({ hash: h, name: "preview.webp", derived: true });
-		return h;
-	}
-
-	private async enqueueUpload(u: Upload) {
-		await this.db.put("uploads", u);
 	}
 
 	scheduleSync(ms = 1500) {
@@ -581,8 +444,8 @@ export class DeviceFiles {
 		return this.repo.live().filter((r) => r.kind === "file" && r.file?.hash);
 	}
 
-	private async pendingUploads(): Promise<Set<string>> {
-		return new Set(((await this.db.getAll("uploads")) as Upload[]).map((u) => u.hash));
+	private usedContents(): Set<string> {
+		return new Set([...this.repo.records.values()].flatMap(contentsOf));
 	}
 
 	/**
@@ -590,10 +453,14 @@ export class DeviceFiles {
 	 * before anything is deleted. Spares pending uploads and contents stored this session.
 	 */
 	private async collect() {
-		const keep = new Set([...this.repo.records.values()].flatMap(contentsOf));
-		const pending = await this.pendingUploads();
-		for (const h of [...this.local])
-			if (!keep.has(h) && !pending.has(h) && !this.fresh.has(h)) await this.drop(h);
+		const used = this.usedContents();
+		await this.dropUnless((h) => used.has(h) || this.fresh.has(h));
+	}
+
+	/** Drops the contents here that are neither to `keep` nor still to upload. */
+	private async dropUnless(keep: (hash: string) => boolean) {
+		const uploads = new Set(await this.db.getAllKeys("uploads"));
+		for (const h of [...this.local]) if (!uploads.has(h) && !keep(h)) await this.drop(h);
 	}
 
 	private updateStatus(files: Item[]) {
@@ -649,16 +516,9 @@ export class DeviceFiles {
 					await this.db.delete("uploads", u.hash);
 					continue;
 				}
-				const q = new URLSearchParams({ name: u.name });
-				if (u.derived) q.set("derived", "1");
-				const res = await fetch(`${this.link.base}/api/blobs/${u.hash}?${q}`, {
-					method: "PUT",
-					body: blob,
-					headers: this.auth,
-				}).catch(() => null);
+				const res = await this.upload(u, blob);
 				if (!res) break; // offline again
-				const rejectedForGood =
-					res.status === 400 || res.status === 413 || res.status === 415 || res.status === 422;
+				const rejectedForGood = [400, 413, 415, 422].includes(res.status);
 				if (res.ok || rejectedForGood) {
 					await this.db.delete("uploads", u.hash);
 					this.status.uploading--;
@@ -672,7 +532,17 @@ export class DeviceFiles {
 		}
 	}
 
-	private pdfDone = new Set<string>();
+	/** Null when the server can't be reached. */
+	private upload({ hash, name, derived }: Upload, blob: Blob): Promise<Response | null> {
+		const query = new URLSearchParams({ name });
+		if (derived) query.set("derived", "1");
+		return fetch(`${this.link.base}/api/blobs/${hash}?${query}`, {
+			method: "PUT",
+			body: blob,
+			headers: this.auth,
+		}).catch(() => null);
+	}
+
 	private async makePdfPreviews(files: Item[]) {
 		for (const f of files) {
 			const m = f.file!;
@@ -685,11 +555,7 @@ export class DeviceFiles {
 			// Upload before referencing it, so other devices never point at a preview that never arrives.
 			const thumb = await sha256(prev.blob);
 			await this.save(thumb, prev.blob);
-			const res = await fetch(`${this.link.base}/api/blobs/${thumb}?name=preview.webp&derived=1`, {
-				method: "PUT",
-				body: prev.blob,
-				headers: this.auth,
-			}).catch(() => null);
+			const res = await this.upload({ hash: thumb, name: PREVIEW_NAME, derived: true }, prev.blob);
 			if (!res?.ok) {
 				this.pdfDone.delete(f.id); // try again next time
 				continue;
@@ -700,11 +566,7 @@ export class DeviceFiles {
 
 	async dropOriginals() {
 		const keep = keptOnline(this.repo);
-		const pending = await this.pendingUploads();
-		for (const h of [...this.local]) {
-			if (keep.has(h) || pending.has(h)) continue;
-			await this.drop(h);
-		}
+		await this.dropUnless((h) => keep.has(h));
 		this.scheduleSync(10);
 	}
 

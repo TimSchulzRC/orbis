@@ -62,6 +62,27 @@ function deviceFiles(repo: Repo, name = `t${++n}-${Date.now()}`) {
 	return { files: new DeviceFiles(repo, link), name };
 }
 
+/** From now on, writing this content to the device waits until it is released. */
+async function holdWrite(files: DeviceFiles, hash: string) {
+	const inner = files as unknown as {
+		ready: Promise<void>;
+		store: { put(h: string, b: Blob): Promise<void> };
+	};
+	await inner.ready;
+	const { store } = inner;
+	const released = Promise.withResolvers<void>();
+	const write = { started: false, release: () => released.resolve() };
+	const put = store.put.bind(store);
+	store.put = async (h, b) => {
+		if (h === hash) {
+			write.started = true;
+			await released.promise;
+		}
+		return put(h, b);
+	};
+	return write;
+}
+
 function addFile(repo: Repo, name: string, f: { hash: string; size: number }) {
 	const id = newId();
 	repo.change(id, (doc) => {
@@ -155,29 +176,12 @@ test("switching to online only while a downloaded original is being written: it 
 	const a = await srv.add("big original");
 	addFile(repo, "a.pdf", a);
 	const { files } = deviceFiles(repo);
-	// hold the write of the original on this device
-	const inner = files as unknown as {
-		ready: Promise<void>;
-		store: { put(h: string, b: Blob): Promise<void> };
-	};
-	await inner.ready;
-	const store = inner.store;
-	let release!: () => void;
-	const writing = new Promise<void>((r) => (release = r));
-	let started = false;
-	const put = store.put.bind(store);
-	store.put = async (h, b) => {
-		if (h === a.hash) {
-			started = true;
-			await writing;
-		}
-		return put(h, b);
-	};
+	const write = await holdWrite(files, a.hash);
 	files.setMode("local");
-	await expect.poll(() => started, { timeout: 5000 }).toBe(true);
+	await expect.poll(() => write.started, { timeout: 5000 }).toBe(true);
 	files.setMode("online");
 	await files.dropOriginals();
-	release();
+	write.release();
 	await expect.poll(() => files.status.downloading, { timeout: 5000 }).toBe(0);
 	await new Promise((r) => setTimeout(r, 100));
 	expect(files.hasLocal(a.hash)).toBe(false);
@@ -189,28 +193,13 @@ test("an original opened while everything is local, switched to online only whil
 	const a = await srv.add("opened original");
 	addFile(repo, "a.pdf", a);
 	const { files } = deviceFiles(repo);
-	const inner = files as unknown as {
-		ready: Promise<void>;
-		store: { put(h: string, b: Blob): Promise<void> };
-	};
-	await inner.ready;
-	let release!: () => void;
-	const writing = new Promise<void>((r) => (release = r));
-	let started = false;
-	const put = inner.store.put.bind(inner.store);
-	inner.store.put = async (h, b) => {
-		if (h === a.hash) {
-			started = true;
-			await writing;
-		}
-		return put(h, b);
-	};
+	const write = await holdWrite(files, a.hash);
 	files.mode = "local"; // as setMode, without starting downloads
 	const opened = files.url(a.hash);
-	await expect.poll(() => started, { timeout: 5000 }).toBe(true);
+	await expect.poll(() => write.started, { timeout: 5000 }).toBe(true);
 	files.setMode("online");
 	await files.dropOriginals();
-	release();
+	write.release();
 	expect(await opened).toBeTruthy();
 	expect(files.hasLocal(a.hash)).toBe(false);
 });

@@ -10,12 +10,8 @@ import {
 	formatText,
 	general,
 } from "../../packages/ui/src/sheet/numfmt";
-import {
-	colName,
-	parseRef,
-	readWorkbook,
-	shiftFormula,
-} from "../../packages/ui/src/sheet/workbook";
+import { colName, parseRef, shiftFormula } from "../../packages/ui/src/sheet/refs";
+import { readWorkbook } from "../../packages/ui/src/sheet/workbook";
 import { zip } from "../support/fixtures";
 
 const de: FormatOptions = { lang: "de" };

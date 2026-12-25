@@ -24,6 +24,9 @@ interface WikiToken extends Tokens.Generic {
 	alias?: string;
 }
 
+/** What the text being rendered belongs to: module state, because marked's renderers get no context. */
+let context: { repo: Repo; space?: string; note?: string };
+
 const md = new Marked({ gfm: true, breaks: true });
 md.use({
 	renderer: {
@@ -32,10 +35,10 @@ md.use({
 		html: (t) => (/^<br\s*\/?>$/i.test(t.text.trim()) ? "<br>" : escapeHtml(t.text)),
 		// a drawing block of the note this text belongs to
 		code(t) {
-			if (t.lang?.trim() !== DRAWING_INFO || !renderingNote) return false;
+			const { repo, space, note } = context;
+			if (t.lang?.trim() !== DRAWING_INFO || !note) return false;
 			const id = t.text.trim();
-			const info = (rendering ?? repo).get(renderingNote)?.drawings?.[id];
-			return drawingEmbedHTML(renderingNote, id, info, renderingSpace);
+			return drawingEmbedHTML(note, id, repo.get(note)?.drawings?.[id], space);
 		},
 		link(t) {
 			const text = this.parser.parseInline(t.tokens);
@@ -70,19 +73,18 @@ md.use({
 			},
 			renderer(token) {
 				const link = token as WikiToken; // made by the tokenizer above
-				const source = rendering ?? repo;
-				const id = source.resolveTitle(link.target);
-				const item = id ? source.get(id) : undefined;
+				const { repo, space } = context;
+				const item = repo.get(repo.resolveTitle(link.target));
 				const file = item?.file;
 				const size = link.alias && /^\d+$/.test(link.alias) ? Number(link.alias) : undefined;
-				if (file && link.embed) return embedHTML(item!, size, renderingSpace);
+				if (file && link.embed) return embedHTML(item, size, space);
 				if (file)
-					return `<a class="file-chip" href="${escapeHtml(spaceHref(renderingSpace, itemPath(id!)))}">📎 ${escapeHtml(link.alias || item!.title)} <small>${fmtBytes(getLang(), file.size)}</small></a>`;
+					return `<a class="file-chip" href="${escapeHtml(spaceHref(space, itemPath(item.id)))}">📎 ${escapeHtml(link.alias || item.title)} <small>${fmtBytes(getLang(), file.size)}</small></a>`;
 				// [[id]] without a text reads as the page's title, like in the editor
-				const label = escapeHtml(link.alias || source.get(link.target)?.title || link.target);
-				return id
-					? `<a class="wikilink" href="${escapeHtml(spaceHref(renderingSpace, itemPath(id)))}">${label}</a>`
-					: `<a class="wikilink missing" href="${escapeHtml(spaceHref(renderingSpace, `/create?title=${encodeURIComponent(link.target)}`))}" title="${escapeHtml(tr("link.missing"))}">${label}</a>`;
+				const label = escapeHtml(link.alias || repo.get(link.target)?.title || link.target);
+				return item
+					? `<a class="wikilink" href="${escapeHtml(spaceHref(space, itemPath(item.id)))}">${label}</a>`
+					: `<a class="wikilink missing" href="${escapeHtml(spaceHref(space, `/create?title=${encodeURIComponent(link.target)}`))}" title="${escapeHtml(tr("link.missing"))}">${label}</a>`;
 			},
 		},
 	],
@@ -111,27 +113,20 @@ export function embedHTML(item: Item, size?: number, space?: string): string {
 	return `<a class="embed-file" href="${href}">${file.thumb ? `<img data-hash="${escapeHtml(file.thumb)}" alt="">` : ""}<span><b>${escapeHtml(item.title)}</b><small>${meta}</small></span></a>`;
 }
 
-/** Module state because marked's renderers get no context. Set only inside renderMarkdown. */
-let rendering: Repo | undefined;
-let renderingSpace: string | undefined;
-let renderingNote: string | undefined;
 /**
  * Tables get a wrapper that scrolls sideways when they are wider than the text. `note`: the note
  * whose text it is, so its drawing blocks show.
  */
-export function renderMarkdown(src: string, source?: Repo, space?: string, note?: string): string {
-	rendering = source;
-	renderingSpace = space;
-	renderingNote = note;
-	try {
-		return (md.parse(src, { async: false }) as string)
-			.replace(/<table>/g, '<div class="md-table"><table>')
-			.replace(/<\/table>/g, "</table></div>");
-	} finally {
-		rendering = undefined;
-		renderingSpace = undefined;
-		renderingNote = undefined;
-	}
+export function renderMarkdown(
+	src: string,
+	source: Repo = repo,
+	space?: string,
+	note?: string,
+): string {
+	context = { repo: source, space, note };
+	return (md.parse(src, { async: false }) as string)
+		.replace(/<table>/g, '<div class="md-table"><table>')
+		.replace(/<\/table>/g, "</table></div>");
 }
 
 export function hydrateFiles(root: HTMLElement | null, files: DeviceFiles = current) {
@@ -179,11 +174,12 @@ export function Markdown({
 	}, [html, files, spaceRepo]);
 	const onClick = (e: React.MouseEvent) => {
 		const img = (e.target as HTMLElement).closest<HTMLImageElement>(".embed-img img");
-		if (!img || !ref.current) return;
-		const ids = [...ref.current.querySelectorAll<HTMLImageElement>(".embed-img img[data-id]")].map(
-			(x) => x.dataset.id!,
-		);
-		openLightbox(ids, ids.indexOf(img.dataset.id!));
+		const all = ref.current?.querySelectorAll<HTMLImageElement>(".embed-img img[data-id]");
+		if (img && all)
+			openLightbox(
+				[...all].map((x) => x.dataset.id!),
+				img.dataset.id!,
+			);
 	};
 	return (
 		// biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the click is delegated to the rendered images, which only zoom in; links and text stay usable by keyboard

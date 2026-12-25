@@ -13,7 +13,7 @@ export function wikiLinkRe(anchored = false): RegExp {
 	return anchored ? new RegExp(`^${WIKILINK.source}`) : new RegExp(WIKILINK.source, "g");
 }
 
-interface WikiLinkMatch {
+export interface WikiLinkMatch {
 	raw: string;
 	embed: boolean;
 	target: string; // as written, not trimmed
@@ -38,7 +38,7 @@ export function renameLinksIn(body: string, oldTitle: string, newTitle: string):
 	return next === body ? null : next;
 }
 
-interface WikiLink {
+export interface WikiLink {
 	target: string;
 	embed: boolean;
 	size?: number; // ![[x.png|320]]

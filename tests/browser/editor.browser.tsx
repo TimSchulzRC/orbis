@@ -1,14 +1,19 @@
 import type { Repo } from "@orbis/sync";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { commands } from "vitest/browser";
-import { cleanup, render } from "vitest-browser-react";
+import { cleanup } from "vitest-browser-react";
 import { createType } from "../../packages/ui/src/actions";
-import { Editor } from "../../packages/ui/src/ui/Editor";
 import { toolbarExtract } from "../../packages/ui/src/ui/editor/toolbar";
 import { pal } from "../../packages/ui/src/ui/item-look";
+import {
+	clickIn,
+	type EditorView,
+	openEditor,
+	pastInteractionDelay,
+	rect,
+	selected,
+} from "./open-editor";
 import { workspace } from "./workspace";
-
-type EditorView = NonNullable<Parameters<NonNullable<Parameters<typeof Editor>[0]["onView"]>>[0]>;
 
 const BODY = [
 	"# Heading",
@@ -25,18 +30,11 @@ beforeAll(async () => {
 });
 afterEach(() => cleanup());
 
-/** An item with BODY, open in the editor once its text is parsed (CodeMirror parses in slices). */
-async function open(extra: Parameters<typeof Editor>[0]["extra"] = []) {
-	const id = repo.create({ title: "Editor test" });
-	repo.setBody(id, BODY);
-	let view: EditorView | null = null;
-	await render(
-		<div style={{ padding: "40px 80px", width: 900 }}>
-			<Editor doc={repo.getDoc(id)} extra={extra} nodeId={id} onView={(v) => (view = v)} />
-		</div>,
-	);
+/** BODY open in the editor once its text is parsed (CodeMirror parses in slices). */
+async function open(extra?: Parameters<typeof openEditor>[3]) {
+	const editor = await openEditor(repo, BODY, 900, extra);
 	await expect
-		.poll(() => view && document.querySelectorAll(".cm-content .cm-line").length)
+		.poll(() => document.querySelectorAll(".cm-content .cm-line").length)
 		.toBe(BODY.split("\n").length);
 	await expect
 		.poll(
@@ -45,11 +43,14 @@ async function open(extra: Parameters<typeof Editor>[0]["extra"] = []) {
 				!!document.querySelector(".cm-mdlink"),
 		)
 		.toBe(true);
-	return {
-		view: view! as EditorView,
-		doc: () => (view as EditorView | null)!.state.doc.toString(),
-	};
+	return editor;
 }
+/** Puts another text into the editor, with this selection when given. */
+const setText = (view: EditorView, text: string, anchor?: number, head?: number) =>
+	view.dispatch({
+		changes: { from: 0, to: view.state.doc.length, insert: text },
+		selection: anchor === undefined ? undefined : { anchor, head },
+	});
 
 const lineEls = () => [...document.querySelectorAll<HTMLElement>(".cm-content .cm-line")];
 const lines = () =>
@@ -59,18 +60,27 @@ const lines = () =>
 		top: Math.round(l.getBoundingClientRect().top),
 		h: Math.round(l.getBoundingClientRect().height),
 	}));
-const rect = (el: Element) => el.getBoundingClientRect();
 /** A click near the right end of a line (inside its text box). */
 const clickEnd = (el: Element) =>
 	commands.mouse("click", rect(el).right - 4, rect(el).top + rect(el).height / 2);
 const shown = () => document.querySelector(".cm-handles.shown") !== null;
-/**
- * A completion list takes no click or Enter right after it opens or changes (CodeMirror's
- * interactionDelay, 75 ms), and its results may still come in after the first ones show.
- */
-const pastInteractionDelay = () => new Promise((r) => setTimeout(r, 300));
-const selected = () =>
-	document.querySelector(".cm-tooltip-autocomplete [aria-selected]")?.textContent ?? "";
+/** The cursor at the end of the text, set by a click and the End key. */
+const toEnd = async () => {
+	await clickEnd(lineEls().at(-1)!);
+	await commands.keys("press", "End");
+};
+/** The cursor and the toolbar move a frame after a change. */
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+const menu = () => document.querySelector<HTMLElement>(".cm-menu");
+const menuRow = (name: string) =>
+	[...document.querySelectorAll<HTMLElement>(".cm-menu-row")].find((r) => r.textContent === name);
+/** Right-clicks the first element of this selector and chooses the entry of its menu. */
+const chooseOn = async (selector: string, entry: string) => {
+	await clickIn(document.querySelector(selector)!, 0.5, "right");
+	await expect.poll(() => menuRow(entry)).toBeDefined();
+	await clickIn(menuRow(entry)!);
+};
 
 describe("hidden syntax", () => {
 	test("no # or link brackets show, also not when clicking into a line, and nothing moves", async () => {
@@ -104,7 +114,7 @@ describe("lists", () => {
 	test("a wrapped list line goes on under its text, not under the marker", async () => {
 		const { view } = await open();
 		const items = [`- ${long}`, `  - ${long}`, `1. ${long}`, `- [ ] ${long}`, "", `100. ${long}`];
-		view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: items.join("\n") } });
+		setText(view, items.join("\n"));
 		await expect
 			.poll(() => document.querySelectorAll(".cm-listline").length)
 			.toBe(items.filter(Boolean).length);
@@ -142,22 +152,19 @@ describe("lists", () => {
 	test("a box nested three deep still ticks", async () => {
 		const { view, doc } = await open();
 		const text = ["- a", "  - b", "    - c", "      - [ ] d"].join("\n");
-		view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+		setText(view, text);
 		await expect.poll(() => document.querySelector(".cm-check")).not.toBeNull();
-		const box = rect(document.querySelector(".cm-check")!);
-		await commands.mouse("click", box.left + box.width / 2, box.top + box.height / 2);
+		await clickIn(document.querySelector(".cm-check")!);
 		expect(doc()).toBe(text.replace("[ ]", "[x]"));
 	});
 
 	test("in an empty box the cursor stands where the text will start", async () => {
 		const { view } = await open();
-		view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: "- [ ] " } });
+		setText(view, "- [ ] ", "- [ ] ".length);
 		await expect.poll(() => document.querySelector(".cm-check")).not.toBeNull();
 		view.focus();
-		view.dispatch({ selection: { anchor: view.state.doc.length } });
-		// the cursor layer draws in the next frame
 		const cursor = async () => {
-			await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+			await nextFrame();
 			return rect(document.querySelector(".cm-cursor")!);
 		};
 		const empty = await cursor();
@@ -173,7 +180,7 @@ describe("lists", () => {
 	test("Enter in front of a box's text puts an empty box above, and the cursor in it", async () => {
 		const { view, doc } = await open();
 		const text = ["- a", "  - [x] Angebot prüfen"].join("\n");
-		view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+		setText(view, text);
 		await expect.poll(() => document.querySelector(".cm-check")).not.toBeNull();
 		view.focus();
 		view.dispatch({ selection: { anchor: text.indexOf("Angebot prüfen") } });
@@ -212,34 +219,16 @@ describe("headings", () => {
 });
 
 describe("links", () => {
-	const rightClick = (selector: string) => {
-		const r = rect(document.querySelector(selector)!);
-		return commands.mouse("click", r.left + r.width / 2, r.top + r.height / 2, { button: "right" });
-	};
-	const choose = async (text: string) => {
-		await expect
-			.poll(() =>
-				[...document.querySelectorAll(".cm-menu-row")].some((r) => r.textContent?.includes(text)),
-			)
-			.toBe(true);
-		const row = [...document.querySelectorAll<HTMLElement>(".cm-menu-row")].find((r) =>
-			r.textContent?.includes(text),
-		)!;
-		await commands.mouse("click", rect(row).left + 10, rect(row).top + rect(row).height / 2);
-	};
-
 	test("the menu changes a link's text and target and takes the link away", async () => {
 		const { doc } = await open();
-		await rightClick(".cm-wikilink");
-		await choose("Text ändern");
+		await chooseOn(".cm-wikilink", "Text ändern");
 		const ask = document.querySelector<HTMLInputElement>(".cm-ask-input")!;
 		ask.select();
 		await commands.keys("type", "the course DB");
 		await commands.keys("press", "Enter");
 		expect(doc()).toContain("[[Kurs Datenbanken|the course DB]]");
 
-		await rightClick(".cm-wikilink");
-		await choose("Ziel ändern");
+		await chooseOn(".cm-wikilink", "Ziel ändern");
 		await expect.poll(() => document.querySelector(".cm-toolbar-link input")).not.toBeNull();
 		await commands.keys("type", "So funktioniert");
 		await expect
@@ -252,15 +241,13 @@ describe("links", () => {
 			"[[So funktioniert Orbis|the course DB]]",
 		);
 
-		await rightClick(".cm-mdlink");
-		await choose("Link entfernen");
+		await chooseOn(".cm-mdlink", "Link entfernen");
 		expect(doc(), "removing a link keeps its text").toContain("Second with Example.");
 	});
 
 	test('"/Link" searches a page after an "@" and links it, shown without brackets', async () => {
 		const { doc } = await open();
-		await clickEnd(lineEls().at(-1)!);
-		await commands.keys("press", "End");
+		await toEnd();
 		await commands.keys("type", " /Link");
 		// chosen by keys, not by a click: the list may still move under the pointer
 		await expect
@@ -326,8 +313,7 @@ describe("links to entries with one title", () => {
 		const title = fresh("Twin");
 		const t = twins(title);
 		const { doc } = await open();
-		await clickEnd(lineEls().at(-1)!);
-		await commands.keys("press", "End");
+		await toEnd();
 		await commands.keys("type", ` [[${title}`);
 		// both, each with its path below
 		await expect.poll(() => places(title).sort()).toEqual(["Private", "Work"]);
@@ -341,8 +327,7 @@ describe("links to entries with one title", () => {
 		const title = fresh("Twin");
 		const t = twins(title);
 		const { doc } = await open();
-		await clickEnd(lineEls().at(-1)!);
-		await commands.keys("press", "End");
+		await toEnd();
 		await commands.keys("type", ` @${title}`);
 		await expect.poll(() => places(title).sort()).toEqual(["Private", "Work"]);
 		await pick("Work");
@@ -354,23 +339,7 @@ describe("links to entries with one title", () => {
 		const title = fresh("Lookalike");
 		const t = twins(title);
 		const { doc } = await open();
-		const r = rect(document.querySelector(".cm-wikilink")!);
-		await commands.mouse("click", r.left + r.width / 2, r.top + r.height / 2, { button: "right" });
-		await expect
-			.poll(() =>
-				[...document.querySelectorAll(".cm-menu-row")].some((x) =>
-					x.textContent?.includes("Ziel ändern"),
-				),
-			)
-			.toBe(true);
-		const target = [...document.querySelectorAll<HTMLElement>(".cm-menu-row")].find((x) =>
-			x.textContent?.includes("Ziel ändern"),
-		)!;
-		await commands.mouse(
-			"click",
-			rect(target).left + 10,
-			rect(target).top + rect(target).height / 2,
-		);
+		await chooseOn(".cm-wikilink", "Ziel ändern");
 		await expect.poll(() => document.querySelector(".cm-toolbar-link input")).not.toBeNull();
 		await commands.keys("type", title);
 		const rows = () => [...document.querySelectorAll(".cm-toolbar-results .cm-menu-row")];
@@ -422,8 +391,7 @@ describe("links to entries with one title", () => {
 
 test('"/Trennlinie" right under a line of text draws a line and keeps the text as it was', async () => {
 	const { doc } = await open();
-	await clickEnd(lineEls().at(-1)!);
-	await commands.keys("press", "End");
+	await toEnd();
 	await commands.keys("press", "Enter");
 	await commands.keys("type", "/Trennlinie");
 	await expect.poll(selected).toContain("Trennlinie");
@@ -439,19 +407,18 @@ test('"/Trennlinie" right under a line of text draws a line and keeps the text a
 describe("the toolbar over selected text", () => {
 	const toolbar = () => document.querySelector<HTMLElement>(".cm-toolbar.shown");
 	const button = (cls: string) => document.querySelector<HTMLElement>(`.cm-toolbar.shown ${cls}`)!;
-	/** A click in the middle of an element, once the toolbar has moved to its place (a frame after a change). */
+	const mark = (label: string) => button(`.cm-tb[aria-label^='${label}']`);
+	/** A click on an element, once the toolbar has moved to its place. */
 	const press = async (el: Element) => {
-		await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-		await commands.mouse(
-			"click",
-			rect(el).left + rect(el).width / 2,
-			rect(el).top + rect(el).height / 2,
-		);
+		await nextFrame();
+		await clickIn(el);
 	};
-	/** The toolbar shown at its place for the selection (it moves a frame after the selection changes). */
-	const settled = async () => {
+	/** Puts another text into the editor and selects a part of it, the toolbar at its place. */
+	const selectIn = async (view: EditorView, text: string, from: number, to: number) => {
+		setText(view, text, from, to);
+		view.focus();
 		await expect.poll(toolbar).not.toBeNull();
-		await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+		await nextFrame();
 	};
 	/** Drag from the start of line `a` to the end of line `b`. */
 	async function select(a: number, b: number) {
@@ -468,22 +435,13 @@ describe("the toolbar over selected text", () => {
 		const { doc } = await open();
 		await select(4, 5);
 		expect(button(".kind").textContent).toBe("Text");
-		expect(
-			button(".cm-tb[aria-label^='Link']").offsetParent,
-			"no link over several blocks",
-		).toBeNull();
+		expect(mark("Link").offsetParent, "no link over several blocks").toBeNull();
 		const bar = rect(toolbar()!);
 		await press(button(".kind"));
-		await expect.poll(() => document.querySelector(".cm-menu")).not.toBeNull();
+		await expect.poll(menu).not.toBeNull();
 		expect(toolbar(), "the bar stays while the menu is open").not.toBeNull();
-		expect(
-			rect(document.querySelector(".cm-menu")!).top,
-			"the menu opens below the bar",
-		).toBeGreaterThanOrEqual(bar.bottom);
-		const row = [...document.querySelectorAll<HTMLElement>(".cm-menu-row")].find(
-			(r) => r.textContent === "Überschrift 2",
-		)!;
-		await press(row);
+		expect(rect(menu()!).top, "the menu opens below the bar").toBeGreaterThanOrEqual(bar.bottom);
+		await press(menuRow("Überschrift 2")!);
 		expect(doc().split("\n").slice(4)).toEqual(["## Third paragraph", "## Fourth paragraph"]);
 		await expect
 			.poll(() => toolbar() && button(".kind").textContent, {
@@ -492,22 +450,22 @@ describe("the toolbar over selected text", () => {
 			.toBe("Überschrift 2");
 
 		await press(button(".kind"));
-		await expect.poll(() => document.querySelector(".cm-menu")).not.toBeNull();
+		await expect.poll(menu).not.toBeNull();
 		await commands.keys("press", "Escape");
-		await expect.poll(() => document.querySelector(".cm-menu")).toBeNull();
+		await expect.poll(menu).toBeNull();
 		expect(toolbar(), "Escape closes the menu, not the bar").not.toBeNull();
 	});
 
 	test("bold over several blocks marks each block's text, and takes it away again", async () => {
 		const { doc } = await open();
 		await select(3, 5);
-		await press(button(".cm-tb[aria-label^='Fett']"));
+		await press(mark("Fett"));
 		expect(doc().split("\n").slice(3)).toEqual([
 			"**Second with [Example](https://example.org).**",
 			"**Third paragraph**",
 			"**Fourth paragraph**",
 		]);
-		await press(button(".cm-tb[aria-label^='Fett']"));
+		await press(mark("Fett"));
 		expect(doc()).toBe(BODY);
 	});
 
@@ -515,8 +473,8 @@ describe("the toolbar over selected text", () => {
 		const { view, doc } = await open();
 		const line = () => doc().split("\n")[4];
 		await select(4, 4);
-		const bold = () => press(button(".cm-tb[aria-label^='Fett']"));
-		const strike = () => press(button(".cm-tb[aria-label^='Durch']"));
+		const bold = () => press(mark("Fett"));
+		const strike = () => press(mark("Durch"));
 		await bold();
 		expect(line()).toBe("**Third paragraph**");
 		await bold();
@@ -536,20 +494,15 @@ describe("the toolbar over selected text", () => {
 		await bold();
 		expect(line()).toBe("Third paragraph");
 		// italic beside bold: "*" is not one star of "**"
+		const { from, to } = view.state.doc.line(5);
 		view.dispatch({
-			changes: {
-				from: view.state.doc.line(5).from,
-				to: view.state.doc.line(5).to,
-				insert: "***Third paragraph***",
-			},
+			changes: { from, to, insert: "***Third paragraph***" },
+			selection: { anchor: from + 3, head: from + 3 + "Third paragraph".length },
 		});
-		view.dispatch({
-			selection: { anchor: view.state.doc.line(5).from + 3, head: view.state.doc.line(5).to - 3 },
-		});
-		await settled();
-		await press(button(".cm-tb[aria-label^='Kursiv']"));
+		await nextFrame();
+		await press(mark("Kursiv"));
 		expect(line(), "italic goes, bold stays").toBe("**Third paragraph**");
-		await press(button(".cm-tb[aria-label^='Kursiv']"));
+		await press(mark("Kursiv"));
 		expect(line()).toBe("***Third paragraph***");
 		await bold();
 		expect(line(), "bold goes, italic stays").toBe("*Third paragraph*");
@@ -557,28 +510,18 @@ describe("the toolbar over selected text", () => {
 
 	test("over several blocks too, bold toggles under strikethrough", async () => {
 		const { view, doc } = await open();
-		view.dispatch({
-			changes: { from: 0, to: view.state.doc.length, insert: "~~**one**~~\n~~two~~" },
-		});
-		view.focus();
-		view.dispatch({ selection: { anchor: 4, head: view.state.doc.length } });
-		await settled();
-		await press(button(".cm-tb[aria-label^='Fett']"));
+		await selectIn(view, "~~**one**~~\n~~two~~", 4, 19);
+		await press(mark("Fett"));
 		expect(doc(), "one block without bold: bold is added there").toBe("~~**one**~~\n**~~two~~**");
-		await press(button(".cm-tb[aria-label^='Fett']"));
+		await press(mark("Fett"));
 		expect(doc()).toBe("~~one~~\n~~two~~");
 	});
 
 	test("the marks may lie partly inside the selection", async () => {
 		const { view, doc } = await open();
 		const toggle = async (text: string, from: number, to: number, label: string) => {
-			view.dispatch({
-				changes: { from: 0, to: view.state.doc.length, insert: text },
-				selection: { anchor: from, head: to },
-			});
-			view.focus();
-			await settled();
-			await press(button(`.cm-tb[aria-label^='${label}']`));
+			await selectIn(view, text, from, to);
+			await press(mark(label));
 			return doc();
 		};
 		expect(await toggle("**x**", 0, 3, "Fett")).toBe("x");
@@ -589,15 +532,10 @@ describe("the toolbar over selected text", () => {
 
 	test("a mark put across the edge of another one nests with it, piece by piece", async () => {
 		const { view, doc } = await open();
-		const pressed = () => button(".cm-tb[aria-label^='Fett']").getAttribute("aria-pressed");
+		const pressed = () => mark("Fett").getAttribute("aria-pressed");
 		const bold = async (text: string, from: number, to: number) => {
-			view.dispatch({
-				changes: { from: 0, to: view.state.doc.length, insert: text },
-				selection: { anchor: from, head: to },
-			});
-			view.focus();
-			await settled();
-			await press(button(".cm-tb[aria-label^='Fett']"));
+			await selectIn(view, text, from, to);
+			await press(mark("Fett"));
 			return doc();
 		};
 		expect(await bold("~~x~~ y", 2, 7)).toBe("~~**x**~~ **y**");
@@ -620,49 +558,40 @@ describe("the toolbar over selected text", () => {
 		const { view, doc } = await open();
 		const pressed = () =>
 			["Fett", "Kursiv", "Durch", "Code"].filter(
-				(l) => button(`.cm-tb[aria-label^='${l}']`).getAttribute("aria-pressed") === "true",
+				(l) => mark(l).getAttribute("aria-pressed") === "true",
 			);
-		const choose = async (text: string, from: number, to: number) => {
-			view.dispatch({
-				changes: { from: 0, to: view.state.doc.length, insert: text },
-				selection: { anchor: from, head: to },
-			});
-			view.focus();
-			await settled();
-		};
 		await select(4, 4);
 		expect(pressed()).toEqual([]);
-		await press(button(".cm-tb[aria-label^='Fett']"));
+		await press(mark("Fett"));
 		expect(pressed(), "a click presses it").toEqual(["Fett"]);
-		await press(button(".cm-tb[aria-label^='Durch']"));
+		await press(mark("Durch"));
 		expect(pressed()).toEqual(["Fett", "Durch"]);
-		await press(button(".cm-tb[aria-label^='Fett']"));
+		await press(mark("Fett"));
 		expect(pressed(), "and releases it").toEqual(["Durch"]);
 
-		await choose("**one** two", 2, 11);
+		await selectIn(view, "**one** two", 2, 11);
 		expect(pressed(), "only part of it bold: not pressed").toEqual([]);
-		await press(button(".cm-tb[aria-label^='Fett']"));
+		await press(mark("Fett"));
 		expect(doc(), "a click makes all of it bold").toBe("**one two**");
 		expect(pressed()).toEqual(["Fett"]);
 
-		await choose("**a word in bold**", 4, 8);
+		await selectIn(view, "**a word in bold**", 4, 8);
 		expect(pressed(), "a word in a bold sentence is bold").toEqual(["Fett"]);
-		await choose("***x***", 3, 4);
+		await selectIn(view, "***x***", 3, 4);
 		expect(pressed(), "bold and italic").toEqual(["Fett", "Kursiv"]);
-		await choose("**x**", 2, 3);
+		await selectIn(view, "**x**", 2, 3);
 		expect(pressed(), "bold is not italic").toEqual(["Fett"]);
-		await choose("`code` and ~~cut~~", 0, 18);
+		await selectIn(view, "`code` and ~~cut~~", 0, 18);
 		expect(pressed(), "mixed marks: none pressed").toEqual([]);
-		await choose("**one**\n**two**", 2, 13);
+		await selectIn(view, "**one**\n**two**", 2, 13);
 		expect(pressed(), "over blocks, all bold").toEqual(["Fett"]);
-		await choose("**one**\ntwo", 2, 11);
+		await selectIn(view, "**one**\ntwo", 2, 11);
 		expect(pressed(), "over blocks, one not bold").toEqual([]);
 	});
 
 	test("⌘B without a selection puts an empty pair, a second ⌘B takes it away", async () => {
 		const { view, doc } = await open();
-		await clickEnd(lineEls()[5]!);
-		await commands.keys("press", "End");
+		await toEnd();
 		await commands.keys("press", "Control+b");
 		expect(doc().endsWith("Fourth paragraph****")).toBe(true);
 		await commands.keys("press", "Control+b");
@@ -672,11 +601,8 @@ describe("the toolbar over selected text", () => {
 
 	test("bold over several bold blocks takes the hidden marks around the selection away", async () => {
 		const { view, doc } = await open();
-		view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: "**one**\n**two**" } });
-		view.focus();
-		view.dispatch({ selection: { anchor: 2, head: 13 } });
-		await settled();
-		await press(button(".cm-tb[aria-label^='Fett']"));
+		await selectIn(view, "**one**\n**two**", 2, 13);
+		await press(mark("Fett"));
 		expect(doc()).toBe("one\ntwo");
 	});
 
@@ -693,12 +619,9 @@ describe("the toolbar over selected text", () => {
 		).toBe(extract);
 		const bar = rect(toolbar()!);
 		await press(extract);
-		await expect.poll(() => document.querySelector(".cm-menu")).not.toBeNull();
+		await expect.poll(menu).not.toBeNull();
 		expect(toolbar(), "the bar stays while the menu is open").not.toBeNull();
-		expect(
-			rect(document.querySelector(".cm-menu")!).top,
-			"the menu opens below the bar",
-		).toBeGreaterThanOrEqual(bar.bottom);
+		expect(rect(menu()!).top, "the menu opens below the bar").toBeGreaterThanOrEqual(bar.bottom);
 		const names = [...document.querySelectorAll(".cm-menu-row")].map((r) => r.textContent);
 		expect(names).toEqual([
 			"Notiz",
@@ -724,11 +647,7 @@ describe("the toolbar over selected text", () => {
 				),
 		);
 		const project = repo.index().typeByName("Projekt")!;
-		await press(
-			[...document.querySelectorAll<HTMLElement>(".cm-menu-row")].find(
-				(r) => r.textContent === "Projekt",
-			)!,
-		);
+		await press(menuRow("Projekt")!);
 		expect(doc().split("\n").slice(4)).toEqual(["[[Third paragraph]]"]);
 		const id = repo.index().resolveTitle("Third paragraph")!;
 		expect(repo.get(id)?.type).toBe(project);
@@ -740,17 +659,17 @@ describe("the toolbar over selected text", () => {
 		await open([toolbarExtract.of(true)]);
 		await select(4, 5);
 		await press(button(".extract"));
-		await expect.poll(() => document.querySelector(".cm-menu")).not.toBeNull();
-		const menu = document.querySelector<HTMLElement>(".cm-menu")!;
-		const rows = [...menu.querySelectorAll<HTMLElement>(".cm-menu-row")];
+		await expect.poll(menu).not.toBeNull();
+		const list = menu()!;
+		const rows = [...list.querySelectorAll<HTMLElement>(".cm-menu-row")];
 		expect(rows.length).toBe(repo.index().typesInOrder().length + 1);
-		expect(menu.scrollHeight, "the list is longer than the menu").toBeGreaterThan(
-			menu.clientHeight,
+		expect(list.scrollHeight, "the list is longer than the menu").toBeGreaterThan(
+			list.clientHeight,
 		);
-		expect(rect(rows[9]!).bottom, "ten rows show").toBeLessThanOrEqual(rect(menu).bottom);
-		expect(rect(rows[10]!).top, "the eleventh shows in part").toBeLessThan(rect(menu).bottom);
-		expect(rect(rows[10]!).bottom).toBeGreaterThan(rect(menu).bottom);
-		expect(rect(menu).bottom).toBeLessThanOrEqual(innerHeight);
+		expect(rect(rows[9]!).bottom, "ten rows show").toBeLessThanOrEqual(rect(list).bottom);
+		expect(rect(rows[10]!).top, "the eleventh shows in part").toBeLessThan(rect(list).bottom);
+		expect(rect(rows[10]!).bottom).toBeGreaterThan(rect(list).bottom);
+		expect(rect(list).bottom).toBeLessThanOrEqual(innerHeight);
 	});
 
 	test("without a page it offers no extracting", async () => {

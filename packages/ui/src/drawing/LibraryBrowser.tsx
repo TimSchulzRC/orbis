@@ -99,6 +99,12 @@ export function LibraryBrowser({
 		return hits.sort(by[sort]);
 	}, [list, q, sort]);
 
+	const message = failed
+		? "drawing.librariesFailed"
+		: !list
+			? "drawing.librariesLoading"
+			: !shown.length && "drawing.librariesNone";
+
 	const add = async (l: Library) => {
 		setState((s) => ({ ...s, [l.id]: "adding" }));
 		try {
@@ -141,18 +147,8 @@ export function LibraryBrowser({
 						value={sort}
 					/>
 				</div>
-				{failed ? (
-					<p className="py-8 text-center text-sm text-muted-foreground">
-						{t("drawing.librariesFailed")}
-					</p>
-				) : !list ? (
-					<p className="py-8 text-center text-sm text-muted-foreground">
-						{t("drawing.librariesLoading")}
-					</p>
-				) : !shown.length ? (
-					<p className="py-8 text-center text-sm text-muted-foreground">
-						{t("drawing.librariesNone")}
-					</p>
+				{message ? (
+					<p className="py-8 text-center text-sm text-muted-foreground">{t(message)}</p>
 				) : (
 					<ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
 						{shown.map((l) => (

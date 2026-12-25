@@ -51,8 +51,6 @@ import { LibraryBrowser } from "./LibraryBrowser";
 import { setLiveLibrary } from "./live-library";
 import { dataURLToBlob, imageName, loadImages, readLibrary, saveLibrary } from "./scene";
 
-(window as { EXCALIDRAW_ASSET_PATH?: string }).EXCALIDRAW_ASSET_PATH ??= "/excalidraw/";
-
 /**
  * Excalidraw calls onChange on every pointer move. The document gets the result once drawing pauses
  * (the pointer is up), and while working on without a pause at least this often, so other devices
@@ -232,7 +230,8 @@ export default memo(function DrawingEditor({
 			if (Object.keys(missing).length)
 				void loadImages(missing, files).then((list) => live && list.length && api.addFiles(list));
 		};
-		addImages(readScene(doc, id).files);
+		const onFiles = () => addImages(readScene(doc, id).files);
+		onFiles();
 		const onElements = () => {
 			const merged = reconcileElements(
 				api.getSceneElementsIncludingDeleted(),
@@ -241,7 +240,6 @@ export default memo(function DrawingEditor({
 			);
 			api.updateScene({ elements: merged, captureUpdate: CaptureUpdateAction.NEVER });
 		};
-		const onFiles = () => addImages(readScene(doc, id).files);
 		// an image whose content was still uploading on the other device: in once the server has it
 		const stopBlobs = repo.onBlob((hash) => {
 			const all = readScene(doc, id).files;
@@ -276,12 +274,12 @@ export default memo(function DrawingEditor({
 	useHandleLibrary({ excalidrawAPI: api, adapter: library });
 
 	const addLibrary = useCallback(
-		async (blob: Blob) => {
+		async (blob: Blob, openLibraryMenu = true) => {
 			await api?.updateLibrary({
 				libraryItems: blob,
 				merge: true,
 				defaultStatus: "published",
-				openLibraryMenu: true,
+				openLibraryMenu,
 			});
 		},
 		[api],
@@ -291,12 +289,6 @@ export default memo(function DrawingEditor({
 
 	// "Bibliotheken durchsuchen" shows the libraries here instead of on libraries.excalidraw.com
 	const [browsing, setBrowsing] = useState(false);
-	const addFromBrowser = useCallback(
-		async (blob: Blob) => {
-			await api?.updateLibrary({ libraryItems: blob, merge: true, defaultStatus: "published" });
-		},
-		[api],
-	);
 	// a click in the dialog closed Excalidraw's library: it opens again with what came in
 	const closeBrowser = useCallback(
 		(added: boolean) => {
@@ -459,7 +451,9 @@ export default memo(function DrawingEditor({
 			>
 				{menus}
 			</Excalidraw>
-			{browsing && <LibraryBrowser onAdd={addFromBrowser} onClose={closeBrowser} />}
+			{browsing && (
+				<LibraryBrowser onAdd={(blob) => addLibrary(blob, false)} onClose={closeBrowser} />
+			)}
 		</div>
 	);
 });

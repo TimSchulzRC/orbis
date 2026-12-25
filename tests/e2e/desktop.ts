@@ -15,7 +15,7 @@ import { createRequire } from "node:module";
 import { homedir, networkInterfaces, tmpdir } from "node:os";
 import { join } from "node:path";
 import { _electron, type ElectronApplication, type Locator, type Page } from "playwright";
-import { bootServer, get, ROOT } from "../support/server";
+import { bootServer, get, post, ROOT } from "../support/server";
 
 const shots = process.env.ORBIS_SHOTS ?? join(homedir(), "tmp/orbis-desktop-shots");
 mkdirSync(shots, { recursive: true });
@@ -58,6 +58,15 @@ async function launch(dir = userData): Promise<{ app: ElectronApplication; page:
 	});
 	return { app, page };
 }
+const go = (page: Page, hash: string) =>
+	page.evaluate((h) => {
+		location.hash = h;
+	}, hash);
+/** The workspaces this device knows. */
+const spaces = (page: Page): Promise<{ id: string; name: string; server?: string }[]> =>
+	page.evaluate(() => JSON.parse(localStorage.getItem("orbis.spaces") ?? "[]"));
+const signInOnServer = (password: string) =>
+	post(remote.url, "/api/auth/sign-in/email", { email: "tim@example.org", password });
 const shot = (page: Page, name: string) => page.screenshot({ path: join(shots, `${name}.png`) });
 /** A new workspace is created (its dialog gone) and open. */
 const opened = async (page: Page, name: string) => {
@@ -116,7 +125,7 @@ try {
 	await settings(page).waitFor({ state: "hidden", timeout: 5000 });
 
 	// 2. a new workspace on a server: connect it first
-	await page.evaluate(() => (location.hash = "#/settings/workspaces"));
+	await go(page, "#/settings/workspaces");
 	await page.getByRole("button", { name: "Neuer Workspace" }).click();
 	const dialog = page.getByRole("dialog");
 	const card = (name: RegExp) => dialog.getByRole("button", { name });
@@ -182,36 +191,21 @@ try {
 	expect(await opened(page, "Team"), "server workspace: not opened");
 
 	// it is on the server: its account and workspaces, the setup synced there
-	const signIn = await fetch(`${remote.url}/api/auth/sign-in/email`, {
-		method: "POST",
-		headers: { "content-type": "application/json" },
-		body: JSON.stringify({ email: "tim@example.org", password: "geheim12345" }),
-	}).then((r) => r.json());
+	const signIn = await signInOnServer("geheim12345").then((r) => r.json());
 	const me = await get(remote.url, "/api/account", signIn.token).then((r) => r.json());
 	const team = me.workspaces.find((w: { name: string }) => w.name === "Team");
 	expect(!!team, `server: no workspace "Team" (${JSON.stringify(me.workspaces)})`);
 	// more of them, so that removing their copies takes a while (sign-out, below)
 	for (let i = 0; i < 17; i++)
-		await fetch(`${remote.url}/api/workspaces`, {
-			method: "POST",
-			headers: { "content-type": "application/json", authorization: `Bearer ${signIn.token}` },
-			body: JSON.stringify({ name: `Extra ${i}` }),
-		});
+		await post(remote.url, "/api/workspaces", { name: `Extra ${i}` }, signIn.token);
 	// a second account there, a member of "Team" only
-	const { code } = await fetch(`${remote.url}/api/workspaces/${team?.id}/invites`, {
-		method: "POST",
-		headers: { "content-type": "application/json", authorization: `Bearer ${signIn.token}` },
-		body: "{}",
-	}).then((r) => r.json());
-	await fetch(`${remote.url}/api/account/signup`, {
-		method: "POST",
-		headers: { "content-type": "application/json" },
-		body: JSON.stringify({
-			name: "Ada",
-			email: "ada@example.org",
-			password: "geheim12345",
-			invite: code,
-		}),
+	const invites = `/api/workspaces/${team?.id}/invites`;
+	const { code } = await post(remote.url, invites, {}, signIn.token).then((r) => r.json());
+	await post(remote.url, "/api/account/signup", {
+		name: "Ada",
+		email: "ada@example.org",
+		password: "geheim12345",
+		invite: code,
 	});
 	let synced = false;
 	for (let i = 0; i < 50 && team && !synced; i++) {
@@ -224,7 +218,7 @@ try {
 	expect(synced, "server workspace: the setup did not reach the server");
 
 	// a second one on the same server: no sign-in again
-	await page.evaluate(() => (location.hash = "#/settings/workspaces"));
+	await go(page, "#/settings/workspaces");
 	await page.getByRole("button", { name: "Neuer Workspace" }).click();
 	await card(/^Auf einem Server/).click();
 	expect(
@@ -234,13 +228,13 @@ try {
 	await dialog.getByLabel("Name", { exact: true }).fill("Projekte");
 	await dialog.getByRole("button", { name: "Workspace anlegen" }).click();
 	expect(await opened(page, "Projekte"), "second server workspace: not opened");
-	await page.evaluate(() => (location.hash = "#/settings/workspaces"));
+	await go(page, "#/settings/workspaces");
 	expect(
 		await visible(settings(page), "Projekte"),
 		"settings: the second server workspace is missing",
 	);
 	await shot(page, "5-settings-with-server");
-	await page.evaluate(() => (location.hash = "#/settings/account"));
+	await go(page, "#/settings/account");
 
 	// the password changed on the server, from here: the server takes the new one, this device stays signed in
 	await page.getByRole("button", { name: "Passwort ändern" }).click();
@@ -251,16 +245,12 @@ try {
 	await pw.getByRole("button", { name: "Passwort ändern" }).click();
 	expect(await visible(page, "Dein Passwort ist geändert"), "password: not changed");
 	await pw.getByText("Schließen", { exact: true }).click();
-	const fresh = await fetch(`${remote.url}/api/auth/sign-in/email`, {
-		method: "POST",
-		headers: { "content-type": "application/json" },
-		body: JSON.stringify({ email: "tim@example.org", password: "anders12345" }),
-	});
+	const fresh = await signInOnServer("anders12345");
 	expect(fresh.ok, `password: the server does not take the new one (${fresh.status})`);
 	await page.reload();
-	await page.evaluate(() => (location.hash = "#/settings/workspaces"));
+	await go(page, "#/settings/workspaces");
 	expect(await visible(settings(page), "Projekte"), "password: the workspace is gone");
-	await page.evaluate(() => (location.hash = "#/settings/account"));
+	await go(page, "#/settings/account");
 	expect(
 		(await visible(settings(page), "tim@example.org")) &&
 			!(await visible(settings(page), /· abgemeldet/, 2000)),
@@ -271,7 +261,7 @@ try {
 	remote.proc.kill();
 	await remote.proc.exited;
 	await page.reload();
-	await page.evaluate(() => (location.hash = "#/"));
+	await go(page, "#/");
 	await page.getByRole("button", { name: "Workspaces auswählen" }).first().click();
 	expect(await visible(page, "Auf diesem Gerät"), "selector: no local group");
 	expect(
@@ -287,17 +277,13 @@ try {
 
 	// 4. a restart: the same account on this device, the same workspaces
 	({ app, page } = await launch());
-	await page.evaluate(() => (location.hash = "#/settings/workspaces"));
+	await go(page, "#/settings/workspaces");
 	expect(await visible(settings(page), "Persönlich"), "restart: the local workspace is missing");
 	expect(await visible(settings(page), "Team"), "restart: the server workspace is missing");
 	await shot(page, "7-after-restart");
 
 	// 5. signing out of the server: its workspaces and every copy of them leave this device
-	const remoteIds: string[] = (
-		await page.evaluate(() => JSON.parse(localStorage.getItem("orbis.spaces") ?? "[]"))
-	)
-		.filter((w: { server?: string }) => w.server)
-		.map((w: { id: string }) => w.id);
+	const remoteIds = (await spaces(page)).filter((w) => w.server).map((w) => w.id);
 	expect(remoteIds.length === 19, `sign-out: ${remoteIds.length} server workspaces instead of 19`);
 	const copies = () =>
 		page.evaluate(
@@ -307,8 +293,8 @@ try {
 					.filter((n) => ids.some((id) => n.includes(id))),
 			remoteIds,
 		);
-	for (const id of remoteIds) await page.evaluate((id) => (location.hash = `#/w/${id}/`), id);
-	await page.evaluate(() => (location.hash = "#/settings/account"));
+	for (const id of remoteIds) await go(page, `#/w/${id}/`);
+	await go(page, "#/settings/account");
 	expect(
 		(await copies()).length > 0,
 		"sign-out: no copies of the server's workspaces to begin with",
@@ -317,7 +303,7 @@ try {
 		page.waitForEvent("load"),
 		page.getByRole("button", { name: "Abmelden" }).click(),
 	]);
-	await page.evaluate(() => (location.hash = "#/settings/workspaces"));
+	await go(page, "#/settings/workspaces");
 	expect(
 		!(await visible(settings(page), "Team", 3000)),
 		"sign-out: the server workspace is still listed",
@@ -350,7 +336,7 @@ try {
 	)
 		await Bun.sleep(50);
 	const connect = async (email: string, password = "geheim12345") => {
-		await page.evaluate(() => (location.hash = "#/settings/account"));
+		await go(page, "#/settings/account");
 		await page.getByRole("button", { name: "Mit Server verbinden" }).click();
 		const box = page.getByRole("dialog");
 		await box.getByLabel("Adresse des Servers").fill(remoteUrl);
@@ -360,19 +346,17 @@ try {
 		await box.getByRole("button", { name: "Anmelden" }).click();
 	};
 	await connect("tim@example.org", "anders12345");
-	await page.evaluate(() => (location.hash = "#/settings/workspaces"));
+	await go(page, "#/settings/workspaces");
 	expect(
 		await visible(settings(page), "Projekte"),
 		"connect again: the server's workspaces are missing",
 	);
-	const projekte = (
-		await page.evaluate(() => JSON.parse(localStorage.getItem("orbis.spaces") ?? "[]"))
-	).find((w: { name: string }) => w.name === "Projekte")?.id;
-	await page.evaluate((id) => (location.hash = `#/w/${id}/`), projekte);
+	const projekte = (await spaces(page)).find((w) => w.name === "Projekte")?.id;
+	await go(page, `#/w/${projekte}/`);
 	await Promise.all([page.waitForEvent("load"), connect("ada@example.org")]);
-	await page.evaluate(() => (location.hash = "#/settings/account"));
+	await go(page, "#/settings/account");
 	expect(await visible(settings(page), "ada@example.org"), "switch: the new account is not shown");
-	await page.evaluate(() => (location.hash = "#/settings/workspaces"));
+	await go(page, "#/settings/workspaces");
 	expect(await visible(settings(page), "Team"), "switch: the new account's workspace is missing");
 	expect(
 		!(await visible(settings(page), "Projekte", 3000)),
@@ -395,15 +379,15 @@ try {
 	await page.getByLabel("Passwort").fill("geheim12345");
 	await shot(page, "9-first-start-existing");
 	await page.getByRole("button", { name: "Anmelden" }).click();
-	await page.evaluate(() => (location.hash = "#/settings/workspaces"));
+	await go(page, "#/settings/workspaces");
 	expect(
 		await visible(page, "Team"),
 		"first start with an existing account: its workspace is missing",
 	);
-	const kept = await page.evaluate(() => JSON.parse(localStorage.getItem("orbis.spaces") ?? "[]"));
+	const kept = await spaces(page);
 	expect(
-		kept.length === 1 && !!kept[0].server,
-		`first start with an existing account: ${JSON.stringify(kept.map((w: { name: string }) => w.name))} instead of only "Team" on the server`,
+		kept.length === 1 && !!kept[0]!.server,
+		`first start with an existing account: ${JSON.stringify(kept.map((w) => w.name))} instead of only "Team" on the server`,
 	);
 	await shot(page, "10-first-start-existing-done");
 	await app.close();
