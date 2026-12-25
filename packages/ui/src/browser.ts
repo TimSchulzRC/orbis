@@ -12,13 +12,12 @@ export interface SpaceLink {
 	base: string;
 	token: string;
 	person: Person;
-	storage: StorageNames;
+	storage: ReturnType<typeof storageNames>;
 }
 
-export type StorageNames = ReturnType<typeof storageNames>;
-
-export function storageNames(space: { id: string }) {
-	const replica = `orbis-ws-${space.id}`;
+/** What a workspace's copy on this device is stored under. */
+export function storageNames(id: string) {
+	const replica = `orbis-ws-${id}`;
 	return { replica, files: `${replica}-files`, blobs: `blobs-${replica}` };
 }
 

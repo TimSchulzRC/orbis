@@ -51,40 +51,41 @@ import {
 import {
 	ApiError,
 	accountOf,
-	addPasskey,
-	changePassword,
 	deleteAccount,
 	deleteSpace,
-	disconnectServer,
-	errorText,
-	inviteLink,
-	inviteLinks,
 	isLocal,
-	joinUrl,
 	leaveSpace,
-	linkedProviders,
 	linkFailed,
 	linkOAuth,
+	placeOf,
+	renameSpace,
+	replica,
+	type Space,
+	serverName,
+	signOut,
+	spaceById,
+	useAccounts,
+} from "../accounts";
+import {
+	addPasskey,
+	changePassword,
+	createInvite,
+	errorText,
+	inviteLinks,
+	joinUrl,
+	linkedProviders,
 	loginOf,
 	mcpToken,
 	mcpTokenInfo,
 	members,
 	passkeys,
-	placeOf,
 	removeMember,
 	removePasskey,
-	renameSpace,
-	replica,
 	revokeInvite,
 	revokeMcpToken,
-	type Space,
 	serverInfo,
-	serverName,
 	setRole,
-	signOut,
-	spaceById,
-	useAccounts,
-} from "../accounts";
+} from "../api";
 import { Checkbox } from "../components/ui/checkbox";
 import { DialogContent, Dialog as DialogRoot, DialogTitle } from "../components/ui/dialog";
 import { Input } from "../components/ui/input";
@@ -100,6 +101,7 @@ import { confirmAction, notify } from "../ui/feedback";
 import { IconGrid } from "../ui/IconGrid";
 import { DEFAULT_SPACE_ICON, spaceIcon } from "../ui/icons";
 import { ItemIcon, TypeGlyph } from "../ui/item-look";
+import { NewSpaceDialog } from "../ui/NewSpace";
 import {
 	Button,
 	Dialog,
@@ -112,7 +114,7 @@ import {
 } from "../ui/primitives";
 import { ReleaseList } from "../ui/ReleaseList";
 import { SettingRow, SettingsGroup } from "../ui/SettingRows";
-import { NewSpaceDialog, SpaceScope, useServers } from "../ui/Spaces";
+import { SpaceScope, useServers } from "../ui/Spaces";
 import {
 	APP_GROUPS,
 	APP_SECTIONS,
@@ -131,7 +133,8 @@ import {
 } from "../ui/settings-open";
 import { setTreeLines, useTreeLines } from "../ui/tree-lines";
 import { useInstalledChanges } from "../update";
-import { ConnectServer, SignIn } from "./Account";
+import { SignIn } from "./Account";
+import { ConnectServer } from "./ConnectServer";
 import { DictationGroup, DictationHistoryGroup, DictionaryGroup } from "./DictationSettings";
 
 function CopyBox({ text, secret, label }: { text: string; secret?: string; label: string }) {
@@ -383,7 +386,7 @@ function InviteLinksGroup({ space, version }: { space: Space; version: number })
 	const load = () => inviteLinks(space).then(setLinks, fail);
 	useOnChange(`${space.id} ${version}`, () => void load());
 	const day = (ts: number) => fmtDate(lang, new Date(ts).toISOString());
-	const create = (opts: InviteRequest) => inviteLink(space, opts).then(load, fail);
+	const create = (opts: InviteRequest) => createInvite(space, opts).then(load, fail);
 	const revoke = async (link: InviteLink) => {
 		const yes = await confirmAction({
 			title: t("space.revokeConfirm"),
@@ -560,10 +563,7 @@ function AccountSettings({ account: g }: { account: AccountServer }) {
 		<SettingsGroup title={whereOf(g, t)}>
 			<SettingRow
 				control={
-					<Button
-						onClick={() => void (g.server ? disconnectServer(g.server) : signOut())}
-						variant="outline"
-					>
+					<Button onClick={() => void signOut(g.server)} variant="outline">
 						{t("account.signOut")}
 					</Button>
 				}

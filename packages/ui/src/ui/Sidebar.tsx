@@ -59,11 +59,13 @@ import { useT } from "../i18n";
 import { dropZone } from "../lib/drag";
 import { shortcut } from "../lib/platform";
 import { cn } from "../lib/utils";
+import { moveTo } from "../move";
 import { DeleteDialog, deleteOrAsk } from "../views/ItemPage";
 import { DownloadFilesItem } from "./DownloadFiles";
 import { NOTE_ICON, spaceIcon } from "./icons";
 import { ItemIcon, TypeGlyph } from "./item-look";
 import { left, useLiveOrder, useSlide } from "./live-order";
+import { NewSpaceDialog } from "./NewSpace";
 import { placeWithUndo } from "./PageParts";
 import {
 	Button,
@@ -76,7 +78,7 @@ import {
 	useContextMenu,
 } from "./primitives";
 import { ResizeHandle } from "./ResizeHandle";
-import { moveTo, NewSpaceDialog, SpaceScope, SpaceSelector } from "./Spaces";
+import { SpaceScope, SpaceSelector } from "./Spaces";
 import { StatusButton } from "./StatusButton";
 import { openSettings, openSpaceSettings } from "./settings-open";
 import { KEYS } from "./storage";
