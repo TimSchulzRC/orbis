@@ -89,7 +89,7 @@ import { Checkbox } from "../components/ui/checkbox";
 import { DialogContent, Dialog as DialogRoot, DialogTitle } from "../components/ui/dialog";
 import { Input } from "../components/ui/input";
 import { Switch } from "../components/ui/switch";
-import { navigate, useOnChange, useRepo } from "../hooks";
+import { navigate, useOnChange, useRepo, useSyncedRepo } from "../hooks";
 import { setLang, useT } from "../i18n";
 import { cn, toggled } from "../lib/utils";
 import { desktop } from "../platform";
@@ -1470,7 +1470,7 @@ export function SpaceSettingsRedirect({ space, section }: { space: string; secti
 }
 
 function SpaceSettings({ space, section }: { space: Space; section: SpaceSection }) {
-	const repo = useRepo();
+	const repo = useSyncedRepo();
 	const { t, lang } = useT();
 	// an MCP token is made on request (each is a new one, shown once)
 	const [connect, setConnect] = useState<McpConnect | null>(null);
