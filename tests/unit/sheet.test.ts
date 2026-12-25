@@ -77,6 +77,10 @@ describe("number formats", () => {
 		expect(fmt(1.5, "[h]")).toBe("36");
 		expect(fmt(60, "dd.mm.yyyy")).toBe("29.02.1900");
 		expect(fmt(0, "yyyy-mm-dd", { lang: "de", date1904: true })).toBe("1904-01-01");
+		// no date goes beyond the year 9999
+		for (const code of ["mmm yy", "dddd", "dd.mm.yyyy"])
+			for (const v of [2958466, 1e9, 1e300]) expect(fmt(v, code)).toBe("########");
+		expect(fmt(1e9, "[h]:mm")).toBe("24000000000:00");
 		// rounds to the second shown
 		expect(fmt(0.999999, "hh:mm:ss")).toBe("00:00:00");
 	});
