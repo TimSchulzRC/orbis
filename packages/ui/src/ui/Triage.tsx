@@ -7,7 +7,7 @@ import type { T } from "@orbis/core/i18n";
 import { type Item, setMeta } from "@orbis/core/model";
 import { belowOf, canPlaceIn } from "@orbis/core/placement";
 import { ArrowRight, Check, FolderInput, Shapes, Sparkles, Trash2, X } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { recentPlaces } from "../actions";
 import { Checkbox } from "../components/ui/checkbox";
 import {
@@ -47,16 +47,22 @@ function suggestionText(sug: NonNullable<Item["suggestion"]>, ix: Index): string
 }
 
 /** The quiet hint of a row: the agent's suggestion, a mentioned place, or the notes bundled below. */
-function rowHint(item: Item, ix: Index, t: T): { icon: React.ReactNode; text: string } | null {
+function rowHint(item: Item, ix: Index, t: T): ReactNode {
+	const hint = (icon: ReactNode, text: string) => (
+		<>
+			<span className="shrink-0">{icon}</span>
+			<span className="truncate">{text}</span>
+		</>
+	);
 	const sug = item.suggestion;
 	if (sug) {
 		const what = suggestionText(sug, ix);
-		if (what) return { icon: <Sparkles size={12} />, text: what };
+		if (what) return hint(<Sparkles size={12} />, what);
 	}
 	const mentioned = ix.items(ix.mentions(item)).find((x) => x.kind === "note");
-	if (mentioned) return { icon: <ArrowRight size={12} />, text: mentioned.title };
+	if (mentioned) return hint(<ArrowRight size={12} />, mentioned.title);
 	const kids = belowOf(item.id, ix).length;
-	if (kids) return { icon: <NOTE_ICON size={12} />, text: t("triage.notes", { count: kids }) };
+	if (kids) return hint(<NOTE_ICON size={12} />, t("triage.notes", { count: kids }));
 	return null;
 }
 
@@ -85,19 +91,16 @@ function MarkBox({ on, onToggle, title }: { on: boolean; onToggle: () => void; t
 /** The keys go to one list only (a page may show several): the one used last, else the first. */
 let keyOwner: symbol | null = null;
 
-const keyOf = (i: Item) => i.id;
-
 export function Triage({ items }: { items: Item[] }) {
 	const { t } = useT();
 	const here = useSpaceId()!;
 	const ix = useIndex();
-	const spaceOf = (_: Item) => here;
 	const phone = !useRoomy();
 	const [sel, setSel] = useState(0);
 	const [marked, setMarked] = useState<Set<string>>(new Set());
 	const [limit, setLimit] = useState(PAGE);
-	const act = useTriageActions(spaceOf);
-	const pick = usePickers(spaceOf, act.place, act.giveType, () => setMarked(new Set()));
+	const act = useTriageActions(here);
+	const pick = usePickers(here, act, () => setMarked(new Set()));
 	const list = useRef<HTMLDivElement>(null);
 	const me = useRef(Symbol()).current;
 	const claim = () => {
@@ -112,7 +115,7 @@ export function Triage({ items }: { items: Item[] }) {
 
 	// what an action applies to: the marked entries, else the selected one
 	const targets = (): Item[] => {
-		const markedItems = items.filter((i) => marked.has(keyOf(i)));
+		const markedItems = items.filter((i) => marked.has(i.id));
 		if (markedItems.length) return markedItems;
 		return items[sel] ? [items[sel]!] : [];
 	};
@@ -135,8 +138,8 @@ export function Triage({ items }: { items: Item[] }) {
 		const k = e.key;
 		// Shift: marks the selected entry and the one it moves to
 		const markOnTo = (n: number) => {
-			if (cur) toggle(keyOf(cur), true);
-			if (items[n]) toggle(keyOf(items[n]!), true);
+			if (cur) toggle(cur.id, true);
+			if (items[n]) toggle(items[n]!.id, true);
 			setSel(n);
 		};
 		if (k === "J" || (k === "ArrowDown" && e.shiftKey))
@@ -144,13 +147,13 @@ export function Triage({ items }: { items: Item[] }) {
 		else if (k === "K" || (k === "ArrowUp" && e.shiftKey)) markOnTo(Math.max(0, sel - 1));
 		else if (k === "j" || k === "ArrowDown") setSel((s) => Math.min(items.length - 1, s + 1));
 		else if (k === "k" || k === "ArrowUp") setSel((s) => Math.max(0, s - 1));
-		else if (k === " " && cur) toggle(keyOf(cur));
+		else if (k === " " && cur) toggle(cur.id);
 		else if (k === "Escape" && marked.size) setMarked(new Set());
 		else if (k === "e" && cur) pick.setPlacing(targets());
 		else if (k === "y" && cur) pick.setTyping(targets().filter((i) => i.kind === "note"));
 		else if ((k === "x" || k === "Delete") && cur) trash(targets());
 		else if (k === "u" || k === "z") act.undo();
-		else if ((k === "Enter" || k === "o") && cur) openItem(cur.id, { space: spaceOf(cur) });
+		else if ((k === "Enter" || k === "o") && cur) openItem(cur.id, { space: here });
 		else return;
 		e.preventDefault();
 	});
@@ -161,7 +164,7 @@ export function Triage({ items }: { items: Item[] }) {
 	}, [sel, items.length]);
 	// marks of entries that left the list go with them
 	useEffect(() => {
-		const listed = (id: string) => items.some((i) => keyOf(i) === id);
+		const listed = (id: string) => items.some((i) => i.id === id);
 		setMarked((marked) =>
 			marked.size && [...marked].some((id) => !listed(id))
 				? new Set([...marked].filter(listed))
@@ -170,8 +173,8 @@ export function Triage({ items }: { items: Item[] }) {
 	}, [items]);
 
 	const shown = items.slice(0, limit);
-	const sorted = [...items].every((x, n, a) => n === 0 || a[n - 1]!.created >= x.created);
-	const many = marked.size > 0 ? items.filter((i) => marked.has(keyOf(i))) : null;
+	const sorted = items.every((x, n, a) => n === 0 || a[n - 1]!.created >= x.created);
+	const many = marked.size > 0 ? items.filter((i) => marked.has(i.id)) : null;
 	const current = items[sel];
 
 	const rows = (
@@ -188,7 +191,7 @@ export function Triage({ items }: { items: Item[] }) {
 				const hint = rowHint(i, ix, t);
 				const on = n === sel && !phone;
 				return (
-					<div key={keyOf(i)}>
+					<div key={i.id}>
 						{head && (
 							<p className="px-3 pb-1 pt-3 text-xs font-semibold text-muted-foreground lg:pl-11">
 								{t(`triage.age.${g}`)} <span className="font-normal tabular-nums">{count}</span>
@@ -214,18 +217,13 @@ export function Triage({ items }: { items: Item[] }) {
 							role="option"
 							tabIndex={-1}
 						>
-							<MarkBox
-								on={marked.has(keyOf(i))}
-								onToggle={() => toggle(keyOf(i))}
-								title={titleOf(i, t)}
-							/>
+							<MarkBox on={marked.has(i.id)} onToggle={() => toggle(i.id)} title={titleOf(i, t)} />
 							{phone ? (
 								<span className="flex min-w-0 flex-col">
 									<span className="truncate text-[15px]">{titleOf(i, t)}</span>
 									{hint && (
 										<span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-											<span className="shrink-0">{hint.icon}</span>
-											<span className="truncate">{hint.text}</span>
+											{hint}
 										</span>
 									)}
 								</span>
@@ -233,12 +231,7 @@ export function Triage({ items }: { items: Item[] }) {
 								<>
 									<span className="truncate text-sm">{titleOf(i, t)}</span>
 									<span className="flex max-w-[104px] items-center gap-1 overflow-hidden whitespace-nowrap text-xs text-muted-foreground">
-										{hint && (
-											<>
-												<span className="shrink-0">{hint.icon}</span>
-												<span className="truncate">{hint.text}</span>
-											</>
-										)}
+										{hint}
 									</span>
 								</>
 							)}
@@ -331,7 +324,7 @@ export function Triage({ items }: { items: Item[] }) {
 						</h2>
 						<ul className="mt-3 space-y-1 text-sm">
 							{many.map((i) => (
-								<li className="flex items-center gap-2" key={keyOf(i)}>
+								<li className="flex items-center gap-2" key={i.id}>
 									<ItemIcon item={i} size={14} /> <span className="truncate">{titleOf(i, t)}</span>
 								</li>
 							))}
