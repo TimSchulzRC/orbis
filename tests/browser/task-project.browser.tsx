@@ -2,12 +2,13 @@
 // sub-task gets its project through its task: the field names that task and offers no removal. A
 // project's "Tasks" is the other side: adding a task there sorts it in as well.
 
-import { groupItems, runQuery } from "@orbis/core/query";
+import { groupItems } from "@orbis/core/groups";
+import { runQuery } from "@orbis/core/query";
 import { SYS } from "@orbis/core/setup";
 import { afterEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
-import { groupSetter } from "../../packages/ui/src/ui/Row";
+import { groupSetter } from "../../packages/ui/src/ui/group-value";
 import { Properties } from "./properties";
 import { workspace } from "./workspace";
 

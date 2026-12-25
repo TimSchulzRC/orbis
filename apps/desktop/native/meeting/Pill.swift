@@ -411,7 +411,7 @@ private struct PillButton: ButtonStyle {
 	}
 }
 
-/** The language as a small label, like the meeting pill's (apps/desktop/src/pill.ts). */
+/** The language as a small label. */
 private struct LanguageButton: ButtonStyle {
 	func makeBody(configuration: Configuration) -> some View {
 		configuration.label

@@ -12,6 +12,7 @@ import {
 	app,
 	BrowserWindow,
 	clipboard,
+	dialog,
 	ipcMain,
 	Menu,
 	nativeImage,
@@ -39,7 +40,7 @@ import {
 const SCHEME = "orbis";
 /** The app's pages: their origin is orbis://app, which every Orbis server lets call its API. */
 const APP_URL = `${SCHEME}://app/`;
-/** In development the pages come from Vite (`bun run dev` in apps/desktop) instead. */
+/** In development the pages can come from Vite (`bun run dev` in apps/web) instead. */
 const DEV_URL = process.env.ORBIS_RENDERER_URL;
 
 // standard and secure: storage, IndexedDB and the origin private file system work as on https
@@ -96,15 +97,17 @@ const helper = app.isPackaged
 
 // ---------- dictation and the menu bar ----------
 
+function readJson<T>(file: string, otherwise: T): T {
+	try {
+		return JSON.parse(readFileSync(file, "utf8"));
+	} catch {
+		return otherwise;
+	}
+}
+
 /** What the app itself remembers: its language, the version that ran last and the one it replaced. */
 const prefsFile = join(userData, "desktop.json");
-let prefs: { lang?: string; version?: string; previous?: string } = (() => {
-	try {
-		return JSON.parse(readFileSync(prefsFile, "utf8"));
-	} catch {
-		return {};
-	}
-})();
+let prefs = readJson<{ lang?: string; version?: string; previous?: string }>(prefsFile, {});
 function savePrefs(patch: typeof prefs) {
 	prefs = { ...prefs, ...patch };
 	writeFileSync(prefsFile, JSON.stringify(prefs));
@@ -188,7 +191,7 @@ function updateTray() {
 				grant: grantDictation,
 				toggle: () => dictation.toggle(),
 				record: () => dictation.recordShortcut(),
-				// the settings over Heute (SettingsRedirect in the page)
+				// the settings over the page Today (SettingsRedirect in the page)
 				settings: (section) => showWindow(`#/settings/${section}`),
 				copyLast: last ? () => clipboard.writeText(last) : undefined,
 				open: () => showWindow(),
@@ -230,13 +233,6 @@ function serve(req: Request): Promise<Response> {
 
 const stateFile = join(userData, "window.json");
 type Bounds = { x?: number; y?: number; width: number; height: number; maximized?: boolean };
-const readBounds = (): Bounds => {
-	try {
-		return JSON.parse(readFileSync(stateFile, "utf8"));
-	} catch {
-		return { width: 1280, height: 840 };
-	}
-};
 
 let win: BrowserWindow | null = null;
 
@@ -252,9 +248,14 @@ nativeTheme.on("updated", () => {
 	if (win && !mac) win.setTitleBarOverlay(overlay());
 });
 
+/** Links to elsewhere open in the browser. */
+function openOutside(url: string) {
+	if (/^(https?|mailto):/.test(url)) void shell.openExternal(url);
+}
+
 function createWindow(hash = "") {
 	if (mac) void app.dock?.show();
-	const bounds = readBounds();
+	const bounds = readJson<Bounds>(stateFile, { width: 1280, height: 840 });
 	win = new BrowserWindow({
 		...bounds,
 		minWidth: 360,
@@ -291,15 +292,15 @@ function createWindow(hash = "") {
 	win.on("enter-full-screen", () => fullScreen(true));
 	win.on("leave-full-screen", () => fullScreen(false));
 
-	// links to elsewhere open in the browser; the window stays the app
+	// the window stays the app
 	win.webContents.setWindowOpenHandler(({ url }) => {
-		if (/^(https?|mailto):/.test(url)) void shell.openExternal(url);
+		openOutside(url);
 		return { action: "deny" };
 	});
 	win.webContents.on("will-navigate", (e, url) => {
 		if (url.startsWith(APP_URL) || (DEV_URL && url.startsWith(DEV_URL))) return;
 		e.preventDefault();
-		if (/^(https?|mailto):/.test(url)) void shell.openExternal(url);
+		openOutside(url);
 	});
 	void win.loadURL((DEV_URL ?? APP_URL) + hash);
 }
@@ -408,7 +409,6 @@ app.whenReady().then(async () => {
 	try {
 		await server.start(lang());
 	} catch (e) {
-		const { dialog } = await import("electron");
 		dialog.showErrorBox("Orbis", (e as Error).message);
 		app.exit(1);
 		return;

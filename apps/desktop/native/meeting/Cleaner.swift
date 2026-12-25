@@ -94,7 +94,7 @@ enum Cleaner {
 	 * The model's answer when it is the dictation tidied, nil when it is something else: an answer
 	 * to it, a summary, a translation. Tidying keeps most words and takes out some.
 	 */
-	static func plausible(_ answer: String, for text: String, dictionary: [String] = []) -> String? {
+	static func plausible(_ answer: String, for text: String, dictionary: [String]) -> String? {
 		var out = answer.trimmingCharacters(in: .whitespacesAndNewlines)
 		// quotes around the whole text
 		for (open, close) in [("\"", "\""), ("„", "“"), ("“", "”"), ("«", "»")]

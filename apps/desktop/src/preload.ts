@@ -1,8 +1,17 @@
 // What the app's pages get from the desktop app: window.orbisDesktop (see
 // packages/ui/src/platform.ts). Asked synchronously, so it is there before the app's first line.
 
-import type { DesktopBridge, DictationEntry, DictationStatus } from "@orbis/ui/platform";
+import type { DesktopBridge } from "@orbis/ui/platform";
 import { contextBridge, ipcRenderer } from "electron";
+
+/** Calls `listener` with what the app sends on `channel`, until the returned function is called. */
+const listenTo =
+	<T>(channel: string) =>
+	(listener: (value: T) => void) => {
+		const on = (_e: unknown, value: T) => listener(value);
+		ipcRenderer.on(channel, on);
+		return () => ipcRenderer.off(channel, on);
+	};
 
 const bridge: DesktopBridge = {
 	os: process.platform,
@@ -21,18 +30,10 @@ const bridge: DesktopBridge = {
 					languages: () => ipcRenderer.invoke("orbis:dictation-languages"),
 					grant: () => ipcRenderer.send("orbis:dictation-grant"),
 					recordShortcut: () => ipcRenderer.send("orbis:dictation-record"),
-					onStatus: (listener) => {
-						const on = (_e: unknown, status: DictationStatus) => listener(status);
-						ipcRenderer.on("orbis:dictation", on);
-						return () => ipcRenderer.off("orbis:dictation", on);
-					},
+					onStatus: listenTo("orbis:dictation"),
 					history: () => ipcRenderer.invoke("orbis:dictation-history"),
 					forget: (at) => ipcRenderer.invoke("orbis:dictation-forget", at),
-					onHistory: (listener) => {
-						const on = (_e: unknown, history: DictationEntry[]) => listener(history);
-						ipcRenderer.on("orbis:dictation-history", on);
-						return () => ipcRenderer.off("orbis:dictation-history", on);
-					},
+					onHistory: listenTo("orbis:dictation-history"),
 				},
 			}
 		: {}),

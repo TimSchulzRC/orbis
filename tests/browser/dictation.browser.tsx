@@ -3,7 +3,7 @@
 // the history copies a text and removes it.
 
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import { setLang } from "../../packages/ui/src/i18n";
 import type {
@@ -16,8 +16,8 @@ import { ConfirmHost } from "../../packages/ui/src/ui/feedback";
 import {
 	DictationHistory,
 	DictationSettings,
-	DictionarySettings,
-} from "../../packages/ui/src/views/DictationSettings";
+} from "../../packages/ui/src/views/settings/Dictation";
+import { DictionarySettings } from "../../packages/ui/src/views/settings/Dictionary";
 
 let status: DictationStatus;
 let patches: unknown[];
@@ -202,7 +202,7 @@ test("the dictionary: a word added on its own, a wrong spelling only when wanted
 	patches = [];
 	// one field: the word as it is spelled, then Enter
 	await page.getByRole("textbox", { name: "Wort hinzufügen" }).fill("Seeburger");
-	await userEnter();
+	await pressEnter();
 	expect(patches.at(-1)).toEqual({ words: [{ word: "Seeburger", heard: [] }] });
 	await expect.element(page.getByRole("textbox", { name: "Wort hinzufügen" })).toHaveValue("");
 	await expect
@@ -211,7 +211,7 @@ test("the dictionary: a word added on its own, a wrong spelling only when wanted
 
 	// the same word again stays one row
 	await page.getByRole("textbox", { name: "Wort hinzufügen" }).fill("seeburger");
-	await userEnter();
+	await pressEnter();
 	expect(patches).toHaveLength(1);
 	await expect
 		.element(page.getByRole("textbox", { name: "Wort", exact: true }))
@@ -220,7 +220,7 @@ test("the dictionary: a word added on its own, a wrong spelling only when wanted
 	// what comes out instead, split at commas, only after asking for the field
 	await page.getByRole("button", { name: "Kommt falsch an?" }).click();
 	await page.getByRole("textbox", { name: "Wird erkannt als" }).fill("See Burger,  Seeburg ,");
-	await userEnter();
+	await pressEnter();
 	expect(patches.at(-1)).toEqual({
 		words: [{ word: "Seeburger", heard: ["See Burger", "Seeburg"] }],
 	});
@@ -286,7 +286,4 @@ test("the history: newest first, a text copied with one click, one removed, all 
 });
 
 /** Enter in the focused field: it saves the row. */
-async function userEnter() {
-	const { userEvent } = await import("vitest/browser");
-	await userEvent.keyboard("{Enter}");
-}
+const pressEnter = () => userEvent.keyboard("{Enter}");

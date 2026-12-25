@@ -1,18 +1,18 @@
+import type { Index } from "@orbis/core/graph";
 import { fmtBytes } from "@orbis/core/i18n";
-import { type Item, propByName, STATUS_GROUPS, type StatusGroup } from "@orbis/core/model";
-import type { Group as QueryGroup } from "@orbis/core/query";
-import { dueOf, firstOfGroup, hasOptions, isDone, statusOf, statusProp } from "@orbis/core/traits";
+import { type Item, STATUS_GROUPS } from "@orbis/core/model";
+import { dueOf, isDone, statusOf, statusProp } from "@orbis/core/traits";
 import type { Repo } from "@orbis/sync";
 import { useItemHref, useRepo } from "../hooks";
 import { titleOf, tr, useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { repo as current } from "../repo";
 import { confirmAction, notify } from "./feedback";
-import { DueLabel, ItemIcon, pal, StatusGlyph } from "./item-look";
+import { DueLabel, ItemIcon, StatusGlyph, statusColor } from "./item-look";
 import { Button, MenuItem, Popover } from "./primitives";
 import { ProgressCount } from "./progress";
 
-/** Status choice as a small menu, options under their group (like the status pill in Notion). */
+/** Status choice as a small menu, options under their group. */
 export function StatusMenu({
 	item,
 	trigger,
@@ -55,7 +55,7 @@ export function StatusMenu({
 }
 
 /** Open entries with a status somewhere below (they would stay open if this is closed). */
-function openBelow(item: Item, repo: Repo = current): Item[] {
+function openBelow(item: Item, repo: Repo): Item[] {
 	const ix = repo.index();
 	return ix.items(ix.descendants(item.id)).filter((x) => {
 		const s = statusOf(x, ix.schemaOf(x));
@@ -65,18 +65,14 @@ function openBelow(item: Item, repo: Repo = current): Item[] {
 
 /**
  * Set a status the careful way: closing something with open entries below asks first, and
- * closing says "Done · Undo". Returns false if the user said no.
+ * closing says "Done · Undo".
  */
-export async function setStatus(
-	item: Item,
-	optionId: string,
-	repo: Repo = current,
-): Promise<boolean> {
+export async function setStatus(item: Item, optionId: string, repo: Repo = current) {
 	const ix = repo.index();
 	const schema = ix.schemaOf(item);
 	const statusProperty = statusProp(schema);
 	const option = statusProperty?.options?.find((o) => o.id === optionId);
-	if (!statusProperty || !option) return false;
+	if (!statusProperty || !option) return;
 	const before = item.props[statusProperty.id];
 	const closing = (option.group ?? "todo") === "done" && !isDone(item, schema);
 	if (closing) {
@@ -93,7 +89,7 @@ export async function setStatus(
 				}),
 				yes: tr("tick.closeAnyway", { name: option.name }),
 			});
-			if (!ok) return false;
+			if (!ok) return;
 		}
 	}
 	repo.setProp(item.id, statusProperty.id, optionId);
@@ -101,53 +97,12 @@ export async function setStatus(
 		notify.undo(tr("tick.done", { title: titleOf(item), name: option.name }), () =>
 			repo.setProp(item.id, statusProperty.id, (before as string) ?? null),
 		);
-	return true;
-}
-
-export function Group({
-	heading,
-	count,
-	first,
-	children,
-	box,
-	head,
-}: {
-	heading?: React.ReactNode;
-	count?: number;
-	first?: boolean;
-	children: React.ReactNode;
-	/** Drop handlers and a mark for the whole group, e.g. while groups are put in order. */
-	box?: React.ComponentProps<"div">;
-	/** Drag handlers for the heading. */
-	head?: React.ComponentProps<"p">;
-}) {
-	return (
-		<div {...box} className={cn(!first && "mt-2", box?.className)}>
-			{heading !== undefined && (
-				<p
-					{...head}
-					className={cn(
-						"truncate px-2 pb-1 pt-2 text-xs font-semibold text-muted-foreground",
-						head?.className,
-					)}
-				>
-					{heading}
-					{count !== undefined && ` · ${count}`}
-				</p>
-			)}
-			{children}
-		</div>
-	);
-}
-
-export function pathLabel(ids: string[], repo: Repo = current) {
-	return repo.index().pathText(ids);
 }
 
 /** Where an entry lives, short: the last two places of its path ("… › Frankreich › Nordlicht"). */
-export function shortPath(ids: string[], keep = 2, repo: Repo = current): string {
-	const label = pathLabel(ids.slice(-keep), repo);
-	return ids.length > keep ? `… › ${label}` : label;
+export function shortPath(ids: string[], ix: Index = current.index()): string {
+	const label = ix.pathText(ids.slice(-2));
+	return ids.length > 2 ? `… › ${label}` : label;
 }
 
 export function ItemRow({
@@ -195,8 +150,8 @@ export function ItemRow({
 					{titleOf(item, t)}
 				</span>
 				{path && path.length > 0 && (
-					<span className="block truncate text-xs text-muted-foreground" title={pathLabel(path)}>
-						{shortPath(path)}
+					<span className="block truncate text-xs text-muted-foreground" title={ix.pathText(path)}>
+						{shortPath(path, ix)}
 					</span>
 				)}
 				{note && <span className="block truncate text-xs text-muted-foreground">{note}</span>}
@@ -221,21 +176,16 @@ export function ItemRow({
 	);
 }
 
-/** A click opens the status menu, whatever its type; the type's icon follows. Without a status only the icon. */
+/**
+ * A click opens the status menu, whatever its type. The type's icon follows, so a project and a task
+ * look different; without a status there is only the icon.
+ */
 export function RowStatus({ item, size = 17 }: { item: Item; size?: number }) {
 	const { t } = useT();
 	const repo = useRepo();
 	const ix = repo.index();
 	const st = statusOf(item, ix.schemaOf(item));
 	if (!st) return <ItemIcon item={item} size={size - 1} />;
-	// the shape in the option's colour (as on its pill): open grey, running amber, done green …
-	const done = st.group === "done";
-	const color = done
-		? "var(--ok)"
-		: st.option.color && st.option.color !== "gray"
-			? pal(st.option.color)
-			: undefined;
-	// the type's icon follows, so a project and a task look different
 	return (
 		<>
 			<StatusMenu
@@ -248,7 +198,8 @@ export function RowStatus({ item, size = 17 }: { item: Item; size?: number }) {
 						className="tap-edge shrink-0 text-muted-foreground"
 						title={st.option.name}
 					>
-						<span style={{ color }}>
+						{/* the shape in the option's colour (as on its pill): open grey, running amber, done green … */}
+						<span style={{ color: statusColor(st.option) }}>
 							<StatusGlyph option={st.option} size={size} />
 						</span>
 					</Button>
@@ -259,40 +210,15 @@ export function RowStatus({ item, size = 17 }: { item: Item; size?: number }) {
 	);
 }
 
-/**
- * Gives an entry the value of a group it is dragged into (a board column, a group of a table).
- * Undefined where the grouping is nothing to set: a place, a type, a property its type lacks. A
- * single relation takes the group's entry, wherever it is stored (a task's project: its place).
- */
-export function groupSetter(
-	item: Item,
-	by: string,
-	g: QueryGroup,
-	repo: Repo = current,
-): (() => void) | undefined {
-	const schema = repo.index().schemaOf(item);
-	if (by === "statusGroup") {
-		const first = g.key ? firstOfGroup(schema, g.key as StatusGroup) : undefined;
-		return first && (() => void setStatus(item, first.id, repo));
-	}
-	const rel = propByName(schema, by, (p) => p.kind === "relation" && !p.multiple);
-	if (rel)
-		return () => {
-			if (g.ref) return void repo.setRelation(item.id, rel, g.ref, true);
-			for (const x of repo.index().relValues(item, rel)) repo.setRelation(item.id, rel, x, false);
-		};
-	const prop = by === "status" ? statusProp(schema) : propByName(schema, by, hasOptions);
-	const opt = prop?.options?.find((o) => o.name === g.label);
-	if (prop && opt && prop.id === statusProp(schema)?.id)
-		return () => void setStatus(item, opt.id, repo);
-	if (prop && opt) return () => repo.setProp(item.id, prop.id, prop.multiple ? [opt.id] : opt.id);
-	if (prop && !g.key) return () => repo.setProp(item.id, prop.id, null);
-	return undefined;
+export interface TreeRow {
+	item: Item;
+	depth: number;
+	/** How many sub-items follow it one level below. */
+	kids: number;
 }
 
 /** Keep the given order, but put sub-items right after their listed parent (any depth). */
-export function treeOrder(items: Item[], repo: Repo = current): { item: Item; depth: number }[] {
-	const ix = repo.index();
+export function treeOrder(items: Item[], ix: Index): TreeRow[] {
 	const ids = new Set(items.map((i) => i.id));
 	const parentOf = (i: Item) => {
 		const p = ix.parentOf(i.id);
@@ -305,10 +231,11 @@ export function treeOrder(items: Item[], repo: Repo = current): { item: Item; de
 		if (p) (kids.get(p) ?? kids.set(p, []).get(p)!).push(i);
 		else roots.push(i);
 	}
-	const out: { item: Item; depth: number }[] = [];
-	const walk = (i: Item, depth: number) => {
-		out.push({ item: i, depth });
-		for (const k of kids.get(i.id) ?? []) walk(k, depth + 1);
+	const out: TreeRow[] = [];
+	const walk = (item: Item, depth: number) => {
+		const below = kids.get(item.id) ?? [];
+		out.push({ item, depth, kids: below.length });
+		for (const k of below) walk(k, depth + 1);
 	};
 	for (const r of roots) walk(r, 0);
 	return out;

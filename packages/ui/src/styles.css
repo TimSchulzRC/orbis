@@ -16,7 +16,6 @@
 	--color-primary: var(--primary);
 	--color-primary-foreground: var(--primary-foreground);
 	--color-secondary: var(--secondary);
-	--color-secondary-foreground: var(--secondary-foreground);
 	--color-muted-foreground: var(--muted-foreground);
 	--color-accent: var(--accent);
 	--color-accent-foreground: var(--accent-foreground);
@@ -75,26 +74,26 @@ body {
 	-webkit-tap-highlight-color: transparent;
 	overscroll-behavior-y: none;
 }
-/*
- * Focus, for the whole app. Components bring no focus colours or rings of their own:
- * - buttons, links, switches …: an outline, only by keyboard (:focus-visible)
- * - .framed – a field with a border, or the box around one: its border gets darker
- * - .field, .field-within – text edited in place: a thin frame around it
- * The outline is in the base layer, so outline-none wins where something else shows the focus.
- */
 @layer base {
-	:focus-visible {
-		outline: 2px solid var(--focus);
-		outline-offset: 1px;
+	* {
+		border-color: var(--border);
 	}
 	button {
 		cursor: pointer;
 	}
-}
-/* Thin scrollbars in the app's greys, like T3 Code: a 6px rounded thumb on a clear track.
-   Not on iframes, whose owners WebKit would resize in a loop (https://webkit.org/b/324485).
-   In the base layer, so utilities that hide a scrollbar win. */
-@layer base {
+	/*
+	 * Focus, for the whole app. Components bring no focus colours or rings of their own:
+	 * - buttons, links, switches …: this outline, only by keyboard; outline-none wins over it where
+	 *   something else shows the focus
+	 * - .framed – a field with a border, or the box around one: its border gets darker
+	 * - .field, .field-within – text edited in place: a thin frame around it
+	 */
+	:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 1px;
+	}
+	/* Thin scrollbars in the app's greys. Not on iframes, whose owners WebKit would resize in a loop
+	   (https://webkit.org/b/324485). */
 	:where(:not(iframe))::-webkit-scrollbar {
 		width: 6px;
 		height: 6px;
@@ -136,7 +135,8 @@ body {
 /*
  * Touch: every control gets a 44 × 44 px tap area; desktop stays dense.
  * .tap – buttons; .tap-row – full-width rows (height only);
- * .tap-edge – a small icon in a row: an invisible tap area around it, so nothing moves.
+ * .tap-edge – a small icon in a row, .tap-y – a link or chip inside text (height only): an
+ *   invisible tap area around it, so nothing moves.
  */
 @media (pointer: coarse) {
 	.tap {
@@ -146,7 +146,6 @@ body {
 	.tap-row {
 		min-height: 44px;
 	}
-	/* .tap-y – a link or chip inside text: the tap area grows in height only */
 	.tap-edge,
 	.tap-y {
 		position: relative;
@@ -359,6 +358,9 @@ time,
 .cm-wikilink {
 	font-weight: 500;
 	color: var(--link);
+	text-decoration: underline;
+	text-decoration-color: color-mix(in srgb, var(--link) 35%, transparent);
+	text-underline-offset: 3px;
 	cursor: pointer;
 }
 .cm-wikilink.missing {
@@ -373,13 +375,12 @@ time,
 	max-width: min(100%, 560px);
 	max-height: 420px;
 }
-.cm-embed figure {
-	margin: 0;
-}
 :is(.md, .cm-embed) .embed-img img {
 	cursor: zoom-in;
+	border: 1px solid var(--border);
+	border-radius: 8px;
 }
-:is(.md, .cm-embed) .embed-av figcaption {
+:is(.md, .cm-embed) :is(.embed-img, .embed-av) figcaption {
 	margin-top: 0.3em;
 	font-size: 0.8em;
 	color: var(--muted-foreground);
@@ -389,6 +390,50 @@ time,
 }
 .cm-embed .embed-media {
 	max-width: 560px;
+}
+:is(.md, .cm-embed) .embed-file {
+	display: flex;
+	gap: 0.6em;
+	align-items: center;
+	padding: 0.4em 0.7em;
+	color: var(--text);
+	text-decoration: none;
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: 10px;
+}
+:is(.md, .cm-embed) .embed-file img {
+	width: 56px;
+	height: 72px;
+	object-fit: cover;
+	background: white;
+	border: 1px solid var(--border);
+	border-radius: 4px;
+}
+:is(.md, .cm-embed) .embed-file span {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+:is(.md, .cm-embed) .embed-file b {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+:is(.md, .cm-embed) .embed-file small,
+.md .file-chip small {
+	color: var(--muted-foreground);
+}
+.md .file-chip {
+	padding: 0.05em 0.4em;
+	color: var(--text);
+	text-decoration: none;
+	background: var(--surface-2);
+	border-radius: 6px;
+}
+:is(.md, .cm-embed) .embed-media {
+	width: 100%;
+	border-radius: 8px;
 }
 /* biome-ignore-start lint/complexity/noImportantStyles: CodeMirror injects its base theme at runtime, after this sheet and with higher specificity */
 .cm-tooltip-autocomplete {
@@ -432,17 +477,8 @@ time,
 	align-items: center;
 	min-width: 0;
 }
-.cm-completionLabel {
-	font-family: var(--font-sans);
-}
-.cm-completionDetail {
-	margin-left: 0.6em;
-	font-style: normal !important;
-	color: var(--muted-foreground);
-}
 /* biome-ignore-end lint/complexity/noImportantStyles: CodeMirror injects its base theme at runtime, after this sheet and with higher specificity */
-.cm-slash ~ .cm-completionLabel,
-.cm-slash ~ .cm-completionDetail {
+.cm-slash ~ .cm-completionLabel {
 	display: none;
 }
 .cm-slash-icon {
@@ -513,89 +549,7 @@ time,
 }
 .cm-placeholder {
 	/* biome-ignore lint/complexity/noImportantStyles: CodeMirror injects its base theme at runtime, after this sheet and with higher specificity */
-	color: var(--faint) !important; /* placeholders may be faint (design rules § 1.1) */
-}
-
-@keyframes pulse-dot {
-	0%,
-	100% {
-		opacity: 0.35;
-	}
-	50% {
-		opacity: 1;
-	}
-}
-.typing span {
-	animation: pulse-dot 1.2s infinite;
-}
-.typing span:nth-child(2) {
-	animation-delay: 0.2s;
-}
-.typing span:nth-child(3) {
-	animation-delay: 0.4s;
-}
-@media (prefers-reduced-motion: reduce) {
-	.typing span {
-		animation: none;
-	}
-}
-
-.cm-queryblock {
-	padding: 0;
-	cursor: default;
-}
-:is(.md, .cm-embed) .embed-img img {
-	border: 1px solid var(--border);
-	border-radius: 8px;
-}
-:is(.md, .cm-embed) .embed-img figcaption {
-	margin-top: 0.3em;
-	font-size: 0.8em;
-	color: var(--muted-foreground);
-}
-:is(.md, .cm-embed) .embed-file {
-	display: flex;
-	gap: 0.6em;
-	align-items: center;
-	padding: 0.4em 0.7em;
-	color: var(--text);
-	text-decoration: none;
-	background: var(--surface);
-	border: 1px solid var(--border);
-	border-radius: 10px;
-}
-:is(.md, .cm-embed) .embed-file img {
-	width: 56px;
-	height: 72px;
-	object-fit: cover;
-	background: white;
-	border: 1px solid var(--border);
-	border-radius: 4px;
-}
-:is(.md, .cm-embed) .embed-file span {
-	display: flex;
-	flex-direction: column;
-	min-width: 0;
-}
-:is(.md, .cm-embed) .embed-file b {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-:is(.md, .cm-embed) .embed-file small,
-.md .file-chip small {
-	color: var(--muted-foreground);
-}
-.md .file-chip {
-	padding: 0.05em 0.4em;
-	color: var(--text);
-	text-decoration: none;
-	background: var(--surface-2);
-	border-radius: 6px;
-}
-:is(.md, .cm-embed) .embed-media {
-	width: 100%;
-	border-radius: 8px;
+	color: var(--faint) !important; /* placeholders may be faint */
 }
 
 @keyframes agent-flash {
@@ -622,11 +576,7 @@ time,
 .cm-queryblock {
 	min-width: 0;
 	max-width: 100%;
-}
-
-/* read-only text (the start page) */
-.cm-content[contenteditable="false"] .qb-tools {
-	display: none;
+	cursor: default;
 }
 
 .embed-missing {
@@ -642,9 +592,7 @@ time,
 .cell-tools button:not(.tap-y) {
 	opacity: 0;
 }
-.cell-tools:focus-within button:not(.tap-y) {
-	opacity: 0.7;
-}
+.cell-tools:focus-within button:not(.tap-y),
 tr:hover .cell-tools button:not(.tap-y) {
 	opacity: 0.7;
 }
@@ -654,7 +602,7 @@ tr:hover .cell-tools button:not(.tap-y) {
 	}
 }
 
-/* Content widths (design rules § 1.4): reading 760, overview 1040, a spreadsheet the whole column.
+/* Content widths: reading 760, overview 1040, a spreadsheet the whole column.
    Padding sits outside the width. */
 .page-read,
 .page-wide,
@@ -662,6 +610,17 @@ tr:hover .cell-tools button:not(.tap-y) {
 	box-sizing: content-box;
 	padding: 28px 48px 72px;
 	margin-inline: auto;
+}
+.page-read {
+	max-width: 760px;
+}
+.page-wide {
+	max-width: 1040px;
+	padding-inline: 32px;
+}
+.page-full {
+	padding-inline: 24px;
+	padding-bottom: 24px;
 }
 .page-bar {
 	position: sticky;
@@ -671,9 +630,6 @@ tr:hover .cell-tools button:not(.tap-y) {
 	margin-inline: -12px;
 	background: color-mix(in srgb, var(--bg) 88%, transparent);
 	backdrop-filter: blur(8px);
-}
-.page-read {
-	max-width: 760px;
 }
 /* a side panel docked at the right (the updates, Updates.tsx): the page makes room for it, as fast
    as the panel slides in */
@@ -708,14 +664,6 @@ tr:hover .cell-tools button:not(.tap-y) {
 		min-width: calc(var(--side-panel) + var(--column-min));
 		padding-right: var(--side-panel);
 	}
-}
-.page-wide {
-	max-width: 1040px;
-	padding-inline: 32px;
-}
-.page-full {
-	padding-inline: 24px;
-	padding-bottom: 24px;
 }
 /* the page's path and tools are above it (PageParts.tsx: Crumbs): on a phone the page bar, which
    stays on top while scrolling, else the row over the page */
@@ -759,7 +707,6 @@ tr:hover .cell-tools button:not(.tap-y) {
 	padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 8px);
 }
 
-/* design rules § 1.2 */
 .page-title {
 	font-size: 36px;
 	font-weight: 700;
@@ -773,11 +720,6 @@ tr:hover .cell-tools button:not(.tap-y) {
 	}
 }
 
-@layer base {
-	* {
-		border-color: var(--border);
-	}
-}
 @media (prefers-reduced-motion: reduce) {
 	/* biome-ignore-start lint/complexity/noImportantStyles: reduced motion has to win over every component's own timing */
 	[data-slot] {
@@ -935,11 +877,6 @@ textarea.page-title.field:focus {
 	text-decoration-color: color-mix(in srgb, var(--link) 40%, transparent);
 	text-underline-offset: 2px;
 	cursor: pointer;
-}
-.cm-wikilink {
-	text-decoration: underline;
-	text-decoration-color: color-mix(in srgb, var(--link) 35%, transparent);
-	text-underline-offset: 3px;
 }
 .cm-line-hint {
 	color: var(--faint);
@@ -1239,20 +1176,18 @@ html.drawing-open #root aside {
 	pointer-events: auto;
 }
 .drawing-button {
+	display: inline-flex;
+	gap: 6px;
+	align-items: center;
 	height: 2.25rem;
+	padding: 0 10px;
 	font: 500 14px var(--ui-font);
 	color: var(--text-primary-color);
+	cursor: pointer;
 	background: var(--island-bg-color);
 	border: 0;
 	border-radius: var(--border-radius-lg, 8px);
 	box-shadow: var(--shadow-island);
-}
-.drawing-button {
-	display: inline-flex;
-	gap: 6px;
-	align-items: center;
-	padding: 0 10px;
-	cursor: pointer;
 }
 .drawing-button:hover {
 	background: var(--button-hover-bg, var(--island-bg-color));

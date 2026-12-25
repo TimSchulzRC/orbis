@@ -5,6 +5,7 @@
 import { replaceBody } from "@orbis/core/model";
 import type { ActivityEvent } from "@orbis/core/protocol";
 import { SYS } from "@orbis/core/setup";
+import type { Repo } from "@orbis/sync";
 import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
@@ -30,6 +31,10 @@ const event = (id: number, doc: string, e: Partial<ActivityEvent>): ActivityEven
 	changes: [],
 	...e,
 });
+
+/** As the server's "event" message does it. */
+const arrives = (repo: Repo, e: ActivityEvent) =>
+	(repo as unknown as { onActivity(e: ActivityEvent): void }).onActivity(e);
 
 test("the history of this page: rows as on the activity page, live ones join at the top", async () => {
 	const repo = await workspace(false);
@@ -66,12 +71,7 @@ test("the history of this page: rows as on the activity page, live ones join at 
 	await expect.element(panel.getByText(/^Claude/)).toBeVisible();
 
 	// a change arriving live joins at the top
-	// (as the server's "event" message does it)
-	repo.events = [
-		event(4, project, { changes: [{ field: "tags", to: ["web"], from: [] }] }),
-		...repo.events,
-	];
-	(repo as unknown as { emit(): void }).emit();
+	arrives(repo, event(4, project, { changes: [{ field: "tags", to: ["web"], from: [] }] }));
 	await expect.element(panel.getByText("getaggt #web")).toBeVisible();
 	await panel.getByRole("button", { name: "Schließen" }).click();
 });
@@ -270,12 +270,8 @@ test("an entry the server folded: the later copy counts, and one folded down to 
 	await page.getByRole("button", { name: "Verlauf" }).click();
 	const panel = page.getByRole("dialog");
 	await expect.element(panel.getByText("umbenannt: „Fritz“ → „Fritzc“")).toBeVisible();
-	const live = (e: ActivityEvent) => {
-		repo.events = [e, ...repo.events.filter((x) => x.id !== e.id)];
-		(repo as unknown as { emit(): void }).emit();
-	};
 	// typed on: the same entry, grown
-	live({
+	arrives(repo, {
 		...typed,
 		ts: Date.now(),
 		title: "Fritzchen",
@@ -284,7 +280,7 @@ test("an entry the server folded: the later copy counts, and one folded down to 
 	await expect.element(panel.getByText("umbenannt: „Fritz“ → „Fritzchen“")).toBeVisible();
 	expect(panel.getByText("umbenannt: „Fritz“ → „Fritzc“", { exact: true }).query()).toBeNull();
 	// deleted back to the title it had: nothing changed, so no entry
-	live({ ...typed, ts: Date.now() + 1, title: "Fritz", changes: [] });
+	arrives(repo, { ...typed, ts: Date.now() + 1, title: "Fritz", changes: [] });
 	await expect.element(panel.getByText("hat angelegt")).toBeVisible();
 	expect(panel.getByText(/umbenannt/).query()).toBeNull();
 	expect(panel.getByText("hat geändert").query()).toBeNull();

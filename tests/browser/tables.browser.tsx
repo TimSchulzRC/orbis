@@ -6,12 +6,17 @@
 import type { Repo } from "@orbis/sync";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { commands } from "vitest/browser";
-import { cleanup, render } from "vitest-browser-react";
-import { Editor } from "../../packages/ui/src/ui/Editor";
+import { cleanup } from "vitest-browser-react";
 import { renderMarkdown } from "../../packages/ui/src/ui/Markdown";
+import {
+	clickIn,
+	type EditorView,
+	openEditor,
+	pastInteractionDelay,
+	rect,
+	selected,
+} from "./open-editor";
 import { workspace } from "./workspace";
-
-type EditorView = NonNullable<Parameters<NonNullable<Parameters<typeof Editor>[0]["onView"]>>[0]>;
 
 const TABLE = [
 	"| Field | Required | Description |",
@@ -28,29 +33,18 @@ beforeAll(async () => {
 });
 afterEach(() => cleanup());
 
-async function open(body = BODY, width = 900) {
-	const id = repo.create({ title: "Table test" });
-	repo.setBody(id, body);
-	let view: EditorView | null = null;
-	await render(
-		<div style={{ padding: "40px 80px", width }}>
-			<Editor doc={repo.getDoc(id)} nodeId={id} onView={(v) => (view = v)} />
-		</div>,
-	);
-	await expect
-		.poll(() => view && (!body.includes("| ---") || document.querySelector(".cm-table table")))
-		.toBeTruthy();
-	const v = view! as EditorView;
-	return { view: v, doc: () => v.state.doc.toString() };
+/** The text open in the editor, its tables drawn. */
+async function open(body = BODY, width?: number) {
+	const editor = await openEditor(repo, body, width);
+	if (body.includes("| ---"))
+		await expect.poll(() => document.querySelector(".cm-table table")).not.toBeNull();
+	return editor;
 }
 
-const rect = (el: Element) => el.getBoundingClientRect();
 const cell = (text: string) =>
 	[...document.querySelectorAll<HTMLElement>(".cm-table th, .cm-table td")].find(
 		(c) => c.textContent === text,
 	)!;
-const clickIn = (el: Element, at = 0.5) =>
-	commands.mouse("click", rect(el).left + rect(el).width * at, rect(el).top + rect(el).height / 2);
 const srcLines = () =>
 	[...document.querySelectorAll<HTMLElement>(".cm-line.cm-tablesrc")].map((l) => l.textContent);
 /** The cell the cursor is in, as "line:text of the cell" of the Markdown. */
@@ -135,7 +129,7 @@ describe("editing", () => {
 		// a click into formatted text lands in it too
 		await commands.keys("press", "Control+End");
 		await expect.poll(() => document.querySelector(".cm-table table")).not.toBeNull();
-		await clickIn(cell("Invoice number"), 0.5);
+		await clickIn(cell("Invoice number"));
 		await expect.poll(() => srcLines().length).toBe(5);
 		expect(cursorCell(view)).toBe("6:**Invoice number**");
 		// leaving the table draws it again
@@ -169,7 +163,7 @@ describe("editing", () => {
 		expect(cursorCell(view)).toBe("4:Description");
 		// to the last cell, then on: a new row
 		for (let i = 0; i < 9; i++) await commands.keys("press", "Tab");
-		expect(cursorCell(view)).toBe("8:a | b".replace("a | b", "a    b"));
+		expect(cursorCell(view)).toBe("8:a    b");
 		await commands.keys("press", "Tab");
 		expect(doc().split("\n")[8]).toBe("|  |  |  |");
 		await commands.keys("type", "new");
@@ -200,12 +194,8 @@ describe("editing", () => {
 		view.dispatch({ selection: { anchor: view.state.doc.length } });
 		view.focus();
 		await commands.keys("type", "/Tabelle");
-		await expect
-			.poll(
-				() => document.querySelector(".cm-tooltip-autocomplete [aria-selected]")?.textContent ?? "",
-			)
-			.toContain("Tabelle");
-		await new Promise((r) => setTimeout(r, 300));
+		await expect.poll(selected).toContain("Tabelle");
+		await pastInteractionDelay();
 		await commands.keys("press", "Enter");
 		expect(doc()).toBe(
 			"Paragraph\n\n| Spalte 1 | Spalte 2 | Spalte 3 |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n",
@@ -221,10 +211,7 @@ describe("editing", () => {
 		const odd = ["| a   | b |", "|-----|---|", "| 1   | 2 |", "| 3   | 4 |"].join("\n");
 		const { doc } = await open(`Text\n\n${odd}\n\nEnd`);
 		const menu = async (text: string, entry: string) => {
-			const c = rect(cell(text));
-			await commands.mouse("click", c.left + c.width / 2, c.top + c.height / 2, {
-				button: "right",
-			});
+			await clickIn(cell(text), 0.5, "right");
 			const row = [...document.querySelectorAll<HTMLElement>(".cm-menu .cm-menu-row")].find(
 				(r) => r.textContent === entry,
 			);

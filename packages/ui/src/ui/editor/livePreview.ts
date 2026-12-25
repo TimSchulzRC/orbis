@@ -18,10 +18,11 @@ import {
 	WidgetType,
 } from "@codemirror/view";
 import { DRAWING_INFO } from "@orbis/core/drawing";
-import { isQueryInfo } from "@orbis/core/query";
+import { isQueryInfo } from "@orbis/core/query-blocks";
 import { tr } from "../../i18n";
 import { cn } from "../../lib/utils";
-import { blockAt, kindName } from "./blocks";
+import { blockAt, kindName, type SyntaxNode } from "./blocks";
+import { el } from "./dom";
 
 class BulletWidget extends WidgetType {
 	constructor(readonly depth: number) {
@@ -31,10 +32,7 @@ class BulletWidget extends WidgetType {
 		return o.depth === this.depth;
 	}
 	toDOM() {
-		const span = document.createElement("span");
-		span.className = "cm-bullet";
-		span.textContent = ["•", "◦", "▪"][this.depth % 3]!;
-		return span;
+		return el("span", "cm-bullet", ["•", "◦", "▪"][this.depth % 3]!);
 	}
 }
 
@@ -51,11 +49,8 @@ class CheckWidget extends WidgetType {
 	toDOM(view: EditorView) {
 		// CodeMirror puts the cursor of an empty item at the widget's edge; an inline span that spans the
 		// marker column ends where the text starts and is as tall as text, so the cursor stands there
-		const slot = document.createElement("span");
-		slot.className = "cm-check-slot";
-		const box = document.createElement("span");
-		slot.append(box);
-		box.className = `cm-check${this.checked ? " checked" : ""}`;
+		const box = el("span", this.checked ? "cm-check checked" : "cm-check");
+		const slot = el("span", "cm-check-slot", box);
 		box.setAttribute("role", "checkbox");
 		box.setAttribute("aria-checked", String(this.checked));
 		box.setAttribute("aria-label", tr("editor.block.todo"));
@@ -84,9 +79,7 @@ class RuleWidget extends WidgetType {
 		return true;
 	}
 	toDOM() {
-		const hr = document.createElement("span");
-		hr.className = "cm-rule";
-		return hr;
+		return el("span", "cm-rule");
 	}
 }
 
@@ -98,9 +91,7 @@ class HintWidget extends WidgetType {
 		return o.text === this.text;
 	}
 	toDOM() {
-		const span = document.createElement("span");
-		span.className = "cm-line-hint";
-		span.textContent = this.text;
+		const span = el("span", "cm-line-hint", this.text);
 		span.setAttribute("aria-hidden", "true");
 		return span;
 	}
@@ -109,7 +100,6 @@ class HintWidget extends WidgetType {
 const hide = Decoration.replace({});
 /** Only with its space is "#" a heading. */
 const HEADING = /^(#{1,6}) /;
-const line = (cls: string) => Decoration.line({ class: cls });
 const INLINE: Record<string, string> = {
 	Emphasis: "EmphasisMark",
 	StrongEmphasis: "EmphasisMark",
@@ -123,145 +113,127 @@ const HEADING_KINDS = ["h1", "h2", "h3"] as const;
 const pastSpace = (state: EditorState, pos: number) =>
 	state.sliceDoc(pos, pos + 1) === " " ? pos + 1 : pos;
 
-/** `atomic` holds the widgets the cursor steps over as one. */
+/** What the preview draws; `atomic` holds what the cursor steps over as one. */
+class Drawn {
+	deco: Range<Decoration>[] = [];
+	atomic: Range<Decoration>[] = [];
+	constructor(readonly state: EditorState) {}
+
+	line(from: number, cls: string, style?: string) {
+		const attributes = style ? { style } : undefined;
+		this.deco.push(Decoration.line({ class: cls, attributes }).range(from));
+	}
+	piece(from: number, to: number, widget?: WidgetType) {
+		const range = Decoration.replace({ widget }).range(from, to);
+		this.deco.push(range);
+		this.atomic.push(range);
+	}
+	hint(pos: number, text: string) {
+		this.deco.push(Decoration.widget({ widget: new HintWidget(text), side: 1 }).range(pos));
+	}
+	linesOf({ from, to }: { from: number; to: number }): Line[] {
+		const first = this.state.doc.lineAt(from).number;
+		const count = this.state.doc.lineAt(to).number - first + 1;
+		return Array.from({ length: count }, (_, i) => this.state.doc.line(first + i));
+	}
+}
+
+/** `cursor`: where it is, null while the text has no focus or a selection. */
+function drawHeading(out: Drawn, pos: number, cursor: number | null) {
+	const { state } = out;
+	const headLine = state.doc.lineAt(pos);
+	const heading = HEADING.exec(headLine.text);
+	if (!heading) return;
+	const level = heading[1]!.length;
+	const prefixEnd = headLine.from + heading[0].length;
+	out.line(headLine.from, `cm-h cm-h${level}`);
+	// the "#" show only while the cursor is at the start of the text, to change levels there
+	const inPrefix = cursor !== null && cursor >= headLine.from && cursor <= prefixEnd;
+	if (!inPrefix) out.deco.push(hide.range(headLine.from, prefixEnd));
+	if (headLine.to === prefixEnd && !state.readOnly)
+		out.hint(headLine.to, kindName(HEADING_KINDS[Math.min(level, 3) - 1]!));
+}
+
+function drawListItem(out: Drawn, item: SyntaxNode) {
+	const { state } = out;
+	const mark = item.getChild("ListMark");
+	if (!mark) return;
+	const listLine = state.doc.lineAt(item.from);
+	// in "- 1. text" only the outer marker hangs; the inner one stays text
+	const outer = item.parent?.parent;
+	if (outer?.name === "ListItem" && outer.from >= listLine.from) return;
+	let depth = -1;
+	for (let p = item.parent; p; p = p.parent)
+		if (p.name === "BulletList" || p.name === "OrderedList") depth++;
+	// the line's padding indents a nested item, so its leading spaces hide
+	const lead = /^[ \t]*$/.test(state.sliceDoc(listLine.from, mark.from))
+		? listLine.from
+		: mark.from;
+	const listline = (cls = "", style = "") =>
+		out.line(listLine.from, cn("cm-listline", cls), `--depth: ${depth};${style}`);
+	const task = item.getChild("Task")?.getChild("TaskMarker");
+	if (task) {
+		const checked = /x/i.test(state.sliceDoc(task.from, task.to));
+		out.piece(lead, pastSpace(state, task.to), new CheckWidget(checked, mark.from));
+		listline(cn("cm-taskline", checked && "done"));
+	} else if (item.parent?.name === "BulletList") {
+		out.piece(lead, pastSpace(state, mark.to), new BulletWidget(depth));
+		listline();
+	} else {
+		if (lead < mark.from) out.piece(lead, mark.from);
+		out.deco.push(
+			Decoration.mark({ class: "cm-ordered" }).range(mark.from, pastSpace(state, mark.to)),
+		);
+		// "10." needs a wider column than "1."; digits are 1ch wide (tabular-nums)
+		const digits = mark.to - mark.from - 1;
+		listline("", `--mark: max(var(--li), ${digits}ch + 0.8em)`);
+	}
+}
+
 function build(view: EditorView): { deco: DecorationSet; atomic: DecorationSet } {
 	const { state } = view;
 	const sel = state.selection.main;
 	const focus = view.hasFocus;
-	const deco: Range<Decoration>[] = [];
-	const atomic: Range<Decoration>[] = [];
+	const out = new Drawn(state);
 	const touches = (from: number, to: number) => focus && sel.from <= to && sel.to >= from;
 	for (const { from, to } of view.visibleRanges) {
 		syntaxTree(state).iterate({
 			from,
 			to,
 			enter: (n) => {
+				if (n.name.startsWith("ATXHeading")) {
+					drawHeading(out, n.from, focus && sel.empty ? sel.head : null);
+					return false;
+				}
 				switch (n.name) {
-					case "ATXHeading1":
-					case "ATXHeading2":
-					case "ATXHeading3":
-					case "ATXHeading4":
-					case "ATXHeading5":
-					case "ATXHeading6": {
-						// the "#" show only while the cursor is at the start of the text, to change levels there (as in Obsidian)
-						const headLine = state.doc.lineAt(n.from);
-						const heading = HEADING.exec(headLine.text);
-						if (!heading) return false;
-						const level = heading[1]!.length;
-						const prefixEnd = headLine.from + heading[0].length;
-						deco.push(line(`cm-h cm-h${level}`).range(headLine.from));
-						const cursorInPrefix =
-							focus && sel.empty && sel.head >= headLine.from && sel.head <= prefixEnd;
-						if (!cursorInPrefix) deco.push(hide.range(headLine.from, prefixEnd));
-						if (headLine.length === heading[0].length && !state.readOnly)
-							deco.push(
-								Decoration.widget({
-									widget: new HintWidget(kindName(HEADING_KINDS[Math.min(level, 3) - 1]!)),
-									side: 1,
-								}).range(headLine.to),
-							);
-						return false;
-					}
 					case "FencedCode": {
 						const info = n.node.getChild("CodeInfo");
 						const lang = info && state.sliceDoc(info.from, info.to).trim();
 						// a query block and a drawing draw themselves
 						if (lang && (isQueryInfo(lang) || lang === DRAWING_INFO)) return false;
-						const first = state.doc.lineAt(n.from).number;
-						const last = state.doc.lineAt(n.to).number;
-						for (let i = first; i <= last; i++)
-							deco.push(
-								line(
-									cn(
-										"cm-codeblock",
-										i === first && "first",
-										i === last && "last",
-										(i === first || i === last) && "fence",
-									),
-								).range(state.doc.line(i).from),
-							);
+						out.linesOf(n).forEach((l, i, all) => {
+							const first = i === 0;
+							const last = i === all.length - 1;
+							const edges = cn(first && "first", last && "last", (first || last) && "fence");
+							out.line(l.from, cn("cm-codeblock", edges));
+						});
 						return false;
 					}
-					case "Blockquote": {
-						const first = state.doc.lineAt(n.from).number;
-						const last = state.doc.lineAt(n.to).number;
-						for (let i = first; i <= last; i++)
-							deco.push(line("cm-quote").range(state.doc.line(i).from));
+					case "Blockquote":
+						for (const l of out.linesOf(n)) out.line(l.from, "cm-quote");
 						return;
-					}
-					case "QuoteMark": {
-						const mark = hide.range(n.from, pastSpace(state, n.to));
-						deco.push(mark);
-						atomic.push(mark);
-						return;
-					}
-					case "HorizontalRule": {
-						const rule = Decoration.replace({ widget: new RuleWidget() }).range(n.from, n.to);
-						deco.push(rule);
-						atomic.push(rule);
-						return;
-					}
-					case "ListItem": {
-						const mark = n.node.getChild("ListMark");
-						if (!mark) return;
-						const listLine = state.doc.lineAt(n.from);
-						// in "- 1. text" only the outer marker hangs; the inner one stays text
-						const outer = n.node.parent?.parent;
-						if (outer?.name === "ListItem" && outer.from >= listLine.from) return;
-						let depth = 0;
-						for (let p = n.node.parent; p; p = p.parent)
-							if (p.name === "BulletList" || p.name === "OrderedList") depth++;
-						// the line's padding indents a nested item, so its leading spaces hide
-						const lead = /^[ \t]*$/.test(state.sliceDoc(listLine.from, mark.from))
-							? listLine.from
-							: mark.from;
-						const listline = (cls: string, style = "") =>
-							Decoration.line({
-								class: cn("cm-listline", cls),
-								attributes: { style: `--depth: ${depth - 1};${style}` },
-							}).range(listLine.from);
-						const task = n.node.getChild("Task")?.getChild("TaskMarker");
-						if (task) {
-							const checked = /x/i.test(state.sliceDoc(task.from, task.to));
-							const box = Decoration.replace({ widget: new CheckWidget(checked, mark.from) }).range(
-								lead,
-								pastSpace(state, task.to),
-							);
-							deco.push(box);
-							atomic.push(box);
-							deco.push(listline(cn("cm-taskline", checked && "done")));
-						} else if (n.node.parent?.name === "BulletList") {
-							const bullet = Decoration.replace({ widget: new BulletWidget(depth - 1) }).range(
-								lead,
-								pastSpace(state, mark.to),
-							);
-							deco.push(bullet);
-							atomic.push(bullet);
-							deco.push(listline(""));
-						} else {
-							if (lead < mark.from) {
-								const spaces = hide.range(lead, mark.from);
-								deco.push(spaces);
-								atomic.push(spaces);
-							}
-							deco.push(
-								Decoration.mark({ class: "cm-ordered" }).range(
-									mark.from,
-									pastSpace(state, mark.to),
-								),
-							);
-							// "10." needs a wider column than "1."; digits are 1ch wide (tabular-nums)
-							const digits = mark.to - mark.from - 1;
-							deco.push(listline("", `--mark: max(var(--li), ${digits}ch + 0.8em)`));
-						}
-						return;
-					}
+					case "QuoteMark":
+						return out.piece(n.from, pastSpace(state, n.to));
+					case "HorizontalRule":
+						return out.piece(n.from, n.to, new RuleWidget());
+					case "ListItem":
+						return drawListItem(out, n.node);
 					case "Link":
 						return false; // drawn as a whole by links.ts
 					default: {
 						const markName = INLINE[n.name];
 						if (!markName || touches(n.from, n.to)) return;
-						for (const m of n.node.getChildren(markName)) deco.push(hide.range(m.from, m.to));
+						for (const m of n.node.getChildren(markName)) out.deco.push(hide.range(m.from, m.to));
 					}
 				}
 			},
@@ -269,10 +241,8 @@ function build(view: EditorView): { deco: DecorationSet; atomic: DecorationSet }
 	}
 	const cur = state.doc.lineAt(sel.head);
 	if (focus && sel.empty && !cur.length && state.doc.length > 0 && !state.readOnly)
-		deco.push(
-			Decoration.widget({ widget: new HintWidget(tr("editor.lineHint")), side: 1 }).range(cur.from),
-		);
-	return { deco: Decoration.set(deco, true), atomic: Decoration.set(atomic, true) };
+		out.hint(cur.from, tr("editor.lineHint"));
+	return { deco: Decoration.set(out.deco, true), atomic: Decoration.set(out.atomic, true) };
 }
 
 const preview = ViewPlugin.fromClass(
@@ -354,30 +324,26 @@ const keepOutOfPrefix = EditorState.transactionFilter.of((transaction) => {
 /** A to-do item's prefix, with its indentation. */
 const TASK = /^\s*[-*+] \[[ xX]\] /;
 
+/** The hidden prefix the cursor stands right behind, if any. */
+function prefixBefore({ state }: EditorView) {
+	const sel = state.selection.main;
+	const prefix = sel.empty ? textStart(state, sel.head) : null;
+	return prefix?.end === sel.head ? prefix : null;
+}
+
 /**
- * Enter in front of a heading's text adds a line above it, and the heading stays one (as in Notion).
+ * Enter in front of a heading's text adds a line above it, and the heading stays one.
  * In front of a to-do's text it adds an empty, unticked to-do above, and the cursor goes there.
  */
 function newlineAbove(view: EditorView) {
-	const sel = view.state.selection.main;
-	const prefix = sel.empty ? textStart(view.state, sel.head) : null;
-	if (!prefix || sel.head !== prefix.end || prefix.line.to === prefix.end) return false;
+	const prefix = prefixBefore(view);
+	if (!prefix || prefix.line.to === prefix.end) return false;
 	const { from, text } = prefix.line;
-	if (HEADING.test(text)) {
-		view.dispatch({
-			changes: { from, insert: "\n" },
-			selection: EditorSelection.cursor(sel.head + 1),
-			scrollIntoView: true,
-			userEvent: "input",
-		});
-		return true;
-	}
-	const task = TASK.exec(text);
-	if (!task) return false;
-	const box = task[0].replace(/\[[xX]\]/, "[ ]");
+	const box = TASK.exec(text)?.[0].replace(/\[[xX]\]/, "[ ]");
+	if (!box && !HEADING.test(text)) return false;
 	view.dispatch({
-		changes: { from, insert: `${box}\n` },
-		selection: EditorSelection.cursor(from + box.length),
+		changes: { from, insert: `${box ?? ""}\n` },
+		selection: EditorSelection.cursor(box ? from + box.length : prefix.end + 1),
 		scrollIntoView: true,
 		userEvent: "input",
 	});
@@ -386,15 +352,14 @@ function newlineAbove(view: EditorView) {
 
 /** Backspace at the start of a heading's text takes one level away; after "# " it is text. */
 function fewerLevels(view: EditorView) {
-	const sel = view.state.selection.main;
-	const prefix = sel.empty ? textStart(view.state, sel.head) : null;
+	const prefix = prefixBefore(view);
 	const heading = prefix && HEADING.exec(prefix.line.text);
-	if (!prefix || !heading || sel.head !== prefix.end) return false;
-	const from = prefix.line.from;
-	const changes = heading[1]!.length > 1 ? { from, to: from + 1 } : { from, to: prefix.end };
+	if (!heading) return false;
+	const { from } = prefix.line;
+	const removed = heading[1]!.length > 1 ? 1 : prefix.end - from;
 	view.dispatch({
-		changes,
-		selection: EditorSelection.cursor(prefix.end - (changes.to - changes.from)),
+		changes: { from, to: from + removed },
+		selection: EditorSelection.cursor(prefix.end - removed),
 		userEvent: "delete",
 	});
 	return true;

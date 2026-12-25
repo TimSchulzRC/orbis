@@ -1,19 +1,17 @@
-// As in Notion, "/" opens the block menu (also for tables) and "@" links a page right where you are.
+// "/" opens the block menu (also for tables).
 
 import {
-	type Completion,
 	type CompletionContext,
 	type CompletionResult,
 	startCompletion,
 } from "@codemirror/autocomplete";
-import { EditorSelection, Facet } from "@codemirror/state";
+import { EditorSelection } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { addDrawing, drawingFence } from "@orbis/core/drawing";
 import { newId } from "@orbis/core/model";
 import { foldUmlauts, plainVowels } from "@orbis/core/text";
 import {
 	Code,
-	FileText,
 	ImagePlus,
 	Lightbulb,
 	Link2,
@@ -23,55 +21,20 @@ import {
 	Table,
 } from "lucide-react";
 import type { ComponentType } from "react";
-import { replica } from "../../accounts";
 import { tr } from "../../i18n";
-import { repo } from "../../repo";
 import { DRAWING_ICON } from "../icons";
-import { insertQueryBlock } from "../QueryBlock";
-import { kindHint, linkInner, placeHint } from "../text";
 import { KINDS, kindName, setKind } from "./blocks";
-import { iconHTML } from "./icons";
+import type { Option } from "./completion";
+import { editorNode, repoOf } from "./context";
+import { chooseFiles } from "./insertFiles";
+import { insertQueryBlock } from "./queryBlocks";
 import { insertTable } from "./tables";
-
-/** The item whose text the editor shows; a drawing made with "/" is kept in it. */
-export const editorNode = Facet.define<string | undefined, string | undefined>({
-	combine: (v) => v[0],
-});
-
-/** The workspace of that item when it is not the open one (the inbox, the review). */
-export const editorSpace = Facet.define<string | undefined, string | undefined>({
-	combine: (v) => v[0],
-});
 
 interface SlashItem {
 	id: string;
 	icon: ComponentType<{ size?: number }>;
 	section: "basic" | "insert";
 	run: (view: EditorView, pos: number) => void;
-}
-
-type Option = Completion & {
-	icon?: ComponentType<{ size?: number }>;
-	hint?: string;
-	page?: boolean /** A page's path, on a line below. */;
-	place?: string;
-};
-
-let filesHandler: (view: EditorView, files: File[]) => void = () => {
-	// no editor has registered yet: dropped files have nowhere to go
-};
-/** Set by Editor.tsx, which does the actual file insertion. */
-export function onSlashFiles(handler: typeof filesHandler) {
-	filesHandler = handler;
-}
-
-function chooseFiles(view: EditorView, accept: string) {
-	const input = document.createElement("input");
-	input.type = "file";
-	input.accept = accept;
-	input.multiple = true;
-	input.onchange = () => input.files && filesHandler(view, [...input.files]);
-	input.click();
 }
 
 /** Uses the line itself if it is empty, else a new line below. */
@@ -135,13 +98,8 @@ const ITEMS: SlashItem[] = [
 		section: "insert",
 		run: (view, pos) => insertBlock(view, pos, "```\n\n```", 4),
 	},
-	{ id: "table", icon: Table, section: "insert", run: (view, pos) => insertTable(view, pos) },
-	{
-		id: "drawing",
-		icon: DRAWING_ICON,
-		section: "insert",
-		run: (view, pos) => insertDrawing(view, pos),
-	},
+	{ id: "table", icon: Table, section: "insert", run: insertTable },
+	{ id: "drawing", icon: DRAWING_ICON, section: "insert", run: insertDrawing },
 	{ id: "query", icon: ListFilter, section: "insert", run: (view) => insertQueryBlock(view) },
 ];
 
@@ -152,12 +110,9 @@ const ITEMS: SlashItem[] = [
 function insertDrawing(view: EditorView, pos: number) {
 	const note = view.state.facet(editorNode);
 	if (!note) return;
-	// the scene goes into the note's document in its own workspace
-	const space = view.state.facet(editorSpace);
-	const r = space ? replica(space).repo : repo;
 	const id = newId();
 	let added = false;
-	r.change(note, (d) => {
+	repoOf(view.state).change(note, (d) => {
 		addDrawing(d, id);
 		added = true;
 	});
@@ -206,85 +161,3 @@ export function slashCompletion(ctx: CompletionContext): CompletionResult | null
 	}
 	return { from, options, filter: false };
 }
-
-export function pageOption(option: Option): Completion {
-	return { icon: FileText, page: true, ...option } as Option;
-}
-
-const MENTION_HITS = 20;
-const RECENT_MENTIONS = 12;
-
-export function mentionCompletion(selfId?: string) {
-	return (ctx: CompletionContext): CompletionResult | null => {
-		if (ctx.state.readOnly) return null;
-		const match = ctx.matchBefore(/(?:^|[\s(])@[^@\n[\]]{0,40}$/);
-		if (!match) return null;
-		const from = match.from + match.text.indexOf("@");
-		const query = ctx.state.sliceDoc(from + 1, ctx.pos);
-		if (!query && !ctx.explicit && ctx.state.sliceDoc(from - 1, from).trim()) return null;
-		const hits = (
-			query.trim()
-				? repo.search(query, MENTION_HITS)
-				: [...repo.live()].sort((a, b) => b.updated - a.updated).slice(0, RECENT_MENTIONS)
-		).filter((hit) => hit.id !== selfId && hit.title);
-		// a space after a word that finds nothing: it was no mention
-		if (!hits.length && /\s/.test(query)) return null;
-		return {
-			from,
-			filter: false,
-			options: hits.map((hit, i) => {
-				const ix = repo.index();
-				const insert = `[[${linkInner(hit, ix)}]]`;
-				return pageOption({
-					label: hit.title,
-					hint: kindHint(hit, ix),
-					place: placeHint(hit, ix),
-					boost: -i,
-					apply: (view, _c, a, b) =>
-						view.dispatch({
-							changes: { from: a, to: b, insert },
-							selection: EditorSelection.cursor(a + insert.length),
-						}),
-				});
-			}),
-		};
-	};
-}
-
-export const slashRender = {
-	position: 20,
-	render(c: Completion): Node | null {
-		const option = c as Option;
-		if (!option.icon) return null;
-		const row = document.createElement("div");
-		row.className = `cm-slash${option.page ? " page" : ""}`;
-		const tile = document.createElement("span");
-		tile.className = "cm-slash-icon";
-		tile.innerHTML = iconHTML(option.icon, option.page ? 15 : 18);
-		const text = document.createElement("span");
-		text.className = "cm-slash-text";
-		const name = document.createElement("span");
-		name.className = "cm-slash-name";
-		name.textContent = option.label;
-		text.append(name);
-		if (option.hint) {
-			const hint = document.createElement("span");
-			hint.className = "cm-slash-hint";
-			hint.textContent = option.hint;
-			text.append(hint);
-		}
-		if (option.place) {
-			// the path goes below the name and the type: two entries with one title differ there
-			const place = document.createElement("span");
-			place.className = "cm-slash-place";
-			place.textContent = option.place;
-			const lines = document.createElement("span");
-			lines.className = "cm-slash-lines";
-			lines.append(text, place);
-			row.append(tile, lines);
-			return row;
-		}
-		row.append(tile, text);
-		return row;
-	},
-};

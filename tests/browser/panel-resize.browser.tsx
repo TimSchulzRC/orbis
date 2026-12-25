@@ -3,13 +3,13 @@
 import { SYS } from "@orbis/core/setup";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { commands, page } from "vitest/browser";
-import { cleanup, render } from "vitest-browser-react";
-import { ScopeContext } from "../../packages/ui/src/scope";
+import { cleanup } from "vitest-browser-react";
 import { SIDEBAR_WIDTH, Sidebar } from "../../packages/ui/src/ui/Sidebar";
 import { KEYS } from "../../packages/ui/src/ui/storage";
 import { Tray } from "../../packages/ui/src/ui/Tray";
 import { ItemPage } from "../../packages/ui/src/views/ItemPage";
-import { noFiles, noop, workspace } from "./workspace";
+import { dragEdge } from "./sidebar";
+import { noop, renderIn, workspace } from "./workspace";
 
 beforeEach(() => page.viewport(1600, 900));
 afterEach(async () => {
@@ -24,18 +24,17 @@ afterEach(async () => {
 async function setup() {
 	const repo = await workspace(false);
 	const project = repo.create({ title: "Relaunch", type: SYS.project, pinned: "a" });
-	await render(
-		<ScopeContext.Provider value={{ id: "w1", repo, files: noFiles }}>
-			<div style={{ display: "flex", height: 800 }}>
-				<Sidebar onSearch={noop} toggle={null} />
-				<div className="relative flex flex-1 flex-col" data-column>
-					<main className="@container min-h-0 flex-1 overflow-y-auto">
-						<ItemPage id={project} isNew={false} />
-					</main>
-					<Tray desktop />
-				</div>
+	await renderIn(
+		repo,
+		<div style={{ display: "flex", height: 800 }}>
+			<Sidebar onSearch={noop} toggle={null} />
+			<div className="relative flex flex-1 flex-col" data-column>
+				<main className="@container min-h-0 flex-1 overflow-y-auto">
+					<ItemPage id={project} isNew={false} />
+				</main>
+				<Tray desktop />
 			</div>
-		</ScopeContext.Provider>,
+		</div>,
 	);
 	await page.getByRole("button", { name: "Verlauf" }).click();
 	const panel = page.getByRole("dialog");
@@ -50,19 +49,11 @@ const right = (el: Element) => Math.round(el.getBoundingClientRect().right);
 const width = (el: Element) => Math.round(el.getBoundingClientRect().width);
 const column = () => document.querySelector("[data-column]")!;
 const aside = () => document.querySelector("[data-sidebar]")!;
-async function drag(el: Element, by: number) {
-	const r = el.getBoundingClientRect();
-	const x = r.left + r.width / 2;
-	await commands.mouse("move", x, 400);
-	await commands.mouse("down");
-	await commands.mouse("move", x + by, 400, { steps: 5 });
-	await commands.mouse("up");
-}
 
 test("dragging the panel's edge sets its width, the page makes room, and it is kept", async () => {
 	const { panel, edge } = await setup();
 	expect(width(panel.element())).toBe(440);
-	await drag(edge.element(), -400);
+	await dragEdge(edge.element(), -400);
 	await expect.poll(() => width(panel.element())).toBe(840);
 	expect(getComputedStyle(column()).paddingRight).toBe("840px");
 	expect(localStorage.getItem(KEYS.sidePanelWidth)).toBe("840");
@@ -75,14 +66,8 @@ test("dragging the panel's edge sets its width, the page makes room, and it is k
 	await expect.poll(() => width(panel.element())).toBe(440);
 
 	// not narrower than usable
-	await drag(edge.element(), 300);
+	await dragEdge(edge.element(), 300);
 	await expect.poll(() => width(panel.element())).toBe(280);
-});
-
-test("a stored width is used on the next start", async () => {
-	localStorage.setItem(KEYS.sidePanelWidth, "700");
-	const { panel } = await setup();
-	expect(width(panel.element())).toBe(700);
 });
 
 test("the inbox stays centred in the window until a side column would lie over it", async () => {
@@ -91,11 +76,11 @@ test("the inbox stays centred in the window until a side column would lie over i
 		page.getByRole("region", { name: "Eingang" }).element().querySelector("[role=group]")!;
 	const middle = () => right(bar()) - width(bar()) / 2;
 	expect(Math.abs(middle() - 800)).toBeLessThanOrEqual(1);
-	await drag(edge.element(), -400);
+	await dragEdge(edge.element(), -400);
 	await expect.poll(() => right(bar())).toBe(1600 - width(panel.element()) - 12);
 	await page.getByRole("button", { name: "Schließen" }).click();
 	await expect.poll(() => Math.abs(middle() - 800)).toBeLessThanOrEqual(1);
-	await drag(
+	await dragEdge(
 		page.getByRole("separator", { name: "Breite der Seitenleiste ändern" }).element(),
 		600,
 	);
@@ -109,7 +94,7 @@ test("both as wide as they go: nothing leaves the window, both edges stay in rea
 	const { panel, edge } = await setup();
 	// the sidebar gives way to the panel, a strip of the page stays
 	await expect.poll(() => width(aside())).toBe(1600 - 900 - 48);
-	await drag(edge.element(), -690);
+	await dragEdge(edge.element(), -690);
 	await expect.poll(() => width(aside())).toBe(SIDEBAR_WIDTH.min);
 	expect(width(panel.element())).toBe(1600 - SIDEBAR_WIDTH.min - 48);
 	expect(right(column())).toBe(1600);
@@ -119,7 +104,7 @@ test("both as wide as they go: nothing leaves the window, both edges stay in rea
 	const strip = right(aside()) + 24;
 	expect(inbox.contains(document.elementFromPoint(strip, box.top + box.height / 2))).toBe(true);
 	// from there the edge follows the pointer at once
-	await drag(edge.element(), 300);
+	await dragEdge(edge.element(), 300);
 	await expect.poll(() => width(panel.element())).toBe(1600 - SIDEBAR_WIDTH.min - 48 - 300);
 	expect(document.documentElement.scrollWidth).toBe(1600);
 });

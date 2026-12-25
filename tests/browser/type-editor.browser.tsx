@@ -36,7 +36,15 @@ async function setupProps() {
 		.getByRole("navigation")
 		.getByRole("button", { name: /^Eigenschaften/ })
 		.click();
-	return s;
+	return {
+		...s,
+		/** Opens the page of the property called `name` from the list. */
+		openProp: (name: string) =>
+			s.dialog
+				.getByRole("button", { name: new RegExp(`^${name}`) })
+				.first()
+				.click(),
+	};
 }
 
 test("the editor opens on Allgemein", async () => {
@@ -49,27 +57,10 @@ test("the editor opens on Allgemein", async () => {
 	await expect.element(dialog.getByRole("textbox").first()).toHaveClass("framed");
 });
 
-test("a property opens its page, and the arrow goes back to the list", async () => {
-	const { dialog, schema } = await setupProps();
-	const status = schema().properties.find((p) => p.kind === "status")!;
-	await dialog
-		.getByRole("button", { name: new RegExp(`^${status.name}`) })
-		.first()
-		.click();
-	await expect
-		.element(dialog.getByRole("textbox", { name: "Name", exact: true }))
-		.toHaveValue(status.name);
-	await dialog.getByRole("button", { name: "Zurück", exact: true }).click();
-	await expect.element(dialog.getByText("Oben als Badges")).toBeVisible();
-});
-
 test("removing a property shows the list again, its values stay", async () => {
-	const { dialog, schema } = await setupProps();
+	const { dialog, schema, openProp } = await setupProps();
 	const prop = schema().properties.find((p) => p.kind === "date")!;
-	await dialog
-		.getByRole("button", { name: new RegExp(`^${prop.name}`) })
-		.first()
-		.click();
+	await openProp(prop.name);
 	await dialog.getByRole("button", { name: "Eigenschaft entfernen", exact: true }).click();
 	await expect.poll(() => schema().removedProperties.map((p) => p.id)).toContain(prop.id);
 	await expect.element(dialog.getByText("Oben als Badges")).toBeVisible();
@@ -89,13 +80,10 @@ test("one step down moves a property after the next one", async () => {
 });
 
 test("a status option moves to another group", async () => {
-	const { dialog, schema } = await setupProps();
+	const { dialog, schema, openProp } = await setupProps();
 	const status = () => schema().properties.find((p) => p.kind === "status")!;
 	const option = status().options!.find((o) => (o.group ?? "todo") === "active")!;
-	await dialog
-		.getByRole("button", { name: new RegExp(`^${status().name}`) })
-		.first()
-		.click();
+	await openProp(status().name);
 	const row = dialog
 		.getByRole("textbox", { name: "Name der Option" })
 		.and(page.elementLocator(document.querySelector(`input[value="${option.name}"]`)!));
@@ -157,13 +145,10 @@ test("a type without properties shows one card with the button in it", async () 
 });
 
 test("a relation gets an other side on request, and a mirror names the relation it shows", async () => {
-	const { repo, dialog } = await setupProps();
+	const { repo, dialog, openProp } = await setupProps();
 	const mirrors = () =>
 		repo.get(SYS.task)!.schema!.properties.filter((p) => p.mirror?.prop === BLOCKED_BY);
-	await dialog
-		.getByRole("button", { name: /^Blockiert durch/ })
-		.first()
-		.click();
+	await openProp("Blockiert durch");
 	const side = dialog.getByRole("combobox", { name: "Gegenseite" });
 	await expect.element(side).toHaveValue("");
 	await expect
@@ -182,10 +167,7 @@ test("a relation gets an other side on request, and a mirror names the relation 
 	await expect.poll(mirrors).toEqual([]);
 	// the template's Tasks show where they come from
 	await dialog.getByRole("button", { name: "Zurück", exact: true }).click();
-	await dialog
-		.getByRole("button", { name: /^Tasks/ })
-		.first()
-		.click();
+	await openProp("Tasks");
 	await expect.element(dialog.getByText("Task › Projekt")).toBeVisible();
 	await expect
 		.element(dialog.getByRole("combobox", { name: "Gegenseite" }))

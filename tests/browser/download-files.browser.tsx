@@ -9,7 +9,7 @@ import { cleanup, render } from "vitest-browser-react";
 import type { Space } from "../../packages/ui/src/accounts";
 import { DeviceFiles, setFiles, sha256 } from "../../packages/ui/src/files";
 import { ScopeContext } from "../../packages/ui/src/scope";
-import { SpaceTree } from "../../packages/ui/src/ui/Sidebar";
+import { SpaceTree } from "../../packages/ui/src/ui/SpaceTree";
 import { AppToaster } from "../../packages/ui/src/ui/toasts";
 import { ItemPage } from "../../packages/ui/src/views/ItemPage";
 import { noop, workspace } from "./workspace";
@@ -95,16 +95,16 @@ async function customer() {
 	const repo = await workspace(false);
 	setFiles(device);
 	contents.clear();
-	const etimex = repo.create({ title: "Etimex", pinned: "a" });
-	const invoices = repo.create({ title: "E-Rechnungen", parent: etimex });
-	const tests = repo.create({ title: "Tests", parent: etimex });
+	const company = repo.create({ title: "Musterwerk", pinned: "a" });
+	const invoices = repo.create({ title: "E-Rechnungen", parent: company });
+	const tests = repo.create({ title: "Tests", parent: company });
 	const run = repo.create({ title: "Postfach 29.10.", parent: tests });
-	const status = repo.create({ title: "Status", parent: etimex });
-	await addFile(repo, "ZUGFeRD_0074022763.pdf", invoices, "invoice 63");
-	await addFile(repo, "ZUGFeRD_0074022773.pdf", invoices, "credit note 73");
+	const status = repo.create({ title: "Status", parent: company });
+	await addFile(repo, "ZUGFeRD_1001.pdf", invoices, "invoice 1");
+	await addFile(repo, "ZUGFeRD_1002.pdf", invoices, "credit note 2");
 	await addFile(repo, "Druckdaten.PDF", run, "print data");
 	await Promise.resolve(); // the replica reads changed documents in a microtask
-	return { repo, etimex, invoices, tests, run, status };
+	return { repo, company, invoices, tests, run, status };
 }
 
 const today = new Date().toLocaleDateString("sv");
@@ -129,13 +129,13 @@ async function sidebar(repo: Repo) {
 test("sidebar: a right click on an item offers all files below it, saved as a ZIP with folders", async () => {
 	const { repo } = await customer();
 	await sidebar(repo);
-	await page.getByRole("link", { name: "Etimex" }).click({ button: "right" });
+	await page.getByRole("link", { name: "Musterwerk" }).click({ button: "right" });
 	await entry(3).click();
 	const zip = await theSaved();
-	expect(zip.name).toBe(`Etimex_${today}.zip`);
+	expect(zip.name).toBe(`Musterwerk_${today}.zip`);
 	expect(unzip(zip.bytes)).toEqual({
-		"E-Rechnungen/ZUGFeRD_0074022763.pdf": "invoice 63",
-		"E-Rechnungen/ZUGFeRD_0074022773.pdf": "credit note 73",
+		"E-Rechnungen/ZUGFeRD_1001.pdf": "invoice 1",
+		"E-Rechnungen/ZUGFeRD_1002.pdf": "credit note 2",
 		// a folder's name may not end in a dot (Windows)
 		"Tests/Postfach 29.10/Druckdaten.PDF": "print data",
 	});
@@ -171,10 +171,7 @@ test('page: "Darunter" has the action beside "Darunter anlegen", the … menu ha
 	await action.click();
 	const zip = await theSaved();
 	expect(zip.name).toBe(`E-Rechnungen_${today}.zip`);
-	expect(Object.keys(unzip(zip.bytes))).toEqual([
-		"ZUGFeRD_0074022763.pdf",
-		"ZUGFeRD_0074022773.pdf",
-	]);
+	expect(Object.keys(unzip(zip.bytes))).toEqual(["ZUGFeRD_1001.pdf", "ZUGFeRD_1002.pdf"]);
 
 	await page.getByRole("button", { name: "Mehr", exact: true }).click();
 	await expect.element(page.getByRole("button", { name: "Neue Seite darunter" })).toBeVisible();
@@ -183,12 +180,12 @@ test('page: "Darunter" has the action beside "Darunter anlegen", the … menu ha
 });
 
 test("query block: its … menu offers the files it shows, flat, same names told apart", async () => {
-	const { repo, etimex, tests } = await customer();
+	const { repo, company, tests } = await customer();
 	await addFile(repo, "Druckdaten.PDF", tests, "other print data");
 	const overview = repo.create({
 		title: "Übersicht",
-		parent: etimex,
-		body: "```query\ndatei unter:[[Etimex]] Druckdaten\n```\n",
+		parent: company,
+		body: "```query\ndatei unter:[[Musterwerk]] Druckdaten\n```\n",
 	});
 	await Promise.resolve();
 	await render(<ItemPage id={overview} isNew={false} />);
@@ -231,7 +228,7 @@ test("a download that takes a while says so until the ZIP is saved", async () =>
 	const { repo } = await customer();
 	slow.ms = 1200;
 	await sidebar(repo);
-	await page.getByRole("link", { name: "Etimex" }).click({ button: "right" });
+	await page.getByRole("link", { name: "Musterwerk" }).click({ button: "right" });
 	await entry(3).click();
 	const notice = page.getByText("3 Dateien werden gepackt …");
 	await expect.element(notice).toBeVisible();

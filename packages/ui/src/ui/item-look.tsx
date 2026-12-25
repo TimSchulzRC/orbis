@@ -1,3 +1,4 @@
+import { todayISO } from "@orbis/core/date";
 import type { Index } from "@orbis/core/graph";
 import { fmtRelative, fmtShortDate, type T } from "@orbis/core/i18n";
 import {
@@ -6,7 +7,6 @@ import {
 	type OptionDef,
 	type StatusGroup,
 	type TypeSchema,
-	todayISO,
 } from "@orbis/core/model";
 import { isInInbox } from "@orbis/core/placement";
 import { CircleCheck } from "lucide-react";

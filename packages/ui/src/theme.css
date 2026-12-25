@@ -102,7 +102,6 @@
 	--focus: var(--faint);
 	--popover: var(--card);
 	--popover-foreground: var(--foreground);
-	--secondary-foreground: var(--foreground);
 	--muted: var(--secondary);
 	--accent-foreground: var(--foreground);
 	--destructive: var(--danger-text);

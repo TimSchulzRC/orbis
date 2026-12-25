@@ -1,7 +1,7 @@
-// As in Notion, links hide their [[ ]] or [ ](…) wherever the cursor is and act as one piece of
-// text. Embedded files (![[…]]) show only below their line.
+// Links hide their [[ ]] or [ ](…) wherever the cursor is and act as one piece of text.
+// Embedded files (![[…]]) show only below their line.
 import { syntaxTree } from "@codemirror/language";
-import { EditorSelection, type EditorState, type Range, StateEffect } from "@codemirror/state";
+import { EditorSelection, type EditorState, type Range } from "@codemirror/state";
 import {
 	Decoration,
 	type DecorationSet,
@@ -10,12 +10,14 @@ import {
 	type ViewUpdate,
 	WidgetType,
 } from "@codemirror/view";
-import { wikiLinkRe } from "@orbis/core/model";
+import { wikiLinkRe } from "@orbis/core/links";
 import { ExternalLink, Link2, Pencil, Unlink } from "lucide-react";
 import { navigate, openItem } from "../../hooks";
 import { tr } from "../../i18n";
 import { repo } from "../../repo";
 import { webHref } from "../text";
+import { el } from "./dom";
+import { refreshEmbeds } from "./embeds";
 import { askText, showMenu } from "./menu";
 import { formatToolbar } from "./toolbar";
 
@@ -184,9 +186,8 @@ class LinkWidget extends WidgetType {
 		);
 	}
 	toDOM(view: EditorView) {
-		const span = document.createElement("span");
-		span.className = this.web ? "cm-mdlink" : `cm-wikilink${this.exists ? "" : " missing"}`;
-		span.textContent = this.text;
+		const kind = this.web ? "cm-mdlink" : `cm-wikilink${this.exists ? "" : " missing"}`;
+		const span = el("span", kind, this.text);
 		span.title = this.target;
 		span.setAttribute("role", "link");
 		span.addEventListener("mousedown", (e) => e.button === 0 && e.preventDefault());
@@ -205,9 +206,6 @@ class LinkWidget extends WidgetType {
 		return true;
 	}
 }
-
-/** An embedded item changed elsewhere (a drawing was drawn on, one just made got its place in the index). */
-export const refreshEmbeds = StateEffect.define<null>();
 
 function build(view: EditorView): DecorationSet {
 	const deco: Range<Decoration>[] = [];
