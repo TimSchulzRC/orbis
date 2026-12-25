@@ -678,7 +678,7 @@ tr:hover .cell-tools button:not(.tap-y) {
 /* a side panel docked at the right (the updates, Updates.tsx): the page makes room for it, as fast
    as the panel slides in */
 :root {
-	/* as wide as dragged (Updates.tsx sets --side-panel-width), but the page keeps a strip, and the
+	/* as wide as dragged (UpdatesSheet.tsx sets --side-panel-width), but the page keeps a strip, and the
 	   sidebar beside it its narrowest width (SIDEBAR_WIDTH.min) */
 	--column-min: 3rem;
 	--side-panel: min(

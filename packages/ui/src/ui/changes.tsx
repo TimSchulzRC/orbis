@@ -1,42 +1,18 @@
-// One change of the activity log in words ("Status: Offen → Erledigt"), what it did to a text, and
-// the day headings of the updates list. Used by the activity page and the side panel.
+// One change of the activity log in words ("Status: Offen → Erledigt"), and what it did to a text.
 
 import type { EventText } from "@orbis/core/api";
-import { addDays, todayISO } from "@orbis/core/date";
 import { textDiff } from "@orbis/core/diff";
 import type { Index } from "@orbis/core/graph";
 import type { T } from "@orbis/core/i18n";
-import { fmtDate } from "@orbis/core/i18n";
 import { type Item, optionNames, type Value } from "@orbis/core/model";
 import type { ActivityEvent, FieldChange } from "@orbis/core/protocol";
 import { ChevronRight } from "lucide-react";
-import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { spaceCall } from "../accounts";
 import { useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { DiffView, LineCount } from "./DiffView";
 import { Button } from "./primitives";
-
-/** Meta parts in a row, "·" between them, never at the start of a wrapped line. */
-export const META =
-	"flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground [&>*+*]:before:mr-1.5 [&>*+*]:before:content-['·']";
-
-/** "Today", "Yesterday", else the weekday and date (with the year when it is another one). */
-export function useDayLabel() {
-	const { t, lang } = useT();
-	const today = todayISO();
-	return (day: string) =>
-		day === today
-			? t("time.today")
-			: day === addDays(today, -1)
-				? t("updates.yesterday")
-				: fmtDate(lang, day, {
-						weekday: "long",
-						day: "numeric",
-						month: "long",
-						year: day.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric",
-					});
-}
 
 /** The property `id` of the item's type, also when it was removed since. */
 function propDef(ix: Index, item: Item | undefined, id: string) {
@@ -200,67 +176,5 @@ export function BodyDiff({
 				)}
 			</div>
 		</div>
-	);
-}
-
-/**
- * Rows by day, as a line with a dot per row: the updates and the changes of a page look alike.
- * `rows` are in order, newest first; `day` names the local day of one.
- */
-export function DayList<R>({
-	rows,
-	day,
-	render,
-}: {
-	rows: R[];
-	day: (r: R) => string;
-	render: (r: R) => {
-		key: string | number;
-		dot?: string;
-		dotColor?: string;
-		props?: Record<string, unknown>;
-		body: ReactNode;
-	};
-}) {
-	const dayLabel = useDayLabel();
-	const id = useId();
-	const days = new Map<string, R[]>();
-	for (const r of rows) {
-		const d = day(r);
-		const list = days.get(d);
-		if (list) list.push(r);
-		else days.set(d, [r]);
-	}
-	return (
-		<>
-			{[...days].map(([d, list]) => (
-				<section aria-labelledby={`${id}-${d}`} className="mt-3 first:mt-0" key={d}>
-					<h3
-						className="sticky top-0 z-10 -mx-4 bg-surface/95 px-4 py-1 text-xs font-medium text-muted-foreground backdrop-blur"
-						id={`${id}-${d}`}
-					>
-						{dayLabel(d)}
-					</h3>
-					<ol className="ml-1 mt-1 space-y-4 border-l border-line pl-5">
-						{list.map((r) => {
-							const row = render(r);
-							return (
-								<li className="relative" key={row.key} {...row.props}>
-									<span
-										aria-hidden
-										className={cn(
-											"absolute -left-[25px] top-1.5 size-2.5 rounded-full border-2 border-surface",
-											row.dot ?? "bg-faint",
-										)}
-										style={row.dotColor ? { background: row.dotColor } : undefined}
-									/>
-									{row.body}
-								</li>
-							);
-						})}
-					</ol>
-				</section>
-			))}
-		</>
 	);
 }
