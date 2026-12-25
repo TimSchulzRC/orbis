@@ -25,7 +25,7 @@ export function history(
 	const item = ops.resolveAny(ref);
 	touched?.add(item.id);
 	const name = `"${titleOf(item)}" [${item.id}]`;
-	const versions = ops.store.versions(item.id);
+	const versions = ops.store.versions.of(item.id);
 	const pick = (n: number) => {
 		const v = versions[n - 1];
 		if (!v)
@@ -34,7 +34,7 @@ export function history(
 			);
 		return v;
 	};
-	const textOf = (n: number) => (n === 0 ? "" : ops.store.versionText(pick(n).id)!);
+	const textOf = (n: number) => (n === 0 ? "" : ops.store.versions.text(pick(n).id)!);
 
 	if (opts.version !== undefined) {
 		const v = pick(opts.version);

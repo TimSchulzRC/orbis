@@ -161,7 +161,7 @@ export class Ops {
 			let out = this.store.atomic(fn);
 			const hints = hintsSince(this.store, before);
 			if (hints.length) out += `\n\nHints:\n${hints.map((h) => `- ${h}`).join("\n")}`;
-			return this.store.db.query("SELECT 1 FROM updates WHERE step = ? LIMIT 1").get(step)
+			return this.store.steps.docs(step).length
 				? `${out}\n(step ${step} – undo it with the undo tool)`
 				: out;
 		});

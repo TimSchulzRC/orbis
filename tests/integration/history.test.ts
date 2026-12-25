@@ -35,23 +35,23 @@ function typing(origin: string, id: string, texts: string[]) {
 
 test("every change of the text keeps a version; typing in one step folds into one", () => {
 	const id = agent.create({ title: "Mapping concept", body: "Line one\n" }).id;
-	expect(s.versions(id)).toEqual([]); // created: nothing to keep yet, the first change keeps it
+	expect(s.versions.of(id)).toEqual([]); // created: nothing to keep yet, the first change keeps it
 	typing(TIM, id, ["Line one\nL", "Line one\nLine tw", "Line one\nLine two\n"]);
-	const v = s.versions(id);
+	const v = s.versions.of(id);
 	expect(v.map((x) => [x.n, x.origin])).toEqual([
 		[1, AG], // the text it was created with, by whoever created it
 		[2, TIM], // three flushes of typing: one version
 	]);
-	expect(s.versionText(v[0]!.id)).toBe("Line one\n");
-	expect(s.versionText(v[1]!.id)).toBe("Line one\nLine two\n");
+	expect(s.versions.text(v[0]!.id)).toBe("Line one\n");
+	expect(s.versions.text(v[1]!.id)).toBe("Line one\nLine two\n");
 	// another step (or another person) is a version of its own
 	write(s, ANNA, id, "Line one\nLine two\nLine three\n");
 	agent.update(id, { body: "Line zero\n", body_mode: "prepend" });
-	expect(s.versions(id).map((x) => x.origin)).toEqual([AG, TIM, ANNA, AG]);
-	expect(s.versionText(s.versions(id).at(-1)!.id)).toBe(s.records.get(id)!.body);
+	expect(s.versions.of(id).map((x) => x.origin)).toEqual([AG, TIM, ANNA, AG]);
+	expect(s.versions.text(s.versions.of(id).at(-1)!.id)).toBe(s.records.get(id)!.body);
 	// only changes of the text make versions
 	agent.update(id, { tags_add: ["concept"] });
-	expect(s.versions(id).length).toBe(4);
+	expect(s.versions.of(id).length).toBe(4);
 });
 
 test("versions are stored compressed", () => {
@@ -255,29 +255,29 @@ test("restoring a version is a change of its own: a new version, in the activity
 	await tool("create", { items: [{ title: "Contract note", body: "Version A\n" }] });
 	const id = idOf("Contract note");
 	write(s, ANNA, id, "Version B\n");
-	const [a] = s.versions(id);
+	const [a] = s.versions.of(id);
 	// what the app does: write the old text as a new change, in its own step
-	const step = write(s, TIM, id, s.versionText(a!.id)!);
+	const step = write(s, TIM, id, s.versions.text(a!.id)!);
 	expect(s.records.get(id)!.body).toBe("Version A\n");
-	expect(s.versions(id).map((v) => v.origin)).toEqual(["agent:mcp;u=u0;n=Kai", ANNA, TIM]);
-	const restored = s.events({ doc: id, limit: 1 })[0]!;
+	expect(s.versions.of(id).map((v) => v.origin)).toEqual(["agent:mcp;u=u0;n=Kai", ANNA, TIM]);
+	const restored = s.events.list({ doc: id, limit: 1 })[0]!;
 	expect(restored).toMatchObject({ origin: TIM, step });
 	expect(restored.changes.find((c) => c.field === "body")).toMatchObject({ diff: true });
-	expect(s.eventText(restored.id)).toMatchObject({
+	expect(s.versions.ofEvent(restored.id)).toMatchObject({
 		before: "Version B\n",
 		after: "Version A\n",
 		from: 2,
 		to: 3,
 	});
 	// the creation kept no version: nothing to show
-	const created = s.events({ doc: id, limit: 5 }).find((e) => e.kind === "created")!;
-	expect(s.eventText(created.id)).toBeUndefined();
+	const created = s.events.list({ doc: id, limit: 5 }).find((e) => e.kind === "created")!;
+	expect(s.versions.ofEvent(created.id)).toBeUndefined();
 	// undo brings B back, as one more version
 	const r = undoStep(s, step, TIM);
 	expect(r.changed).toEqual([id]);
 	expect(s.records.get(id)!.body).toBe("Version B\n");
-	expect(s.versions(id).length).toBe(4);
-	expect(s.versionText(s.versions(id).at(-1)!.id)).toBe("Version B\n");
+	expect(s.versions.of(id).length).toBe(4);
+	expect(s.versions.text(s.versions.of(id).at(-1)!.id)).toBe("Version B\n");
 	const out = (await tool("activity", { days: 1, ref: id })).text;
 	expect(out).toContain("undid a step");
 });
@@ -286,7 +286,7 @@ test("edits that keep the length still show their diff when folded into one entr
 	await tool("create", { items: [{ title: "Animal", body: "cat\n" }] });
 	const id = idOf("Animal");
 	typing(TIM, id, ["bat\n", "bar\n"]);
-	const ev = s.events({ doc: id, limit: 1 })[0]!;
+	const ev = s.events.list({ doc: id, limit: 1 })[0]!;
 	expect(ev.changes.find((c) => c.field === "body")).toMatchObject({ diff: true });
 	expect((await tool("activity", { days: 1, ref: id })).text).toContain("-cat\n    +bar");
 });
@@ -323,7 +323,7 @@ test("a deleted update leaves the list but stays in the activity, and comes back
 	});
 	expect(updates()).toEqual([second!]);
 	// its id is in the entries too, so the app can show the one an entry is about
-	const [deleted, ...before] = s.events({ doc: id, limit: 10 });
+	const [deleted, ...before] = s.events.list({ doc: id, limit: 10 });
 	expect(deleted!.changes).toEqual([{ field: "update", from: "Erstes.", id: first!.id }]);
 	expect(before.flatMap((e) => e.changes)).toContainEqual({
 		field: "update",

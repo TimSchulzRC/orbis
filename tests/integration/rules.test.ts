@@ -173,7 +173,7 @@ test("update and create take agent_rules; null clears; activity names the field;
 	undoStep(s, stepOf(cleared.text), AG);
 	s.flush();
 	expect(s.records.get(id)!.rules).toBe("Ask first, then send.");
-	const ev = s.events({ doc: id, limit: 10 });
+	const ev = s.events.list({ doc: id, limit: 10 });
 	expect(ev.some((e) => e.changes.some((x) => x.field === "rules"))).toBe(true);
 });
 
@@ -204,7 +204,7 @@ test("the workspace's rules: in the instructions of every connection, in schema,
 	});
 	// a change of the settings doc shows in activity only for its rules
 	expect(
-		s.events({ doc: SETTINGS_ID, limit: 10 }).map((e) => e.changes.map((c) => c.field)),
+		s.events.list({ doc: SETTINGS_ID, limit: 10 }).map((e) => e.changes.map((c) => c.field)),
 	).toEqual([["rules"]]);
 });
 

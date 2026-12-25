@@ -31,7 +31,7 @@ function wait(ms: number) {
 const rename = (origin: string, id: string, title: string) =>
 	edit(s, origin, id, (d) => setMeta(d, { title }));
 const note = (title = "", body = "") => s.create({ title, body }, TIM);
-const entries = (id: string) => s.events({ doc: id, limit: 100 }).reverse();
+const entries = (id: string) => s.events.list({ doc: id, limit: 100 }).reverse();
 /** What each entry changed in `field`, from → to. */
 const changes = (id: string, field: string) =>
 	entries(id).map((e) =>
@@ -96,8 +96,8 @@ test("an entry that changed about a page of text is full: writing a lot leaves s
 		write(s, TIM, id, text);
 	}
 	expect(changes(id, "body")).toEqual(["", "6→2006", "2006→4006", "4006→6006"]);
-	expect(s.versions(id).map((v) => v.len)).toEqual([6, 2006, 4006, 6006]);
-	expect(s.eventText(entries(id)[2]!.id)).toMatchObject({ from: 2, to: 3 });
+	expect(s.versions.of(id).map((v) => v.len)).toEqual([6, 2006, 4006, 6006]);
+	expect(s.versions.ofEvent(entries(id)[2]!.id)).toMatchObject({ from: 2, to: 3 });
 	// polishing: many small edits add up slowly and stay in the entry
 	wait(MIN);
 	text += "The end.\n";
@@ -184,21 +184,21 @@ test("writing a text in several steps keeps one version, and the entry shows all
 	write(s, TIM, id, "Dear Anna\nI am late.\n");
 	wait(3 * MIN);
 	write(s, TIM, id, "Dear Anna\nI am late.\nTim\n");
-	expect(s.versions(id).map((v) => s.versionText(v.id))).toEqual([
+	expect(s.versions.of(id).map((v) => s.versions.text(v.id))).toEqual([
 		"Dear Anna\n",
 		"Dear Anna\nI am late.\nTim\n",
 	]);
-	expect(s.versions(id)[1]!.step).toBeUndefined();
+	expect(s.versions.of(id)[1]!.step).toBeUndefined();
 	const [ev] = entries(id).slice(-1);
-	expect(s.eventText(ev!.id)).toMatchObject({
+	expect(s.versions.ofEvent(ev!.id)).toMatchObject({
 		before: "Dear Anna\n",
 		after: "Dear Anna\nI am late.\nTim\n",
 	});
 	// after a pause: the next version
 	wait(FOLD_PAUSE_MS);
 	write(s, TIM, id, "Dear Anna\nI am late.\nYours, Tim\n");
-	expect(s.versions(id).length).toBe(3);
-	expect(s.eventText(entries(id).at(-1)!.id)).toMatchObject({
+	expect(s.versions.of(id).length).toBe(3);
+	expect(s.versions.ofEvent(entries(id).at(-1)!.id)).toMatchObject({
 		before: "Dear Anna\nI am late.\nTim\n",
 		from: 2,
 		to: 3,
@@ -287,10 +287,10 @@ test("entries stored one per keystroke fold when the server starts; no text vers
 		[typed[1]!, "body"],
 		[typed[2]!, "body"],
 	]);
-	expect(s.versions(other).length).toBe(3);
+	expect(s.versions.of(other).length).toBe(3);
 	// both versions are still there, and the entry shows the text from before it to its last
-	expect(s.versions(id).map((v) => s.versionText(v.id))).toEqual(["Hi", "Hi yo"]);
-	expect(s.eventText(first)).toEqual({
+	expect(s.versions.of(id).map((v) => s.versions.text(v.id))).toEqual(["Hi", "Hi yo"]);
+	expect(s.versions.ofEvent(first)).toEqual({
 		doc: id,
 		before: "",
 		after: "Hi yo",

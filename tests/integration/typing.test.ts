@@ -54,7 +54,7 @@ async function device(store: Store) {
 				const reply = (m: ServerMsg) =>
 					queueMicrotask(() => ws.onmessage?.({ data: JSON.stringify(m) }));
 				if (msg.t === "hello") {
-					const last = store.last(msg.area);
+					const last = store.log.last(msg.area);
 					reply({
 						t: "welcome",
 						server: store.serverId,
@@ -75,7 +75,7 @@ async function device(store: Store) {
 					pushes += msg.items.length;
 					for (const it of msg.items)
 						store.applyRemote(it.d, fromB64(it.u), "web:test", ws, it.s, msg.area);
-					const last = store.last(msg.area ?? PERSONAL);
+					const last = store.log.last(msg.area ?? PERSONAL);
 					reply({
 						t: "ack",
 						area: msg.area ?? PERSONAL,

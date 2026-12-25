@@ -396,7 +396,7 @@ test("delete asks what happens to what lies below; restore brings them back", ()
 
 test("types are never deleted or changed through the item tools; only update_type previews", () => {
 	agent.create({ title: "Website", type: "Projekt", properties: { Status: "aktiv" } });
-	const seq = s.seq;
+	const seq = s.log.seq;
 	for (const ref of [SYS.project, SYS.task]) {
 		expect(() => agent.remove(ref, undefined)).toThrow(/update_type with delete_preview/);
 		expect(() => agent.remove(ref, "trash")).toThrow(/is a type/);
@@ -404,7 +404,7 @@ test("types are never deleted or changed through the item tools; only update_typ
 		expect(() => agent.place(ref, { pin: true })).toThrow(/update_type/);
 		expect(() => agent.suggest(ref, { note: "x" })).toThrow(/update_type/);
 	}
-	expect(s.seq).toBe(seq); // nothing written
+	expect(s.log.seq).toBe(seq); // nothing written
 	expect(s.index().types.size).toBe(3);
 	expect(s.index().get(s.index().resolveTitle("Website")!)!.type).toBe(SYS.project);
 	const preview = deletePreview(ops, "Projekt");

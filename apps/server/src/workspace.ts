@@ -81,10 +81,8 @@ export class Workspace {
 				const item: WireUpdate = { s: last, d: u.doc, u: toB64(u.data), o: u.origin };
 				this.broadcast(area, { t: "updates", area, items: [item], last, lastId }, from);
 			},
-			event: (event) => {
-				if (event.step) Object.assign(event, this.store.stepState(event.step));
-				this.broadcast(this.store.areaOf(event.doc) ?? PERSONAL, { t: "event", event });
-			},
+			event: (event) =>
+				this.broadcast(this.store.areaOf(event.doc) ?? PERSONAL, { t: "event", event }),
 			record: (r) => {
 				if (r.file && this.blobs.needsWork(r)) this.blobs.schedule(r.id);
 			},
@@ -120,11 +118,11 @@ export class Workspace {
 		if (!AREAS.has(area)) return send(ws, { t: "denied", area });
 		if (msg.device) ws.data.origin = personOrigin(ws.data.user, msg.device);
 		const store = this.store;
-		const last = store.last(area);
+		const last = store.log.last(area);
 		send(ws, { t: "welcome", server: store.serverId, area, seq: last.seq, format: FORMAT });
-		const reset = !store.knowsCursor(area, msg.since, msg.sinceId); // server restored from an older backup; replica must merge everything
+		const reset = !store.log.knowsCursor(area, msg.since, msg.sinceId); // server restored from an older backup; replica must merge everything
 		const since = reset ? 0 : msg.since;
-		const purged = store.purgedSince(area, since);
+		const purged = store.log.purgedSince(area, since);
 		if (purged.length) send(ws, { t: "purged", area, ids: purged });
 		const ids = store.docsSince(area, since);
 		// at least one message, also without documents: it says the sync is done
@@ -165,7 +163,7 @@ export class Workspace {
 					else console.error("[sync] bad update", it.d, e);
 				}
 			}
-			const last = this.store.last(area);
+			const last = this.store.log.last(area);
 			send(ws, { t: "ack", area, keys, last: last.seq, lastId: last.uid || undefined });
 		}
 	}
@@ -184,14 +182,14 @@ export class Workspace {
 			const before = Number(url.searchParams.get("before") ?? 0) || undefined;
 			const doc = url.searchParams.get("doc") ?? undefined;
 			return json(
-				store.events({ before, doc, limit: Number(url.searchParams.get("limit") ?? 60) }),
+				store.events.list({ before, doc, limit: Number(url.searchParams.get("limit") ?? 60) }),
 			);
 		}
 
 		// what an activity entry did to an item's text, from the kept versions
 		if (rest === "/api/history") {
 			store.flush();
-			const t = store.eventText(Number(url.searchParams.get("event")));
+			const t = store.versions.ofEvent(Number(url.searchParams.get("event")));
 			return t ? json<EventText>(t) : fail(404, "no versions for this entry");
 		}
 

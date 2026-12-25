@@ -65,7 +65,7 @@ export function activity(ops: Ops, opts: ActivityOpts, me = "", touched?: Set<st
 
 /** The text change of an entry as indented diff lines, at most `budget` of them. */
 function entryDiff(ops: Ops, event: number, budget: number): { lines: string[]; shown: number } {
-	const t = ops.store.eventText(event);
+	const t = ops.store.versions.ofEvent(event);
 	if (!t) return { lines: [], shown: 0 };
 	const rest = `history ref=${t.doc} from=${t.from ?? 0} to=${t.to}`;
 	if (budget <= 0) return { lines: [`  (diff left out, the answer is long: ${rest})`], shown: 0 };
@@ -88,8 +88,8 @@ export function activityFeed(
 	opts: ActivityOpts,
 	me = "",
 ): { entries: ActivityEvent[]; cursor: string; more: boolean } {
-	// after every entry written so far, edits that arrived moments ago included
-	const now = ops.store.feedMark();
+	ops.store.flush(); // edits that arrived moments ago
+	const now = ops.store.events.mark();
 	const docs = opts.under
 		? [...subtree(ops, ops.resolveAny(opts.under).id)]
 		: opts.ref
@@ -104,7 +104,7 @@ export function activityFeed(
 	let before: number | undefined;
 	const since = after ? undefined : now - (opts.days ?? 7) * DAY_MS;
 	while (!more) {
-		const batch = ops.store.events({ after: pos, since, before, docs, limit: BATCH });
+		const batch = ops.store.events.list({ after: pos, since, before, docs, limit: BATCH });
 		for (const e of batch) {
 			if (pos) pos = { ts: e.ts, id: e.id };
 			else before = e.id;
@@ -130,14 +130,12 @@ function feedPosition(ops: Ops, since: string): { ts: number; id: number } {
 	if (cur) return { ts: Number(cur[1]), id: Number(cur[2]) };
 	if (/^\d+$/.test(s)) {
 		const id = Number(s);
-		const row = ops.store.db.query("SELECT ts FROM events WHERE id = ?").get(id) as {
-			ts: number;
-		} | null;
-		if (!row)
+		const ts = ops.store.events.time(id);
+		if (ts === undefined)
 			throw new OpError(
 				`No activity entry has the id ${s}. since takes the cursor of the last call, an entry id or an ISO time.`,
 			);
-		return { ts: row.ts, id };
+		return { ts, id };
 	}
 	const t = Date.parse(s);
 	if (Number.isNaN(t))

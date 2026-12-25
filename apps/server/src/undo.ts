@@ -100,7 +100,7 @@ function writeField(doc: Y.Doc, key: string, value: unknown) {
 
 /** Takes back what `stepId` did to one document and notes it in `res`. */
 function undoInDoc(store: Store, id: string, stepId: string, actor: string, res: UndoResult) {
-	// the log reaches back LOG_WINDOW_MS at most (Store.compact), and rows after the step don't matter
+	// the log keeps rows for a while only (Log.fold), and rows after the step don't matter
 	const rows = store.db
 		.query(
 			"SELECT seq, data, step FROM updates WHERE doc = ?1 AND seq <= (SELECT MAX(seq) FROM updates WHERE doc = ?1 AND step = ?2) ORDER BY seq",
@@ -138,17 +138,15 @@ function undoInDoc(store: Store, id: string, stepId: string, actor: string, res:
 
 export function undoStep(store: Store, stepId: string, actor: string): UndoResult {
 	store.flush();
-	const docs = store.db.query("SELECT DISTINCT doc FROM updates WHERE step = ?").all(stepId) as {
-		doc: string;
-	}[];
+	const docs = store.steps.docs(stepId);
 	if (!docs.length) throw new UndoError(`Unknown step "${stepId}", or too old to undo.`);
-	if (store.activeUndo(stepId)) throw new UndoError(`Step "${stepId}" is already undone.`);
+	if (store.steps.activeUndo(stepId)) throw new UndoError(`Step "${stepId}" is already undone.`);
 	const res: UndoResult = { step: "", undid: stepId, changed: [], trashed: [], kept: [] };
 	res.step = store.step(
 		actor,
 		(newStep) =>
 			store.atomic(() => {
-				for (const { doc: id } of docs) undoInDoc(store, id, stepId, actor, res);
+				for (const id of docs) undoInDoc(store, id, stepId, actor, res);
 				return newStep;
 			}),
 		{ undoes: stepId },
@@ -158,29 +156,14 @@ export function undoStep(store: Store, stepId: string, actor: string): UndoResul
 }
 
 export function redoStep(store: Store, stepId: string, actor: string): UndoResult {
-	const undo = store.activeUndo(stepId);
+	const undo = store.steps.activeUndo(stepId);
 	if (!undo) throw new UndoError(`Step "${stepId}" is not undone.`);
 	return undoStep(store, undo, actor);
 }
 
 /** The last step of `actor` that isn't undone; with `redo`, the one whose undo happened last. */
 export function lastStep(store: Store, actor: string, redo: boolean): string {
-	if (redo) {
-		const undos = store.db
-			.query(
-				"SELECT s.id, s.undoes FROM steps s JOIN steps t ON t.id = s.undoes WHERE t.actor = ? AND t.undoes IS NULL ORDER BY s.ts DESC, s.rowid DESC LIMIT 50",
-			)
-			.all(actor) as { id: string; undoes: string }[];
-		const hit = undos.find((u) => store.activeUndo(u.undoes) === u.id);
-		if (!hit) throw new UndoError("Nothing of yours is undone.");
-		return hit.undoes;
-	}
-	const steps = store.db
-		.query(
-			"SELECT id FROM steps WHERE actor = ? AND undoes IS NULL ORDER BY ts DESC, rowid DESC LIMIT 50",
-		)
-		.all(actor) as { id: string }[];
-	const hit = steps.find((s) => !store.activeUndo(s.id));
-	if (!hit) throw new UndoError("You have no step to undo.");
-	return hit.id;
+	const id = redo ? store.steps.lastUndone(actor) : store.steps.last(actor);
+	if (!id) throw new UndoError(redo ? "Nothing of yours is undone." : "You have no step to undo.");
+	return id;
 }
