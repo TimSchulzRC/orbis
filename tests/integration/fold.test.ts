@@ -44,14 +44,14 @@ const titles = (id: string) => changes(id, "title");
 
 test("renaming a note key by key is one entry, from the first title to the last", () => {
 	const id = note();
-	for (const title of ["F", "Fr", "Fri", "Fritz", "Fritzme", "Fritzmeier"]) {
+	for (const title of ["F", "Fr", "Fri", "Fritz", "Fritzha", "Fritzhausen"]) {
 		rename(TIM, id, title);
 		wait(400);
 	}
 	const all = entries(id);
 	expect(all.length).toBe(1);
-	expect(all[0]!.changes).toEqual([{ field: "title", from: "", to: "Fritzmeier" }]);
-	expect(all[0]!.title).toBe("Fritzmeier");
+	expect(all[0]!.changes).toEqual([{ field: "title", from: "", to: "Fritzhausen" }]);
+	expect(all[0]!.title).toBe("Fritzhausen");
 	// it covers six steps: it names none, so nobody undoes a sixth of it
 	expect(all[0]!.step).toBeUndefined();
 });
@@ -172,8 +172,8 @@ test("typed and taken back: an entry with nothing left is not shown, and shows a
 	expect(titles(id)).toEqual([""]);
 	// devices showing the entry hear that it is empty now
 	expect(seen).toEqual([0]);
-	rename(TIM, id, "Fritzmeier");
-	expect(titles(id)).toEqual(["", "Fritz→Fritzmeier"]);
+	rename(TIM, id, "Fritzhausen");
+	expect(titles(id)).toEqual(["", "Fritz→Fritzhausen"]);
 });
 
 test("writing a text in several steps keeps one version, and the entry shows all of it", () => {
@@ -232,8 +232,8 @@ test("entries stored one per keystroke fold when the server starts; no text vers
 	const undone = row(12_000, id, TIM, [title("Fritzchen", "Franz")], "s8");
 	old.exec("INSERT INTO steps (id, actor, ts, undoes) VALUES ('s9', 'x', 0, 's8')");
 	const undo = row(13_000, id, TIM, [title("Franz", "Fritzchen")], "s9");
-	const later = row(13_000 + FOLD_PAUSE_MS, id, TIM, [title("Fritzchen", "Fritzmeier")], "s10");
-	row(14_000 + FOLD_PAUSE_MS, id, TIM, [title("Fritzmeier", "Fritzmeier!")], "s11");
+	const later = row(13_000 + FOLD_PAUSE_MS, id, TIM, [title("Fritzchen", "Fritzhausen")], "s10");
+	row(14_000 + FOLD_PAUSE_MS, id, TIM, [title("Fritzhausen", "Fritzhausen!")], "s11");
 	const pack = (text: string) => Bun.deflateSync(new TextEncoder().encode(text));
 	const version = old.query(
 		"INSERT INTO versions (doc, ts, origin, step, event, len, data) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -278,7 +278,7 @@ test("entries stored one per keystroke fold when the server starts; no text vers
 		[agent2, "agent", "s7", "title:Fritzi→Fritzchen"],
 		[undone, "Tim", "s8", "title:Fritzchen→Franz"],
 		[undo, "Tim", "s9", "title:Franz→Fritzchen"],
-		[later, "Tim", undefined, "title:Fritzchen→Fritzmeier!"],
+		[later, "Tim", undefined, "title:Fritzchen→Fritzhausen!"],
 	]);
 	expect(all[0]!.ts).toBe(t0 + 9000);
 	// a page of text fills an entry here too: the rename joins the first page, the other pages stay
@@ -299,10 +299,10 @@ test("entries stored one per keystroke fold when the server starts; no text vers
 	});
 	// the next edit joins the last entry as if the server had always folded
 	setSystemTime(new Date(t0 + 15_000 + FOLD_PAUSE_MS));
-	rename(TIM, id, "Fritzmeier?");
+	rename(TIM, id, "Fritzhausen?");
 	expect(entries(id).at(-1)).toMatchObject({
 		id: later,
-		changes: [title("Fritzchen", "Fritzmeier?")],
+		changes: [title("Fritzchen", "Fritzhausen?")],
 	});
 	// started again: nothing more to do
 	s.db.close();
