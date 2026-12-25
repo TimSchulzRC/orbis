@@ -68,6 +68,9 @@ interface Ctx {
 	body: string;
 	tokens: Token[];
 	tasks: Map<Tokens.ListItem, TaskAt>;
+	/** Where the first line of each list item and each table row ends in the text. */
+	ends: Map<object, number>;
+	onEdit?: (at: number) => void;
 }
 
 /** Where a checkbox stands: its top-level block of the text, and its place among that block's. */
@@ -114,6 +117,43 @@ function tickIn(source: string, tokens: Token[], at: TaskAt, raw: string): strin
 	return ticked === block ? source : body.slice(0, start) + ticked + body.slice(end);
 }
 
+/**
+ * Where a tap on a list item or a table row sets the caret: the end of its first line. The lexer
+ * takes the indentation out of nested lists, so each line is looked up from the last one on.
+ */
+function lineEnds(tokens: Token[], body: string): Map<object, number> {
+	const ends = new Map<object, number>();
+	let at = 0;
+	const find = (key: object, line: string) => {
+		const i = line ? body.indexOf(line, at) : -1;
+		if (i < 0) return;
+		at = i + line.length;
+		ends.set(key, at);
+	};
+	const walk = (list: Token[]) => {
+		for (const tok of list) {
+			if (tok.type === "list")
+				for (const li of (tok as Tokens.List).items) {
+					find(li, li.raw.split("\n")[0]!.trimEnd());
+					walk(li.tokens);
+				}
+			else if (tok.type === "table") {
+				const table = tok as Tokens.Table;
+				const lines = table.raw.trimEnd().split("\n");
+				find(table.header, lines[0]!);
+				table.rows.forEach((row, r) => void find(row, lines[r + 2] ?? ""));
+			} else if (tok.type === "blockquote") walk((tok as Tokens.Blockquote).tokens);
+		}
+	};
+	let start = 0;
+	for (const tok of tokens) {
+		at = start;
+		walk([tok]);
+		start += tok.raw.length;
+	}
+	return ends;
+}
+
 export interface HeadingAt {
 	level: number;
 	text: string;
@@ -153,7 +193,7 @@ export function Markdown({
 	item,
 	onEdit,
 	onPlace,
-}: Omit<Ctx, "tasks" | "tokens"> & {
+}: Omit<Ctx, "tasks" | "tokens" | "ends" | "onEdit"> & {
 	/** A tap on a block: where it ends in the text, to go on writing there. */
 	onEdit?: (at: number) => void;
 	/** Where a heading stands on the page, for the table of contents. */
@@ -161,7 +201,8 @@ export function Markdown({
 }) {
 	const tokens = useMemo(() => marked.lexer(body), [body]);
 	const tasks = useMemo(() => taskOrder(tokens), [tokens]);
-	const ctx: Ctx = { space, tab, ix, repo, item, body, tokens, tasks };
+	const ends = useMemo(() => lineEnds(tokens, body), [tokens, body]);
+	const ctx: Ctx = { space, tab, ix, repo, item, body, tokens, tasks, ends, onEdit };
 	let at = 0;
 	return (
 		<View style={styles.doc}>
@@ -170,6 +211,8 @@ export function Markdown({
 				const end = at - (tok.raw.length - tok.raw.trimEnd().length);
 				const shown = block(tok, ctx);
 				if (!shown) return null;
+				// a table scrolls to the side, which a pressable around it would block: its rows take the tap
+				if (tok.type === "table") return <Fragment key={end}>{shown}</Fragment>;
 				return (
 					<Pressable
 						accessible={false}
@@ -286,8 +329,17 @@ function Table({ table, ctx }: { table: Tokens.Table; ctx: Ctx }) {
 		>
 			<View style={styles.table}>
 				{rows.map((row, r) => (
-					// biome-ignore lint/suspicious/noArrayIndexKey: parsed Markdown has no ids; it is rebuilt with the text
-					<View key={r} style={[styles.tr, r === 0 && styles.th]}>
+					<Pressable
+						accessible={false}
+						disabled={!ctx.onEdit}
+						// biome-ignore lint/suspicious/noArrayIndexKey: parsed Markdown has no ids; it is rebuilt with the text
+						key={r}
+						onPress={() => {
+							const end = ctx.ends.get(row);
+							if (end !== undefined) ctx.onEdit?.(end);
+						}}
+						style={[styles.tr, r === 0 && styles.th]}
+					>
 						{row.map((cell, c) => (
 							<Text
 								// biome-ignore lint/suspicious/noArrayIndexKey: parsed Markdown has no ids; it is rebuilt with the text
@@ -301,7 +353,7 @@ function Table({ table, ctx }: { table: Tokens.Table; ctx: Ctx }) {
 								{inline(cell.tokens, ctx)}
 							</Text>
 						))}
-					</View>
+					</Pressable>
 				))}
 			</View>
 		</ScrollView>
@@ -349,9 +401,17 @@ function List({ list, ctx }: { list: Tokens.List; ctx: Ctx }) {
 					// biome-ignore lint/suspicious/noArrayIndexKey: parsed Markdown has no ids; it is rebuilt with the text
 					<View key={i} style={styles.li}>
 						<View style={styles.markerBox}>{marker}</View>
-						<View style={[styles.liBody, li.task && li.checked && styles.checked]}>
+						<Pressable
+							accessible={false}
+							disabled={!ctx.onEdit}
+							onPress={() => {
+								const end = ctx.ends.get(li);
+								if (end !== undefined) ctx.onEdit?.(end);
+							}}
+							style={[styles.liBody, li.task && li.checked && styles.checked]}
+						>
 							{blocks(content, ctx)}
-						</View>
+						</Pressable>
 					</View>
 				);
 			})}

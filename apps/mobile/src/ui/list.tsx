@@ -182,6 +182,8 @@ export function Row({
 	onLongPress,
 	destructive,
 	titleLines = 1,
+	subtitleLines = 2,
+	indent = 0,
 	accessibilityLabel,
 }: {
 	icon?: ReactNode;
@@ -194,10 +196,13 @@ export function Row({
 	onLongPress?: () => void;
 	destructive?: boolean;
 	titleLines?: number;
+	subtitleLines?: number;
+	/** Moves the content in, for a row inside another one. */
+	indent?: number;
 	accessibilityLabel?: string;
 }) {
 	const body = (
-		<View style={styles.row}>
+		<View style={[styles.row, indent > 0 && { paddingLeft: GUTTER + indent }]}>
 			{icon !== undefined && <View style={styles.icon}>{icon}</View>}
 			<View style={styles.texts}>
 				<Text
@@ -211,7 +216,7 @@ export function Row({
 					{title}
 				</Text>
 				{subtitle !== undefined && subtitle !== "" && (
-					<Text numberOfLines={2} style={styles.subtitle}>
+					<Text numberOfLines={subtitleLines} style={styles.subtitle}>
 						{subtitle}
 					</Text>
 				)}

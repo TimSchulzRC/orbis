@@ -3,7 +3,7 @@
 // status. What it becomes stands in chips right under the title, never behind the keyboard.
 
 import { Button } from "@expo/ui/swift-ui";
-import { fmtShortDate } from "@orbis/core/i18n";
+import { todayISO } from "@orbis/core/model";
 import { dueProp, statusOf, statusProp } from "@orbis/core/traits";
 import type { Repo } from "@orbis/sync";
 import * as Haptics from "expo-haptics";
@@ -20,13 +20,14 @@ import {
 } from "react-native";
 import { hostOf } from "../lib/api";
 import { useRepo, useSpaces } from "../lib/hooks";
-import { lang, t, titleOf } from "../lib/i18n";
+import { t, titleOf } from "../lib/i18n";
 import { useSession, writeFailures } from "../lib/session";
 import { quickDates } from "../ui/actions";
 import { MenuChip, Options } from "../ui/facts";
 import { StatusSymbol } from "../ui/item";
 import { Icon, useKeyboardHeight } from "../ui/list";
 import { typeSymbol } from "../ui/look";
+import { DateButton } from "../ui/props";
 import { SpaceGone } from "../ui/status";
 import { C, GUTTER, RADIUS } from "../ui/theme";
 
@@ -178,14 +179,17 @@ function NewEntry(from: { space?: string; parent?: string; type?: string }) {
 								/>
 							</MenuChip>
 						)}
-						{dueDef && (
-							<MenuChip label={due ? fmtShortDate(lang, due) : dueDef.name} symbol="calendar">
-								{quickDates().map((d) => (
-									<Button key={d.label} label={d.label} onPress={() => setDue(d.day)} />
-								))}
-								{due ? <Button label={t("mobile.due.none")} onPress={() => setDue(null)} /> : null}
-							</MenuChip>
-						)}
+						{dueDef &&
+							(due ? (
+								<DateButton onChange={setDue} value={due} />
+							) : (
+								<MenuChip label={dueDef.name} symbol="calendar">
+									{quickDates().map((d) => (
+										<Button key={d.label} label={d.label} onPress={() => setDue(d.day)} />
+									))}
+									<Button label={t("mobile.due.pick")} onPress={() => setDue(todayISO())} />
+								</MenuChip>
+							))}
 						{parent ? (
 							<View style={styles.parent}>
 								<Icon name="folder" size={15} />
@@ -231,6 +235,7 @@ function NewEntry(from: { space?: string; parent?: string; type?: string }) {
 }
 
 const KEEP = "";
+const FOCUS_MS = 400;
 
 function NewUpdate({ space, id }: { space: string; id: string }) {
 	const repo = useRepo(space);
@@ -241,6 +246,12 @@ function NewUpdate({ space, id }: { space: string; id: string }) {
 function Update({ id, repo, space }: { id: string; repo: Repo; space: string }) {
 	const [text, setText] = useState("");
 	const [status, setStatus] = useState(KEEP);
+	const field = useRef<TextInputInstance>(null);
+	// once the sheet stands: with the button above it, autoFocus came too early and was lost
+	useEffect(() => {
+		const timer = setTimeout(() => field.current?.focus(), FOCUS_MS);
+		return () => clearTimeout(timer);
+	}, []);
 	const item = repo.get(id);
 	const ix = repo.index();
 	const schema = ix.schemaOf(item);
@@ -301,11 +312,11 @@ function Update({ id, repo, space }: { id: string; repo: Repo; space: string }) 
 						</View>
 					)}
 					<TextInput
-						autoFocus
 						multiline
 						onChangeText={setText}
 						placeholder={t("updates.placeholder")}
 						placeholderTextColor={C.placeholder}
+						ref={field}
 						scrollEnabled={false}
 						selectionColor={C.accent}
 						style={[styles.body, { minHeight: 140 }]}

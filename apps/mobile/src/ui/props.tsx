@@ -269,18 +269,48 @@ function Multi({
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-function toDate(v: string): Date {
+export function toDate(v: string): Date {
 	const [y, m, d] = dayOf(v).split("-").map(Number);
 	const [hh, mm] = (timeOf(v) ?? "00:00").split(":").map(Number);
 	return new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1, hh ?? 0, mm ?? 0);
 }
 
-function fromDate(d: Date, withTime: boolean): string {
+export function fromDate(d: Date, withTime: boolean): string {
 	const day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 	return withTime ? `${day}T${pad(d.getHours())}:${pad(d.getMinutes())}` : day;
 }
 
-/** The compact date picker; a time only when the value has one. Ranges are shown, not edited. */
+/** The compact date picker with a button that empties it; a time only when the value has one. */
+export function DateButton({
+	value,
+	onChange,
+}: {
+	value: string;
+	onChange: (v: string | null) => void;
+}) {
+	const withTime = !!timeOf(value);
+	return (
+		<View style={styles.inline}>
+			<Host matchContents>
+				<DatePicker
+					displayedComponents={withTime ? ["date", "hourAndMinute"] : ["date"]}
+					modifiers={[datePickerStyle("compact"), labelsHidden()]}
+					onDateChange={(d) => onChange(fromDate(d, withTime))}
+					selection={toDate(value)}
+				/>
+			</Host>
+			<Pressable
+				accessibilityLabel={t("props.removeValue")}
+				hitSlop={10}
+				onPress={() => onChange(null)}
+			>
+				<Icon color={C.tertiary} name="xmark.circle.fill" size={18} />
+			</Pressable>
+		</View>
+	);
+}
+
+/** A date property. Ranges are shown, not edited. */
 function DateField({
 	prop,
 	value,
@@ -311,26 +341,7 @@ function DateField({
 				</Text>
 			</Pressable>
 		);
-	const withTime = !!timeOf(v);
-	return (
-		<View style={styles.inline}>
-			<Host matchContents>
-				<DatePicker
-					displayedComponents={withTime ? ["date", "hourAndMinute"] : ["date"]}
-					modifiers={[datePickerStyle("compact"), labelsHidden()]}
-					onDateChange={(d) => onChange(fromDate(d, withTime))}
-					selection={toDate(v)}
-				/>
-			</Host>
-			<Pressable
-				accessibilityLabel={t("props.removeValue")}
-				hitSlop={10}
-				onPress={() => onChange(null)}
-			>
-				<Icon color={C.tertiary} name="xmark.circle.fill" size={18} />
-			</Pressable>
-		</View>
-	);
+	return <DateButton onChange={onChange} value={v} />;
 }
 
 /** Text that saves when editing ends. */

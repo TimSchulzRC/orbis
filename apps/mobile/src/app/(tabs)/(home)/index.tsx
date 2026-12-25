@@ -144,14 +144,15 @@ export default function Home() {
 				<Section prominent title={t("today.recentTitle")}>
 					{recent.map(({ space, value }) => (
 						<ItemRow
-							detail={fmtRelative(lang, value.updated)}
 							item={value}
 							ix={space.ix!}
 							key={`${space.info.id}/${value.id}`}
 							repo={space.repo}
 							space={space.info.id}
 							status={false}
-							subtitle={where(space, placeOf(value, space.ix!))}
+							subtitle={[fmtRelative(lang, value.updated), where(space, placeOf(value, space.ix!))]
+								.filter(Boolean)
+								.join(" · ")}
 						/>
 					))}
 				</Section>

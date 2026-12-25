@@ -9,6 +9,7 @@ import { dueProp, firstOfGroup, isDone, statusOf, statusProp } from "@orbis/core
 import { onlyBelow } from "@orbis/core/trash";
 import type { Repo } from "@orbis/sync";
 import * as Haptics from "expo-haptics";
+import { router } from "expo-router";
 import { ActionSheetIOS, Alert } from "react-native";
 import { t, titleOf } from "../lib/i18n";
 import { toast } from "./toast";
@@ -111,8 +112,12 @@ export function setDue(repo: Repo, item: Item, propId: string, day: string | nul
 	repo.ownStep(() => repo.setProp(item.id, propId, day && withTime(day, time)));
 }
 
-/** Asks for one of the quick days, for a swipe in a list. */
-export function askDue(repo: Repo, item: Item, ix: Index) {
+/** The sheet with a month to choose any other day in. */
+export const chooseDate = (space: string, item: Item, propId: string) =>
+	router.push({ pathname: "/date", params: { space, id: item.id, prop: propId } });
+
+/** Asks for a day, for a swipe in a list. */
+export function askDue(repo: Repo, item: Item, ix: Index, space: string) {
 	const prop = dueProp(ix.schemaOf(item));
 	if (!prop) return;
 	const days = quickDates();
@@ -120,13 +125,19 @@ export function askDue(repo: Repo, item: Item, ix: Index) {
 	ActionSheetIOS.showActionSheetWithOptions(
 		{
 			title: titleOf(item),
-			options: [...days.map((d) => d.label), ...(has ? [t("mobile.due.none")] : []), t("cancel")],
-			cancelButtonIndex: days.length + (has ? 1 : 0),
+			options: [
+				...days.map((d) => d.label),
+				t("mobile.due.pick"),
+				...(has ? [t("mobile.due.none")] : []),
+				t("cancel"),
+			],
+			cancelButtonIndex: days.length + (has ? 2 : 1),
 		},
 		(i) => {
 			const day = days[i];
 			if (day) setDue(repo, item, prop.id, day.day);
-			else if (has && i === days.length) setDue(repo, item, prop.id, null);
+			else if (i === days.length) chooseDate(space, item, prop.id);
+			else if (has && i === days.length + 1) setDue(repo, item, prop.id, null);
 		},
 	);
 }

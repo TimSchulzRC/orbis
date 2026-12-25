@@ -1,5 +1,6 @@
 // "Put it in…": choose the page an entry belongs under. First what the entry itself suggests (an
-// agent's proposal, pages it mentions, similar ones), then the pinned pages and the last edited.
+// agent's proposal, pages it mentions, similar ones), then pinned pages and those with entries below
+// them; the search finds every page.
 
 import type { Item } from "@orbis/core/model";
 import { canPlaceIn } from "@orbis/core/placement";
@@ -36,17 +37,18 @@ function Places({ id, repo }: { id: string; repo: Repo }) {
 	if (!item) return <Empty symbol="questionmark.circle" title={t("item.missing")} />;
 	const query = q.trim().toLowerCase();
 	const suggested = query ? [] : suggestions;
-	const candidates = ix.live
+	const pages = ix.live
 		.filter(
 			(x) =>
 				x.kind === "note" &&
 				x.id !== id &&
-				!suggested.some((s) => s.id === x.id) &&
 				canPlaceIn(item, x, ix) &&
 				(!query || titleOf(x).toLowerCase().includes(query)),
 		)
-		.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.updated - a.updated)
-		.slice(0, LIMIT);
+		.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.updated - a.updated);
+	// where things already lie is where one sorts to; the search finds every other page
+	const used = query ? [] : pages.filter((x) => x.pinned || ix.childrenOf(x.id).length);
+	const candidates = (used.length ? used : pages).slice(0, LIMIT);
 	const choose = (parent: Item) => {
 		if (place(repo, item, parent)) router.back();
 	};
@@ -89,7 +91,7 @@ function Places({ id, repo }: { id: string; repo: Repo }) {
 				<Section title={t("picker.suggested")}>
 					{suggested.map((s) => row(ix.get(s.id)!, s.reason))}
 				</Section>
-				<Section title={suggested.length ? t("mobile.allPages") : undefined}>
+				<Section title={suggested.length ? t("mobile.places") : undefined}>
 					{candidates.map((x) => row(x))}
 				</Section>
 				{!candidates.length && !suggested.length && (
@@ -111,5 +113,5 @@ const styles = StyleSheet.create({
 		marginTop: 8,
 		paddingHorizontal: 10,
 	},
-	input: { color: C.label, flex: 1, fontSize: 17, paddingVertical: 9 },
+	input: { color: C.label, flex: 1, fontSize: 17, height: 40, padding: 0 },
 });

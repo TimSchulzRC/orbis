@@ -3,7 +3,6 @@
 // with every action (iOS context menu).
 
 import type { Index } from "@orbis/core/graph";
-import { fmtShortDate } from "@orbis/core/i18n";
 import { type Item, todayISO } from "@orbis/core/model";
 import { dueProp, firstOfGroup, isDone, statusOf, statusProp } from "@orbis/core/traits";
 import type { Repo } from "@orbis/sync";
@@ -21,9 +20,9 @@ import {
 import { ActionSheetIOS, Pressable, StyleSheet, Text } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import type { SFSymbol } from "sf-symbols-typescript";
-import { lang, t, titleOf } from "../lib/i18n";
+import { nearDate, t, titleOf } from "../lib/i18n";
 import { inboxMove } from "../lib/inbox";
-import { askDue, moveInbox, quickDates, setDue, trash } from "./actions";
+import { askDue, chooseDate, moveInbox, quickDates, setDue, toggleDone, trash } from "./actions";
 import { Icon, Row } from "./list";
 import { lookOf } from "./look";
 import { Swipe, type SwipeAction } from "./swipe";
@@ -65,7 +64,7 @@ export function DueText({ due, done }: { due?: string; done?: boolean }) {
 				isToday && { color: C.warn, fontWeight: "600" },
 			]}
 		>
-			{isToday ? t("time.today") : fmtShortDate(lang, due)}
+			{isToday ? t("time.today") : nearDate(due)}
 		</Text>
 	);
 }
@@ -185,6 +184,8 @@ export function ItemRow({
 	ix,
 	repo,
 	subtitle,
+	subtitleLines = 1,
+	indent,
 	detail,
 	right: end,
 	status = true,
@@ -198,6 +199,8 @@ export function ItemRow({
 	ix: Index;
 	repo: Repo;
 	subtitle?: string;
+	subtitleLines?: number;
+	indent?: number;
 	detail?: ReactNode;
 	right?: ReactNode;
 	status?: boolean;
@@ -225,7 +228,7 @@ export function ItemRow({
 							title: due.name,
 							icon: "calendar" as const,
 							color: "#5c6b80",
-							run: () => askDue(repo, item, ix),
+							run: () => askDue(repo, item, ix, space),
 						},
 					]
 				: [])),
@@ -243,8 +246,10 @@ export function ItemRow({
 					<Row
 						detail={detail}
 						icon={icon ?? circle ?? <Icon color={look.color} name={look.symbol} />}
+						indent={indent}
 						right={end}
 						subtitle={subtitle}
+						subtitleLines={subtitleLines}
 						title={<Text style={done ? styles.done : undefined}>{titleOf(item)}</Text>}
 						titleLines={2}
 					/>
@@ -252,6 +257,13 @@ export function ItemRow({
 			</Link.Trigger>
 			<Link.Preview />
 			<Link.Menu>
+				{statusProp(schema) && (
+					<Link.MenuAction
+						icon={done ? "arrow.uturn.backward" : "checkmark.circle"}
+						onPress={() => toggleDone(repo, item, ix)}
+						title={done ? t("mobile.reopen") : t("review.doneAction")}
+					/>
+				)}
 				{menuItems(menu)}
 				{due && (
 					<Link.Menu icon="calendar" title={due.name}>
@@ -262,6 +274,10 @@ export function ItemRow({
 								title={d.label}
 							/>
 						))}
+						<Link.MenuAction
+							onPress={() => chooseDate(space, item, due.id)}
+							title={t("mobile.due.pick")}
+						/>
 					</Link.Menu>
 				)}
 				{inbox && (

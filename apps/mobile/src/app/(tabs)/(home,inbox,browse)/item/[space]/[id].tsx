@@ -20,6 +20,7 @@ import {
 	TextInput,
 	View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRepo } from "../../../../../lib/hooks";
 import { lang, t, titleOf } from "../../../../../lib/i18n";
 import { moveInbox, trash } from "../../../../../ui/actions";
@@ -41,6 +42,10 @@ const BELOW = -1;
 const LINKS = -2;
 /** A text longer than this hides what stands below it: the table of contents then leads there. */
 const LONG = 1500;
+/** A longer title is set smaller: it says what to do, and the rest should stay in sight. */
+const LONG_TITLE = 45;
+/** The page's bar above the home indicator. */
+const BAR = 52;
 /** Of a file's text only this much: the file itself is one tap away. */
 const FILE_TEXT = 6000;
 
@@ -60,6 +65,13 @@ function Page({ space, id, edit, repo }: { space: string; id: string; edit?: str
 	const [scrolled, setScrolled] = useState(false);
 	const scroll = useRef<ScrollViewInstance>(null);
 	const top = useHeaderHeight();
+	const { bottom } = useSafeAreaInsets();
+	/** Where the page is scrolled to, also to come back there from the editor. */
+	const at = useRef({ y: -top, back: false, height: 0, content: 0 });
+	const startEditing = (caret?: number) => {
+		at.current.back = true;
+		setEditing({ at: caret });
+	};
 	/** Where the text and the parts after it stand; the headings count from the text. */
 	const places = useRef({ text: 0, headings: new Map<number, number>() });
 	const ix = repo.index();
@@ -83,12 +95,15 @@ function Page({ space, id, edit, repo }: { space: string; id: string; edit?: str
 	const isType = item.type === META_TYPE;
 	const work = isWork(item, ix);
 	const editable = item.kind === "note" && !isType && !item.deleted;
+	const shallow = Math.min(6, ...headings.map((h) => h.level));
 	const after: HeadingAt[] =
 		headings.length > 2 || body.length > LONG
 			? [
-					...(ix.childrenOf(id).length ? [{ level: 1, text: t("below.title"), block: BELOW }] : []),
+					...(ix.childrenOf(id).length
+						? [{ level: shallow, text: t("below.title"), block: BELOW }]
+						: []),
 					...(ix.backlinks(id).length
-						? [{ level: 1, text: t("item.linkedFrom"), block: LINKS }]
+						? [{ level: shallow, text: t("item.linkedFrom"), block: LINKS }]
 						: []),
 				]
 			: [];
@@ -96,7 +111,13 @@ function Page({ space, id, edit, repo }: { space: string; id: string; edit?: str
 		const { text, headings } = places.current;
 		const y = headings.get(block);
 		if (y === undefined) return;
-		scroll.current?.scrollTo({ y: (block < 0 ? 0 : text) + y - top - 8, animated: true });
+		const { content, height } = at.current;
+		// React Native itself would stop above the bar: it does not count its room at the end
+		const end = Math.max(-top, content - height + bottom + BAR);
+		scroll.current?.scrollTo({
+			y: Math.min((block < 0 ? 0 : text) + y - top - 8, end),
+			animated: true,
+		});
 	};
 	const mark = (block: number) => (e: { nativeEvent: { layout: { y: number } } }) =>
 		void places.current.headings.set(block, e.nativeEvent.layout.y);
@@ -110,7 +131,7 @@ function Page({ space, id, edit, repo }: { space: string; id: string; edit?: str
 						<PageBar
 							{...props}
 							headings={[...headings, ...after]}
-							onEdit={() => setEditing({})}
+							onEdit={() => startEditing()}
 							onHeading={goTo}
 							onOpen={item.file ? () => openFile(space, id) : undefined}
 						/>
@@ -119,11 +140,25 @@ function Page({ space, id, edit, repo }: { space: string; id: string; edit?: str
 			)}
 			<Screen
 				keyboard
-				onScroll={(e) => setScrolled(e.nativeEvent.contentOffset.y + top > 70)}
+				onContentSizeChange={(_, h) => {
+					at.current.content = h;
+					if (!at.current.back) return;
+					at.current.back = false;
+					scroll.current?.scrollTo({ y: at.current.y, animated: false });
+				}}
+				onLayout={(e) => {
+					at.current.height = e.nativeEvent.layout.height;
+				}}
+				onScroll={(e) => {
+					const { y } = e.nativeEvent.contentOffset;
+					if (!at.current.back) at.current.y = y;
+					setScrolled(y + top > 70);
+				}}
 				ref={scroll}
 				scrollEventThrottle={64}
+				scrollToOverflowEnabled
 			>
-				<View style={styles.head}>
+				<View style={[styles.head, preview && styles.preview]}>
 					<Path {...props} />
 					<TitleField id={id} repo={repo} title={item.title} />
 					<Meta {...props} />
@@ -159,7 +194,7 @@ function Page({ space, id, edit, repo }: { space: string; id: string; edit?: str
 								body={body}
 								item={item}
 								ix={ix}
-								onEdit={editable && !preview ? (at) => setEditing({ at }) : undefined}
+								onEdit={editable && !preview ? startEditing : undefined}
 								onPlace={(block, y) => places.current.headings.set(block, y)}
 								repo={repo}
 								space={space}
@@ -168,7 +203,7 @@ function Page({ space, id, edit, repo }: { space: string; id: string; edit?: str
 						) : (
 							editable &&
 							!preview && (
-								<Pressable onPress={() => setEditing({})} style={styles.empty}>
+								<Pressable onPress={() => startEditing()} style={styles.empty}>
 									<Text style={styles.placeholder}>{t("mobile.writeHere")}</Text>
 								</Pressable>
 							)
@@ -373,7 +408,7 @@ function TitleField({ id, title, repo }: { id: string; title: string; repo: Repo
 			returnKeyType="done"
 			scrollEnabled={false}
 			selectionColor={C.accent}
-			style={styles.title}
+			style={[styles.title, text.length > LONG_TITLE && styles.longTitle]}
 			submitBehavior="blurAndSubmit"
 			value={text}
 		/>
@@ -382,7 +417,10 @@ function TitleField({ id, title, repo }: { id: string; title: string; repo: Repo
 
 const styles = StyleSheet.create({
 	head: { gap: 6, marginHorizontal: GUTTER + 4, marginTop: 4 },
+	/** The preview of a long press has no navigation bar above. */
+	preview: { marginTop: 24 },
 	title: { color: C.label, fontSize: 27, fontWeight: "700", lineHeight: 33, padding: 0 },
+	longTitle: { fontSize: 21, lineHeight: 27 },
 	meta: { alignItems: "center", flexDirection: "row", gap: 6 },
 	metaText: { color: C.secondary, flex: 1, fontSize: 15 },
 	body: { marginHorizontal: GUTTER + 4, marginTop: 24 },

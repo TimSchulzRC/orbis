@@ -5,6 +5,9 @@ import { type ColorValue, DynamicColorIOS, PlatformColor } from "react-native";
 
 const dyn = (light: string, dark: string) => DynamicColorIOS({ light, dark });
 
+/** C.card as plain colours, for gradients. */
+export const CARD = { light: "#ffffff", dark: "#1c1c1e" };
+
 export const C = {
 	label: PlatformColor("label"),
 	secondary: PlatformColor("secondaryLabel"),

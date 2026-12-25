@@ -2,6 +2,7 @@
 // share sheet to save it or hand it to another app.
 
 import { router, Stack, useLocalSearchParams } from "expo-router";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Linking, Share, StyleSheet, View } from "react-native";
 import { WebView } from "react-native-webview";
@@ -17,6 +18,7 @@ export default function FileView() {
 	const item = useRepo(space)?.get(id);
 	const file = item?.file;
 	const hash = file?.hash;
+	const top = useHeaderHeight();
 	const [uri, setUri] = useState<string | null>(null);
 	const [failed, setFailed] = useState(false);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the content is its hash
@@ -68,7 +70,7 @@ export default function FileView() {
 						}}
 						originWhitelist={["*"]}
 						source={{ uri }}
-						style={styles.page}
+						style={[styles.page, { marginTop: top }]}
 					/>
 				) : (
 					<ActivityIndicator style={styles.wait} />

@@ -3,8 +3,7 @@
 
 import { DarkTheme, DefaultTheme, SplashScreen, Stack, ThemeProvider } from "expo-router";
 import { useEffect } from "react";
-import { AppState, StyleSheet, useColorScheme } from "react-native";
-import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { AppState, StyleSheet, useColorScheme, View } from "react-native";
 import { t } from "../lib/i18n";
 import { refresh, useSession, whenLoaded } from "../lib/session";
 import { ACCENT } from "../ui/theme";
@@ -37,7 +36,7 @@ export default function RootLayout() {
 		headerShadowVisible: false,
 	} as const;
 	return (
-		<GestureHandlerRootView style={styles.root}>
+		<View style={styles.root}>
 			<ThemeProvider value={theme}>
 				<Stack screenOptions={{ headerShown: false }}>
 					<Stack.Protected guard={!!session}>
@@ -50,6 +49,7 @@ export default function RootLayout() {
 							name="place"
 							options={{ ...sheet, sheetAllowedDetents: [0.7, 1], title: t("triage.placeIn") }}
 						/>
+						<Stack.Screen name="date" options={{ ...sheet, sheetAllowedDetents: [0.62] }} />
 						<Stack.Screen
 							name="settings"
 							options={{ ...sheet, sheetAllowedDetents: [1], title: t("nav.settings") }}
@@ -80,7 +80,7 @@ export default function RootLayout() {
 				</Stack>
 				<ToastHost />
 			</ThemeProvider>
-		</GestureHandlerRootView>
+		</View>
 	);
 }
 

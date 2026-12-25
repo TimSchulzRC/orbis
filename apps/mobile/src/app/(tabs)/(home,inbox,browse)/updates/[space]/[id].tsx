@@ -3,7 +3,7 @@
 import { updateFeed } from "@orbis/core/updates";
 import type { Repo } from "@orbis/sync";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { Alert, FlatList, Pressable, StyleSheet, View } from "react-native";
+import { ActionSheetIOS, FlatList, Pressable, StyleSheet, View } from "react-native";
 import { useRepo } from "../../../../../lib/hooks";
 import { t, titleOf } from "../../../../../lib/i18n";
 import { useTab } from "../../../../../ui/item";
@@ -47,20 +47,21 @@ function Feed({ space, id, repo }: { space: string; id: string; repo: Repo }) {
 					<Pressable
 						accessible={false}
 						onLongPress={() =>
-							Alert.alert(t("updates.deleteAsk"), undefined, [
-								{ text: t("cancel"), style: "cancel" },
+							ActionSheetIOS.showActionSheetWithOptions(
 								{
-									text: t("updates.deleteYes"),
-									style: "destructive",
-									onPress: () => {
-										let back: (() => void) | undefined;
-										repo.ownStep(() => {
-											back = repo.removeUpdate(entry.from.id, entry.u.id);
-										});
-										toast(t("updates.deleted"), back);
-									},
+									options: [t("updates.deleteYes"), t("cancel")],
+									cancelButtonIndex: 1,
+									destructiveButtonIndex: 0,
 								},
-							])
+								(i) => {
+									if (i !== 0) return;
+									let back: (() => void) | undefined;
+									repo.ownStep(() => {
+										back = repo.removeUpdate(entry.from.id, entry.u.id);
+									});
+									toast(t("updates.deleted"), back && (() => repo.ownStep(back!)));
+								},
+							)
 						}
 					>
 						<View style={styles.card}>

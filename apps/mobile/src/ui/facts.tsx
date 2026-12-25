@@ -13,7 +13,6 @@ import {
 	tint,
 } from "@expo/ui/swift-ui/modifiers";
 import type { Index } from "@orbis/core/graph";
-import { fmtShortDate } from "@orbis/core/i18n";
 import { type Item, type PropDef, todayISO, type Value } from "@orbis/core/model";
 import {
 	blockingProps,
@@ -32,8 +31,8 @@ import { router } from "expo-router";
 import { type ReactNode, useState } from "react";
 import { Pressable, StyleSheet, Text, useColorScheme, View } from "react-native";
 import type { SFSymbol } from "sf-symbols-typescript";
-import { lang, t, titleOf } from "../lib/i18n";
-import { quickDates, setDue } from "./actions";
+import { nearDate, t, titleOf } from "../lib/i18n";
+import { chooseDate, quickDates, setDue } from "./actions";
 import { itemHref, Ring, StatusSymbol } from "./item";
 import { Icon } from "./list";
 import { ACCENT, C, palPlain } from "./theme";
@@ -52,7 +51,7 @@ export function MenuChip({
 	children,
 }: {
 	label: string;
-	symbol: SFSymbol;
+	symbol?: SFSymbol;
 	color?: string;
 	children: ReactNode;
 }) {
@@ -157,7 +156,7 @@ export function Facts({ item, ix, repo, space, tab, open, onOpen }: FactsProps) 
 				{due && (
 					<MenuChip
 						color={overdue ? (dark ? RED.dark : RED.light) : today && !done ? accent : undefined}
-						label={day ? (today ? t("time.today") : fmtShortDate(lang, day)) : due.name}
+						label={day ? (today ? t("time.today") : nearDate(day)) : due.name}
 						symbol="calendar"
 					>
 						{quickDates().map((d) => (
@@ -165,14 +164,12 @@ export function Facts({ item, ix, repo, space, tab, open, onOpen }: FactsProps) 
 								key={d.label}
 								label={d.label}
 								onPress={() => setDue(repo, item, due.id, d.day)}
+								systemImage={d.day === day?.slice(0, 10) ? "checkmark" : undefined}
 							/>
 						))}
 						<Button
 							label={t("mobile.due.pick")}
-							onPress={() => {
-								if (!day) setDue(repo, item, due.id, todayISO());
-								onOpen(true);
-							}}
+							onPress={() => chooseDate(space, item, due.id)}
 							systemImage="calendar"
 						/>
 						{day ? (
@@ -192,7 +189,6 @@ export function Facts({ item, ix, repo, space, tab, open, onOpen }: FactsProps) 
 							color={option.color ? palPlain(option.color, dark) : undefined}
 							key={p.id}
 							label={option.name}
-							symbol="tag"
 						>
 							<Options
 								onChange={(id) => set(p, id || null)}

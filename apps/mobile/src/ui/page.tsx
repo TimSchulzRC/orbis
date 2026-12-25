@@ -10,12 +10,12 @@ import { type FeedEntry, updateFeed } from "@orbis/core/updates";
 import type { Repo } from "@orbis/sync";
 import { type Href, router } from "expo-router";
 import { useState } from "react";
-import { ActionSheetIOS, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActionSheetIOS, Pressable, StyleSheet, Text, useColorScheme, View } from "react-native";
 import { lang, t, titleOf } from "../lib/i18n";
-import { DueText, ItemRow, itemHref } from "./item";
+import { DueText, ItemRow, itemHref, placeOf } from "./item";
 import { Icon, Row, Section } from "./list";
 import { Markdown } from "./markdown";
-import { C } from "./theme";
+import { C, CARD } from "./theme";
 
 export interface PageProps {
 	item: Item;
@@ -196,6 +196,7 @@ export function UpdateText({
 export function LatestUpdate(props: PageProps) {
 	const { item, ix, space, tab } = props;
 	const [cut, setCut] = useState(false);
+	const dark = useColorScheme() === "dark";
 	if (!hasUpdates(ix.schemaOf(item))) return null;
 	const feed = updateFeed(ix, item.id);
 	const first = feed[0];
@@ -212,6 +213,16 @@ export function LatestUpdate(props: PageProps) {
 					<View onLayout={(e) => setCut(e.nativeEvent.layout.height > UPDATE_HEIGHT)}>
 						<UpdateText {...props} entry={first} page={item.id} />
 					</View>
+					{cut && (
+						<View
+							style={[
+								styles.fade,
+								{
+									experimental_backgroundImage: `linear-gradient(to bottom, ${CARD[dark ? "dark" : "light"]}00, ${CARD[dark ? "dark" : "light"]})`,
+								},
+							]}
+						/>
+					)}
 				</View>
 				{cut && <Text style={styles.readOn}>{t("mobile.readOn")}</Text>}
 			</Pressable>
@@ -239,13 +250,13 @@ export function Mentions({ item, ix, repo, space }: PageProps) {
 		<Section title={`${t("item.linkedFrom")} · ${from.length}`}>
 			{shown.map((x) => (
 				<ItemRow
-					detail={fmtRelative(lang, x.updated)}
 					item={x}
 					ix={ix}
 					key={x.id}
 					repo={repo}
 					space={space}
 					status={false}
+					subtitle={[fmtRelative(lang, x.updated), placeOf(x, ix)].filter(Boolean).join(" · ")}
 				/>
 			))}
 			{shown.length < from.length && (
@@ -301,6 +312,7 @@ const styles = StyleSheet.create({
 	more: { color: C.accent, fontSize: 17 },
 	update: { gap: 6, paddingHorizontal: 16, paddingVertical: 12 },
 	updateBox: { maxHeight: UPDATE_HEIGHT, overflow: "hidden" },
+	fade: { bottom: 0, height: 44, left: 0, position: "absolute", right: 0 },
 	updateHead: { color: C.secondary, fontSize: 14, marginBottom: 6 },
 	readOn: { color: C.accent, fontSize: 15 },
 	path: { alignItems: "center", alignSelf: "flex-start", flexDirection: "row", gap: 6 },

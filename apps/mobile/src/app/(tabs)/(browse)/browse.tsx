@@ -7,7 +7,7 @@ import { sidebarGroups, sidebarRoots } from "@orbis/core/placement";
 import { isDone } from "@orbis/core/traits";
 import { router, Stack } from "expo-router";
 import { type ReactNode, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text } from "react-native";
 import { type Space, useShownSpaces } from "../../../lib/hooks";
 import { t } from "../../../lib/i18n";
 import { ItemRow, LinkRow, searchHref, typeHref, useTab } from "../../../ui/item";
@@ -66,34 +66,30 @@ function Contents({ space, named }: { space: Space; named: boolean }) {
 		const unfolded = open.has(item.id);
 		const inside = new Set(above).add(item.id);
 		return [
-			<View key={path} style={{ paddingLeft: Math.min(depth, DEEPEST) * INDENT }}>
-				<ItemRow
-					item={item}
-					ix={ix}
-					repo={space.repo}
-					right={
-						below.length > 0 && (
-							<Pressable
-								accessibilityLabel={unfolded ? t("below.close") : t("below.open")}
-								accessibilityRole="button"
-								accessibilityState={{ expanded: unfolded }}
-								hitSlop={{ top: 14, bottom: 14, left: 8, right: 16 }}
-								onPress={() => toggle(item.id)}
-								style={styles.fold}
-							>
-								<Text style={styles.count}>{below.length}</Text>
-								<Icon
-									color={C.accent}
-									name={unfolded ? "chevron.down" : "chevron.right"}
-									size={14}
-								/>
-							</Pressable>
-						)
-					}
-					space={space.info.id}
-					status={false}
-				/>
-			</View>,
+			<ItemRow
+				indent={Math.min(depth, DEEPEST) * INDENT}
+				item={item}
+				ix={ix}
+				key={path}
+				repo={space.repo}
+				right={
+					below.length > 0 && (
+						<Pressable
+							accessibilityLabel={unfolded ? t("below.close") : t("below.open")}
+							accessibilityRole="button"
+							accessibilityState={{ expanded: unfolded }}
+							hitSlop={{ top: 14, bottom: 14, left: 8, right: 16 }}
+							onPress={() => toggle(item.id)}
+							style={styles.fold}
+						>
+							<Text style={styles.count}>{below.length}</Text>
+							<Icon color={C.accent} name={unfolded ? "chevron.down" : "chevron.right"} size={14} />
+						</Pressable>
+					)
+				}
+				space={space.info.id}
+				status={false}
+			/>,
 			...(unfolded ? below.flatMap((c) => branch(c, depth + 1, inside, `${path}/${c.id}`)) : []),
 		];
 	};

@@ -40,6 +40,7 @@ import { C, GUTTER } from "./theme";
 
 const SAVE_MS = 600;
 const PAGES = 12;
+const SETTLE_MS = 30;
 
 export function BodyEditor({
 	id,
@@ -154,8 +155,11 @@ export function BodyEditor({
 					multiline
 					onChangeText={(next) => {
 						const listed = continueList(latest.current, next, sel.current);
-						if (listed) apply(listed);
-						else change(next);
+						change(next);
+						// after the text view has settled: set at once, it keeps its own text and only takes
+						// the caret. Typed on meanwhile, the line stays as it is.
+						if (listed)
+							setTimeout(() => open.current && latest.current === next && apply(listed), SETTLE_MS);
 					}}
 					onSelectionChange={(e) => {
 						const now = e.nativeEvent.selection;

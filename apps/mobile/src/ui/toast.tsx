@@ -2,14 +2,13 @@
 // once instead of asking first, and one tap takes it back.
 
 import * as Haptics from "expo-haptics";
-import { useEffect, useSyncExternalStore } from "react";
-import { AccessibilityInfo, Pressable, StyleSheet, Text } from "react-native";
-import Animated, { FadeInDown, FadeOutDown } from "react-native-reanimated";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "../lib/i18n";
 import { C, GUTTER } from "./theme";
 
-const SHOWN_MS = 5000;
+const SHOWN_MS = 6000;
 /** Above the tab bar or the page's toolbar. */
 const ABOVE_BAR = 60;
 
@@ -39,18 +38,28 @@ export function toast(text: string, undo?: () => void) {
 export function ToastHost() {
 	const shown = useSyncExternalStore(subscribe, () => current);
 	const { bottom } = useSafeAreaInsets();
+	const visible = useRef(new Animated.Value(0)).current;
 	useEffect(() => {
 		if (!shown) return;
+		visible.setValue(0);
+		Animated.timing(visible, { toValue: 1, duration: 180, useNativeDriver: true }).start();
 		const timer = setTimeout(() => current === shown && show(null), SHOWN_MS);
 		return () => clearTimeout(timer);
-	}, [shown]);
+	}, [shown, visible]);
 	if (!shown) return null;
 	return (
 		<Animated.View
-			entering={FadeInDown.duration(180)}
-			exiting={FadeOutDown.duration(150)}
 			key={shown.id}
-			style={[styles.toast, { bottom: bottom + ABOVE_BAR }]}
+			style={[
+				styles.toast,
+				{
+					bottom: bottom + ABOVE_BAR,
+					opacity: visible,
+					transform: [
+						{ translateY: visible.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) },
+					],
+				},
+			]}
 		>
 			<Text numberOfLines={2} style={styles.text}>
 				{shown.text}

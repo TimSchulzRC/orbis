@@ -110,6 +110,7 @@ export default function Inbox() {
 								]
 									.filter(Boolean)
 									.join(" · ")}
+								subtitleLines={2}
 								swipes={[
 									{
 										title: t("review.laterAction"),
