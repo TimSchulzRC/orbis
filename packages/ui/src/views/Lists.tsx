@@ -25,7 +25,8 @@ import { notify } from "../ui/feedback";
 import { viewGroups } from "../ui/groups";
 import { NOTE_ICON } from "../ui/icons";
 import { Button, DraftBar, Empty, IconButton, Popover } from "../ui/primitives";
-import { Results, useQuery } from "../ui/Results";
+import { useQuery } from "../ui/queries";
+import { Results } from "../ui/Results";
 import { SpaceEyebrow } from "../ui/Spaces";
 import { ViewSettings } from "../ui/ViewSettings";
 import { copyTab, newTab, type TabEdit, tabName, useTabChoice, ViewTabs } from "../ui/ViewTabs";
@@ -203,7 +204,7 @@ function EntryList({
 									/>
 								)}
 							>
-								{settings("sort")}
+								{() => settings("sort")}
 							</Popover>
 						)}
 						<Popover
@@ -219,7 +220,7 @@ function EntryList({
 								/>
 							)}
 						>
-							{settings()}
+							{() => settings()}
 						</Popover>
 						<Button
 							aria-label={t("view.new", { name })}

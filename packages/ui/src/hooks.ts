@@ -235,6 +235,20 @@ export function useWindowKeys(on: (e: KeyboardEvent) => void) {
 	}, []);
 }
 
+/** `fn` as one function for the component's lifetime that runs the latest render's: memoized rows can keep it. */
+export function useStable<A extends unknown[], R>(fn: (...args: A) => R) {
+	const latest = useRef(fn);
+	latest.current = fn;
+	return useCallback((...args: A) => latest.current(...args), []);
+}
+
+/** `value` as the same object while it says the same, for what compares by identity. */
+export function useSame<T>(value: T): T {
+	const kept = useRef(value);
+	if (!sameValue(kept.current, value)) kept.current = value;
+	return kept.current;
+}
+
 /** Single-key page shortcuts stay off while focus is here. */
 export const isTypingTarget = (el: Element) =>
 	!!el.closest("input, textarea, select, [contenteditable=true], .cm-editor, [role=dialog]");

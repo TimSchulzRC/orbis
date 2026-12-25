@@ -15,7 +15,8 @@ import { InlineText } from "./fields";
 import { viewGroups } from "./groups";
 import { DraftBar, IconButton, InCard, MenuItem, Popover } from "./primitives";
 import { QueryEditor } from "./QueryEditor";
-import { Results, useQuery } from "./Results";
+import { useQuery } from "./queries";
+import { Results } from "./Results";
 import { ViewSettings } from "./ViewSettings";
 import { copyTab, newTab, type TabEdit, useTabChoice, ViewTabs } from "./ViewTabs";
 import { useViewFields } from "./view-fields";
@@ -180,7 +181,7 @@ export function QueryBlockView({
 		icon: typeof Funnel,
 		label: string,
 		active: boolean,
-		body: React.ReactNode,
+		body: () => React.ReactNode,
 		wide?: boolean,
 	) => (
 		<Popover
@@ -198,7 +199,7 @@ export function QueryBlockView({
 				/>
 			)}
 		>
-			{wide ? <div className="w-[min(26rem,85vw)] p-2 text-sm">{body}</div> : body}
+			{() => (wide ? <div className="w-[min(26rem,85vw)] p-2 text-sm">{body()}</div> : body())}
 		</Popover>
 	);
 	const toolbar = editable && (
@@ -208,37 +209,39 @@ export function QueryBlockView({
 				Funnel,
 				t("block.filter"),
 				!!stored.where,
-				<div className="space-y-3">
-					<QueryEditor
-						autoFocus={!stored.where}
-						context
-						def={{ where: baseWhere }}
-						fields={fields}
-						onChange={(d) =>
-							!sameValue(d.where, baseWhere) && setDraft({ scope: "base", where: d.where })
-						}
-					/>
-					{tabs.length > 1 && (
-						<div>
-							<p className="mb-1 text-xs text-muted-foreground">{t("block.filterTab")}</p>
-							<QueryEditor
-								def={{ where: tabWhere }}
-								fields={fields}
-								onChange={(d) =>
-									!sameValue(d.where, tabWhere) && setDraft({ scope: tab.id, where: d.where })
-								}
-							/>
-						</div>
-					)}
-					{dirty && <DraftBar onDiscard={() => setDraft(null)} onSave={save} />}
-				</div>,
+				() => (
+					<div className="space-y-3">
+						<QueryEditor
+							autoFocus={!stored.where}
+							context
+							def={{ where: baseWhere }}
+							fields={fields}
+							onChange={(d) =>
+								!sameValue(d.where, baseWhere) && setDraft({ scope: "base", where: d.where })
+							}
+						/>
+						{tabs.length > 1 && (
+							<div>
+								<p className="mb-1 text-xs text-muted-foreground">{t("block.filterTab")}</p>
+								<QueryEditor
+									def={{ where: tabWhere }}
+									fields={fields}
+									onChange={(d) =>
+										!sameValue(d.where, tabWhere) && setDraft({ scope: tab.id, where: d.where })
+									}
+								/>
+							</div>
+						)}
+						{dirty && <DraftBar onDiscard={() => setDraft(null)} onSave={save} />}
+					</div>
+				),
 				true,
 			)}
 			{tab.kind !== "triage" &&
-				tool("sort", ArrowUpDown, t("view.sort"), !!tab.sort?.length, settingsFor("sort"))}
+				tool("sort", ArrowUpDown, t("view.sort"), !!tab.sort?.length, () => settingsFor("sort"))}
 			{tab.kind !== "triage" &&
 				tab.kind !== "calendar" &&
-				tool("group", Rows3, t("view.groupBy"), !!tab.group, settingsFor("group"))}
+				tool("group", Rows3, t("view.groupBy"), !!tab.group, () => settingsFor("group"))}
 			<Popover
 				align="right"
 				onOpenChange={(o) => openPanel(o ? "more" : null)}

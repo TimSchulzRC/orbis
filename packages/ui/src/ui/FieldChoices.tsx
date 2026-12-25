@@ -2,7 +2,7 @@
 // below a pill of the query editor.
 
 import { type Item, titleKey } from "@orbis/core/model";
-import { type Cond, type FieldValue, fieldOf, type Ref, runQuery } from "@orbis/core/query";
+import { type Cond, type FieldValue, fieldOf, type Ref } from "@orbis/core/query";
 import { Check, ChevronDown, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import {
@@ -30,6 +30,7 @@ import {
 	writeField,
 } from "./conditions";
 import { ItemIcon, pal } from "./item-look";
+import { findEntries } from "./queries";
 import type { ViewField } from "./view-fields";
 
 /** Pages or tags offered at once; the search finds the rest. */
@@ -186,7 +187,7 @@ export function TagChoices({
 	return (
 		<SearchChoices
 			chosen={tags}
-			counts={counted(runQuery({ where: base }, { ix }).items, (i) => i.tags)}
+			counts={counted(findEntries({ where: base }, ix).items, (i) => i.tags)}
 			onChange={onChange}
 			onClear={() => onChange([])}
 			show={(tag) => ({ label: `#${tag}` })}
@@ -210,7 +211,7 @@ export function PageChoices<V extends FieldValue>({
 	ctx: Ctx;
 }) {
 	const repo = useRepo();
-	const counts = counted(runQuery({ where: base }, { ix }).items, (i) =>
+	const counts = counted(findEntries({ where: base }, ix).items, (i) =>
 		pagesOf(i).filter((id) => ix.get(id)),
 	);
 	// a value typed in the text form is a title

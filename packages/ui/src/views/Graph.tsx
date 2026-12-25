@@ -31,8 +31,25 @@ interface GLink {
 	kind: EdgeKind;
 }
 
-function cssVar(name: string) {
-	return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#888";
+/** Reads the theme's colours, each once: the canvas asks for them per node and frame. */
+function themeColors() {
+	const style = getComputedStyle(document.documentElement);
+	const known = new Map<string, string>();
+	/** A CSS variable ("--text") or a colour of the palette ("violet"). */
+	return (color: string) => {
+		const hit =
+			known.get(color) ??
+			(style.getPropertyValue(color.startsWith("--") ? color : `--pal-${color}`).trim() || "#888");
+		known.set(color, hit);
+		return hit;
+	};
+}
+
+/** The paused canvas draws again though nothing moves. */
+function repaint(graph: ForceGraph<GNode, GLink>) {
+	graph.autoPauseRedraw(false);
+	const timer = setTimeout(() => graph.autoPauseRedraw(true), 300);
+	return () => clearTimeout(timer);
 }
 
 function edgesOf(ix: Index, ids: Set<string>, kinds: Set<EdgeKind>): GLink[] {
@@ -86,18 +103,14 @@ function GraphCanvas({
 	const graph = useRef<ForceGraph<GNode, GLink> | null>(null);
 	const hover = useRef<GNode | null>(null);
 	const theme = useTheme().resolved;
+	const colorOf = useRef<(color: string) => string>(null);
 	const hl = useRef<Set<string> | undefined>(highlight);
 	hl.current = highlight;
 	const links = useRef(new Map<string, Set<string>>()); // id -> its neighbours
 	const fitted = useRef(false);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: colours are read once, so a new `theme` draws the graph again
 	useEffect(() => {
 		const el = host.current!;
-		const colorOf = (c: string) => cssVar(c.startsWith("--") ? c : `--pal-${c}`);
-		const text = cssVar("--text");
-		const faint = cssVar("--muted"); // labels are text: muted keeps 4.5:1
-		const line = cssVar("--border");
 		const neighbours = new Map<string, Set<string>>();
 		links.current = neighbours;
 		fitted.current = false;
@@ -107,10 +120,10 @@ function GraphCanvas({
 			.nodeLabel(() => "")
 			.linkColor((l) =>
 				l.kind === "part"
-					? `${colorOf("violet")}66`
+					? `${colorOf.current!("violet")}66`
 					: l.kind === "rel"
-						? `${colorOf("teal")}66`
-						: line,
+						? `${colorOf.current!("teal")}66`
+						: colorOf.current!("--border"),
 			)
 			.linkWidth((l) => {
 				const hovered = hover.current;
@@ -132,7 +145,7 @@ function GraphCanvas({
 				if (n.square)
 					ctx.rect(n.x! - radius * 0.85, n.y! - radius * 0.85, radius * 1.7, radius * 1.7);
 				else ctx.arc(n.x!, n.y!, radius, 0, 2 * Math.PI);
-				ctx.fillStyle = colorOf(n.color);
+				ctx.fillStyle = colorOf.current!(n.color);
 				ctx.fill();
 				// labels: the hovered node and its neighbours, every node when zoomed in, hubs a little earlier, a few highlighted
 				const showLabel =
@@ -146,7 +159,8 @@ function GraphCanvas({
 					ctx.font = `${isHovered ? 600 : 400} ${fontSize}px system-ui, sans-serif`;
 					ctx.textAlign = "center";
 					ctx.textBaseline = "top";
-					ctx.fillStyle = isHovered ? text : faint;
+					// labels are text: muted keeps 4.5:1
+					ctx.fillStyle = colorOf.current!(isHovered ? "--text" : "--muted");
 					const label = n.title.length > 40 ? `${n.title.slice(0, 38)}…` : n.title;
 					ctx.fillText(label, n.x!, n.y! + radius + 1.5);
 				}
@@ -182,6 +196,12 @@ function GraphCanvas({
 			resize.disconnect();
 			g._destructor();
 		};
+	}, []);
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a new theme has new colours
+	useEffect(() => {
+		colorOf.current = themeColors();
+		return repaint(graph.current!);
 	}, [theme]);
 
 	useEffect(() => {
@@ -206,14 +226,10 @@ function GraphCanvas({
 		fitted.current = false;
 	}, [data]);
 
-	// Highlight changes don't move nodes, so the paused canvas must be told to repaint.
 	useEffect(() => {
-		const g = graph.current;
-		if (!g) return;
-		g.autoPauseRedraw(false);
-		const timer = setTimeout(() => g.autoPauseRedraw(true), 300);
+		const g = graph.current!;
 		if (highlight?.size) g.zoomToFit(500, 80, (n) => highlight.has(n.id));
-		return () => clearTimeout(timer);
+		return repaint(g);
 	}, [highlight]);
 
 	return <div className="absolute inset-0" ref={host} />;

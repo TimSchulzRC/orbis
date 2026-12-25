@@ -3,7 +3,7 @@
 // kept there out of it (see inbox.ts).
 
 import type * as Y from "yjs";
-import type { Index } from "./graph";
+import { type Index, perIndex } from "./graph";
 import { setAside } from "./inbox";
 import {
 	type Item,
@@ -158,11 +158,11 @@ export function applyRelWrite(doc: Y.Doc, w: RelWrite) {
 }
 
 /** The top of the tree: the pinned entries. A pinned type is a tile above it (isTypePinned). */
-export function sidebarRoots(ix: Index): Item[] {
-	return ix.live
+export const sidebarRoots = perIndex((ix) =>
+	ix.live
 		.filter((i) => i.pinned && i.type !== META_TYPE)
-		.sort((a, b) => cmpKey(a.pinned!, b.pinned!) || a.title.localeCompare(b.title));
-}
+		.sort((a, b) => cmpKey(a.pinned!, b.pinned!) || a.title.localeCompare(b.title)),
+);
 
 /** "Below": what sits below an item. */
 export function belowOf(id: string, ix: Index): Item[] {
