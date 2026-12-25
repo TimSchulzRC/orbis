@@ -1,4 +1,4 @@
-// "Verlauf" in the side panel: every change to this one page from the server's activity log, as the
+// The history in the side panel: every change to this one page from the server's activity log, as the
 // activity page shows them, with the live ones. A text change can go back to the text before it.
 
 import type { Item } from "@orbis/core/model";

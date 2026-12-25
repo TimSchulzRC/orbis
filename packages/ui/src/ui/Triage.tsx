@@ -1,4 +1,4 @@
-// "Sortieren" (design rules § 5) for any list or query block. An entry leaves the list as soon as
+// Sorting for any list or query block. An entry leaves the list as soon as
 // it no longer matches the query.
 
 import { DAY_MS } from "@orbis/core/date";

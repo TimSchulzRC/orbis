@@ -1,4 +1,4 @@
-// Schema changes never delete values; values of removed properties show as "Weitere Eigenschaften".
+// Schema changes never delete values; values of removed properties stay on the page as rows to remove.
 
 import { type Item, optionNames, type PropDef, type TypeSchema } from "@orbis/core/model";
 import {

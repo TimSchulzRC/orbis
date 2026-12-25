@@ -1,5 +1,5 @@
 // The rows of the activity log, grouped by step: the activity page shows them for all pages, the
-// "Verlauf" tab of the side panel for one page.
+// history in the side panel for one page.
 
 import { META_TYPE, replaceBody, touch } from "@orbis/core/model";
 import type { ActivityEvent } from "@orbis/core/protocol";

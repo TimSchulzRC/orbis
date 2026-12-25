@@ -101,7 +101,7 @@ function order(ix: Index) {
 }
 
 /**
- * "Below" (design rules § 3.1, zone 4): everything below the page, the same for every type.
+ * "Below": everything below the page, the same for every type.
  * The entries directly below, grouped by type; each one with entries below opens into them, any
  * type, any depth; all start closed. Done ones show at the end of their group. Each group ends
  * with the line that adds an entry of its type; the menu in the head leads there too.

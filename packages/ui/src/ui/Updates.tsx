@@ -1,5 +1,5 @@
 // The side panel of a page: its updates (for types that have them; the newest also as one line in
-// the page's head) and its "Verlauf", every change to it. On wide screens the panel sits beside the
+// the page's head) and its history, every change to it. On wide screens the panel sits beside the
 // page (the page moves aside, both stay usable); on narrower ones it opens over the page, on phones
 // from the bottom.
 

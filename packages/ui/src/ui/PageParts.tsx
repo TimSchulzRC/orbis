@@ -1,4 +1,4 @@
-// Parts every page shares, note and file pages alike (design rules § 3.1).
+// Parts every page shares, note and file pages alike.
 
 import { dateOf } from "@orbis/core/date";
 import { fmtDate, fmtRecent } from "@orbis/core/i18n";

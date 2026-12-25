@@ -50,8 +50,9 @@ interface Sorted {
 	undo: Undo;
 }
 
-/** The work on this device: kept while the panel is closed. What was done stays, also across a reload and into tomorrow, until "Fertig" or cleared by hand. */
+/** The order and the chosen entry, kept while the panel is closed. */
 let session: { order: string[]; at?: string } | null = null;
+/** What was done on this device, kept until "Done" or cleared by hand, also across a reload. */
 const storedSorted = () => readJSON<Sorted[]>(KEYS.inboxSorted, []);
 
 /** Pixels the arrow keys scroll a long entry. */

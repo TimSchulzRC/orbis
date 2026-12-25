@@ -22,7 +22,7 @@ interface LinkGroup {
 	items: { item: Item; note?: React.ReactNode; tools?: React.ReactNode }[];
 }
 
-/** Everything linked with the page, both ways (design rules § 2.7): what points here, and where it points. */
+/** Everything linked with the page, both ways: what points here, and where it points. */
 function linkGroups(
 	item: Item,
 	ix: Index,
