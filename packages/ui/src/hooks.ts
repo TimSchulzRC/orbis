@@ -97,10 +97,10 @@ const seg = (s: string) => encodeURIComponent(s).replace(/%3A/gi, ":");
 export const itemPath = (id: string) => `/i/${seg(id)}`;
 export const itemHref = (id: string) => `#${itemPath(id)}`;
 
-/** "Projektplan Q4" → "projektplan-q4" */
 const MAX_SLUG = 60;
 
-export function slug(title: string) {
+/** "Projektplan Q4" → "projektplan-q4" */
+function slug(title: string) {
 	const umlauts: Record<string, string> = { ä: "ae", ö: "oe", ü: "ue", ß: "ss" };
 	return title
 		.toLowerCase()

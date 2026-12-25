@@ -12,10 +12,10 @@ function storedParent(r: Item, records: Map<string, Item>): Item | undefined {
 	return r.place && r.place.parent !== r.id ? records.get(r.place.parent) : undefined;
 }
 
-/** Replaces changed records in `records`. */
-export function resolveCascade(records: Map<string, Item>): void {
-	const via = [...records.values()].filter((r) => r.deletedVia);
-	if (!via.length) return;
+/** Replaces the records that fall into the trash or come back with their root. Returns their ids. */
+export function resolveCascade(records: Map<string, Item>): string[] {
+	const via: Item[] = [];
+	for (const r of records.values()) if (r.deletedVia) via.push(r);
 	const memo = new Map<string, boolean>();
 	const above = (root: Item, r: Item) => {
 		const seen = new Set<Item>();
@@ -35,10 +35,9 @@ export function resolveCascade(records: Map<string, Item>): void {
 		memo.set(r.id, result);
 		return result;
 	};
-	for (const r of via) {
-		const isDeleted = deleted(r);
-		if (isDeleted !== r.deleted) records.set(r.id, { ...r, deleted: isDeleted });
-	}
+	const flipped = via.filter((r) => deleted(r) !== r.deleted);
+	for (const r of flipped) records.set(r.id, { ...r, deleted: !r.deleted });
+	return flipped.map((r) => r.id);
 }
 
 /**
