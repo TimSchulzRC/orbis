@@ -504,6 +504,7 @@
 	"item.loading": "Loading… (not on this device yet)",
 	"item.missing": "This doesn't exist.",
 	"item.newBelow": "New page below",
+	"item.openInTab": "Open in new tab",
 	"item.outOfInbox": "Done in the inbox",
 	"item.path": "Path",
 	"item.pin": "Pin",

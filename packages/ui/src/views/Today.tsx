@@ -154,7 +154,7 @@ function DueRow({ item, due, space }: { item: Item; due: string; space?: string 
 	const parent = ix.get(ix.parentOf(item.id));
 	const where = [parent?.title, space].filter(Boolean).join(" · ");
 	return (
-		<div className={row}>
+		<div className={row} data-id={item.id}>
 			<RowStatus item={item} />
 			<a
 				className="flex min-w-0 flex-1 flex-col hover:underline lg:flex-row lg:items-baseline lg:gap-3"
@@ -179,7 +179,7 @@ function RunningRow({ item, touched, space }: { item: Item; touched: number; spa
 	const counted = progress && progress.total > 0 ? progress : undefined;
 	const color = pal(ix.schemaOf(item)?.color);
 	return (
-		<a className={cn(row, "hover:bg-hover")} href={hrefOf(item.id)}>
+		<a className={cn(row, "hover:bg-hover")} data-id={item.id} href={hrefOf(item.id)}>
 			{counted ? (
 				<Ring color={color} share={counted.done / counted.total} />
 			) : (
@@ -241,6 +241,7 @@ function RecentTile({ item }: { item: Item }) {
 	return (
 		<a
 			className="flex min-w-0 flex-col gap-1 rounded-xl border border-line bg-surface px-4 py-3 hover:bg-hover"
+			data-id={item.id}
 			href={hrefOf(item.id)}
 		>
 			<span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
@@ -258,7 +259,7 @@ function RecentRow({ item }: { item: Item }) {
 	const { t } = useT();
 	const hrefOf = useItemHref();
 	return (
-		<a className={cn(row, "hover:bg-hover")} href={hrefOf(item.id)}>
+		<a className={cn(row, "hover:bg-hover")} data-id={item.id} href={hrefOf(item.id)}>
 			<ItemIcon item={item} />
 			<span className="min-w-0 flex-1">
 				<span className="block truncate text-[15px]">{titleOf(item, t)}</span>

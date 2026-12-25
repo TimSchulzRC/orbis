@@ -1,6 +1,5 @@
 import type { Item } from "@orbis/core/model";
 import { FILES, NOTES, sidebarGroups, sidebarRoots, treeGroupOf } from "@orbis/core/placement";
-import { filesBelow } from "@orbis/core/zip";
 import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { memo, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { createAndOpen } from "../actions";
@@ -18,25 +17,15 @@ import {
 } from "../hooks";
 import { useT } from "../i18n";
 import { cn } from "../lib/utils";
-import { DeleteDialog, deleteOrAsk } from "./DeleteDialog";
-import { DownloadFilesItem } from "./DownloadFiles";
+import { EntryActions, type EntryAsk, EntryDialog } from "./EntryMenu";
 import { ItemIcon } from "./item-look";
 import { placeWithUndo } from "./PageParts";
-import {
-	Button,
-	IconButton,
-	MenuItem,
-	MoreMenu,
-	Popover,
-	REVEAL,
-	useContextMenu,
-} from "./primitives";
+import { Button, IconButton, MoreMenu, Popover, REVEAL, useContextMenu } from "./primitives";
 import { carryText, dragged } from "./sidebar-drag";
 import { ROW_BUTTON, ROW_LINK, rowClass, rowIconSize, rowIndent } from "./sidebar-row";
 import { KEYS } from "./storage";
 import { TypeChoice } from "./TypeChoice";
 import { useTypeLabel } from "./TypeNav";
-import { notify } from "./toasts";
 import { useTreeDrag } from "./tree-drag";
 import { useTreeLines } from "./tree-lines";
 
@@ -180,14 +169,8 @@ const TreeNode = memo(function TreeNode({
 	const atSource = held && !drag.link && drag.from === parent;
 	// a dragged row is folded: one row changes places, not all that lies below it
 	const isOpen = !atSlot && !atSource && tree.isOpen(key, depth);
-	const [deleting, setDeleting] = useState(false);
+	const [ask, setAsk] = useState<EntryAsk>();
 	const menu = useContextMenu();
-	// the open page goes back when it goes to the trash; anything else stays where it is
-	const toTrash = () => {
-		const title = item.title || t("untitled");
-		if (deleteOrAsk(repo, item.id, () => setDeleting(true), active))
-			notify.undo(t("item.trashed", { title }), () => repo.restore(item.id));
-	};
 
 	const indent = rowIndent(depth, touch);
 	const icon = <ItemIcon item={item} size={rowIconSize(touch)} />;
@@ -290,11 +273,11 @@ const TreeNode = memo(function TreeNode({
 						size="xs"
 						tabIndex={-1}
 					>
-						{(close) => <RowMenu close={close} item={item} toTrash={toTrash} />}
+						{(close) => <EntryActions close={close} item={item} listed onAsk={setAsk} />}
 					</MoreMenu>
 				)}
 			</div>
-			{deleting && <DeleteDialog item={item} leave={active} onClose={() => setDeleting(false)} />}
+			{ask && <EntryDialog ask={ask} item={item} onClose={() => setAsk(undefined)} />}
 			{isOpen &&
 				rows.map((r, i) => {
 					const end = i === rows.length - 1;
@@ -329,37 +312,6 @@ const TreeNode = memo(function TreeNode({
 		</div>
 	);
 });
-
-function RowMenu({ item, close, toTrash }: { item: Item; close: () => void; toTrash: () => void }) {
-	const { t } = useT();
-	const repo = useRepo();
-	return (
-		<>
-			<MenuItem
-				onClick={() => {
-					close();
-					repo.pin(item.id, !item.pinned);
-				}}
-			>
-				{item.pinned ? t("item.unpin") : t("item.pin")}
-			</MenuItem>
-			<DownloadFilesItem
-				close={close}
-				files={filesBelow(item.id, repo.index())}
-				title={item.title || t("untitled")}
-			/>
-			<MenuItem
-				danger
-				onClick={() => {
-					close();
-					toTrash();
-				}}
-			>
-				{t("item.delete")}
-			</MenuItem>
-		</>
-	);
-}
 
 /** The fold key of the entries of one type below `parent` (beside the keys of the rows, `parent>id`). */
 const groupKey = (parent: string, group: string) => `${parent}>@${group}`;

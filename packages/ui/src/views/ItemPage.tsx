@@ -6,22 +6,10 @@ import type { Index } from "@orbis/core/graph";
 import { type Item, META_TYPE, type PropDef } from "@orbis/core/model";
 import { isInInbox } from "@orbis/core/placement";
 import { pluralOf } from "@orbis/core/plural";
-import { hasUpdates, isDone, numbersInBar, progressSpec } from "@orbis/core/traits";
+import { hasUpdates, numbersInBar, progressSpec } from "@orbis/core/traits";
 import { movedItems } from "@orbis/core/transfer";
 import { updateFeed } from "@orbis/core/updates";
-import {
-	AlertTriangle,
-	ArrowRightLeft,
-	Bot,
-	Check,
-	FilePlus,
-	FolderInput,
-	FolderMinus,
-	type LucideIcon,
-	Pin,
-	PinOff,
-	Trash2,
-} from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, Bot, FilePlus, type LucideIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAccounts } from "../accounts";
 import { createAndOpen, isBlank } from "../actions";
@@ -31,13 +19,13 @@ import { getLang, titleOf, tr, useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { moveTo } from "../move";
 import { AgentRulesDialog } from "../ui/AgentRules";
-import { DeleteDialog, deleteOrAsk } from "../ui/DeleteDialog";
+import { EntryActions, type EntryAsk, EntryDialog } from "../ui/EntryMenu";
 import { acceptFileDrops } from "../ui/editor/insertFiles";
 import { INBOX_ICON, NOTE_ICON } from "../ui/icons";
 import { TypeChip, TypeGlyph } from "../ui/item-look";
 import { NoteEditor } from "../ui/NoteEditor";
 import { AddRef, LinksMenu, LinksRow, pinnedRefs } from "../ui/PageLinks";
-import { Crumbs, PageDates, PlaceDialog, placeWithUndo, TrashBanner } from "../ui/PageParts";
+import { Crumbs, PageDates, TrashBanner } from "../ui/PageParts";
 import { PropertyBlock } from "../ui/Properties";
 import { NumberField } from "../ui/PropertyField";
 import { Button, Dialog, MenuItem, MoreMenu, PagePlaceholder, Popover } from "../ui/primitives";
@@ -82,7 +70,7 @@ export function ItemPage({ id, isNew }: { id: string; isNew: boolean }) {
 
 const openItems = new Set<string>();
 
-type PageDialog = "place" | "move" | "delete" | "rules";
+type PageDialog = EntryAsk | "move" | "rules";
 
 function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 	const repo = useRepo();
@@ -215,9 +203,10 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 				<Below item={item} />
 			</div>
 
-			{dialog === "place" && <PlaceDialog item={item} onClose={closeDialog} />}
+			{(dialog === "place" || dialog === "delete") && (
+				<EntryDialog ask={dialog} item={item} onClose={closeDialog} />
+			)}
 			{dialog === "move" && <MoveDialog item={item} onClose={closeDialog} />}
-			{dialog === "delete" && <DeleteDialog item={item} onClose={closeDialog} />}
 			{dialog === "rules" && <AgentRulesDialog item={item} onClose={closeDialog} />}
 		</div>
 	);
@@ -225,17 +214,13 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 
 /** The "…" of the page; `onAsk` opens the dialog an action needs. */
 function PageMenu({ item, onAsk }: { item: Item; onAsk: (dialog: PageDialog) => void }) {
-	const repo = useRepo();
-	const ix = useIndex();
 	const { t } = useT();
 	const several = useAccounts().spaces.length > 1;
-	const parent = ix.get(ix.parentOf(item.id));
 	return (
 		<MoreMenu>
 			{(close) => {
-				const action = (Icon: LucideIcon, label: string, run: () => void, danger = false) => (
+				const action = (Icon: LucideIcon, label: string, run: () => void) => (
 					<MenuItem
-						danger={danger}
 						icon={<Icon size={14} />}
 						onClick={() => {
 							close();
@@ -245,34 +230,13 @@ function PageMenu({ item, onAsk }: { item: Item; onAsk: (dialog: PageDialog) => 
 						{label}
 					</MenuItem>
 				);
-				const pin = () => repo.pin(item.id, !item.pinned);
 				return (
-					<>
-						{action(FolderInput, t(parent ? "place.change" : "place.place"), () => onAsk("place"))}
-						{!item.deleted &&
-							parent &&
-							action(FolderMinus, t("place.removeFrom", { place: titleOf(parent, t) }), () =>
-								placeWithUndo(repo, item, null),
-							)}
-						{item.pinned ? action(PinOff, t("item.unpin"), pin) : action(Pin, t("item.pin"), pin)}
-						{/* the inbox is where one works: put an open entry there, or done with it there */}
-						{!item.deleted &&
-							!isDone(item, ix.schemaOf(item)) &&
-							(isInInbox(item, ix)
-								? action(Check, t("item.outOfInbox"), () => repo.setInbox(item.id, false))
-								: action(INBOX_ICON, t("item.toInbox"), () => repo.setInbox(item.id, true)))}
+					<EntryActions close={close} item={item} onAsk={onAsk}>
 						{action(FilePlus, t("item.newBelow"), () => createAndOpen({ parent: item.id }))}
 						{several &&
 							!item.deleted &&
 							action(ArrowRightLeft, t("move.menu"), () => onAsk("move"))}
-						{!item.deleted &&
-							action(
-								Trash2,
-								t("item.delete"),
-								() => deleteOrAsk(repo, item.id, () => onAsk("delete")),
-								true,
-							)}
-					</>
+					</EntryActions>
 				);
 			}}
 		</MoreMenu>

@@ -30,7 +30,7 @@ export function SpaceScope({ id, children }: { id: string; children: React.React
 	};
 	return (
 		<ScopeContext.Provider value={value}>
-			<div className="contents" onClickCapture={onClickCapture}>
+			<div className="contents" data-space={id} onClickCapture={onClickCapture}>
 				{children}
 			</div>
 		</ScopeContext.Provider>
