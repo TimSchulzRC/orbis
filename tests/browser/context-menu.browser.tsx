@@ -59,6 +59,21 @@ test("the … button still opens it", async () => {
 	await expect.element(page.getByRole("button", { name: "Move to trash" })).toBeVisible();
 });
 
+test("the … button opens it again while it still fades out", async () => {
+	await render(<Row />);
+	const more = page.getByRole("button", { name: "Mehr" });
+	await more.click();
+	const entry = page.getByRole("button", { name: "Move to trash" });
+	await entry.click();
+	const button = more.element() as HTMLElement;
+	expect(document.querySelector('[data-popover][data-state="closed"]')).not.toBeNull();
+	// at once, before the mouse could get there
+	button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+	button.click();
+	await new Promise((r) => setTimeout(r, 300));
+	await expect.element(entry).toBeVisible();
+});
+
 test("a right click on the next row opens its menu, while the first one fades out", async () => {
 	await render(
 		<div style={{ paddingTop: 40 }}>
