@@ -8,6 +8,7 @@ import { replica, type Space, shownSpaces, useAccounts } from "../accounts";
 import { isBlank } from "../actions";
 import { createStore } from "../lib/store";
 import { useReplicas } from "./Spaces";
+import { narrow } from "./space-choice";
 import { KEYS, readJSON, writeJSON } from "./storage";
 
 export interface InboxEntry {
@@ -23,13 +24,6 @@ const spaceFilter = createStore<string[] | null>(readJSON(KEYS.inboxSpaces, null
 export function setInboxSpaces(ids: string[] | null) {
 	spaceFilter.set(ids);
 	writeJSON(KEYS.inboxSpaces, ids);
-}
-
-/** `only`: the choice as far as it is shown; with none of it shown (or one workspace) there is none. */
-function narrow(shown: Space[], ids: string[] | null) {
-	const chosen = shown.filter((s) => ids?.includes(s.id));
-	if (shown.length < 2 || !chosen.length) return { spaces: shown, only: null };
-	return { spaces: chosen, only: chosen.map((s) => s.id) };
 }
 
 /** The workspaces the panel lists, and the choice that made them. */
