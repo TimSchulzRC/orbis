@@ -84,16 +84,3 @@ export function useLiveOrder<E extends HTMLElement>(attr: string, grip: number) 
 	};
 	return { area, order, over, reset: () => show(null) };
 }
-
-/** Did the drag really leave `el`, not only go from one element in it to another? */
-export function left(e: React.DragEvent): boolean {
-	if (e.currentTarget.contains(e.relatedTarget as Node | null)) return false;
-	// Safari names no element it goes to
-	const box = e.currentTarget.getBoundingClientRect();
-	return !(
-		e.clientX > box.left &&
-		e.clientX < box.right &&
-		e.clientY > box.top &&
-		e.clientY < box.bottom
-	);
-}

@@ -11,7 +11,7 @@ import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import type { Space } from "../../packages/ui/src/accounts";
 import { ScopeContext } from "../../packages/ui/src/scope";
-import { SpaceTree } from "../../packages/ui/src/ui/Sidebar";
+import { SpaceTree } from "../../packages/ui/src/ui/SpaceTree";
 import { setTreeLines } from "../../packages/ui/src/ui/tree-lines";
 import { noFiles, workspace } from "./workspace";
 
