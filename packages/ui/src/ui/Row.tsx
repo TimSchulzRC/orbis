@@ -12,7 +12,7 @@ import { DueLabel, ItemIcon, StatusGlyph, statusColor } from "./item-look";
 import { Button, MenuItem, Popover } from "./primitives";
 import { ProgressCount } from "./progress";
 
-/** Status choice as a small menu, options under their group (like the status pill in Notion). */
+/** Status choice as a small menu, options under their group. */
 export function StatusMenu({
 	item,
 	trigger,

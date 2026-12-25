@@ -17,7 +17,7 @@ export interface FieldCond {
 	values: FieldValue[];
 }
 /** What a field holds decides how it can be compared and how its value is chosen. */
-export type Shape = "options" | "date" | "number" | "check" | "ref" | "text";
+type Shape = "options" | "date" | "number" | "check" | "ref" | "text";
 
 export const MODES: Record<Shape, Mode[]> = {
 	options: [":", "!=", "empty", "filled"],
@@ -43,6 +43,8 @@ export const DAYS = [
 	["-7d", "ago7"],
 	["+30d", "in30"],
 ] as const;
+/** The groups of statuses a list can be filtered by. */
+export const STATUS_FILTERS = ["open", "active", "done"] as const;
 const BUILTIN_DATES = ["due", "done", "created", "updated"];
 const BUILTIN_NUMBERS = ["progress", "subtasks"];
 
