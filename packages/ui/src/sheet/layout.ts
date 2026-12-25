@@ -13,13 +13,20 @@ const FIT_MAX = 360;
 /** Lines a wrapped cell may make its row tall. */
 const LINES_MAX = 12;
 
-let ruler: CanvasRenderingContext2D | null | undefined;
-function textWidth(text: string, bold: boolean): number {
-	if (ruler === undefined) ruler = document.createElement("canvas").getContext("2d");
-	if (!ruler) return text.length * 7.5;
+type TextWidth = (text: string, bold: boolean) => number;
+
+/** Measures texts in the page's font. The font is set only when it changes: that is the slow part. */
+function textRuler(): TextWidth {
+	const ruler = document.createElement("canvas").getContext("2d");
+	if (!ruler) return (text) => text.length * 7.5;
 	const family = getComputedStyle(document.body).fontFamily || "sans-serif";
-	ruler.font = `${bold ? 600 : 400} 13px ${family}`;
-	return ruler.measureText(text).width;
+	let weight = 0;
+	return (text, bold) => {
+		const next = bold ? 600 : 400;
+		if (next !== weight) ruler.font = `${next} 13px ${family}`;
+		weight = next;
+		return ruler.measureText(text).width;
+	};
 }
 
 export interface CellSizes {
@@ -31,9 +38,10 @@ export interface CellSizes {
 export function cellSizes(data: SheetData, styles: CellStyle[], show: Show): CellSizes {
 	// a merged cell's text has the room of the merge
 	const merged = new Set(data.merges.map((m) => cellKey(m.r1, m.c1)));
-	const widths = fitWidths(data, styles, show, merged);
+	const textWidth = textRuler();
+	const widths = fitWidths(data, styles, show, merged, textWidth);
 	const width = (c: number) => data.widths.get(c) ?? widths.get(c) ?? data.defaultWidth;
-	const heights = fitHeights(data, styles, show, merged, width);
+	const heights = fitHeights(data, styles, show, merged, textWidth, width);
 	return {
 		width,
 		height: (r) => data.heights.get(r) ?? heights.get(r) ?? data.defaultHeight,
@@ -44,7 +52,13 @@ export function cellSizes(data: SheetData, styles: CellStyle[], show: Show): Cel
  * Widths for columns the file gives none (exports, generated files): wide enough for their numbers
  * and for texts a filled neighbour would cut, as Excel shows "###" instead.
  */
-function fitWidths(data: SheetData, styles: CellStyle[], show: Show, merged: Set<number>) {
+function fitWidths(
+	data: SheetData,
+	styles: CellStyle[],
+	show: Show,
+	merged: Set<number>,
+	textWidth: TextWidth,
+) {
 	const need = new Map<number, number>();
 	const step = Math.max(1, Math.ceil((data.cells.length - FIT_ROWS) / FIT_ROWS));
 	for (let r = 0; r < data.cells.length; r += r < FIT_ROWS ? 1 : step) {
@@ -75,6 +89,7 @@ function fitHeights(
 	styles: CellStyle[],
 	show: Show,
 	merged: Set<number>,
+	textWidth: TextWidth,
 	width: CellSizes["width"],
 ) {
 	const out = new Map<number, number>();

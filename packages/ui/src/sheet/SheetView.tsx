@@ -25,7 +25,7 @@ import { builtinFormat, cellText } from "./numfmt";
 import { colName, type Range, rangeOf } from "./refs";
 import { cellKey, mergeAt, type Pos, type Selection, type Show, START, statsOf } from "./selection";
 import { readWorkbook, type SheetInfo, type Workbook } from "./workbook";
-import type { SheetData } from "./worksheet";
+import type { Cell, SheetData } from "./worksheet";
 
 /** Files this viewer opens; others (.xls, .ods) keep the text the server took out. */
 export const SHEET_FILE = /\.(xlsx|xlsm|xltx|xltm)$/i;
@@ -203,22 +203,26 @@ const Note = ({ children }: { children: ReactNode }) => (
 function useSearch(data: SheetData | undefined, show: Show, onSelect: (s: Selection) => void) {
 	const [query, setQuery] = useState("");
 	const [hit, setHit] = useState(0);
+	/** A row's texts as the search compares them, formatted when the row is first searched. */
+	const textsOf = useMemo(() => {
+		const rows: string[][] = [];
+		const text = (cell: Cell | undefined) => (cell ? show(cell).text.toLocaleLowerCase() : "");
+		return (r: number) => (rows[r] ??= Array.from(data?.cells[r] ?? [], text));
+	}, [data, show]);
 	const matches = useMemo(() => {
 		const q = query.trim().toLocaleLowerCase();
 		if (!q || !data) return [];
 		const out: Pos[] = [];
 		for (let r = 0; r < data.cells.length; r++) {
-			const row = data.cells[r];
-			if (!row) continue;
+			const row = textsOf(r);
 			for (let c = 0; c < row.length; c++) {
-				const cell = row[c];
-				if (!cell || !show(cell).text.toLocaleLowerCase().includes(q)) continue;
+				if (!row[c]?.includes(q)) continue;
 				out.push({ r, c });
 				if (out.length >= MATCH_MAX) return out;
 			}
 		}
 		return out;
-	}, [query, data, show]);
+	}, [query, data, textsOf]);
 	const keys = useMemo(() => new Set(matches.map((m) => cellKey(m.r, m.c))), [matches]);
 	const select = (i: number) => {
 		const m = matches[i];
