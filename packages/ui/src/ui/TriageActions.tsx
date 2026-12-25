@@ -67,10 +67,14 @@ export function putOff(space: string, item: Item): Undo {
 	return { steps: [{ space, id: item.id, later: item.later ?? null }] };
 }
 
-/** Into the trash; of entries with others below it asks first what becomes of those. Null: cancelled. */
+/**
+ * Into the trash; of entries with others below it asks first what becomes of those (`below`: how
+ * many, without the ones in `list`). Null: cancelled.
+ */
 export async function trash(space: string, list: Item[], t: T) {
 	const repo = replica(space).repo;
-	const below = list.reduce((n, i) => n + repo.index().descendants(i.id).size, 0);
+	const all = new Set(list.flatMap((i) => [i.id, ...repo.index().descendants(i.id)]));
+	const below = all.size - list.length;
 	let children: "trash" | "inbox" | null = "trash";
 	if (below)
 		children = await chooseAction({
@@ -83,7 +87,7 @@ export async function trash(space: string, list: Item[], t: T) {
 				{ key: "inbox", label: t("delete.backToInbox") },
 				{
 					key: "trash",
-					label: t("delete.all", { count: below + list.length }),
+					label: t("delete.all", { count: all.size }),
 					primary: true,
 					danger: true,
 				},
@@ -140,9 +144,12 @@ export function useTriageActions(space: string) {
 		async trash(list: Item[]) {
 			const trashed = await trash(space, list, t);
 			if (!trashed) return false;
-			const key = trashed.kept ? "triage.trashedKeep" : "triage.trashed";
+			const { below, kept } = trashed;
+			const key = kept ? "triage.trashedKeep" : "triage.trashed";
 			done(
-				t(list.length > 1 ? `${key}Many` : key, { count: trashed.below, title: short(list[0]!) }),
+				list.length > 1
+					? t(`${key}Many`, { count: kept ? list.length : list.length + below })
+					: t(key, { count: below, title: short(list[0]!) }),
 				trashed.undo,
 			);
 			return true;
@@ -164,9 +171,11 @@ export function usePickers(
 ) {
 	const [placing, setPlacing] = useState<Item[] | null>(null);
 	const [typing, setTyping] = useState<Item[] | null>(null);
-	const node = (placing || typing) && (
+	// nothing to ask for (a file has no type): no dialog, which would keep the keys from the list
+	const some = (list: Item[] | null) => (list?.length ? list : null);
+	const node = space && (placing || typing) && (
 		<SpaceScope id={space}>
-			{!!placing?.length && (
+			{placing && (
 				<PlacePicker
 					list={placing}
 					onClose={() => setPlacing(null)}
@@ -177,7 +186,7 @@ export function usePickers(
 					}}
 				/>
 			)}
-			{!!typing?.length && (
+			{typing && (
 				<TypePicker
 					current={typing.length === 1 ? typing[0]!.type : null}
 					onClose={() => setTyping(null)}
@@ -190,7 +199,13 @@ export function usePickers(
 			)}
 		</SpaceScope>
 	);
-	return { node, placing, typing, setPlacing, setTyping };
+	return {
+		node,
+		placing,
+		typing,
+		setPlacing: (list: Item[] | null) => setPlacing(some(list)),
+		setTyping: (list: Item[] | null) => setTyping(some(list)),
+	};
 }
 
 /** Choose a type by keyboard: type to filter, arrows, Enter, 1–9; "New type …" at the end. */

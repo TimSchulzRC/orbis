@@ -25,4 +25,7 @@ vi.mock("../../packages/ui/src/accounts", { spy: true });
 const accounts = await import("../../packages/ui/src/accounts");
 const current = await import("../../packages/ui/src/repo");
 const { noFiles } = await import("./workspace");
-vi.mocked(accounts.replica).mockImplementation(() => ({ repo: current.repo, files: noFiles }));
+vi.mocked(accounts.replica).mockImplementation((id) => {
+	if (!id) throw new Error("no workspace"); // as the original
+	return { repo: current.repo, files: noFiles };
+});

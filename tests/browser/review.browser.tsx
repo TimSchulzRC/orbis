@@ -3,6 +3,7 @@
 // under "Erledigt", with its undo back up; the entry is edited right in the card.
 
 import { setMeta } from "@orbis/core/model";
+import { isInInbox } from "@orbis/core/placement";
 import { runQuery } from "@orbis/core/query";
 import { queryFence } from "@orbis/core/query-blocks";
 import { NOTES_WHERE } from "@orbis/core/setup";
@@ -116,6 +117,15 @@ describe('"Erledigt"', () => {
 			)
 			.toBe(true);
 	});
+});
+
+test("the last entry leaves while its place is being chosen: the choice closes, the inbox is empty", async () => {
+	await commands.keys("press", "e");
+	const choice = page.getByRole("dialog", { name: "Wohin gehört das?" });
+	await expect.element(choice).toBeVisible();
+	for (const i of repo.index().live) if (isInInbox(i, repo.index())) repo.setInbox(i.id, false);
+	await expect.element(page.getByRole("button", { name: "Fertig" })).toBeVisible();
+	await expect.element(choice).not.toBeInTheDocument();
 });
 
 describe("editing in the card", () => {
