@@ -163,6 +163,8 @@ async function upload(
 		url: `${ops.filesUrl}/${id}`,
 		step,
 	});
+	// what is still pending on the file, like its text read in the background, keeps its own origin
+	ops.store.flush();
 	return ops.store.step(origin, (step) =>
 		ops.store.atomic(() => {
 			if (!item) return json(answer(addFile(ops, { name, parent, ...got }, origin), step), 201);
