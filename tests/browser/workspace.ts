@@ -30,7 +30,8 @@ export const noFiles = new Proxy(
 	},
 ) as unknown as DeviceFiles;
 
-const offline = (): SyncSocket => ({
+/** A connection that never opens. */
+export const offline = (): SyncSocket => ({
 	readyState: 0,
 	send: noop,
 	close: noop,
