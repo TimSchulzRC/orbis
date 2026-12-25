@@ -1024,6 +1024,7 @@
 	"space.invitesNone": "Keine offenen Links.",
 	"space.lastOwner": "Du bist der letzte Besitzer. Mach erst jemand anderen zum Besitzer oder lösche den Workspace.",
 	"space.leave": "Workspace verlassen",
+	"space.leaveAnyway": "Trotzdem verlassen",
 	"space.leaveHint": "Du verlierst den Zugriff. Für die anderen Mitglieder bleibt alles, wie es ist.",
 	"space.local": "Liegt nur auf diesem Gerät: Er funktioniert ohne Netz, Mitglieder und Einladungen gibt es hier nicht.",
 	"space.make.member": "Zum Mitglied machen",
