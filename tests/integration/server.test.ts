@@ -194,6 +194,8 @@ test("a workspace is only open to its members – sync, activity, text history, 
 	expect(latest.changes.find((c: { field: string }) => c.field === "body")).toMatchObject({
 		diff: true,
 	});
+	for (const limit of ["-1", "0", "1.5", "NaN", "1e9"])
+		expect(await status(get(bare, activity(`?limit=${limit}`), carla.token))).toBe(400);
 	const history = (event: number, t: string) => get(bare, `/w/${ws}/api/history?event=${event}`, t);
 	expect(await status(history(latest.id, dan.token))).toBe(403);
 	expect(await json(history(latest.id, carla.token))).toEqual({
