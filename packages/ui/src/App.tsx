@@ -1,4 +1,5 @@
 import { SETTINGS_ID } from "@orbis/core/model";
+import type { Repo } from "@orbis/sync";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useState } from "react";
 import { useAccounts } from "./accounts";
@@ -9,6 +10,7 @@ import {
 	useLocalStorage,
 	useOnChange,
 	useRepo,
+	useRepoValue,
 	useRoute,
 	useWindowKeys,
 } from "./hooks";
@@ -59,7 +61,6 @@ export function App() {
 }
 
 function Main() {
-	const repo = useRepo();
 	const { active } = useAccounts();
 	const { t } = useT();
 	const route = useRoute();
@@ -79,7 +80,7 @@ function Main() {
 	});
 
 	const isGraph = route.parts[0] === "graph";
-	const tray = !!repo.get(SETTINGS_ID);
+	const tray = useRepoValue(isSetUp);
 	// at the end of the sidebar's top row; with the sidebar closed at the start of the page's
 	const toggle = (
 		<IconButton
@@ -162,9 +163,12 @@ function Main() {
 	);
 }
 
+const isSetUp = (repo: Repo) => !!repo.get(SETTINGS_ID);
+
 /** The page of the address. */
 function Page() {
-	const repo = useRepo();
+	const loaded = useRepoValue((repo) => repo.status.loaded);
+	const setUp = useRepoValue(isSetUp);
 	const { spaces } = useAccounts();
 	const { t } = useT();
 	const { parts, query, space } = useRoute();
@@ -174,8 +178,8 @@ function Page() {
 	// workspace pages wait until it is set up; global pages show whatever every workspace has
 	const global = globalPage(parts, space);
 	if (!global) {
-		if (!repo.status.loaded) return <PagePlaceholder fill>{t("app.opening")}</PagePlaceholder>;
-		if (!repo.get(SETTINGS_ID)) return <PagePlaceholder fill>{t("app.syncing")}</PagePlaceholder>;
+		if (!loaded) return <PagePlaceholder fill>{t("app.opening")}</PagePlaceholder>;
+		if (!setUp) return <PagePlaceholder fill>{t("app.syncing")}</PagePlaceholder>;
 	}
 	switch (parts[0]) {
 		case undefined:
