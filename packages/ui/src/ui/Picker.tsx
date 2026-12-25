@@ -19,7 +19,6 @@ export function ItemPicker({
 	title,
 	onPick,
 	onClose,
-	exclude,
 	filter,
 	suggestions = [],
 	onCreate,
@@ -27,8 +26,7 @@ export function ItemPicker({
 	title: string;
 	onPick: (id: string) => void;
 	onClose: () => void;
-	exclude?: (i: Item) => boolean;
-	filter?: (i: Item) => boolean;
+	filter: (i: Item) => boolean;
 	suggestions?: { id: string; reason: PickReason }[];
 	onCreate?: (title: string) => void;
 }) {
@@ -36,7 +34,7 @@ export function ItemPicker({
 	const repo = useRepo();
 	const [q, setQ] = useState("");
 	const [sel, setSel] = useState(0);
-	const allowed = (i: Item) => !exclude?.(i) && (!filter || filter(i)) && i.type !== META_TYPE;
+	const allowed = (i: Item) => filter(i) && i.type !== META_TYPE;
 	const suggested = q.trim()
 		? []
 		: suggestions.filter((s) => repo.get(s.id) && allowed(repo.get(s.id)!));
@@ -151,7 +149,7 @@ export function PlacePicker({
 	const ix = repo.index();
 	return (
 		<ItemPicker
-			exclude={(x) => list.some((p) => !canPlaceIn(p, x, ix))}
+			filter={(x) => list.every((p) => canPlaceIn(p, x, ix))}
 			onClose={onClose}
 			onCreate={(name) => onPick(repo.create({ title: name }))}
 			onPick={onPick}

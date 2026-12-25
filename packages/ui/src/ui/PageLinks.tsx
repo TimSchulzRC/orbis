@@ -243,7 +243,7 @@ export function AddRef({ item, text }: { item: Item; text?: boolean }) {
 			</Tip>
 			{picking && (
 				<ItemPicker
-					exclude={(x) => x.id === item.id || item.refs.includes(x.id)}
+					filter={(x) => x.id !== item.id && !item.refs.includes(x.id)}
 					onClose={() => setPicking(false)}
 					onPick={(x) => {
 						repo.setMember(item.id, "refs", x, true);

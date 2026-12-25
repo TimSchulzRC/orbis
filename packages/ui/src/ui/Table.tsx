@@ -50,7 +50,7 @@ import {
 	splitHidden,
 } from "./groups";
 import { EmptyDash, ItemIcon } from "./item-look";
-import { OptionSelect, PropertyField, RangeEditor } from "./Properties";
+import { OptionSelect, PropertyField, RangeEditor } from "./PropertyField";
 import { Button, IconButton, MenuItem, MoreMenu, Popover } from "./primitives";
 import { PercentBar } from "./progress";
 import { groupSetter, treeOrder } from "./Row";
