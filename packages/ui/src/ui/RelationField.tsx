@@ -1,7 +1,6 @@
 import type { Item, PropDef } from "@orbis/core/model";
 import { planAbove } from "@orbis/core/placement";
 import { matches } from "@orbis/core/query";
-import { parseQuery } from "@orbis/core/query-text";
 import { AlertTriangle, X } from "lucide-react";
 import { useState } from "react";
 import { Tip } from "../components/ui/tooltip";
@@ -12,6 +11,7 @@ import { repo } from "../repo";
 import { ItemLink } from "./item-look";
 import { ItemPicker } from "./Picker";
 import { AddButton, Button, EmptyValueButton } from "./primitives";
+import { targetOf } from "./queries";
 
 const TARGET_SUGGESTIONS = 8;
 
@@ -36,7 +36,7 @@ export function RelationField({
 	const source = ix.mirrored(prop);
 	// the one type a relation that follows the place or a mirror takes; the target is only a hint
 	const only = prop.above ?? prop.mirror?.type;
-	const target = !only && prop.target ? parseQuery(prop.target, ix).def.where : undefined;
+	const target = only ? undefined : targetOf(prop, ix);
 	const fits = (x: Item) =>
 		only ? x.type === only : !target || matches(x, target, { ix, thisId: item.id });
 	// a place can't go below what is part of it

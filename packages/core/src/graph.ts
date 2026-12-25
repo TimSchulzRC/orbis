@@ -60,6 +60,8 @@ export class Index {
 	private _children?: Map<string, string[]>;
 	private _cycles?: Map<string, string>;
 	private _backlinks?: Map<string, Backlink[]>;
+	/** The names the texts link to, whether an entry has them or not. */
+	private _linked?: Set<string>;
 	private _desc = new Map<string, Set<string>>();
 	private _byType?: Map<string, Item[]>;
 	private _tags?: { tag: string; count: number }[];
@@ -80,35 +82,78 @@ export class Index {
 	/** Typing into a text, say, changes neither the tree nor the titles, and rarely a link. */
 	private takeOver(prev: Index) {
 		if (prev.live.length !== this.live.length) return;
-		let places = true;
-		let titles = true;
-		let links = true;
-		for (const r of this.live) {
-			const old = prev.byId.get(r.id);
-			if (old === r) continue;
+		const changed: { now: Item; old: Item }[] = [];
+		for (const now of this.live) {
+			const old = prev.byId.get(now.id);
+			if (old === now) continue;
 			if (!old) return;
-			const named = r.title === old.title && r.file?.name === old.file?.name;
-			places &&= named && sameValue(r.place, old.place);
-			// where entries share a title, the last changed one has it
-			titles &&= named && (r.updated === old.updated || !prev.sharesName(old));
-			links &&=
-				titles &&
-				sameValue(r.refs, old.refs) &&
-				sameValue(r.rels, old.rels) &&
-				(!prev._backlinks || r.body === old.body || sameValue(linksOf(r), linksOf(old)));
+			changed.push({ now, old });
 		}
-		if (places) {
+		if (
+			changed.every(
+				({ now, old }) =>
+					sameValue(now.place, old.place) && (now.title === old.title || !prev.sortedByTitle(old)),
+			)
+		) {
 			this._parents = prev._parents;
 			this._children = prev._children;
 			this._cycles = prev._cycles;
 			this._desc = prev._desc;
 		}
-		if (titles) {
-			this._titles = prev._titles;
-			this._files = prev._files;
-			this._shared = prev._shared;
+		const renamed = changed.filter(
+			({ now, old }) =>
+				now.title !== old.title ||
+				now.file?.name !== old.file?.name ||
+				// where entries share a title, the last changed one has it
+				(now.updated !== old.updated && prev.namesOf(old).some((k) => prev._shared?.has(k))),
+		);
+		this.takeOverNames(prev, renamed);
+		if (
+			prev._backlinks &&
+			changed.every(
+				({ now, old }) =>
+					sameValue(now.refs, old.refs) &&
+					sameValue(now.rels, old.rels) &&
+					(now.body === old.body || sameValue(linksOf(now), linksOf(old))),
+			) &&
+			!renamed.some(({ now, old }) =>
+				[now, old].some((x) => this.namesOf(x).some((k) => prev._linked!.has(k))),
+			)
+		) {
+			this._backlinks = prev._backlinks;
+			this._linked = prev._linked;
 		}
-		if (links) this._backlinks = prev._backlinks;
+	}
+
+	/** The names of the index before, those of `renamed` replaced; not where entries share one. */
+	private takeOverNames(prev: Index, renamed: { now: Item; old: Item }[]) {
+		if (!prev._titles) return;
+		const titles = renamed.length ? new Map(prev._titles) : prev._titles;
+		const files = renamed.length ? new Map(prev._files) : prev._files!;
+		for (const { now, old } of renamed) {
+			const taken = (k: string) =>
+				prev._shared!.has(k) || [titles.get(k), files.get(k)].some((id) => id && id !== now.id);
+			if ([...this.namesOf(old), ...this.namesOf(now)].some(taken)) return;
+			titles.delete(titleKey(old.title));
+			files.delete(titleKey(old.file?.name ?? ""));
+			if (now.title.trim()) titles.set(titleKey(now.title), now.id);
+			if (now.file?.name) files.set(titleKey(now.file.name), now.id);
+		}
+		this._titles = titles;
+		this._files = files;
+		this._shared = prev._shared;
+	}
+
+	/** What [[links]] can call an entry, as keys: its title and its file's name. */
+	private namesOf(item: Item): string[] {
+		return [...new Set([titleKey(item.title), titleKey(item.file?.name ?? "")])].filter(Boolean);
+	}
+
+	/** Whether its title decides where it lies among its siblings: one has the same place in the order. */
+	private sortedByTitle({ id, place }: Item): boolean {
+		return (this._children?.get(place?.parent ?? "") ?? []).some(
+			(x) => x !== id && this.byId.get(x)?.place?.sort === place!.sort,
+		);
 	}
 
 	get(id?: string | null): Item | undefined {
@@ -186,11 +231,7 @@ export class Index {
 			const shared = new Set<string>();
 			// Older first so the most recently edited wins on duplicate titles.
 			for (const r of [...this.live].sort((a, b) => a.updated - b.updated)) {
-				const keys = new Set([
-					r.title.trim() ? titleKey(r.title) : "",
-					r.file?.name ? titleKey(r.file.name) : "",
-				]);
-				for (const k of keys) if (k) (seen.has(k) ? shared : seen).add(k);
+				for (const k of this.namesOf(r)) (seen.has(k) ? shared : seen).add(k);
 				if (r.title.trim()) byTitle.set(titleKey(r.title), r.id);
 				if (r.file?.name) byFileName.set(titleKey(r.file.name), r.id);
 			}
@@ -210,13 +251,6 @@ export class Index {
 		// [[id|Label]] links exactly, also to titles that can't be linked by name
 		return byTitle.get(k) ?? file ?? (this.byId.has(title.trim()) ? title.trim() : undefined);
 	};
-
-	/** Another entry answers to its title or file name too. */
-	private sharesName(item: Item): boolean {
-		const shared = this._shared;
-		if (!shared) return false;
-		return shared.has(titleKey(item.title)) || shared.has(titleKey(item.file?.name ?? ""));
-	}
 
 	/**
 	 * How a [[link]] to the item is written: its title when that leads to it and to nothing
@@ -353,8 +387,10 @@ export class Index {
 	private backlinkIndex() {
 		if (!this._backlinks) {
 			const m = new Map<string, Backlink[]>();
+			const linked = new Set<string>();
 			const add = (to: string, b: Backlink) => pushTo(m, to, b);
 			for (const r of this.live) {
+				for (const l of linksOf(r)) linked.add(titleKey(l.target));
 				const seen = new Set<string>();
 				for (const l of this.textLinks(r)) {
 					const k = l.to + (l.embed ? "e" : "l");
@@ -368,6 +404,7 @@ export class Index {
 					for (const x of ids) if (this.byId.has(x)) add(x, { from: r.id, kind: "rel", prop });
 			}
 			this._backlinks = m;
+			this._linked = linked;
 		}
 		return this._backlinks;
 	}

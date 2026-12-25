@@ -53,7 +53,7 @@ test("after any change the reused index equals a new one", () => {
 	const changes: ((x: string) => void)[] = [
 		(x) => m.change(x, (d) => replaceBody(d, `text ${pick(99)} [[Note ${pick(9)}]]`)),
 		(x) => m.change(x, (d) => d.getText("body").insert(0, "typed ")),
-		(x) => m.change(x, (d) => setMeta(d, { title: `Note ${pick(12)}` })),
+		(x) => m.change(x, (d) => setMeta(d, { title: `Note ${pick(20)}` })),
 		(x) => m.change(x, (d) => setPlace(d, pick(4) ? id() : null)),
 		(x) => m.change(x, (d) => setMember(d, "refs", id(), pick(2) === 0)),
 		(x) => m.change(x, (d) => setRel(d, "rel", id(), pick(2) === 0)),
@@ -62,7 +62,7 @@ test("after any change the reused index equals a new one", () => {
 		(x) => m.change(x, (d) => touch(d, Date.now() + pick(1e6))),
 	];
 	const records = m.records();
-	for (let n = 0; n < 400; n++) {
+	for (let n = 0; n < 800; n++) {
 		const x = id();
 		changes[pick(changes.length)]!(x);
 		records.set(x, m.get(x)!); // as a replica does: only the changed record is a new object
