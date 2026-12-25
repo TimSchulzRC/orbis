@@ -8,7 +8,6 @@ import { isInInbox } from "@orbis/core/placement";
 import { pluralOf } from "@orbis/core/plural";
 import { hasUpdates, isDone, numbersInBar, progressSpec } from "@orbis/core/traits";
 import { movedItems } from "@orbis/core/transfer";
-import { wouldBeInInbox } from "@orbis/core/typeops";
 import { updateFeed } from "@orbis/core/updates";
 import {
 	AlertTriangle,
@@ -18,6 +17,7 @@ import {
 	FilePlus,
 	FolderInput,
 	FolderMinus,
+	type LucideIcon,
 	Pin,
 	PinOff,
 	Trash2,
@@ -26,14 +26,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAccounts } from "../accounts";
 import { createAndOpen, isBlank } from "../actions";
 import { Tip } from "../components/ui/tooltip";
-import { leavePage, setParams, showTitle, useDocumentTitle, useIndex, useRepo } from "../hooks";
+import { setParams, showTitle, useDocumentTitle, useIndex, useRepo } from "../hooks";
 import { getLang, titleOf, tr, useT } from "../i18n";
 import { cn } from "../lib/utils";
-import type { repo } from "../repo";
 import { AgentRulesDialog } from "../ui/AgentRules";
+import { DeleteDialog, deleteOrAsk } from "../ui/DeleteDialog";
 import { acceptFileDrops } from "../ui/Editor";
 import { INBOX_ICON, NOTE_ICON } from "../ui/icons";
-import { ItemIcon, TypeChip, TypeGlyph } from "../ui/item-look";
+import { TypeChip, TypeGlyph } from "../ui/item-look";
 import { NoteEditor } from "../ui/NoteEditor";
 import {
 	AddRef,
@@ -93,6 +93,8 @@ export function ItemPage({ id, isNew }: { id: string; isNew: boolean }) {
 
 const openItems = new Set<string>();
 
+type PageDialog = "place" | "move" | "delete" | "rules";
+
 function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 	const repo = useRepo();
 	// "?new=1" is for opening it once: gone from the address, so a reload or Back later does not take it as new
@@ -103,11 +105,7 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 	useDocumentTitle(titleOf(item, t));
 	const schema = ix.schemaOf(item);
 	const [view, setView] = useState<EditorView | null>(null);
-	const [deleting, setDeleting] = useState(false);
-	const [placing, setPlacing] = useState(false);
-	const [moving, setMoving] = useState(false);
-	const others = useAccounts().spaces.length > 1;
-	const [rulesOpen, setRulesOpen] = useState(false);
+	const [dialog, setDialog] = useState<PageDialog | null>(null);
 
 	// An item created with "New …" and left empty is discarded, not left as "Untitled".
 	useEffect(() => {
@@ -129,8 +127,8 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 		return view && area ? acceptFileDrops(view, area) : undefined;
 	}, [view]);
 
+	const closeDialog = () => setDialog(null);
 	const cycle = ix.get(ix.cycleParentOf(item.id));
-	const parent = ix.get(ix.parentOf(item.id));
 	const progress = progressSpec(schema) ? ix.progressOf(item) : undefined;
 	const inBar = numbersInBar(item, schema, ix);
 
@@ -139,108 +137,21 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 	const updatable = hasUpdates(schema) && !item.deleted;
 	// with an update the card follows the properties and needs no line above it
 	const updateCard = updatable && updateFeed(ix, item.id).length > 0;
-	const tools = (
-		<>
-			<span className="contents" ref={setPanelSlot} />
-			<MoreMenu>
-				{(close) => (
-					<>
-						<MenuItem
-							icon={<FolderInput size={14} />}
-							onClick={() => {
-								close();
-								setPlacing(true);
-							}}
-						>
-							{parent ? t("place.change") : t("place.place")}
-						</MenuItem>
-						{!item.deleted && parent && (
-							<MenuItem
-								icon={<FolderMinus size={14} />}
-								onClick={() => {
-									close();
-									placeWithUndo(repo, item, null);
-								}}
-							>
-								{t("place.removeFrom", { place: titleOf(parent, t) })}
-							</MenuItem>
-						)}
-						<MenuItem
-							icon={item.pinned ? <PinOff size={14} /> : <Pin size={14} />}
-							onClick={() => {
-								close();
-								repo.pin(item.id, !item.pinned);
-							}}
-						>
-							{item.pinned ? t("item.unpin") : t("item.pin")}
-						</MenuItem>
-						{/* the inbox is where one works: put an open entry there, or done with it there */}
-						{!item.deleted &&
-							!isDone(item, schema) &&
-							(isInInbox(item, ix) ? (
-								<MenuItem
-									icon={<Check size={14} />}
-									onClick={() => {
-										close();
-										repo.setInbox(item.id, false);
-									}}
-								>
-									{t("item.outOfInbox")}
-								</MenuItem>
-							) : (
-								<MenuItem
-									icon={<INBOX_ICON size={14} />}
-									onClick={() => {
-										close();
-										repo.setInbox(item.id, true);
-									}}
-								>
-									{t("item.toInbox")}
-								</MenuItem>
-							))}
-						<MenuItem
-							icon={<FilePlus size={14} />}
-							onClick={() => {
-								close();
-								createAndOpen({ parent: item.id });
-							}}
-						>
-							{t("item.newBelow")}
-						</MenuItem>
-						{others && !item.deleted && item.type !== META_TYPE && (
-							<MenuItem
-								icon={<ArrowRightLeft size={14} />}
-								onClick={() => {
-									close();
-									setMoving(true);
-								}}
-							>
-								{t("move.menu")}
-							</MenuItem>
-						)}
-						{!item.deleted && (
-							<MenuItem
-								danger
-								icon={<Trash2 size={14} />}
-								onClick={() => {
-									close();
-									deleteOrAsk(repo, item.id, () => setDeleting(true));
-								}}
-							>
-								{t("item.delete")}
-							</MenuItem>
-						)}
-					</>
-				)}
-			</MoreMenu>
-		</>
-	);
 
 	return (
 		<div className="page-read">
 			{item.deleted && <TrashBanner onRestore={() => repo.restore(item.id)} />}
 			{/* 1 · head: path, title, type and status, progress, properties */}
-			<Crumbs item={item} onPlace={() => setPlacing(true)} tools={tools} />
+			<Crumbs
+				item={item}
+				onPlace={() => setDialog("place")}
+				tools={
+					<>
+						<span className="contents" ref={setPanelSlot} />
+						<PageMenu item={item} onAsk={setDialog} />
+					</>
+				}
+			/>
 			<div className="mt-6 flex items-start gap-4 max-md:mt-3">
 				<div className="min-w-0 flex-1 rounded-lg" data-page-title>
 					<TitleField autoFocus={isNew && !item.title} item={item} />
@@ -270,7 +181,7 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 											"tap inline-flex items-center justify-center rounded-lg p-1.5 transition-colors hover:bg-hover hover:text-fg",
 											item.rules.trim() ? "text-fg" : "text-muted-foreground",
 										)}
-										onClick={() => setRulesOpen(true)}
+										onClick={() => setDialog("rules")}
 										variant="plain"
 									>
 										<Bot size={16} />
@@ -299,12 +210,15 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 			<PagePanel bar={panelSlot} item={item} updates={updatable} />
 
 			{/* 2 · text */}
-			<PageText
-				hasMore={ix.childrenOf(item.id).length > 0}
-				isNew={isNew}
-				item={item}
-				onView={setView}
-			/>
+			<div className="mt-6">
+				<NoteEditor
+					autoFocus={isNew && !!item.title}
+					item={item}
+					// room to start writing only while the text is empty and nothing else follows
+					minHeight={item.body.trim() || ix.childrenOf(item.id).length ? "min-h-6" : "min-h-[30vh]"}
+					onView={setView}
+				/>
+			</div>
 
 			{/* a line between the text one writes and what the page adds below it;
           mt-7, not mt-6: the editor has 4px padding on top only, so the text sits in the middle */}
@@ -314,11 +228,67 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 				<Below item={item} />
 			</div>
 
-			{placing && <PlaceDialog item={item} onClose={() => setPlacing(false)} />}
-			{deleting && <DeleteDialog item={item} onClose={() => setDeleting(false)} />}
-			{rulesOpen && <AgentRulesDialog item={item} onClose={() => setRulesOpen(false)} />}
-			{moving && <MoveDialog item={item} onClose={() => setMoving(false)} />}
+			{dialog === "place" && <PlaceDialog item={item} onClose={closeDialog} />}
+			{dialog === "move" && <MoveDialog item={item} onClose={closeDialog} />}
+			{dialog === "delete" && <DeleteDialog item={item} onClose={closeDialog} />}
+			{dialog === "rules" && <AgentRulesDialog item={item} onClose={closeDialog} />}
 		</div>
+	);
+}
+
+/** The "…" of the page; `onAsk` opens the dialog an action needs. */
+function PageMenu({ item, onAsk }: { item: Item; onAsk: (dialog: PageDialog) => void }) {
+	const repo = useRepo();
+	const ix = useIndex();
+	const { t } = useT();
+	const several = useAccounts().spaces.length > 1;
+	const parent = ix.get(ix.parentOf(item.id));
+	return (
+		<MoreMenu>
+			{(close) => {
+				const action = (Icon: LucideIcon, label: string, run: () => void, danger = false) => (
+					<MenuItem
+						danger={danger}
+						icon={<Icon size={14} />}
+						onClick={() => {
+							close();
+							run();
+						}}
+					>
+						{label}
+					</MenuItem>
+				);
+				const pin = () => repo.pin(item.id, !item.pinned);
+				return (
+					<>
+						{action(FolderInput, t(parent ? "place.change" : "place.place"), () => onAsk("place"))}
+						{!item.deleted &&
+							parent &&
+							action(FolderMinus, t("place.removeFrom", { place: titleOf(parent, t) }), () =>
+								placeWithUndo(repo, item, null),
+							)}
+						{item.pinned ? action(PinOff, t("item.unpin"), pin) : action(Pin, t("item.pin"), pin)}
+						{/* the inbox is where one works: put an open entry there, or done with it there */}
+						{!item.deleted &&
+							!isDone(item, ix.schemaOf(item)) &&
+							(isInInbox(item, ix)
+								? action(Check, t("item.outOfInbox"), () => repo.setInbox(item.id, false))
+								: action(INBOX_ICON, t("item.toInbox"), () => repo.setInbox(item.id, true)))}
+						{action(FilePlus, t("item.newBelow"), () => createAndOpen({ parent: item.id }))}
+						{several &&
+							!item.deleted &&
+							action(ArrowRightLeft, t("move.menu"), () => onAsk("move"))}
+						{!item.deleted &&
+							action(
+								Trash2,
+								t("item.delete"),
+								() => deleteOrAsk(repo, item.id, () => onAsk("delete")),
+								true,
+							)}
+					</>
+				);
+			}}
+		</MoreMenu>
 	);
 }
 
@@ -353,31 +323,6 @@ function BarNumbers({ item, value, total }: { item: Item; value: PropDef; total:
 		<span className="flex flex-wrap items-center gap-x-0.5">
 			{value.name} {field(value)} {t("progress.of")} {field(total)} {total.name}
 		</span>
-	);
-}
-
-/** Zone 2: the page's text. */
-function PageText({
-	item,
-	isNew,
-	onView,
-	hasMore,
-}: {
-	item: Item;
-	isNew: boolean;
-	onView: (v: EditorView | null) => void;
-	hasMore: boolean;
-}) {
-	return (
-		<div className="mt-6">
-			<NoteEditor
-				autoFocus={isNew && !!item.title}
-				item={item}
-				// room to start writing only while the text is empty and nothing else follows
-				minHeight={item.body.trim() || hasMore ? "min-h-6" : "min-h-[30vh]"}
-				onView={onView}
-			/>
-		</div>
 	);
 }
 
@@ -450,77 +395,7 @@ function TypeSwitch({ item }: { item: Item }) {
 	);
 }
 
-function removeAndLeave(inRepo: typeof repo, id: string, withChildren: boolean, leave = true) {
-	inRepo.remove(id, withChildren ? "trash" : "inbox");
-	if (leave) leavePage();
-}
-
-/**
- * With entries below, the dialog asks first. `leave`: the item is the open page,
- * which then goes back. True when it went to the trash right away.
- */
-export function deleteOrAsk(
-	inRepo: typeof repo,
-	id: string,
-	ask: () => void,
-	leave = true,
-): boolean {
-	if (inRepo.index().descendants(id).size) {
-		ask();
-		return false;
-	}
-	removeAndLeave(inRepo, id, false, leave);
-	return true;
-}
-
-/** What lies below: delete it too, or let it lose its place. */
-export function DeleteDialog({
-	item,
-	onClose,
-	leave = true,
-}: {
-	item: Item;
-	onClose: () => void;
-	leave?: boolean;
-}) {
-	const scoped = useRepo();
-	const ix = scoped.index();
-	const { t } = useT();
-	const below = [...ix.descendants(item.id)];
-	const finish = (withChildren: boolean) => {
-		removeAndLeave(scoped, item.id, withChildren, leave);
-		onClose();
-	};
-	// Kept children lose this place; whether they land in the inbox is the inbox's own query.
-	const untyped = wouldBeInInbox(ix, below, (i) => i, [{ ...item, deleted: true }]);
-	return (
-		<Dialog onClose={onClose} title={t("delete.title", { title: titleOf(item, t) })}>
-			<p className="text-sm">{t("delete.children", { count: below.length })}</p>
-			{untyped > 0 && (
-				<p className="mt-1 text-sm text-muted-foreground">
-					{t("delete.toInbox", { count: untyped })}
-				</p>
-			)}
-			<ul className="mt-3 max-h-48 space-y-0.5 overflow-y-auto">
-				{below.slice(0, 30).map((c) => (
-					<li className="flex items-center gap-1.5 text-sm text-muted-foreground" key={c}>
-						<ItemIcon item={ix.get(c)!} size={13} /> {titleOf(ix.get(c)!, t)}
-					</li>
-				))}
-			</ul>
-			<div className="mt-4 flex justify-end gap-2">
-				<Button onClick={() => finish(false)} variant="outline">
-					{t("delete.keep")}
-				</Button>
-				<Button onClick={() => finish(true)} variant="danger">
-					{t("delete.all", { count: below.length + 1 })}
-				</Button>
-			</div>
-		</Dialog>
-	);
-}
-
-/** "In anderen Workspace verschieben": with what lies below it; here it goes to the trash. */
+/** "Move to another workspace": with what lies below it; here it goes to the trash. */
 function MoveDialog({ item, onClose }: { item: Item; onClose: () => void }) {
 	const repo = useRepo();
 	const { t } = useT();

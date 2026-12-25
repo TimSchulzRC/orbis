@@ -59,7 +59,7 @@ import { useT } from "../i18n";
 import { dropZone } from "../lib/drag";
 import { shortcut } from "../lib/platform";
 import { cn } from "../lib/utils";
-import { DeleteDialog, deleteOrAsk } from "../views/ItemPage";
+import { DeleteDialog, deleteOrAsk } from "./DeleteDialog";
 import { DownloadFilesItem } from "./DownloadFiles";
 import { NOTE_ICON, spaceIcon } from "./icons";
 import { ItemIcon, TypeGlyph } from "./item-look";

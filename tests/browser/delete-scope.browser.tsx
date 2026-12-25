@@ -6,7 +6,7 @@ import { afterEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import { ScopeContext } from "../../packages/ui/src/scope";
-import { DeleteDialog, deleteOrAsk } from "../../packages/ui/src/views/ItemPage";
+import { DeleteDialog, deleteOrAsk } from "../../packages/ui/src/ui/DeleteDialog";
 import { noFiles, noop, workspace } from "./workspace";
 
 afterEach(() => cleanup());
