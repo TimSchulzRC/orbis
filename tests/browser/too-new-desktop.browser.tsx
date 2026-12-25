@@ -4,8 +4,8 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
-import { TooNewDesktop } from "../../packages/ui/src/App";
 import { setLang } from "../../packages/ui/src/i18n";
+import { TooNewDesktop } from "../../packages/ui/src/ui/Banners";
 import { AppToaster } from "../../packages/ui/src/ui/toasts";
 import { setUpdate, setUpdateCheck } from "../../packages/ui/src/update";
 

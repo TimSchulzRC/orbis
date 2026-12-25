@@ -18,7 +18,7 @@ import {
 	WidgetType,
 } from "@codemirror/view";
 import { DRAWING_INFO } from "@orbis/core/drawing";
-import { isQueryInfo } from "@orbis/core/query";
+import { isQueryInfo } from "@orbis/core/query-blocks";
 import { tr } from "../../i18n";
 import { cn } from "../../lib/utils";
 import { blockAt, kindName, type SyntaxNode } from "./blocks";

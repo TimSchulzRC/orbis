@@ -23,11 +23,11 @@ import {
 import type { ComponentType } from "react";
 import { tr } from "../../i18n";
 import { DRAWING_ICON } from "../icons";
-import { insertQueryBlock } from "../QueryBlock";
 import { KINDS, kindName, setKind } from "./blocks";
 import type { Option } from "./completion";
 import { editorNode, repoOf } from "./context";
 import { chooseFiles } from "./insertFiles";
+import { insertQueryBlock } from "./queryBlocks";
 import { insertTable } from "./tables";
 
 interface SlashItem {

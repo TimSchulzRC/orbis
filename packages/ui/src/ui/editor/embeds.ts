@@ -16,7 +16,7 @@ import {
 	WidgetType,
 } from "@codemirror/view";
 import { findDrawings } from "@orbis/core/drawing";
-import { parseWikiLinks, type WikiLink, wikiLinkRe } from "@orbis/core/model";
+import { parseWikiLinks, type WikiLink, wikiLinkRe } from "@orbis/core/links";
 import { ClipboardCopy } from "lucide-react";
 import { drawingEmbedHTML, hydrateDrawings } from "../../drawing/Drawing";
 import { files } from "../../files";

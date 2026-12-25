@@ -88,7 +88,7 @@ function matchesPath(
 	return true;
 }
 
-export type SectionFind = { heading: Heading } | { candidates: Heading[] };
+type SectionFind = { heading: Heading } | { candidates: Heading[] };
 
 /**
  * The section a heading text or a path ("Status > Offene Punkte", also with / or ›) names,
@@ -119,7 +119,7 @@ export function headingAt(all: Heading[], pos: number): Heading | undefined {
 	return found;
 }
 
-export interface Page {
+interface Page {
 	text: string;
 	/** Where the page starts and ends in the whole text. */
 	from: number;

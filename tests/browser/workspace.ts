@@ -4,8 +4,11 @@
 import { writeExamples } from "@orbis/core/examples";
 import { runSetup } from "@orbis/core/setup";
 import { type ReplicaStorage, Repo, type SyncSocket } from "@orbis/sync";
+import { createElement, type ReactNode } from "react";
+import { render } from "vitest-browser-react";
 import { type DeviceFiles, setFiles } from "../../packages/ui/src/files";
 import { setRepo } from "../../packages/ui/src/repo";
+import { ScopeContext } from "../../packages/ui/src/scope";
 
 /** For callbacks a test does not care about. */
 export const noop = () => undefined;
@@ -30,7 +33,8 @@ export const noFiles = new Proxy(
 	},
 ) as unknown as DeviceFiles;
 
-const offline = (): SyncSocket => ({
+/** A connection that never opens. */
+export const offline = (): SyncSocket => ({
 	readyState: 0,
 	send: noop,
 	close: noop,
@@ -59,3 +63,7 @@ export async function workspace(examples = true) {
 	setFiles(noFiles);
 	return repo;
 }
+
+/** Shows `ui` as a part of the workspace `repo` with this id. */
+export const renderIn = (repo: Repo, ui: ReactNode, id = "w1") =>
+	render(createElement(ScopeContext.Provider, { value: { id, repo, files: noFiles } }, ui));

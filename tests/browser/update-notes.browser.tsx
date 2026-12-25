@@ -9,14 +9,14 @@ import { setLang } from "../../packages/ui/src/i18n";
 import { repo } from "../../packages/ui/src/repo";
 import { StatusButton } from "../../packages/ui/src/ui/StatusButton";
 import { setInstalledChanges, setUpdate } from "../../packages/ui/src/update";
-import { AboutSection } from "../../packages/ui/src/views/Settings";
+import { About } from "../../packages/ui/src/views/settings/About";
 
 afterEach(() => {
 	cleanup();
 	setUpdate("none");
 	setInstalledChanges([]);
 	vi.restoreAllMocks();
-	Object.assign(repo.status, { online: false, synced: false, pending: 0 });
+	Object.assign(repo.status, { online: false, synced: false });
 });
 
 test("hovering the update button lists what the update brings", async () => {
@@ -55,7 +55,8 @@ test("hovering the update button lists what the update brings", async () => {
 
 test("the status icon stays still while a change is being saved", async () => {
 	setLang("de");
-	Object.assign(repo.status, { online: true, synced: true, pending: 1 });
+	Object.assign(repo.status, { online: true, synced: true });
+	vi.spyOn(repo.status, "pending", "get").mockReturnValue(1);
 	await render(<StatusButton />);
 	const button = page.getByRole("button", { name: "Gleiche 1 Änderung ab…" });
 	await expect.element(button).toHaveAttribute("data-status", "ok");
@@ -67,7 +68,7 @@ test("the settings list what the last update brought", async () => {
 	const version = "0.0.1-nightly.20261208.1";
 	vi.spyOn(window, "fetch").mockImplementation(async () => Response.json({ version }));
 	setInstalledChanges([{ version, items: ["Dictation gets its own group in the settings"] }]);
-	await render(<AboutSection />);
+	await render(<About />);
 	await expect.element(page.getByText("Orbis (Nightly)")).toBeVisible();
 	await expect
 		.element(page.getByText("Dictation gets its own group in the settings"))
