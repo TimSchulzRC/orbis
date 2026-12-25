@@ -133,6 +133,14 @@ function tokenize(src: string): Tok[] {
 const unquote = (s: string) =>
 	s.length >= 2 && s.startsWith('"') && s.endsWith('"') ? s.slice(1, -1) : s;
 
+/** The names in a list with commas, quoted together or one by one: `"a, b"`, `-"Due date",b`. */
+const names = (list: string) =>
+	list
+		.replaceAll('"', "")
+		.split(",")
+		.map((name) => name.trim())
+		.filter(Boolean);
+
 export function parseQuery(src: string, ix: Index): ParseResult {
 	const toks = tokenize(src);
 	let pos = 0;
@@ -160,14 +168,11 @@ export function parseQuery(src: string, ix: Index): ParseResult {
 	const setting = (key: string, value: string): boolean => {
 		switch (key) {
 			case "sort":
-				def.sort = value
-					.split(",")
-					.filter(Boolean)
-					.map((s) => {
-						const desc = s.startsWith("-");
-						const name = desc ? s.slice(1) : s;
-						return { key: kw("field", name) ?? name, desc: desc || undefined };
-					});
+				def.sort = names(value).map((s) => {
+					const desc = s.startsWith("-");
+					const name = desc ? s.slice(1) : s;
+					return { key: kw("field", name) ?? name, desc: desc || undefined };
+				});
 				return true;
 			case "group":
 				def.group = kw("groupBy", value) ?? kw("field", value) ?? value;
@@ -179,11 +184,7 @@ export function parseQuery(src: string, ix: Index): ParseResult {
 				return true;
 			}
 			case "columns":
-				def.columns = value
-					.split(",")
-					.map((c) => c.trim())
-					.filter(Boolean)
-					.map((c) => kw("field", c) ?? c);
+				def.columns = names(value).map((c) => kw("field", c) ?? c);
 				return true;
 			case "limit": {
 				const n = Number(value);
