@@ -98,7 +98,7 @@ test("Return goes on with a list, ends it on an empty item and leaves other text
 	expect(enter("- milk|")).toBe("- milk\n- |");
 	expect(enter("  - [x] milk|\nend")).toBe("  - [x] milk\n  - [ ] |\nend");
 	expect(enter("9. a|b")).toBe("9. a\n10. |b");
-	expect(enter("- milk\n- |")).toBe("- milk\n|");
+	expect(enter("- milk\n- |")).toBe("- milk\n\n|");
 	expect(enter("plain|")).toBeNull();
 	// a pasted text with a line break is not the Return key
 	expect(continueList("- a", "- a\nb", { start: 3, end: 3 })).toBeNull();

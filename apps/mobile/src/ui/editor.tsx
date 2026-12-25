@@ -19,6 +19,7 @@ import {
 	StyleSheet,
 	Text,
 	TextInput,
+	type TextInputInstance,
 	View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -41,6 +42,7 @@ import { C, GUTTER } from "./theme";
 const SAVE_MS = 600;
 const PAGES = 12;
 const SETTLE_MS = 30;
+const KEYBOARD_MS = 350;
 
 export function BodyEditor({
 	id,
@@ -139,6 +141,17 @@ export function BodyEditor({
 	const top = useHeaderHeight();
 	const { bottom } = useSafeAreaInsets();
 	const keyboard = useKeyboardHeight();
+	const field = useRef<TextInputInstance>(null);
+	const shown = keyboard > 0;
+	// the keyboard has taken its room: a caret at the lower end would now lie behind it
+	useEffect(() => {
+		if (!shown) return;
+		const timer = setTimeout(() => {
+			const { start, end } = sel.current;
+			field.current?.setSelection(start, end);
+		}, KEYBOARD_MS);
+		return () => clearTimeout(timer);
+	}, [shown]);
 	return (
 		<>
 			<Stack.Screen options={{ title: item ? titleOf(item) : "" }} />
@@ -169,6 +182,7 @@ export function BodyEditor({
 					}}
 					placeholder={t("mobile.writeHere")}
 					placeholderTextColor={C.placeholder}
+					ref={field}
 					selection={put}
 					selectionColor={C.accent}
 					style={[

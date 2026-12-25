@@ -68,9 +68,11 @@ function Page({ space, id, edit, repo }: { space: string; id: string; edit?: str
 	const { bottom } = useSafeAreaInsets();
 	/** Where the page is scrolled to, also to come back there from the editor. */
 	const at = useRef({ y: -top, back: false, height: 0, content: 0 });
+	const [from, setFrom] = useState<{ x: number; y: number }>();
 	const startEditing = (caret?: number) => {
 		at.current.back = true;
 		setEditing({ at: caret });
+		setFrom({ x: 0, y: at.current.y });
 	};
 	/** Where the text and the parts after it stand; the headings count from the text. */
 	const places = useRef({ text: 0, headings: new Map<number, number>() });
@@ -139,6 +141,7 @@ function Page({ space, id, edit, repo }: { space: string; id: string; edit?: str
 				</>
 			)}
 			<Screen
+				contentOffset={from}
 				keyboard
 				onContentSizeChange={(_, h) => {
 					at.current.content = h;

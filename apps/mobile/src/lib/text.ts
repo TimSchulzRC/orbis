@@ -77,8 +77,12 @@ export function continueList(prev: string, next: string, sel: Sel): Edit | null 
 	if (!m) return null;
 	if (line.length === m[0].length) {
 		if (prev.slice(sel.end, lineEnd(prev, sel.end)).trim()) return null;
-		const text = prev.slice(0, start) + prev.slice(sel.end);
-		return { text, sel: { start, end: start } };
+		// a blank line, or what follows would still belong to the last item
+		const at = start + 1;
+		return {
+			text: `${prev.slice(0, start)}\n${prev.slice(sel.end)}`,
+			sel: { start: at, end: at },
+		};
 	}
 	const marker = m[2] ?? `${Number(m[3]) + 1}${m[4]}`;
 	const add = `${m[1]}${marker}${m[5]}${m[6] ? "[ ] " : ""}`;

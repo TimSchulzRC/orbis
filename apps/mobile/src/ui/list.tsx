@@ -26,6 +26,7 @@ import {
 	type ViewStyle,
 } from "react-native";
 import type { SFSymbol } from "sf-symbols-typescript";
+import { closeOpenRow } from "../lib/openrow";
 import { C, GUTTER, RADIUS } from "./theme";
 
 /**
@@ -72,6 +73,7 @@ export function Screen({
 			contentInsetAdjustmentBehavior="automatic"
 			keyboardDismissMode="interactive"
 			keyboardShouldPersistTaps="handled"
+			onScrollBeginDrag={closeOpenRow}
 			ref={ref}
 			refreshControl={
 				onRefresh ? <RefreshControl onRefresh={onRefresh} refreshing={refreshing} /> : undefined

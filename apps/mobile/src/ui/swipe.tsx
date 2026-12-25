@@ -2,9 +2,11 @@
 // horizontal scroll view that snaps open, so iOS itself decides between scrolling the list, opening
 // the row and going back.
 
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import {
 	type ColorValue,
+	type NativeScrollEvent,
+	type NativeSyntheticEvent,
 	Pressable,
 	ScrollView,
 	type ScrollViewInstance,
@@ -14,6 +16,7 @@ import {
 	View,
 } from "react-native";
 import type { SFSymbol } from "sf-symbols-typescript";
+import { rowOpens } from "../lib/openrow";
 import { Icon } from "./list";
 import { GUTTER } from "./theme";
 
@@ -26,9 +29,6 @@ export interface SwipeAction {
 }
 
 const WIDTH = 92;
-
-/** Closes the row that is open: only one is at a time. */
-let closeOpen: (() => void) | null = null;
 
 export function Swipe({
 	left = [],
@@ -44,17 +44,24 @@ export function Swipe({
 	const width = useWindowDimensions().width - 2 * GUTTER;
 	const row = useRef<ScrollViewInstance>(null);
 	const closed = left.length * WIDTH;
-	const close = () => row.current?.scrollTo({ x: closed, animated: true });
+	const [open, setOpen] = useState(false);
+	const close = (animated = true) => {
+		setOpen(false);
+		row.current?.scrollTo({ x: closed, animated });
+	};
 	const latest = useRef(close);
 	latest.current = close;
 	const mine = useRef(() => latest.current()).current;
+	const settled = (e: NativeSyntheticEvent<NativeScrollEvent>) =>
+		setOpen(Math.abs(e.nativeEvent.contentOffset.x - closed) > 1);
 	if (!left.length && !right.length) return children;
 	const actions = (list: SwipeAction[]) =>
 		list.map((a) => (
 			<Pressable
 				key={a.title}
 				onPress={() => {
-					close();
+					// at once: a sheet that opens now would stop the movement halfway
+					close(false);
 					a.run();
 				}}
 				style={[styles.action, { backgroundColor: a.color }]}
@@ -74,10 +81,9 @@ export function Swipe({
 			decelerationRate="fast"
 			directionalLockEnabled
 			horizontal
-			onScrollBeginDrag={() => {
-				if (closeOpen !== mine) closeOpen?.();
-				closeOpen = mine;
-			}}
+			onMomentumScrollEnd={settled}
+			onScrollBeginDrag={() => rowOpens(mine)}
+			onScrollEndDrag={settled}
 			ref={row}
 			scrollsToTop={false}
 			showsHorizontalScrollIndicator={false}
@@ -87,7 +93,10 @@ export function Swipe({
 			<View accessibilityElementsHidden style={styles.actions}>
 				{actions(left)}
 			</View>
-			<View style={{ width }}>{children}</View>
+			<View style={{ width }}>
+				{children}
+				{open && <Pressable onPress={() => close()} style={StyleSheet.absoluteFill} />}
+			</View>
 			<View accessibilityElementsHidden style={styles.actions}>
 				{actions(right)}
 			</View>

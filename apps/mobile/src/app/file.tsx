@@ -70,6 +70,7 @@ export default function FileView() {
 						}}
 						originWhitelist={["*"]}
 						source={{ uri }}
+						startInLoadingState
 						style={[styles.page, { marginTop: top }]}
 					/>
 				) : (

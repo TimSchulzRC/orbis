@@ -14,7 +14,7 @@ What it does:
 - **Files**: images show in the page, other files open in the app and can be shared
 - **New note** from the tab bar's main button (its own round button on iOS 27), **new update** from a page, both as sheets; **Settings** with each server, its account and the sync state of its workspaces, a new workspace on a server of your choice and another server to connect
 
-In every list a swipe to the left offers another day and the trash, a long press shows the page with all actions. What an entry's page or a swipe does happens at once; a line at the bottom takes it back.
+In every list a swipe to the left offers another day and the trash, a long press shows the page with all actions. Checking off, "tomorrow", sorting and the trash work at once; a line at the bottom takes them back.
 
 ## Server
 

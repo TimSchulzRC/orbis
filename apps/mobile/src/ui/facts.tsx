@@ -290,13 +290,13 @@ function Paragraph({ text }: { text: string }) {
 }
 
 const styles = StyleSheet.create({
-	chips: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
+	chips: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 10 },
 	progress: {
 		alignItems: "center",
 		flexDirection: "row",
 		gap: 6,
 		height: 34,
-		paddingHorizontal: 4,
+		paddingLeft: 2,
 	},
 	progressText: { color: C.secondary, fontSize: 15, fontVariant: ["tabular-nums"] },
 	details: {
@@ -304,7 +304,7 @@ const styles = StyleSheet.create({
 		flexDirection: "row",
 		gap: 5,
 		height: 34,
-		paddingHorizontal: 6,
+		paddingLeft: 3,
 	},
 	detailsText: { color: C.accent, fontSize: 15 },
 	blocker: { alignItems: "center", flexDirection: "row", gap: 8, marginTop: 8, minHeight: 28 },
