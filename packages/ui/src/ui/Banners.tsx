@@ -3,7 +3,7 @@ import { serverName, signOut, useAccounts } from "../accounts";
 import { useT } from "../i18n";
 import { desktop } from "../platform";
 import { applyUpdate, checkForUpdate, useUpdate } from "../update";
-import { ConnectServer } from "../views/Account";
+import { ConnectServer } from "../views/ConnectServer";
 import { Button, Dialog } from "./primitives";
 import { useReplicas } from "./Spaces";
 import { notify } from "./toasts";

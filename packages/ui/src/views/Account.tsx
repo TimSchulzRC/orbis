@@ -1,23 +1,14 @@
 // Before the app: signing in or creating an account on this server, joining by an invite link
-// (#/join/<code>). Also connecting a further server (ConnectServer). Gate.tsx
-// puts them in front of the app.
+// (#/join/<code>). Gate.tsx puts them in front of the app.
 
 import type { InviteInfo, ServerInfo } from "@orbis/core/api";
 import { KeyRound } from "lucide-react";
 import { type ReactNode, useEffect, useEffectEvent, useId, useState } from "react";
 import {
 	ApiError,
-	answers,
-	blockedHere,
-	errorText,
-	invite,
-	isHome,
 	joinInvite,
-	loginOf,
 	oauthFailed,
-	parseServer,
 	sendCode,
-	serverInfo,
 	serverName,
 	signIn,
 	signInWithCode,
@@ -26,11 +17,20 @@ import {
 	signUp,
 	useAccounts,
 } from "../accounts";
+import {
+	canPasskey,
+	errorText,
+	invite,
+	loginOf,
+	MIN_PASSWORD,
+	passkeyClosed,
+	serverInfo,
+} from "../api";
 import { Input } from "../components/ui/input";
 import { navigate } from "../hooks";
 import { getLang, useT } from "../i18n";
-import { desktop } from "../platform";
 import { BrandLogo } from "../ui/BrandLogo";
+import { ErrorText } from "../ui/ErrorText";
 import { Button } from "../ui/primitives";
 
 export function AuthCard({
@@ -45,7 +45,7 @@ export function AuthCard({
 	return (
 		<div className="flex h-full items-center justify-center overflow-y-auto p-6">
 			<div className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-sm">
-				<BrandLogo alt="" className="mb-4 size-10" />
+				<BrandLogo className="mb-4 size-10" />
 				<h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
 				{intro && <p className="mt-2 text-sm text-muted-foreground">{intro}</p>}
 				{children}
@@ -53,8 +53,6 @@ export function AuthCard({
 		</div>
 	);
 }
-
-const input = "mt-1 block bg-surface";
 
 export function Field({
 	label,
@@ -64,7 +62,7 @@ export function Field({
 	return (
 		<label className="mt-4 block text-sm font-medium" htmlFor={inputId}>
 			{label}
-			<Input id={inputId} {...p} className={input} />
+			<Input id={inputId} {...p} className="mt-1 block bg-surface" />
 		</label>
 	);
 }
@@ -77,15 +75,11 @@ const oauthErrorKey = (failed: string) =>
 			? "account.notLinked"
 			: "account.oauthFailed";
 
-/** Passkeys work only where the browser has them (and in a secure context: HTTPS or localhost). */
-const canPasskey = () =>
-	typeof window !== "undefined" && !!window.PublicKeyCredential && window.isSecureContext;
-
 /**
  * `inviteCode`: a new account joins that workspace. `email`: re-confirming who is signed in (sign-in
  * only; `hasPassword` and `hasPasskey` then limit the offered ways to the ones this account has).
- * `server`: a further server; code or password only, since passkeys and OAuth belong
- * to that server's own page.
+ * `server`: a further server; code or password only, since passkeys and OAuth belong to that
+ * server's own page.
  */
 export function SignIn({
 	inviteCode,
@@ -111,7 +105,6 @@ export function SignIn({
 	const [name, setName] = useState("");
 	const [email, setEmail] = useState(fixedEmail ?? "");
 	const [password, setPassword] = useState("");
-	const [code, setCode] = useState("");
 	const [error, setError] = useState(oauthFailed && !server ? t(oauthErrorKey(oauthFailed)) : "");
 	const [busy, setBusy] = useState(false);
 	// asked once, when the form opens
@@ -150,31 +143,30 @@ export function SignIn({
 			setBusy(false);
 		}
 	};
-	const account = { name, email, password, invite: inviteCode, lang: getLang() };
+	const account = { name, email, password, ...ctx };
 	// a new account with a password, where codes are on: its address proves itself with a code first
 	const signUpWithCode = withPassword && mode === "up" && login.emailCode;
-	const sendAgain = () =>
-		run("code", () => (signUpWithCode ? signUp(account, server) : sendCode(email, ctx, server)));
 	const submit = async (e: React.FormEvent) => {
 		e.preventDefault();
-		if (codeSent && signUpWithCode) {
-			if (await run("code", () => signUp({ ...account, code }, server))) onDone?.();
-		} else if (withPassword) {
-			let verify = false;
-			const ok = await run("signIn", async () => {
-				if (mode === "up") verify = (await signUp(account, server)) === "verify";
-				else await signIn(email, password, server, inviteCode);
-			});
-			if (ok && verify) setCodeSent(true);
-			else if (ok) onDone?.();
-		} else if (!codeSent) {
+		if (!withPassword) {
 			if (await run("code", () => sendCode(email, ctx, server))) setCodeSent(true);
-		} else if (
-			await run("code", () =>
-				signInWithCode(email, code, mode === "up" ? name : undefined, ctx, server),
-			)
-		)
-			onDone?.();
+			return;
+		}
+		let verify = false;
+		const ok = await run("signIn", async () => {
+			if (mode === "up") verify = (await signUp(account, server)) === "verify";
+			else await signIn(email, password, server, inviteCode);
+		});
+		if (ok && verify) setCodeSent(true);
+		else if (ok) onDone?.();
+	};
+	const submitCode = async (code: string) => {
+		const ok = await run("code", () =>
+			signUpWithCode
+				? signUp({ ...account, code }, server)
+				: signInWithCode(email, code, mode === "up" ? name : undefined, ctx, server),
+		);
+		if (ok) onDone?.();
 	};
 	const passkey = async () => {
 		setBusy(true);
@@ -183,9 +175,7 @@ export function SignIn({
 			await signInWithPasskey();
 			onDone?.();
 		} catch (err) {
-			// closed by the person (NotAllowedError): nothing to say
-			const closed = err instanceof Error && err.name === "NotAllowedError";
-			if (!closed)
+			if (!passkeyClosed(err))
 				setError(
 					err instanceof ApiError && err.status === 429
 						? t("account.tooMany")
@@ -201,54 +191,22 @@ export function SignIn({
 		mode === "up" ? t("account.signUp") : fixedEmail ? t("account.confirm") : t("account.signIn");
 	if (codeSent)
 		return (
-			<form className="mt-2" onSubmit={submit}>
-				<p className="mt-4 text-sm">{t("account.codeSent", { email })}</p>
-				<Field
-					autoComplete="one-time-code"
-					autoFocus
-					inputMode="numeric"
-					label={t("account.code")}
-					onChange={(e) => setCode(e.target.value)}
-					required
-					value={code}
-				/>
-				{error && (
-					<p className="mt-3 text-sm text-danger" role="alert">
-						{error}
-					</p>
-				)}
-				<Button
-					className="mt-6 w-full"
-					disabled={busy || !code.trim()}
-					type="submit"
-					variant="primary"
-				>
-					{signInLabel}
-				</Button>
-				<div className="mt-3 flex justify-between text-sm">
-					<Button
-						className="text-link hover:underline"
-						onClick={() => {
-							setCodeSent(false);
-							setCode("");
-							setError("");
-						}}
-						type="button"
-						variant="plain"
-					>
-						{t("account.back")}
-					</Button>
-					<Button
-						className="text-link hover:underline"
-						disabled={busy}
-						onClick={() => void sendAgain()}
-						type="button"
-						variant="plain"
-					>
-						{t("account.codeAgain")}
-					</Button>
-				</div>
-			</form>
+			<CodeForm
+				busy={busy}
+				email={email}
+				error={error}
+				label={signInLabel}
+				onAgain={() =>
+					void run("code", () =>
+						signUpWithCode ? signUp(account, server) : sendCode(email, ctx, server),
+					)
+				}
+				onBack={() => {
+					setCodeSent(false);
+					setError("");
+				}}
+				onSubmit={(code) => void submitCode(code)}
+			/>
 		);
 	return (
 		<form className="mt-2" onSubmit={submit}>
@@ -326,7 +284,7 @@ export function SignIn({
 							autoComplete={mode === "up" ? "new-password" : "current-password"}
 							autoFocus={!!fixedEmail}
 							label={t("account.password")}
-							minLength={mode === "up" ? 8 : undefined}
+							minLength={mode === "up" ? MIN_PASSWORD : undefined}
 							name="password"
 							onChange={(e) => setPassword(e.target.value)}
 							required
@@ -336,11 +294,7 @@ export function SignIn({
 					)}
 				</>
 			)}
-			{error && (
-				<p className="mt-3 text-sm text-danger" role="alert">
-					{error}
-				</p>
-			)}
+			<ErrorText className="mt-3" error={error} />
 			{byEmail && (
 				<Button className="mt-6 w-full" disabled={busy || !info} type="submit" variant="primary">
 					{withPassword ? signInLabel : t("account.sendCode")}
@@ -376,90 +330,74 @@ export function SignIn({
 	);
 }
 
-/**
- * Connect a further server: its address (or an invite link of it) first, then
- * signing in there. `onDone` gets its address.
- */
-export function ConnectServer({
-	initial = "",
-	onDone,
+/** The code sent to `email`; `label` says what it is for. */
+function CodeForm({
+	email,
+	label,
+	error,
+	busy,
+	onSubmit,
+	onBack,
+	onAgain,
 }: {
-	initial?: string;
-	onDone: (server: string) => void;
+	email: string;
+	label: string;
+	error: string;
+	busy: boolean;
+	onSubmit: (code: string) => void;
+	onBack: () => void;
+	onAgain: () => void;
 }) {
 	const { t } = useT();
-	const [text, setText] = useState(initial);
-	const [target, setTarget] = useState<{ url: string; invite?: string } | null>(null);
-	const [error, setError] = useState("");
-	const [busy, setBusy] = useState(false);
+	const [code, setCode] = useState("");
 	return (
-		<div>
+		<form
+			className="mt-2"
+			onSubmit={(e) => {
+				e.preventDefault();
+				onSubmit(code);
+			}}
+		>
+			<p className="mt-4 text-sm">{t("account.codeSent", { email })}</p>
 			<Field
-				autoCapitalize="off"
+				autoComplete="one-time-code"
 				autoFocus
-				label={t("server.address")}
-				// another address: sign in there anew
-				onChange={(e) => {
-					setText(e.target.value);
-					setError("");
-					setTarget(null);
-				}}
-				onKeyDown={(e) => {
-					if (e.key !== "Enter" || target || busy) return;
-					e.preventDefault();
-					void go();
-				}}
-				placeholder="https://"
-				spellCheck={false}
-				value={text}
+				inputMode="numeric"
+				label={t("account.code")}
+				onChange={(e) => setCode(e.target.value)}
+				required
+				value={code}
 			/>
-			{target ? (
-				<SignIn
-					inviteCode={target.invite}
-					key={target.url}
-					onDone={() => onDone(target.url)}
-					server={target.url}
-				/>
-			) : (
-				<>
-					<p className="mt-1 text-xs text-muted-foreground">{t("server.addressHint")}</p>
-					{error && (
-						<p className="mt-3 text-sm text-danger" role="alert">
-							{error}
-						</p>
-					)}
-					<Button
-						className="mt-6 w-full"
-						disabled={!text.trim() || busy}
-						onClick={() => void go()}
-						variant="primary"
-					>
-						{t("server.continue")}
-					</Button>
-				</>
-			)}
-		</div>
+			<ErrorText className="mt-3" error={error} />
+			<Button
+				className="mt-6 w-full"
+				disabled={busy || !code.trim()}
+				type="submit"
+				variant="primary"
+			>
+				{label}
+			</Button>
+			<div className="mt-3 flex justify-between text-sm">
+				<Button
+					className="text-link hover:underline"
+					onClick={onBack}
+					type="button"
+					variant="plain"
+				>
+					{t("account.back")}
+				</Button>
+				<Button
+					className="text-link hover:underline"
+					disabled={busy}
+					onClick={onAgain}
+					type="button"
+					variant="plain"
+				>
+					{t("account.codeAgain")}
+				</Button>
+			</div>
+		</form>
 	);
-	async function go() {
-		const s = parseServer(text);
-		if (!s) return setError(t("server.invalid"));
-		if (isHome(s.url)) return setError(t("server.ownServer"));
-		const server = serverName(s.url);
-		if (blockedHere(s.url)) return setError(t("server.notHttps", { server }));
-		setBusy(true);
-		// there, and does it let this app in? A server that answers but sends no CORS headers for it
-		// is older than this app or does not list its origin (ORBIS_APP_ORIGINS): say so, not "offline"
-		const ok = await serverInfo(s.url).then(
-			() => "ok" as const,
-			async () => ((await answers(s.url)) ? ("closed" as const) : ("gone" as const)),
-		);
-		setBusy(false);
-		if (ok === "ok") setTarget(s);
-		else if (ok === "gone") setError(t("server.unreachable", { server }));
-		// the desktop app is always let in (orbis://app); a web app only where its origin is listed
-		else if (desktop) setError(t("server.notForApp", { server }));
-		else setError(t("server.notForWeb", { server, origin: location.origin }));
-	}
 }
 
 /** Joining a workspace by its invite link: with the account signed in here, or a new one. */

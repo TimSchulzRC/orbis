@@ -2,21 +2,11 @@
 // start can skip decoding that document.
 
 import { RECORD_VERSION } from "@orbis/core/model";
-import { Repo, type SyncSocket } from "@orbis/sync";
+import { Repo } from "@orbis/sync";
 import { expect, test } from "vitest";
 import * as Y from "yjs";
 import { browserHost } from "../../packages/ui/src/browser";
-
-const noop = () => undefined;
-const offline = (): SyncSocket => ({
-	readyState: 0,
-	send: noop,
-	close: noop,
-	onopen: null,
-	onmessage: null,
-	onclose: null,
-	onerror: null,
-});
+import { offline } from "./workspace";
 
 // a new database each run: the browser profile is thrown away afterwards (destroy() would reload the page)
 const link = (replica: string) => ({
@@ -35,10 +25,7 @@ test("a compacted row keeps its record in IndexedDB", async () => {
 	doc.getText("body").insert(0, "Text");
 	await storage.write({ rows: [{ d: "a", u: Y.encodeStateAsUpdate(doc) }] });
 
-	const repo = new Repo({
-		...host,
-		connect: offline,
-	});
+	const repo = new Repo({ ...host, connect: offline });
 	await repo.init();
 	await new Promise((r) => setTimeout(r, 50)); // compaction
 	const { rows } = await storage.load();
@@ -46,10 +33,7 @@ test("a compacted row keeps its record in IndexedDB", async () => {
 	expect(rows[0]!.r?.v).toBe(RECORD_VERSION);
 	expect(rows[0]!.r?.item?.body).toBe("Text");
 
-	const again = new Repo({
-		...host,
-		connect: offline,
-	});
+	const again = new Repo({ ...host, connect: offline });
 	await again.init();
 	expect(again.docs.size).toBe(0);
 	expect(again.get("a")?.body).toBe("Text");

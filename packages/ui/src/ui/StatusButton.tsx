@@ -23,10 +23,21 @@ const TURN = 1000;
 const RECONNECT_WAIT = 5000;
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** What the button shows and does. */
+interface Look {
+	key: "turn" | "offline" | "update" | "ok";
+	icon: typeof Cloud;
+	label: string;
+	hint?: string;
+	tone?: string;
+	/** The icon turns: something is going on, a click does nothing. */
+	turn?: boolean;
+	run?: () => void;
+}
+
 /**
  * Sync of all workspaces on this device (offline as soon as one is) and a new version. A click
- * reconnects, updates, or checks for a new version. Hovering a new version shows what it brings,
- * like T3 Code.
+ * reconnects, updates, or checks for a new version. Hovering a new version shows what it brings.
  */
 export function StatusButton({ className }: { className?: string }) {
 	const { t } = useT();
@@ -62,55 +73,43 @@ export function StatusButton({ className }: { className?: string }) {
 		else if (!found) notify(t("app.upToDate"));
 	};
 
-	type Look = {
-		key: string;
-		icon: typeof Cloud;
-		label: string;
-		hint?: string;
-		tone?: string;
-		turn?: boolean;
-		run?: () => void;
-	};
 	const turning = (label: string): Look => ({ key: "turn", icon: RefreshCw, label, turn: true });
-	const look: Look =
-		update === "applying"
-			? turning(t("app.updating"))
-			: !online
-				? busy === "connecting"
-					? turning(t("sync.reconnecting"))
-					: {
-							key: "offline",
-							icon: CloudOff,
-							label: pending ? t("sync.offline", { count: pending }) : t("sync.offlineNone"),
-							hint: t("sync.clickReconnect"),
-							tone: "text-warn",
-							run: () => void reconnect(),
-						}
-				: update === "ready"
-					? {
-							key: "update",
-							icon: CircleFadingArrowUp,
-							label: t("app.newVersion"),
-							// a desktop app that cannot replace itself: its installer, in the browser
-							// (apps/web/src/update.ts)
-							hint: t(desktop && !desktop.canInstall ? "app.clickDownload" : "app.clickUpdate"),
-							tone: "text-link",
-							run: applyUpdate,
-						}
-					: update === "loading"
-						? turning(t("app.updateLoading"))
-						: busy === "checking"
-							? turning(t("app.checking"))
-							: !synced
-								? turning(t("sync.catchingUp"))
-								: {
-										// own changes on their way do not turn the arrows: that would be on every key press
-										key: "ok",
-										icon: Cloud,
-										label: pending ? t("sync.pending", { count: pending }) : t("sync.ok"),
-										hint: t("app.clickCheck"),
-										run: () => void lookForUpdate(),
-									};
+	const lookNow = (): Look => {
+		if (update === "applying") return turning(t("app.updating"));
+		if (!online && busy === "connecting") return turning(t("sync.reconnecting"));
+		if (!online)
+			return {
+				key: "offline",
+				icon: CloudOff,
+				label: pending ? t("sync.offline", { count: pending }) : t("sync.offlineNone"),
+				hint: t("sync.clickReconnect"),
+				tone: "text-warn",
+				run: () => void reconnect(),
+			};
+		if (update === "ready")
+			return {
+				key: "update",
+				icon: CircleFadingArrowUp,
+				label: t("app.newVersion"),
+				// a desktop app that cannot replace itself: its installer, in the browser
+				// (apps/web/src/update.ts)
+				hint: t(desktop && !desktop.canInstall ? "app.clickDownload" : "app.clickUpdate"),
+				tone: "text-link",
+				run: applyUpdate,
+			};
+		if (update === "loading") return turning(t("app.updateLoading"));
+		if (busy === "checking") return turning(t("app.checking"));
+		if (!synced) return turning(t("sync.catchingUp"));
+		return {
+			// own changes on their way do not turn the arrows: that would be on every key press
+			key: "ok",
+			icon: Cloud,
+			label: pending ? t("sync.pending", { count: pending }) : t("sync.ok"),
+			hint: t("app.clickCheck"),
+			run: () => void lookForUpdate(),
+		};
+	};
+	const look = lookNow();
 	const changes = look.key === "update" && notes?.changes.length ? notes : null;
 	return (
 		<Tip
@@ -141,7 +140,7 @@ export function StatusButton({ className }: { className?: string }) {
 				onClick={look.run}
 				variant="plain"
 			>
-				<SwapIcon look={{ key: look.key, icon: look.icon, turn: look.turn }} />
+				<SwapIcon look={look} />
 			</Button>
 		</Tip>
 	);
@@ -171,18 +170,17 @@ function Changes({ label, hint, notes }: { label: string; hint?: string; notes: 
 	);
 }
 
-type IconLook = { key: string; icon: typeof Cloud; turn?: boolean };
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** A new icon waits until the old one has shrunk away (.icon-shrink), then grows in (.icon-grow). */
-function SwapIcon({ look }: { look: IconLook }) {
+function SwapIcon({ look }: { look: Look }) {
 	const [shown, setShown] = useState(look);
 	const [leaving, setLeaving] = useState(false);
 	const [changed, setChanged] = useState(false); // the first icon is just there, without growing in
 	const latest = useRef(look);
 	latest.current = look;
 	// something asked to turn while the old icon went: it turns (once at least) even if done already
-	const asked = useRef<IconLook | null>(null);
+	const asked = useRef<Look | null>(null);
 	if (look.turn && look.key !== shown.key) asked.current = look;
 	// since when the shown icon turns: it goes only after whole turns, upright
 	const turning = useRef(0);

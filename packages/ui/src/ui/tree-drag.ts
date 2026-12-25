@@ -9,9 +9,9 @@ import { keyAt } from "@orbis/core/sortkey";
 import { useRef, useState } from "react";
 import { useRepo, useSpaceId } from "../hooks";
 import { dropZone, left } from "../lib/drag";
+import { moveTo } from "../move";
 import { useSlide } from "./live-order";
 import { placeWithUndo } from "./PageParts";
-import { moveTo } from "./Spaces";
 import { type DraggedEntry, dragged, movable, useDragEnd } from "./sidebar-drag";
 
 /** A drag as the tree shows it, before anything is dropped. */

@@ -37,6 +37,7 @@ import {
 } from "../hooks";
 import { getLang, titleOf, tr, useT } from "../i18n";
 import { cn } from "../lib/utils";
+import { moveTo } from "../move";
 import type { repo } from "../repo";
 import { AgentRulesDialog } from "../ui/AgentRules";
 import { acceptFileDrops } from "../ui/Editor";
@@ -58,7 +59,6 @@ import { NumberField, PropertyBlock } from "../ui/Properties";
 import { Button, Dialog, MenuItem, MoreMenu, PagePlaceholder, Popover } from "../ui/primitives";
 import { ProgressBand } from "../ui/progress";
 import { Below } from "../ui/Sections";
-import { moveTo } from "../ui/Spaces";
 import { TitleField } from "../ui/TitleField";
 import { PagePanel } from "../ui/Updates";
 import { FilePage } from "./FilePage";
