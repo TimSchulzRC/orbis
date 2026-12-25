@@ -11,13 +11,22 @@ import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { Marked, type Token, type TokenizerExtension, type Tokens } from "marked";
 import { Fragment, type ReactNode, useMemo, useState } from "react";
-import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+	Linking,
+	Pressable,
+	ScrollView,
+	StyleSheet,
+	Text,
+	useWindowDimensions,
+	View,
+} from "react-native";
 import { t, titleOf } from "../lib/i18n";
 import { toggleTask, writeBody } from "../lib/text";
+import { FileImage } from "./image";
 import { DueText, itemHref, StatusCircle } from "./item";
 import { Icon } from "./list";
 import { lookOf } from "./look";
-import { C } from "./theme";
+import { C, GUTTER } from "./theme";
 
 interface WikiToken {
 	type: "wikilink";
@@ -59,6 +68,9 @@ interface Ctx {
 	body: string;
 	tokens: Token[];
 	tasks: Map<Tokens.ListItem, TaskAt>;
+	/** Where the first line of each list item and each table row ends in the text. */
+	ends: Map<object, number>;
+	onEdit?: (at: number) => void;
 }
 
 /** Where a checkbox stands: its top-level block of the text, and its place among that block's. */
@@ -105,11 +117,121 @@ function tickIn(source: string, tokens: Token[], at: TaskAt, raw: string): strin
 	return ticked === block ? source : body.slice(0, start) + ticked + body.slice(end);
 }
 
-export function Markdown({ body, space, tab, ix, repo, item }: Omit<Ctx, "tasks" | "tokens">) {
+/**
+ * Where a tap on a list item or a table row sets the caret: the end of its first line. The lexer
+ * takes the indentation out of nested lists, so each line is looked up from the last one on.
+ */
+function lineEnds(tokens: Token[], body: string): Map<object, number> {
+	const ends = new Map<object, number>();
+	let at = 0;
+	const find = (key: object, line: string) => {
+		const i = line ? body.indexOf(line, at) : -1;
+		if (i < 0) return;
+		at = i + line.length;
+		ends.set(key, at);
+	};
+	const walk = (list: Token[]) => {
+		for (const tok of list) {
+			if (tok.type === "list")
+				for (const li of (tok as Tokens.List).items) {
+					find(li, li.raw.split("\n")[0]!.trimEnd());
+					walk(li.tokens);
+				}
+			else if (tok.type === "table") {
+				const table = tok as Tokens.Table;
+				const lines = table.raw.trimEnd().split("\n");
+				find(table.header, lines[0]!);
+				table.rows.forEach((row, r) => void find(row, lines[r + 2] ?? ""));
+			} else if (tok.type === "blockquote") walk((tok as Tokens.Blockquote).tokens);
+		}
+	};
+	let start = 0;
+	for (const tok of tokens) {
+		at = start;
+		walk([tok]);
+		start += tok.raw.length;
+	}
+	return ends;
+}
+
+export interface HeadingAt {
+	level: number;
+	text: string;
+	/** Its place among the text's blocks, as `onPlace` reports them. */
+	block: number;
+}
+
+/** The headings of a text for its table of contents. */
+export function headingsOf(body: string): HeadingAt[] {
+	return marked.lexer(body).flatMap((tok, block) => {
+		if (tok.type !== "heading") return [];
+		const h = tok as Tokens.Heading;
+		const text = plain(h.tokens).trim();
+		return text ? [{ level: h.depth, text, block }] : [];
+	});
+}
+
+function plain(tokens: Token[]): string {
+	return tokens
+		.map((tok) => {
+			if (tok.type === "wikilink") {
+				const w = tok as unknown as WikiToken;
+				return w.label ?? w.target;
+			}
+			if ("tokens" in tok && tok.tokens) return plain(tok.tokens);
+			return "text" in tok ? String(tok.text) : "";
+		})
+		.join("");
+}
+
+export function Markdown({
+	body,
+	space,
+	tab,
+	ix,
+	repo,
+	item,
+	onEdit,
+	onPlace,
+}: Omit<Ctx, "tasks" | "tokens" | "ends" | "onEdit"> & {
+	/** A tap on a block: where it ends in the text, to go on writing there. */
+	onEdit?: (at: number) => void;
+	/** Where a heading stands on the page, for the table of contents. */
+	onPlace?: (block: number, y: number) => void;
+}) {
 	const tokens = useMemo(() => marked.lexer(body), [body]);
 	const tasks = useMemo(() => taskOrder(tokens), [tokens]);
-	const ctx: Ctx = { space, tab, ix, repo, item, body, tokens, tasks };
-	return <View style={styles.doc}>{blocks(tokens, ctx)}</View>;
+	const ends = useMemo(() => lineEnds(tokens, body), [tokens, body]);
+	const ctx: Ctx = { space, tab, ix, repo, item, body, tokens, tasks, ends, onEdit };
+	let at = 0;
+	return (
+		<View style={styles.doc}>
+			{tokens.map((tok, i) => {
+				at += tok.raw.length;
+				const end = at - (tok.raw.length - tok.raw.trimEnd().length);
+				const shown = block(tok, ctx);
+				if (!shown) return null;
+				// a table scrolls to the side, which a pressable around it would block: its rows take the tap
+				if (tok.type === "table") return <Fragment key={end}>{shown}</Fragment>;
+				return (
+					<Pressable
+						accessible={false}
+						disabled={!onEdit}
+						// biome-ignore lint/suspicious/noArrayIndexKey: parsed Markdown has no ids; it is rebuilt with the text
+						key={i}
+						onLayout={
+							tok.type === "heading" && onPlace
+								? (e) => onPlace(i, e.nativeEvent.layout.y)
+								: undefined
+						}
+						onPress={() => onEdit?.(end)}
+					>
+						{shown}
+					</Pressable>
+				);
+			})}
+		</View>
+	);
 }
 
 function blocks(tokens: Token[], ctx: Ctx): ReactNode[] {
@@ -130,8 +252,12 @@ function block(tok: Token, ctx: Ctx): ReactNode {
 				</Text>
 			);
 		}
-		case "paragraph":
-			return <Text style={styles.text}>{inline((tok as Tokens.Paragraph).tokens, ctx)}</Text>;
+		case "paragraph": {
+			const { tokens } = tok as Tokens.Paragraph;
+			const image = tokens.length === 1 && imageOf(tokens[0]!, ctx);
+			if (image) return <FileImage item={image} space={ctx.space} />;
+			return <Text style={styles.text}>{inline(tokens, ctx)}</Text>;
+		}
 		case "text": {
 			const x = tok as Tokens.Text;
 			return <Text style={styles.text}>{x.tokens ? inline(x.tokens, ctx) : x.text}</Text>;
@@ -156,24 +282,8 @@ function block(tok: Token, ctx: Ctx): ReactNode {
 		}
 		case "hr":
 			return <View style={styles.hr} />;
-		case "table": {
-			const table = tok as Tokens.Table;
-			return (
-				<View style={styles.table}>
-					{[table.header, ...table.rows].map((row, r) => (
-						// biome-ignore lint/suspicious/noArrayIndexKey: parsed Markdown has no ids; it is rebuilt with the text
-						<View key={r} style={[styles.tr, r === 0 && styles.th]}>
-							{row.map((cell, c) => (
-								// biome-ignore lint/suspicious/noArrayIndexKey: parsed Markdown has no ids; it is rebuilt with the text
-								<Text key={c} style={[styles.td, r === 0 && { fontWeight: "600" }]}>
-									{inline(cell.tokens, ctx)}
-								</Text>
-							))}
-						</View>
-					))}
-				</View>
-			);
-		}
+		case "table":
+			return <Table ctx={ctx} table={tok as Tokens.Table} />;
 		case "html":
 			return <Text style={styles.text}>{(tok as Tokens.HTML).text}</Text>;
 		default:
@@ -181,6 +291,73 @@ function block(tok: Token, ctx: Ctx): ReactNode {
 				<Text style={styles.text}>{inline(tok.tokens, ctx)}</Text>
 			) : null;
 	}
+}
+
+/** The image a "![[photo.png]]" on a line of its own shows. */
+function imageOf(tok: Token, ctx: Ctx): Item | undefined {
+	const w = tok as unknown as WikiToken;
+	if (w.type !== "wikilink" || !w.embed) return undefined;
+	const target = ctx.ix.get(ctx.ix.resolveTitle(w.target));
+	return target?.file?.filetype === "image" ? target : undefined;
+}
+
+const CELL_MIN = 72;
+const CELL_MAX = 230;
+/** Width of a character at the table's text size, on average. */
+const CHAR = 7.4;
+
+/**
+ * Columns as wide as their text needs, up to a readable line. What does not fit the screen scrolls
+ * to the side, instead of four columns of one word each.
+ */
+function Table({ table, ctx }: { table: Tokens.Table; ctx: Ctx }) {
+	const room = useWindowDimensions().width - 2 * (GUTTER + 4);
+	const rows = [table.header, ...table.rows];
+	const widths = table.header.map((_, c) => {
+		const longest = Math.max(...rows.map((r) => plain(r[c]?.tokens ?? []).length));
+		return Math.min(CELL_MAX, Math.max(CELL_MIN, longest * CHAR + 20));
+	});
+	const wide = widths.reduce((a, b) => a + b, 0);
+	const stretch = wide < room ? room / wide : 1;
+	return (
+		<ScrollView
+			contentContainerStyle={styles.tableRoom}
+			horizontal
+			scrollEnabled={wide > room}
+			showsHorizontalScrollIndicator={false}
+			style={styles.tableScroll}
+		>
+			<View style={styles.table}>
+				{rows.map((row, r) => (
+					<Pressable
+						accessible={false}
+						disabled={!ctx.onEdit}
+						// biome-ignore lint/suspicious/noArrayIndexKey: parsed Markdown has no ids; it is rebuilt with the text
+						key={r}
+						onPress={() => {
+							const end = ctx.ends.get(row);
+							if (end !== undefined) ctx.onEdit?.(end);
+						}}
+						style={[styles.tr, r === 0 && styles.th]}
+					>
+						{row.map((cell, c) => (
+							<Text
+								// biome-ignore lint/suspicious/noArrayIndexKey: parsed Markdown has no ids; it is rebuilt with the text
+								key={c}
+								style={[
+									styles.td,
+									{ width: (widths[c] ?? CELL_MIN) * stretch },
+									r === 0 && { fontWeight: "600" },
+								]}
+							>
+								{inline(cell.tokens, ctx)}
+							</Text>
+						))}
+					</Pressable>
+				))}
+			</View>
+		</ScrollView>
+	);
 }
 
 function List({ list, ctx }: { list: Tokens.List; ctx: Ctx }) {
@@ -192,7 +369,10 @@ function List({ list, ctx }: { list: Tokens.List; ctx: Ctx }) {
 					const at = ctx.tasks.get(li);
 					marker = (
 						<Pressable
-							hitSlop={8}
+							accessibilityLabel={plain(li.tokens).trim()}
+							accessibilityRole="checkbox"
+							accessibilityState={{ checked: !!li.checked }}
+							hitSlop={{ top: 10, bottom: 10, left: 16, right: 12 }}
 							onPress={() => {
 								// only the text this page shows: changed meanwhile, the tap counts for nothing
 								const now = ctx.repo.get(ctx.item.id)?.body;
@@ -206,7 +386,7 @@ function List({ list, ctx }: { list: Tokens.List; ctx: Ctx }) {
 							<Icon
 								color={li.checked ? C.ok : C.faint}
 								name={li.checked ? "checkmark.square.fill" : "square"}
-								size={20}
+								size={22}
 							/>
 						</Pressable>
 					);
@@ -221,9 +401,17 @@ function List({ list, ctx }: { list: Tokens.List; ctx: Ctx }) {
 					// biome-ignore lint/suspicious/noArrayIndexKey: parsed Markdown has no ids; it is rebuilt with the text
 					<View key={i} style={styles.li}>
 						<View style={styles.markerBox}>{marker}</View>
-						<View style={[styles.liBody, li.task && li.checked && styles.checked]}>
+						<Pressable
+							accessible={false}
+							disabled={!ctx.onEdit}
+							onPress={() => {
+								const end = ctx.ends.get(li);
+								if (end !== undefined) ctx.onEdit?.(end);
+							}}
+							style={[styles.liBody, li.task && li.checked && styles.checked]}
+						>
 							{blocks(content, ctx)}
-						</View>
+						</Pressable>
 					</View>
 				);
 			})}
@@ -399,6 +587,9 @@ const styles = StyleSheet.create({
 	mono: { color: C.label, fontFamily: "Menlo", fontSize: 14, lineHeight: 20 },
 	codespan: { backgroundColor: C.fill, fontFamily: "Menlo", fontSize: 15 },
 	hr: { backgroundColor: C.separator, height: StyleSheet.hairlineWidth, marginVertical: 8 },
+	/** To the screen's edges, so a wide table shows that it goes on. */
+	tableScroll: { marginHorizontal: -(GUTTER + 4) },
+	tableRoom: { paddingHorizontal: GUTTER + 4 },
 	table: {
 		borderColor: C.separator,
 		borderRadius: 8,
@@ -411,7 +602,7 @@ const styles = StyleSheet.create({
 		flexDirection: "row",
 	},
 	th: { backgroundColor: C.fill, borderTopWidth: 0 },
-	td: { color: C.label, flex: 1, fontSize: 14, padding: 8 },
+	td: { color: C.label, fontSize: 14, lineHeight: 19, padding: 8 },
 	link: { color: C.link },
 	wiki: { color: C.accent, fontWeight: "500" },
 	missing: { color: C.secondary, textDecorationLine: "underline", textDecorationStyle: "dotted" },
@@ -426,7 +617,7 @@ const styles = StyleSheet.create({
 	tab: { backgroundColor: C.fill, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4 },
 	tabOn: { backgroundColor: C.accent },
 	tabText: { color: C.secondary, fontSize: 13, fontWeight: "500" },
-	tabTextOn: { color: "#fff" },
+	tabTextOn: { color: C.onAccent },
 	queryTitle: { color: C.secondary, fontSize: 13, fontWeight: "600", paddingVertical: 4 },
 	queryRow: { alignItems: "center", flexDirection: "row", gap: 10, minHeight: 40 },
 	queryText: { color: C.label, flex: 1, fontSize: 16 },

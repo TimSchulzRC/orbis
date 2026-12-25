@@ -1,10 +1,10 @@
 // An entry in a list: status circle, icon, title, where it lives and when it is due. A tap opens
-// it, a long press shows its page as a preview with a menu (iOS context menu).
+// it, a swipe to the left offers another day and the trash, a long press shows its page as a preview
+// with every action (iOS context menu).
 
 import type { Index } from "@orbis/core/graph";
-import { fmtShortDate } from "@orbis/core/i18n";
 import { type Item, todayISO } from "@orbis/core/model";
-import { firstOfGroup, isDone, statusOf, statusProp } from "@orbis/core/traits";
+import { dueProp, firstOfGroup, isDone, statusOf, statusProp } from "@orbis/core/traits";
 import type { Repo } from "@orbis/sync";
 import * as Haptics from "expo-haptics";
 import { type Href, Link } from "expo-router";
@@ -17,13 +17,15 @@ import {
 	type ReactNode,
 	useContext,
 } from "react";
-import { ActionSheetIOS, Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActionSheetIOS, Pressable, StyleSheet, Text } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import type { SFSymbol } from "sf-symbols-typescript";
-import { lang, t, titleOf } from "../lib/i18n";
+import { nearDate, t, titleOf } from "../lib/i18n";
 import { inboxMove } from "../lib/inbox";
+import { askDue, chooseDate, moveInbox, quickDates, setDue, toggleDone, trash } from "./actions";
 import { Icon, Row } from "./list";
 import { lookOf } from "./look";
+import { Swipe, type SwipeAction } from "./swipe";
 import { C, palHex } from "./theme";
 
 /** The tab whose stack a screen sits in ("(inbox)"), set by the tab's layout. */
@@ -62,10 +64,17 @@ export function DueText({ due, done }: { due?: string; done?: boolean }) {
 				isToday && { color: C.warn, fontWeight: "600" },
 			]}
 		>
-			{isToday ? t("time.today") : fmtShortDate(lang, due)}
+			{isToday ? t("time.today") : nearDate(due)}
 		</Text>
 	);
 }
+
+/** The circle of each status group, in lists and on the entry's page. */
+export const StatusSymbol = {
+	todo: "circle",
+	active: "circle.lefthalf.filled",
+	done: "checkmark.circle.fill",
+} as const satisfies Record<string, SFSymbol>;
 
 /** Done or not with a tap; every status option with a long press. */
 export function StatusCircle({ item, repo, ix }: { item: Item; repo: Repo; ix: Index }) {
@@ -109,21 +118,11 @@ export function StatusCircle({ item, repo, ix }: { item: Item; repo: Repo; ix: I
 		<Pressable
 			accessibilityLabel={`${prop.name}: ${status.option.name}`}
 			accessibilityRole="button"
-			hitSlop={10}
+			hitSlop={{ top: 12, bottom: 12, left: 14, right: 8 }}
 			onLongPress={choose}
 			onPress={toggle}
 		>
-			<Icon
-				color={color}
-				name={
-					group === "done"
-						? "checkmark.circle.fill"
-						: group === "active"
-							? "circle.lefthalf.filled"
-							: "circle"
-				}
-				size={24}
-			/>
+			<Icon color={color} name={StatusSymbol[group]} size={24} />
 		</Pressable>
 	);
 }
@@ -152,21 +151,6 @@ export function Ring({ share, color, size = 28 }: { share: number; color: string
 /** "Website › Relaunch", where the entry lives. */
 export function placeOf(item: Item, ix: Index): string {
 	return ix.pathText(ix.homePath(item.id).slice(-2));
-}
-
-export function confirmDelete(repo: Repo, item: Item, after?: () => void) {
-	Alert.alert(t("delete.title", { title: titleOf(item) }), undefined, [
-		{ text: t("cancel"), style: "cancel" },
-		{
-			text: t("item.delete"),
-			style: "destructive",
-			onPress: () => {
-				repo.ownStep(() => repo.remove(item.id));
-				void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-				after?.();
-			},
-		},
-	]);
 }
 
 /** The inbox entry of an entry's menus (inboxMove): its title and symbol, and where it puts it. */
@@ -200,23 +184,33 @@ export function ItemRow({
 	ix,
 	repo,
 	subtitle,
+	subtitleLines = 1,
+	indent,
 	detail,
-	right,
+	right: end,
 	status = true,
 	icon,
 	menu,
+	left,
+	swipes,
 }: {
 	space: string;
 	item: Item;
 	ix: Index;
 	repo: Repo;
 	subtitle?: string;
+	subtitleLines?: number;
+	indent?: number;
 	detail?: ReactNode;
 	right?: ReactNode;
 	status?: boolean;
 	/** Instead of the status circle or the type's symbol. */
 	icon?: ReactNode;
 	menu?: ReactNode;
+	/** For a swipe to the right, on a tab's first page only (elsewhere it goes back). */
+	left?: SwipeAction[];
+	/** For a swipe to the left, before the trash; by default another day for an open entry. */
+	swipes?: SwipeAction[];
 }) {
 	const tab = useTab();
 	const look = lookOf(item, ix);
@@ -225,26 +219,71 @@ export function ItemRow({
 		status && statusProp(schema) ? <StatusCircle item={item} ix={ix} repo={repo} /> : null;
 	const done = isDone(item, schema);
 	const inbox = inboxAction(item, ix);
-	return (
+	const due = done ? undefined : dueProp(schema);
+	const right: SwipeAction[] = [
+		...(swipes ??
+			(due
+				? [
+						{
+							title: due.name,
+							icon: "calendar" as const,
+							color: "#5c6b80",
+							run: () => askDue(repo, item, ix, space),
+						},
+					]
+				: [])),
+		{
+			title: t("triage.delete"),
+			icon: "trash",
+			color: C.red,
+			run: () => trash(repo, item),
+		},
+	];
+	const link = (
 		<Link asChild href={itemHref(tab, space, item.id)}>
 			<Link.Trigger>
 				<Pressable style={({ pressed }) => pressed && styles.pressed}>
 					<Row
 						detail={detail}
 						icon={icon ?? circle ?? <Icon color={look.color} name={look.symbol} />}
-						right={right}
+						indent={indent}
+						right={end}
 						subtitle={subtitle}
+						subtitleLines={subtitleLines}
 						title={<Text style={done ? styles.done : undefined}>{titleOf(item)}</Text>}
+						titleLines={2}
 					/>
 				</Pressable>
 			</Link.Trigger>
 			<Link.Preview />
 			<Link.Menu>
+				{statusProp(schema) && (
+					<Link.MenuAction
+						icon={done ? "arrow.uturn.backward" : "checkmark.circle"}
+						onPress={() => toggleDone(repo, item, ix)}
+						title={done ? t("mobile.reopen") : t("review.doneAction")}
+					/>
+				)}
 				{menuItems(menu)}
+				{due && (
+					<Link.Menu icon="calendar" title={due.name}>
+						{quickDates().map((d) => (
+							<Link.MenuAction
+								key={d.label}
+								onPress={() => setDue(repo, item, due.id, d.day)}
+								title={d.label}
+							/>
+						))}
+						<Link.MenuAction
+							onPress={() => chooseDate(space, item, due.id)}
+							title={t("mobile.due.pick")}
+						/>
+					</Link.Menu>
+				)}
 				{inbox && (
 					<Link.MenuAction
 						icon={inbox.icon}
-						onPress={() => repo.ownStep(() => repo.setInbox(item.id, inbox.on))}
+						onPress={() => moveInbox(repo, item, inbox.on)}
 						title={inbox.title}
 					/>
 				)}
@@ -256,11 +295,16 @@ export function ItemRow({
 				<Link.MenuAction
 					destructive
 					icon="trash"
-					onPress={() => confirmDelete(repo, item)}
+					onPress={() => trash(repo, item)}
 					title={t("item.delete")}
 				/>
 			</Link.Menu>
 		</Link>
+	);
+	return (
+		<Swipe left={left} right={right}>
+			{link}
+		</Swipe>
 	);
 }
 
@@ -275,25 +319,8 @@ export function LinkRow({ href, ...row }: { href: Href } & ComponentProps<typeof
 	);
 }
 
-export function Chip({ label, color }: { label: string; color?: string }) {
-	return (
-		<View style={[styles.chip, color ? { backgroundColor: `${color}22` } : null]}>
-			<Text numberOfLines={1} style={[styles.chipText, color ? { color } : null]}>
-				{label}
-			</Text>
-		</View>
-	);
-}
-
 const styles = StyleSheet.create({
 	due: { color: C.secondary, fontSize: 15, fontVariant: ["tabular-nums"] },
 	pressed: { opacity: 0.6 },
 	done: { color: C.secondary, textDecorationLine: "line-through" },
-	chip: {
-		backgroundColor: C.fill,
-		borderRadius: 8,
-		paddingHorizontal: 8,
-		paddingVertical: 3,
-	},
-	chipText: { color: C.secondary, fontSize: 13, fontWeight: "500" },
 });

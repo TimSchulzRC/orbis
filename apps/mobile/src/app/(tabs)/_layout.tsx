@@ -1,20 +1,34 @@
 // The native tab bar (Liquid Glass on iOS 26): Home, the inbox with its count (of the workspaces the
 // switcher shows), Browse, and "New note" as the main action. On iOS 27 that one gets its own round
 // button; it opens the sheet for a new note instead of a tab. Search sits at the top of each tab.
-// The bar stays full size while scrolling, so the tabs are always one tap away.
+// The bar stays full size while scrolling, so the tabs are always one tap away. On an entry's page it
+// makes room for the page's own bar (ui/pagebar.tsx).
 
 import { inbox } from "@orbis/core/placement";
-import { router } from "expo-router";
+import { router, useSegments } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
+import { useRef } from "react";
 import { useShownSpaces } from "../../lib/hooks";
 import { t } from "../../lib/i18n";
 import { C } from "../../ui/theme";
 
+/** The pages with a bar of their own. */
+const OWN_BAR = ["item", "updates"];
+
+function useOwnBar(): boolean {
+	const segments: string[] = useSegments();
+	const last = useRef(false);
+	// a sheet over the page (a new entry, choosing a place) leaves the bars as they are
+	if (segments[0] === "(tabs)") last.current = segments.some((s) => OWN_BAR.includes(s));
+	return last.current;
+}
+
 export default function TabsLayout() {
 	const spaces = useShownSpaces();
 	const waiting = spaces.reduce((n, s) => n + (s.ix ? inbox(s.ix).length : 0), 0);
+	const ownBar = useOwnBar();
 	return (
-		<NativeTabs minimizeBehavior="never" tintColor={C.accent}>
+		<NativeTabs hidden={ownBar} minimizeBehavior="never" tintColor={C.accent}>
 			<NativeTabs.Trigger name="(home)">
 				<NativeTabs.Trigger.Icon sf={{ default: "house", selected: "house.fill" }} />
 				<NativeTabs.Trigger.Label>{t("nav.home")}</NativeTabs.Trigger.Label>

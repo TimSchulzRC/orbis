@@ -1,12 +1,21 @@
 // The iPhone app's plain logic (apps/mobile/src/lib): what it makes of a typed server address,
-// which checkbox a tap ticks and what an entry's menu offers for the inbox.
+// which checkbox a tap ticks, how its editor helps to write Markdown and what an entry's menu offers
+// for the inbox.
 import { expect, test } from "bun:test";
 import { initItem, setMeta, setProp } from "@orbis/core/model";
 import { runSetup, SYS } from "@orbis/core/setup";
 import * as Y from "yjs";
 import { serverUrl } from "../../apps/mobile/src/lib/api";
 import { inboxMove } from "../../apps/mobile/src/lib/inbox";
-import { toggleTask, writeBody } from "../../apps/mobile/src/lib/text";
+import {
+	closeLink,
+	continueList,
+	openLink,
+	toggleLines,
+	toggleTask,
+	wrap,
+	writeBody,
+} from "../../apps/mobile/src/lib/text";
 import { MemRepo } from "../support/helpers";
 
 test("a server address: https unless http is typed, only scheme and host, from a link too", () => {
@@ -67,4 +76,51 @@ test("a menu checks off a sorted entry kept in the inbox and puts an open one ba
 	expect(move(m.add({ title: "Thought" }))).toBeNull();
 	m.change(task, (d) => setProp(d, "p_status", "st_done"));
 	expect(move(task)).toBeNull();
+});
+
+/** "a|b" is the caret, "a<b>c" a selection. */
+function at(marked: string) {
+	const start = marked.search(/[|<]/);
+	const end = marked.includes(">") ? marked.indexOf(">") - 1 : start;
+	return { text: marked.replace(/[|<>]/g, ""), sel: { start, end } };
+}
+const show = (e: { text: string; sel: { start: number; end: number } } | null) =>
+	e && e.sel.start === e.sel.end
+		? `${e.text.slice(0, e.sel.start)}|${e.text.slice(e.sel.start)}`
+		: e &&
+			`${e.text.slice(0, e.sel.start)}<${e.text.slice(e.sel.start, e.sel.end)}>${e.text.slice(e.sel.end)}`;
+
+test("Return goes on with a list, ends it on an empty item and leaves other text alone", () => {
+	const enter = (marked: string) => {
+		const { text, sel } = at(marked);
+		return show(continueList(text, `${text.slice(0, sel.start)}\n${text.slice(sel.end)}`, sel));
+	};
+	expect(enter("- milk|")).toBe("- milk\n- |");
+	expect(enter("  - [x] milk|\nend")).toBe("  - [x] milk\n  - [ ] |\nend");
+	expect(enter("9. a|b")).toBe("9. a\n10. |b");
+	expect(enter("- milk\n- |")).toBe("- milk\n\n|");
+	expect(enter("plain|")).toBeNull();
+	// a pasted text with a line break is not the Return key
+	expect(continueList("- a", "- a\nb", { start: 3, end: 3 })).toBeNull();
+});
+
+test("the editor's buttons turn lines into checkboxes, lists and headings and back", () => {
+	const as = (marked: string, kind: "task" | "bullet" | "heading") => {
+		const { text, sel } = at(marked);
+		return show(toggleLines(text, sel, kind));
+	};
+	expect(as("a\nmi|lk\nb", "task")).toBe("a\n- [ ] mi|lk\nb");
+	expect(as("- [ ] mi|lk", "task")).toBe("mi|lk");
+	expect(as("- mi|lk", "heading")).toBe("## mi|lk");
+	expect(as("<a\n\nb>", "bullet")?.replace(/[<>]/g, "")).toBe("- a\n\n- b");
+	expect(show(wrap("a b c", { start: 2, end: 3 }, "**"))).toBe("a **<b>** c");
+	expect(show(wrap("a **b** c", { start: 4, end: 5 }, "**"))).toBe("a <b> c");
+});
+
+test("a link is written from its first letters", () => {
+	const { text, sel } = at("see [[Kit|]] now");
+	const open = openLink(text, sel.start);
+	expect(open).toEqual({ start: 4, query: "Kit" });
+	expect(show(closeLink(text, sel.start, open!.start, "Kitchen"))).toBe("see [[Kitchen]]| now");
+	expect(openLink("see [[Kitchen]] now", 17)).toBeNull();
 });

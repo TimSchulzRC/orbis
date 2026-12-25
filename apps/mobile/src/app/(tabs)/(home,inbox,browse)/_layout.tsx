@@ -33,6 +33,7 @@ export default function TabStack({ segment }: { segment: string }) {
 				<Stack.Screen name="search" options={{ headerLargeTitle: true }} />
 				<Stack.Screen name="type/[space]/[id]" options={{ headerLargeTitle: true }} />
 				<Stack.Screen name="item/[space]/[id]" options={{ title: "" }} />
+				<Stack.Screen name="updates/[space]/[id]" options={{ title: "" }} />
 			</Stack>
 		</TabContext.Provider>
 	);
