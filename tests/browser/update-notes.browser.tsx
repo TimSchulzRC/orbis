@@ -9,7 +9,7 @@ import { setLang } from "../../packages/ui/src/i18n";
 import { repo } from "../../packages/ui/src/repo";
 import { StatusButton } from "../../packages/ui/src/ui/StatusButton";
 import { setInstalledChanges, setUpdate } from "../../packages/ui/src/update";
-import { AboutSection } from "../../packages/ui/src/views/Settings";
+import { About } from "../../packages/ui/src/views/settings/About";
 
 afterEach(() => {
 	cleanup();
@@ -67,7 +67,7 @@ test("the settings list what the last update brought", async () => {
 	const version = "0.0.1-nightly.20261208.1";
 	vi.spyOn(window, "fetch").mockImplementation(async () => Response.json({ version }));
 	setInstalledChanges([{ version, items: ["Dictation gets its own group in the settings"] }]);
-	await render(<AboutSection />);
+	await render(<About />);
 	await expect.element(page.getByText("Orbis (Nightly)")).toBeVisible();
 	await expect
 		.element(page.getByText("Dictation gets its own group in the settings"))
