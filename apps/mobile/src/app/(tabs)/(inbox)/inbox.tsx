@@ -1,16 +1,17 @@
 // The inbox of the workspaces the switcher shows, newest first: what was made there or put there
-// last. A long press works on an entry: give it a type, put it somewhere, bring it back tomorrow,
-// check it off once it is sorted, pin it or delete it. Sorting keeps it here, as in the web app.
+// last. A swipe to the right sorts an entry, or takes a sorted one out; to the left it comes back
+// tomorrow or goes into the trash. A long press has everything else, such as its type. Sorting keeps
+// it here, as in the web app.
 
 import { fmtRelative } from "@orbis/core/i18n";
-import { inboxSince, tomorrow } from "@orbis/core/inbox";
-import { type Item, setMeta } from "@orbis/core/model";
-import { inbox } from "@orbis/core/placement";
+import { inboxSince } from "@orbis/core/inbox";
+import { canCheckOff, hasPlace, inbox } from "@orbis/core/placement";
 import { plainText } from "@orbis/core/search";
 import * as Haptics from "expo-haptics";
 import { Link, router, Stack } from "expo-router";
 import { useShownSpaces } from "../../../lib/hooks";
 import { lang, t } from "../../../lib/i18n";
+import { later, moveInbox } from "../../../ui/actions";
 import { ItemRow, searchHref, useTab } from "../../../ui/item";
 import { Empty, Screen, Section } from "../../../ui/list";
 import { typeSymbol } from "../../../ui/look";
@@ -52,15 +53,32 @@ export default function Inbox() {
 							void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 							repo.ownStep(() => repo.setType(item.id, type));
 						};
-						const later = (it: Item) => {
-							void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-							repo.ownStep(() => repo.change(it.id, (doc) => setMeta(doc, { later: tomorrow() })));
-						};
+						const sort = () =>
+							router.push({
+								pathname: "/place",
+								params: { space: space.info.id, id: item.id },
+							});
+						const sorted = hasPlace(item, ix) && canCheckOff(item, ix);
 						return (
 							<ItemRow
 								item={item}
 								ix={ix}
 								key={`${space.info.id}/${item.id}`}
+								left={[
+									sorted
+										? {
+												title: t("review.doneAction"),
+												icon: "checkmark",
+												color: "#23905f",
+												run: () => moveInbox(repo, item, false),
+											}
+										: {
+												title: t("triage.place"),
+												icon: "folder",
+												color: "#be780a",
+												run: sort,
+											},
+								]}
 								menu={
 									<>
 										{item.kind === "note" && (
@@ -75,19 +93,10 @@ export default function Inbox() {
 												))}
 											</Link.Menu>
 										)}
-										<Link.MenuAction
-											icon="folder"
-											onPress={() =>
-												router.push({
-													pathname: "/place",
-													params: { space: space.info.id, id: item.id },
-												})
-											}
-											title={t("triage.place")}
-										/>
+										<Link.MenuAction icon="folder" onPress={sort} title={t("triage.place")} />
 										<Link.MenuAction
 											icon="moon.zzz"
-											onPress={() => later(item)}
+											onPress={() => later(repo, item)}
 											title={t("review.later")}
 										/>
 									</>
@@ -101,6 +110,14 @@ export default function Inbox() {
 								]
 									.filter(Boolean)
 									.join(" · ")}
+								swipes={[
+									{
+										title: t("review.laterAction"),
+										icon: "moon.zzz",
+										color: "#4f55d8",
+										run: () => later(repo, item),
+									},
+								]}
 							/>
 						);
 					})}

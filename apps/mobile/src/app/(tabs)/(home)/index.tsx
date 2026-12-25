@@ -3,7 +3,6 @@
 
 import { fmtDate, fmtPercent, fmtRelative } from "@orbis/core/i18n";
 import { todayISO } from "@orbis/core/model";
-import { inbox } from "@orbis/core/placement";
 import { cmpKey } from "@orbis/core/sortkey";
 import { dueBy, recentlyChanged, running } from "@orbis/core/today";
 import { router, Stack } from "expo-router";
@@ -44,7 +43,6 @@ export default function Home() {
 	const recent = all((s) => recentlyChanged(s.ix, RECENT))
 		.sort((a, b) => b.value.updated - a.value.updated)
 		.slice(0, RECENT);
-	const waiting = ready.reduce((n, s) => n + inbox(s.ix).length, 0);
 	const several = spaces.length > 1;
 	const where = (s: Space, place: string) =>
 		[place, several ? s.info.name : ""].filter(Boolean).join(" · ");
@@ -59,7 +57,6 @@ export default function Home() {
 	const greeting = (
 		name ? t(`today.greet.${part}`, { name }) : t(`today.greet.${part}Plain`)
 	).replace(/\.$/, "");
-	const [before, after] = t("today.inbox", { count: waiting, n: "\u0000" }).split("\u0000");
 
 	const reload = async () => {
 		setRefreshing(true);
@@ -84,21 +81,7 @@ export default function Home() {
 			<Screen onRefresh={reload} refreshing={refreshing}>
 				<Text style={styles.date}>
 					{fmtDate(lang, today, { weekday: "long", day: "numeric", month: "long" })}
-				</Text>
-				<Text style={styles.summary}>
-					{t("today.due", { count: due.length })}{" "}
-					{runs.length > 0 && `${t("today.projects", { count: runs.length })} `}
-					{waiting ? (
-						<>
-							{before}
-							<Text onPress={() => router.navigate("/(tabs)/(inbox)/inbox")} style={styles.inbox}>
-								{t("today.entries", { count: waiting })}
-							</Text>
-							{after}
-						</>
-					) : (
-						t("today.inboxEmpty")
-					)}
+					{ready.length > 0 && !due.length && ` · ${t("mobile.nothingDue")}`}
 				</Text>
 				<SessionNotice spaces={spaces} />
 				{session && !session.spaces.length && session.accounts.some((a) => !a.lost) && (
@@ -112,7 +95,7 @@ export default function Home() {
 					</Section>
 				)}
 
-				<Section prominent title={t("today.dueTitle")}>
+				<Section prominent title={`${t("today.dueTitle")} · ${due.length}`}>
 					{due.map(({ space, value }) => (
 						<ItemRow
 							item={value.item}
@@ -184,14 +167,5 @@ const styles = StyleSheet.create({
 		fontWeight: "600",
 		marginHorizontal: GUTTER + 4,
 		marginTop: 4,
-		textTransform: "capitalize",
 	},
-	summary: {
-		color: C.label,
-		fontSize: 17,
-		lineHeight: 24,
-		marginHorizontal: GUTTER + 4,
-		marginTop: 6,
-	},
-	inbox: { color: C.warn, fontWeight: "600" },
 });

@@ -2,7 +2,15 @@
 // details on the right and separators that start at the text.
 
 import { SymbolView } from "expo-symbols";
-import { Children, Fragment, isValidElement, type ReactNode, useEffect, useState } from "react";
+import {
+	Children,
+	Fragment,
+	isValidElement,
+	type ReactNode,
+	type Ref,
+	useEffect,
+	useState,
+} from "react";
 import {
 	type ColorValue,
 	Keyboard,
@@ -10,6 +18,7 @@ import {
 	Pressable,
 	RefreshControl,
 	ScrollView,
+	type ScrollViewInstance,
 	type ScrollViewProps,
 	StyleSheet,
 	Text,
@@ -45,8 +54,10 @@ export function Screen({
 	onRefresh,
 	refreshing = false,
 	keyboard = false,
+	ref,
 	...rest
 }: ScrollViewProps & {
+	ref?: Ref<ScrollViewInstance>;
 	onRefresh?: () => void;
 	refreshing?: boolean;
 	/** Room below the content for the keyboard, for pages with text fields. */
@@ -61,6 +72,7 @@ export function Screen({
 			contentInsetAdjustmentBehavior="automatic"
 			keyboardDismissMode="interactive"
 			keyboardShouldPersistTaps="handled"
+			ref={ref}
 			refreshControl={
 				onRefresh ? <RefreshControl onRefresh={onRefresh} refreshing={refreshing} /> : undefined
 			}
@@ -77,10 +89,13 @@ export function Section({
 	title,
 	footer,
 	prominent,
+	action,
 	children,
 	style,
 }: {
 	title?: ReactNode;
+	/** A button at the right of the title, such as "+". */
+	action?: { icon: SFSymbol; label: string; onPress: () => void };
 	footer?: ReactNode;
 	/** A content section ("Due", "Running") with a big title, not a settings group. */
 	prominent?: boolean;
@@ -91,12 +106,24 @@ export function Section({
 	if (!rows.length) return null;
 	return (
 		<View style={[styles.section, style]}>
-			{title !== undefined &&
-				(typeof title === "string" ? (
-					<Text style={prominent ? styles.prominent : styles.header}>{title}</Text>
-				) : (
-					title
-				))}
+			{title !== undefined && (
+				<View style={[styles.head, prominent && styles.prominentHead]}>
+					<Text accessibilityRole="header" style={prominent ? styles.prominent : styles.header}>
+						{title}
+					</Text>
+					{action && (
+						<Pressable
+							accessibilityLabel={action.label}
+							accessibilityRole="button"
+							hitSlop={12}
+							onPress={action.onPress}
+							style={({ pressed }) => pressed && { opacity: 0.5 }}
+						>
+							<Icon color={C.accent} name={action.icon} size={20} />
+						</Pressable>
+					)}
+				</View>
+			)}
 			<View style={styles.card}>
 				{rows.map((row, i) => (
 					<Fragment key={isValidElement(row) && row.key != null ? row.key : i}>
@@ -132,6 +159,8 @@ export function Icon({
 }) {
 	return (
 		<SymbolView
+			// a sign for the eye: VoiceOver would read the symbol's name
+			accessibilityElementsHidden
 			name={name}
 			resizeMode="scaleAspectFit"
 			size={size}
@@ -225,20 +254,17 @@ const styles = StyleSheet.create({
 	screen: { flex: 1, backgroundColor: C.background },
 	content: { paddingBottom: 48 },
 	section: { marginTop: 22, marginHorizontal: GUTTER },
-	header: {
-		color: C.secondary,
-		fontSize: 13,
+	head: {
+		alignItems: "center",
+		flexDirection: "row",
+		gap: 12,
+		justifyContent: "space-between",
 		marginBottom: 7,
 		marginHorizontal: GUTTER,
-		textTransform: "uppercase",
 	},
-	prominent: {
-		color: C.label,
-		fontSize: 22,
-		fontWeight: "700",
-		marginBottom: 10,
-		marginHorizontal: 4,
-	},
+	prominentHead: { marginBottom: 10, marginLeft: 4 },
+	header: { color: C.secondary, flexShrink: 1, fontSize: 15, fontWeight: "600" },
+	prominent: { color: C.label, flexShrink: 1, fontSize: 22, fontWeight: "700" },
 	footer: { color: C.secondary, fontSize: 13, marginHorizontal: GUTTER, marginTop: 7 },
 	card: {
 		backgroundColor: C.card,

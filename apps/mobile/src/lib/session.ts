@@ -13,6 +13,7 @@ import Storage from "expo-sqlite/kv-store";
 import { useSyncExternalStore } from "react";
 import { Alert, AppState } from "react-native";
 import { ApiError, call, statusOf } from "./api";
+import { forgetFiles } from "./files";
 import { lang, t } from "./i18n";
 import { removeReplica, sqliteStorage } from "./storage";
 
@@ -265,6 +266,16 @@ export function replica(space: string): Repo | undefined {
 	return repo;
 }
 
+/** Where a workspace's files are read from, with the account's token. */
+export function fileAccess(
+	space: string,
+): { base: string; headers: Record<string, string> } | null {
+	const server = session?.spaces.find((s) => s.id === space)?.server;
+	const token = server && tokens.get(server);
+	if (!token) return null;
+	return { base: `${server}/w/${space}/api`, headers: { authorization: `Bearer ${token}` } };
+}
+
 /** Resolves once the phone's copies of all workspaces are read, or after `ms`. */
 export function whenLoaded(ms: number): Promise<void> {
 	const repos = (session?.spaces ?? []).flatMap((s) => replica(s.id) ?? []);
@@ -310,7 +321,10 @@ function forgetReplica(space: string): Promise<void> {
 /** A workspace gone on the server or from this phone: its replica and its database. */
 function dropReplica(space: string): Promise<void> {
 	const done: Promise<void> = forgetReplica(space)
-		.then(() => removeReplica(space))
+		.then(() => {
+			forgetFiles(space);
+			return removeReplica(space);
+		})
 		.finally(() => {
 			if (closing.get(space) === done) closing.delete(space);
 		});

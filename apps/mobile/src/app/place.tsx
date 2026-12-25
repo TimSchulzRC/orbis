@@ -1,15 +1,16 @@
-// "Put it in…": choose the page an entry belongs under. Giving it a place sorts it out of the
-// inbox; pinned pages and the last edited come first.
+// "Put it in…": choose the page an entry belongs under. First what the entry itself suggests (an
+// agent's proposal, pages it mentions, similar ones), then the pinned pages and the last edited.
 
 import type { Item } from "@orbis/core/model";
 import { canPlaceIn } from "@orbis/core/placement";
+import { type PlaceReason, placeSuggestions } from "@orbis/core/suggest";
 import type { Repo } from "@orbis/sync";
-import * as Haptics from "expo-haptics";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import { useRepo } from "../lib/hooks";
 import { t, titleOf } from "../lib/i18n";
+import { place } from "../ui/actions";
 import { Empty, Icon, Row, Screen, Section } from "../ui/list";
 import { lookOf } from "../ui/look";
 import { SpaceGone } from "../ui/status";
@@ -28,22 +29,40 @@ function Places({ id, repo }: { id: string; repo: Repo }) {
 	const [q, setQ] = useState("");
 	const ix = repo.index();
 	const item = repo.get(id);
+	// once: they would change under the finger while other entries sync
+	const [suggestions] = useState(() =>
+		item ? placeSuggestions(item, ix, (words, limit) => repo.search(words, limit)) : [],
+	);
 	if (!item) return <Empty symbol="questionmark.circle" title={t("item.missing")} />;
 	const query = q.trim().toLowerCase();
+	const suggested = query ? [] : suggestions;
 	const candidates = ix.live
 		.filter(
 			(x) =>
 				x.kind === "note" &&
 				x.id !== id &&
+				!suggested.some((s) => s.id === x.id) &&
 				canPlaceIn(item, x, ix) &&
 				(!query || titleOf(x).toLowerCase().includes(query)),
 		)
 		.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.updated - a.updated)
 		.slice(0, LIMIT);
-	const place = (parent: Item) => {
-		if (!repo.addParent(item.id, parent.id)) return;
-		void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-		router.back();
+	const choose = (parent: Item) => {
+		if (place(repo, item, parent)) router.back();
+	};
+	const row = (x: Item, reason?: PlaceReason) => {
+		const look = lookOf(x, ix);
+		return (
+			<Row
+				detail={reason && t(`picker.reason.${reason}`)}
+				icon={<Icon color={look.color} name={look.symbol} />}
+				key={x.id}
+				onPress={() => choose(x)}
+				subtitle={ix.pathText(ix.homePath(x.id).slice(-2)) || look.kind}
+				title={titleOf(x)}
+				titleLines={2}
+			/>
+		);
 	};
 	return (
 		<>
@@ -53,7 +72,7 @@ function Places({ id, repo }: { id: string; repo: Repo }) {
 					{t("cancel")}
 				</Stack.Toolbar.Button>
 			</Stack.Toolbar>
-			<Screen>
+			<Screen keyboard>
 				<View style={styles.search}>
 					<Icon color={C.secondary} name="magnifyingglass" size={17} />
 					<TextInput
@@ -67,22 +86,15 @@ function Places({ id, repo }: { id: string; repo: Repo }) {
 						value={q}
 					/>
 				</View>
-				<Section>
-					{candidates.map((x) => {
-						const look = lookOf(x, ix);
-						return (
-							<Row
-								icon={<Icon color={look.color} name={look.symbol} />}
-								key={x.id}
-								onPress={() => place(x)}
-								subtitle={[look.kind, ix.pathText(ix.homePath(x.id).slice(-2))]
-									.filter(Boolean)
-									.join(" · ")}
-								title={titleOf(x)}
-							/>
-						);
-					})}
+				<Section title={t("picker.suggested")}>
+					{suggested.map((s) => row(ix.get(s.id)!, s.reason))}
 				</Section>
+				<Section title={suggested.length ? t("mobile.allPages") : undefined}>
+					{candidates.map((x) => row(x))}
+				</Section>
+				{!candidates.length && !suggested.length && (
+					<Empty symbol="magnifyingglass" title={t("mobile.noResults")} />
+				)}
 			</Screen>
 		</>
 	);

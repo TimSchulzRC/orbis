@@ -5,12 +5,16 @@ A native iPhone app (Expo, React Native) for an Orbis server: the iOS tab bar, n
 What it does:
 
 - **Home**: what is due, what runs, what changed last
-- **Inbox**: everything not sorted yet; a long press gives a type, puts it somewhere, brings it back tomorrow, pins or deletes it
-- **Browse**: a workspace's pinned pages and types, each type as a list grouped by status
+- **Inbox**: everything not sorted yet; a swipe to the right sorts an entry or is done with it, one to the left brings it back tomorrow
+- **Browse**: a workspace's pinned pages, unfolding in place, and its types, each with the views made on the web
 - **Search**: full text, behind the magnifying glass at the top right of each tab
 - **Workspaces**: the switcher at the top left of each tab shows all workspaces or one of them, the same choice on every tab; its menu also starts a new workspace
-- **Pages**: path, title, properties with native pickers, the text as Markdown (checkboxes tick, `[[links]]` open, query blocks list their entries), below, updates, links to it; the pencil edits the text
+- **Pages**: path, title, then status, date and other choices as buttons with a menu. An entry one works on (its type has a status or updates) shows the newest update and what is to do before its text, a note starts with the text. The bar at the bottom holds the next step: sort it, write an update, check it off; next to it the pencil, "+" for an entry below and the table of contents
+- **Editing**: a tap into the text sets the caret there; a bar above the keyboard writes checkboxes, lists, headings, bold and links, Return goes on with a list
+- **Files**: images show in the page, other files open in the app and can be shared
 - **New note** from the tab bar's main button (its own round button on iOS 27), **new update** from a page, both as sheets; **Settings** with each server, its account and the sync state of its workspaces, a new workspace on a server of your choice and another server to connect
+
+In every list a swipe to the left offers another day and the trash, a long press shows the page with all actions. What an entry's page or a swipe does happens at once; a line at the bottom takes it back.
 
 ## Server
 
@@ -46,9 +50,9 @@ With Xcode 27, `expo run:ios` may end with "Simulator app did not open fast enou
 
 ## Code
 
-- `src/app`: the screens (Expo Router). `(tabs)` holds the four tabs; entry and type pages are shared by all of them, so the tab bar stays.
+- `src/app`: the screens (Expo Router). `(tabs)` holds the four tabs; entry, type and updates pages are shared by all of them. On an entry the page's own bar takes the tab bar's place.
 - `src/lib`: the accounts and their replicas (`session.ts`), the SQLite storage (`storage.ts`), HTTP (`api.ts`), languages (`i18n.ts`, German or English like the phone).
-- `src/ui`: lists, rows, properties, the Markdown view.
+- `src/ui`: lists and rows (`list.tsx`, `item.tsx`), the parts of an entry's page (`page.tsx`, `facts.tsx`, `pagebar.tsx`), the Markdown view and its editor, and `actions.ts`: what one does with an entry, the same from a list, a swipe and its page.
 - `@orbis/core` and `@orbis/sync` come straight from `packages/` (see `metro.config.js`); the texts are the shared ones in `packages/core/locales`, the app's own under `mobile.*`.
 
 The app has its own dependencies and lockfile: React Native pins its own React, so it is not part of the repository's Bun workspace. `patches/` holds one change to `expo-sqlite`: it no longer searches the app's libraries for an unused extension at every start. After an update of the package, make the patch again (`bun patch expo-sqlite`). When `bun install` replaces `expo-sqlite` and `ios/` exists already, run `pod install` in `ios/` and make a clean build: the pod's SQLite sources are copied in only then ("cannot find 'exsqlite3_…' in scope" otherwise). Checks: `bun run typecheck` here; Biome runs from the repository root. The icons come from `docs/design` with `bun scripts/generate-mobile-icons.ts`.

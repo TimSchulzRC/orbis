@@ -1,15 +1,15 @@
 // An entry's properties as a settings-style card: the name on the left, a native control on the
-// right (SwiftUI menu pickers, the compact date picker, a switch, text fields). Empty ones wait
-// behind "More", as on the web.
+// right (SwiftUI menu pickers, the compact date picker, a switch, text fields). The page opens it
+// with "Details"; what counts at first sight stands above it (facts.tsx).
 
 import { DatePicker, Host, Picker, Text as SwiftText } from "@expo/ui/swift-ui";
 import { datePickerStyle, labelsHidden, pickerStyle, tag, tint } from "@expo/ui/swift-ui/modifiers";
-import { dayOf, timeOf } from "@orbis/core/date";
+import { dateOf, dayOf, timeOf } from "@orbis/core/date";
 import type { Index } from "@orbis/core/graph";
-import { fmtPercent, fmtShortDate } from "@orbis/core/i18n";
+import { fmtDate, fmtPercent, fmtShortDate } from "@orbis/core/i18n";
 import { numberText, parseNumber } from "@orbis/core/input";
 import { type Item, optionNames, type PropDef, todayISO, type Value } from "@orbis/core/model";
-import { dueProp, hasValue, optionIds, visibleProps } from "@orbis/core/traits";
+import { optionIds, visibleProps } from "@orbis/core/traits";
 import type { Repo } from "@orbis/sync";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
@@ -26,11 +26,10 @@ import {
 	View,
 } from "react-native";
 import { lang, t, titleOf } from "../lib/i18n";
+import { LONG_TEXT } from "./facts";
 import { itemHref, Ring } from "./item";
 import { Icon, Row, Section } from "./list";
-import { C, palHex } from "./theme";
-
-const ACCENT = { light: "#be780a", dark: "#f0b040" };
+import { ACCENT, C, GUTTER, palHex } from "./theme";
 
 interface Props {
 	item: Item;
@@ -40,52 +39,51 @@ interface Props {
 	tab: string;
 }
 
+/** Every property of the entry, and at the foot when it was made and changed. */
 export function Properties({ item, ix, repo, space, tab }: Props) {
-	const [more, setMore] = useState(false);
 	const schema = ix.schemaOf(item);
 	if (!schema) return null;
-	const due = dueProp(schema)?.id;
-	const all = visibleProps(item, schema, ix);
-	const shown = all.filter(
-		(p) => more || p.kind === "status" || p.id === due || hasValue(item, p, ix),
-	);
-	const hidden = all.length - shown.length;
 	const set = (p: PropDef, value: Value | null) => {
 		void Haptics.selectionAsync();
 		repo.ownStep(() => repo.setProp(item.id, p.id, value));
 	};
 	return (
-		<Section>
-			{shown.map((p) => (
-				<Row
-					key={p.id}
-					right={
-						<Control
-							item={item}
-							ix={ix}
-							onChange={(v) => set(p, v)}
-							prop={p}
-							space={space}
-							tab={tab}
-						/>
-					}
-					title={<Text style={styles.name}>{p.name}</Text>}
-				/>
-			))}
-			{hidden > 0 && (
-				<Row
-					onPress={() => setMore(true)}
-					title={<Text style={styles.more}>{`${t("props.showMore")} (${hidden})`}</Text>}
-				/>
-			)}
-			{more && all.some((p) => !hasValue(item, p, ix)) && (
-				<Row
-					onPress={() => setMore(false)}
-					title={<Text style={styles.more}>{t("props.showLess")}</Text>}
-				/>
-			)}
+		<Section footer={madeAndChanged(item)}>
+			{visibleProps(item, schema, ix).map((p) => {
+				const value = item.props[p.id];
+				if (p.kind === "text" && typeof value === "string" && value.length > LONG_TEXT)
+					return (
+						<View key={p.id} style={styles.long}>
+							<Text style={styles.longName}>{p.name}</Text>
+							<Field long onSave={(text) => set(p, text.trim() || null)} value={value} />
+						</View>
+					);
+				return (
+					<Row
+						key={p.id}
+						right={
+							<Control
+								item={item}
+								ix={ix}
+								onChange={(v) => set(p, v)}
+								prop={p}
+								space={space}
+								tab={tab}
+							/>
+						}
+						title={<Text style={styles.name}>{p.name}</Text>}
+					/>
+				);
+			})}
 		</Section>
 	);
+}
+
+const LONG_DATE: Intl.DateTimeFormatOptions = { day: "numeric", month: "long", year: "numeric" };
+
+function madeAndChanged(item: Item): string {
+	const long = (ts: number) => fmtDate(lang, dateOf(ts), LONG_DATE);
+	return `${t("page.editedOn", { date: long(item.updated) })} · ${t("page.createdOn", { date: long(item.created) })}`;
 }
 
 function Control({
@@ -340,9 +338,12 @@ function Field({
 	value,
 	onSave,
 	keyboardType,
+	long = false,
 }: {
 	value: string;
 	onSave: (text: string) => void;
+	/** Over the whole width, as many lines as it takes. */
+	long?: boolean;
 	keyboardType?: "url" | "decimal-pad";
 }) {
 	const [text, setText] = useState(value);
@@ -355,6 +356,7 @@ function Field({
 			autoCapitalize={keyboardType === "url" ? "none" : "sentences"}
 			autoCorrect={keyboardType !== "url"}
 			keyboardType={keyboardType}
+			multiline={long}
 			onBlur={() => setFocused(false)}
 			onChangeText={setText}
 			onEndEditing={() => {
@@ -364,8 +366,10 @@ function Field({
 			placeholder={t("props.empty")}
 			placeholderTextColor={C.placeholder}
 			returnKeyType="done"
+			scrollEnabled={!long}
 			selectionColor={C.accent}
-			style={styles.field}
+			style={long ? styles.longField : styles.field}
+			submitBehavior="blurAndSubmit"
 			value={text}
 		/>
 	);
@@ -373,7 +377,9 @@ function Field({
 
 const styles = StyleSheet.create({
 	name: { color: C.label, fontSize: 17 },
-	more: { color: C.accent, fontSize: 17 },
+	long: { gap: 4, paddingHorizontal: GUTTER, paddingVertical: 12 },
+	longName: { color: C.secondary, fontSize: 14 },
+	longField: { color: C.label, fontSize: 17, lineHeight: 23, padding: 0 },
 	value: { color: C.secondary, fontSize: 17, textAlign: "right" },
 	inline: { alignItems: "center", flexDirection: "row", gap: 8 },
 	relation: { flexShrink: 1, maxWidth: "62%" },

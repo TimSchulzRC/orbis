@@ -1,22 +1,23 @@
-// The parts of an entry's page below its properties: what sits below it, its updates and the
-// pages that link to it.
+// The parts of an entry's page: where it lies, its newest update, what sits below it and the pages
+// that link to it. Each shows what one needs first and says how much more there is.
 
 import type { Index } from "@orbis/core/graph";
-import { fmtDateTime } from "@orbis/core/i18n";
+import { fmtRelative } from "@orbis/core/i18n";
 import type { Item } from "@orbis/core/model";
-import { belowOf } from "@orbis/core/placement";
-import { dueOf, hasUpdates, isDone, progressSpec, statusProp } from "@orbis/core/traits";
+import { belowOf, FILES, NOTES, treeGroupOf, typeRows } from "@orbis/core/placement";
+import { dueOf, hasUpdates, isDone, progressSpec, statusOf, statusProp } from "@orbis/core/traits";
+import { type FeedEntry, updateFeed } from "@orbis/core/updates";
 import type { Repo } from "@orbis/sync";
-import * as Haptics from "expo-haptics";
-import { router } from "expo-router";
+import { type Href, router } from "expo-router";
 import { useState } from "react";
-import { ActionSheetIOS, Alert, StyleSheet, Text, View } from "react-native";
+import { ActionSheetIOS, Pressable, StyleSheet, Text, View } from "react-native";
 import { lang, t, titleOf } from "../lib/i18n";
 import { DueText, ItemRow, itemHref } from "./item";
 import { Icon, Row, Section } from "./list";
+import { Markdown } from "./markdown";
 import { C } from "./theme";
 
-interface PageProps {
+export interface PageProps {
 	item: Item;
 	ix: Index;
 	repo: Repo;
@@ -24,72 +25,82 @@ interface PageProps {
 	tab: string;
 }
 
-/** The type a new entry below gets first: what the progress counts, else what is below already. */
-function likelyType(item: Item, ix: Index): string | null {
-	const of = progressSpec(ix.schemaOf(item))?.of;
-	if (of && ix.types.has(of)) return of;
+/** Entries of a group shown before "Show all". */
+const FEW = 5;
+/** The newest update is cut at this height; a tap opens it whole. */
+const UPDATE_HEIGHT = 170;
+
+/** Something one works on: what is to do and what happened last count before its text. */
+export const isWork = (item: Item, ix: Index) => {
+	const schema = ix.schemaOf(item);
+	return !!statusProp(schema) || hasUpdates(schema);
+};
+
+/** The sheet for a new entry below `item`, of the given type (null: a note). */
+export function addBelow({ item, space }: Pick<PageProps, "item" | "space">, type: string | null) {
+	router.push({
+		pathname: "/new",
+		params: { space, parent: item.id, ...(type ? { type } : { type: "" }) },
+	});
+}
+
+/** What one adds below an entry, likeliest first: what its progress counts, what is there already. */
+export function typesBelow(item: Item, ix: Index): (string | null)[] {
 	const counts = new Map<string, number>();
 	for (const c of belowOf(item.id, ix))
 		if (c.type && ix.types.has(c.type)) counts.set(c.type, (counts.get(c.type) ?? 0) + 1);
-	return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+	const of = progressSpec(ix.schemaOf(item))?.of;
+	if (of && ix.types.has(of)) counts.set(of, Number.POSITIVE_INFINITY);
+	const first = [...counts].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+	const rest = ix
+		.typesByName()
+		.map((x) => x.id)
+		.filter((id) => !first.includes(id));
+	return [...first, null, ...rest];
 }
 
-/** Asks for the type (most likely first), then the title, and makes the entry below `item`. */
-export function addBelow({ item, ix, repo, space, tab }: PageProps) {
-	const first = likelyType(item, ix);
-	const types: (string | null)[] = [
-		...(first ? [first] : []),
-		null,
-		...ix
-			.typesByName()
-			.map((x) => x.id)
-			.filter((id) => id !== first),
-	];
-	const nameOf = (type: string | null) => (type ? (ix.typeName(type) ?? "") : t("kind.note"));
-	const ask = (type: string | null) =>
-		Alert.prompt(t("below.addOf", { name: nameOf(type) }), undefined, (title) => {
-			if (!title?.trim()) return;
-			let id = "";
-			repo.ownStep(() => {
-				id = repo.create({ title: title.trim(), parents: [item.id], ...(type ? { type } : {}) });
-			});
-			void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-			// a task stays in the list (add the next one); a note or page opens to write in
-			if (!statusProp(type ? ix.types.get(type)?.schema : undefined))
-				router.push(itemHref(tab, space, id));
-		});
-	ActionSheetIOS.showActionSheetWithOptions(
-		{
-			title: t("below.add"),
-			options: [...types.map(nameOf), t("cancel")],
-			cancelButtonIndex: types.length,
-		},
-		(i) => {
-			if (i < types.length) ask(types[i]!);
-		},
-	);
+const RANK = { active: 0, todo: 1, done: 2 } as const;
+
+/** Under way before not started, then by due date; otherwise in the order dragged on the web. */
+function byUrgency(items: Item[], ix: Index): Item[] {
+	const key = (x: Item) => {
+		const schema = ix.schemaOf(x);
+		const s = statusOf(x, schema);
+		return { rank: s ? RANK[s.group] : 0, due: dueOf(x, schema) ?? "9999" };
+	};
+	return items
+		.map((x) => ({ x, k: key(x) }))
+		.sort((a, b) => a.k.rank - b.k.rank || (a.k.due < b.k.due ? -1 : a.k.due > b.k.due ? 1 : 0))
+		.map(({ x }) => x);
 }
 
-export function Below(props: PageProps) {
-	const { item, ix, repo, space } = props;
+/** What sits below, one card per type. `work`: only types with a status, or only the others. */
+export function Below({ work, ...props }: PageProps & { work: boolean }) {
+	const { item, ix } = props;
+	const groups = new Map<string, Item[]>();
+	for (const c of belowOf(item.id, ix)) {
+		const key = treeGroupOf(c, ix);
+		groups.set(key, [...(groups.get(key) ?? []), c]);
+	}
+	const hasStatus = (key: string) => !!statusProp(ix.types.get(key)?.schema);
+	return [NOTES, ...typeRows(ix)]
+		.filter((key) => groups.has(key) && hasStatus(key) === work)
+		.map((key) => <Group {...props} entries={groups.get(key)!} key={key} type={key} />);
+}
+
+function Group({ entries, type, ...props }: PageProps & { entries: Item[]; type: string }) {
+	const { ix, repo, space } = props;
+	const [all, setAll] = useState(false);
 	const [showDone, setShowDone] = useState(false);
-	const below = belowOf(item.id, ix);
-	const done = below.filter((c) => isDone(c, ix.schemaOf(c)));
-	const open = below.filter((c) => !done.includes(c));
-	const progress = progressSpec(ix.schemaOf(item)) ? ix.progressOf(item) : undefined;
-	const title = (
-		<View style={styles.head}>
-			<Text style={styles.headText}>
-				{t("below.title")}
-				{below.length ? ` · ${below.length}` : ""}
-			</Text>
-			{progress && progress.total > 0 && (
-				<Text style={styles.headDetail}>
-					{progress.done}/{progress.total}
-				</Text>
-			)}
-		</View>
+	const done = entries.filter((c) => isDone(c, ix.schemaOf(c)));
+	const open = byUrgency(
+		entries.filter((c) => !done.includes(c)),
+		ix,
 	);
+	// "Show all" for one more row would only take its place
+	const shown = all || open.length <= FEW + 1 ? open : open.slice(0, FEW);
+	const name =
+		type === NOTES ? t("below.untyped") : type === FILES ? t("below.files") : ix.typePlural(type);
 	const row = (c: Item) => (
 		<ItemRow
 			item={c}
@@ -98,126 +109,201 @@ export function Below(props: PageProps) {
 			repo={repo}
 			right={<DueText done={isDone(c, ix.schemaOf(c))} due={dueOf(c, ix.schemaOf(c))} />}
 			space={space}
-			subtitle={c.type ? undefined : t("kind.note")}
 		/>
 	);
 	return (
-		<Section title={title}>
-			{open.map(row)}
-			{done.length > 0 &&
-				(showDone ? (
-					done.map(row)
-				) : (
-					<Row
-						chevron
-						icon={<Icon color={C.ok} name="checkmark.circle" />}
-						key="done"
-						onPress={() => setShowDone(true)}
-						title={t("mobile.showDone", { count: done.length })}
-					/>
-				))}
-			<Row
-				icon={<Icon color={C.accent} name="plus.circle.fill" />}
-				key="add"
-				onPress={() => addBelow(props)}
-				title={<Text style={{ color: C.accent }}>{t("below.add")}</Text>}
-			/>
+		<Section
+			action={
+				type === FILES
+					? undefined
+					: {
+							icon: "plus",
+							label: t("below.addOf", {
+								name: type === NOTES ? t("kind.note") : (ix.typeName(type) ?? ""),
+							}),
+							onPress: () => addBelow(props, type === NOTES ? null : type),
+						}
+			}
+			title={open.length ? `${name} · ${open.length}` : name}
+		>
+			{shown.map(row)}
+			{shown.length < open.length && (
+				<Row
+					key="all"
+					onPress={() => setAll(true)}
+					title={<Text style={styles.more}>{t("notes.all", { count: open.length })}</Text>}
+				/>
+			)}
+			{done.length > 0 && (
+				<Row
+					icon={<Icon color={C.ok} name="checkmark.circle" />}
+					key="done"
+					onPress={() => setShowDone(!showDone)}
+					right={
+						<Icon color={C.tertiary} name={showDone ? "chevron.up" : "chevron.down"} size={13} />
+					}
+					title={
+						<Text style={{ color: C.secondary }}>
+							{showDone ? t("mobile.hideDone") : t("mobile.showDone", { count: done.length })}
+						</Text>
+					}
+				/>
+			)}
+			{showDone && done.map(row)}
 		</Section>
 	);
 }
 
-export function Updates({ item, ix, repo, space }: PageProps) {
-	const schema = ix.schemaOf(item);
-	if (!hasUpdates(schema)) return null;
-	const prop = statusProp(schema);
-	const list = [...item.updates].sort((a, b) => b.at - a.at);
+export const updatesHref = (tab: string, space: string, id: string): Href =>
+	`/(tabs)/${tab}/updates/${space}/${id}` as Href;
+
+/** One update: who it is from when it was written below, when, a new status, the text. */
+export function UpdateText({
+	entry,
+	page,
+	ix,
+	repo,
+	space,
+	tab,
+}: { entry: FeedEntry; page: string } & Omit<PageProps, "item">) {
+	const { u, from } = entry;
+	const status = u.status
+		? statusProp(ix.schemaOf(from))?.options?.find((o) => o.id === u.status)
+		: undefined;
 	return (
-		<Section title={t("updates.title")}>
-			<Row
-				icon={<Icon color={C.accent} name="square.and.pencil" />}
-				key="write"
-				onPress={() =>
-					router.push({ pathname: "/new", params: { mode: "update", space, id: item.id } })
-				}
-				title={
-					<Text style={{ color: C.accent }}>
-						{list.length ? t("updates.newOne") : t("updates.first")}
-					</Text>
-				}
-			/>
-			{list.map((u) => {
-				const status = u.status ? prop?.options?.find((o) => o.id === u.status) : undefined;
-				return (
-					<Row
-						key={u.id}
-						onLongPress={() =>
-							Alert.alert(t("updates.deleteAsk"), u.text, [
-								{ text: t("cancel"), style: "cancel" },
-								{
-									text: t("updates.deleteYes"),
-									style: "destructive",
-									onPress: () => repo.ownStep(() => repo.removeUpdate(item.id, u.id)),
-								},
-							])
-						}
-						subtitle={[
-							fmtDateTime(lang, u.at),
-							status ? t("updates.statusTo", { name: status.name }) : "",
-						]
-							.filter(Boolean)
-							.join(" · ")}
-						title={u.text}
-						titleLines={12}
-					/>
-				);
-			})}
+		<>
+			<Text style={styles.updateHead}>
+				{fmtRelative(lang, u.at)}
+				{status && ` · ${t("updates.statusTo", { name: status.name })}`}
+				{from.id !== page && (
+					<>
+						{" · "}
+						<Text
+							onPress={() => router.push(itemHref(tab, space, from.id))}
+							style={{ color: C.accent }}
+						>
+							{titleOf(from)}
+						</Text>
+					</>
+				)}
+			</Text>
+			<Markdown body={u.text} item={from} ix={ix} repo={repo} space={space} tab={tab} />
+		</>
+	);
+}
+
+/** The newest update of the page and what lies below it; the others are one tap away. */
+export function LatestUpdate(props: PageProps) {
+	const { item, ix, space, tab } = props;
+	const [cut, setCut] = useState(false);
+	if (!hasUpdates(ix.schemaOf(item))) return null;
+	const feed = updateFeed(ix, item.id);
+	const first = feed[0];
+	if (!first) return null;
+	const open = () => router.push(updatesHref(tab, space, item.id));
+	return (
+		<Section title={t("updates.latest")}>
+			<Pressable
+				accessibilityRole="button"
+				onPress={open}
+				style={({ pressed }) => [styles.update, pressed && { opacity: 0.6 }]}
+			>
+				<View style={styles.updateBox}>
+					<View onLayout={(e) => setCut(e.nativeEvent.layout.height > UPDATE_HEIGHT)}>
+						<UpdateText {...props} entry={first} page={item.id} />
+					</View>
+				</View>
+				{cut && <Text style={styles.readOn}>{t("mobile.readOn")}</Text>}
+			</Pressable>
+			{feed.length > 1 && (
+				<Row
+					chevron
+					onPress={open}
+					title={<Text style={styles.more}>{t("mobile.allUpdates", { count: feed.length })}</Text>}
+				/>
+			)}
 		</Section>
 	);
 }
 
 export function Mentions({ item, ix, repo, space }: PageProps) {
+	const [all, setAll] = useState(false);
 	const seen = new Set<string>();
 	const from = ix
 		.backlinks(item.id)
 		.map((b) => ix.get(b.from))
-		.filter((x): x is Item => !!x && !x.deleted && !seen.has(x.id) && !!seen.add(x.id));
+		.filter((x): x is Item => !!x && !x.deleted && !seen.has(x.id) && !!seen.add(x.id))
+		.sort((a, b) => b.updated - a.updated);
+	const shown = all || from.length <= FEW + 1 ? from : from.slice(0, FEW);
 	return (
-		<Section title={t("item.linkedFrom")}>
-			{from.map((x) => (
-				<ItemRow item={x} ix={ix} key={x.id} repo={repo} space={space} status={false} />
+		<Section title={`${t("item.linkedFrom")} · ${from.length}`}>
+			{shown.map((x) => (
+				<ItemRow
+					detail={fmtRelative(lang, x.updated)}
+					item={x}
+					ix={ix}
+					key={x.id}
+					repo={repo}
+					space={space}
+					status={false}
+				/>
 			))}
+			{shown.length < from.length && (
+				<Row
+					onPress={() => setAll(true)}
+					title={<Text style={styles.more}>{t("notes.all", { count: from.length })}</Text>}
+				/>
+			)}
 		</Section>
 	);
 }
 
-/** "Work › Relaunch": tap a step to open it. */
+/** The page above, one tap away; a long press lists the whole way up. */
 export function Path({ item, ix, space, tab }: PageProps) {
 	const path = ix
 		.homePath(item.id)
 		.map((id) => ix.get(id))
 		.filter((x): x is Item => !!x);
-	if (!path.length) return null;
+	const above = path.at(-1);
+	if (!above) return null;
+	const go = (x: Item) => router.push(itemHref(tab, space, x.id));
 	return (
-		<Text numberOfLines={1} style={styles.path}>
-			{path.map((p, i) => (
-				<Text key={p.id}>
-					{i > 0 ? "  ›  " : ""}
-					<Text onPress={() => router.push(itemHref(tab, space, p.id))}>{titleOf(p)}</Text>
+		<Pressable
+			accessibilityHint={t("mobile.pathHint")}
+			accessibilityRole="link"
+			hitSlop={{ top: 10, bottom: 8, left: 12, right: 12 }}
+			onLongPress={() =>
+				ActionSheetIOS.showActionSheetWithOptions(
+					{ options: [...path.map(titleOf), t("cancel")], cancelButtonIndex: path.length },
+					(i) => {
+						const x = path[i];
+						if (x) go(x);
+					},
+				)
+			}
+			onPress={() => go(above)}
+			style={({ pressed }) => [styles.path, pressed && { opacity: 0.5 }]}
+		>
+			{path.length > 1 && (
+				<Text numberOfLines={1} style={styles.pathBefore}>
+					{titleOf(path.at(-2)!)}
 				</Text>
-			))}
-		</Text>
+			)}
+			{path.length > 1 && <Icon color={C.tertiary} name="chevron.right" size={10} />}
+			<Text numberOfLines={1} style={styles.pathAbove}>
+				{titleOf(above)}
+			</Text>
+		</Pressable>
 	);
 }
 
 const styles = StyleSheet.create({
-	head: {
-		alignItems: "baseline",
-		flexDirection: "row",
-		justifyContent: "space-between",
-		marginBottom: 7,
-		marginHorizontal: 16,
-	},
-	headText: { color: C.secondary, fontSize: 13, textTransform: "uppercase" },
-	headDetail: { color: C.secondary, fontSize: 13, fontVariant: ["tabular-nums"] },
-	path: { color: C.secondary, fontSize: 15 },
+	more: { color: C.accent, fontSize: 17 },
+	update: { gap: 6, paddingHorizontal: 16, paddingVertical: 12 },
+	updateBox: { maxHeight: UPDATE_HEIGHT, overflow: "hidden" },
+	updateHead: { color: C.secondary, fontSize: 14, marginBottom: 6 },
+	readOn: { color: C.accent, fontSize: 15 },
+	path: { alignItems: "center", alignSelf: "flex-start", flexDirection: "row", gap: 6 },
+	pathBefore: { color: C.secondary, flexShrink: 1, fontSize: 15, maxWidth: 150 },
+	pathAbove: { color: C.accent, flexShrink: 1, fontSize: 15, fontWeight: "500" },
 });

@@ -20,10 +20,14 @@ export const C = {
 	green: PlatformColor("systemGreen"),
 	/** The app's yellow (--pal-amber), the tint of buttons, tabs and the inbox. */
 	accent: dyn("#be780a", "#f0b040"),
+	/** Text on the accent: white on the dark yellow, dark on the light one. */
+	onAccent: dyn("#ffffff", "#1d1a16"),
 	/** The inbox's yellow as text (--warn-text). */
 	warn: dyn("#945b08", "#f0b040"),
 	ok: dyn("#23905f", "#50c88c"),
 	faint: dyn("#8a8a8a", "#8a8a8a"),
+	/** The line that says what was done: dark in both modes. */
+	toast: dyn("#2b2926", "#3a3835"),
 } satisfies Record<string, ColorValue>;
 
 /** As the light and dark palettes in theme.css. */
@@ -53,6 +57,12 @@ export function pal(color?: string): ColorValue {
 	cache.set(name, c);
 	return c;
 }
+
+/** The accent as plain values, for SwiftUI controls, which take no dynamic colour. */
+export const ACCENT = { light: "#be780a", dark: "#f0b040" };
+/** A palette colour as a plain value for the mode shown. */
+export const palPlain = (color: string | undefined, dark: boolean) =>
+	(PALETTE[color ?? ""] ?? PALETTE.slate!)[dark ? 1 : 0];
 
 /** The light value of a palette colour, for places that need a plain string. */
 export const palHex = (color?: string) => (PALETTE[color ?? ""] ?? PALETTE.slate!)[0];

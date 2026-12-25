@@ -1,63 +1,49 @@
-// A sheet to write something down: a new note (into the inbox, or straight as a type), or with
-// mode=update an update on an entry, optionally with a new status.
+// A sheet to write something down: a new entry (a note into the inbox, or with `parent` and `type`
+// below a page or in a type's list), or with mode=update an update on an entry, optionally with a new
+// status. What it becomes stands in chips right under the title, never behind the keyboard.
 
-import { Host, Picker, Text as SwiftText } from "@expo/ui/swift-ui";
-import { pickerStyle, tag, tint } from "@expo/ui/swift-ui/modifiers";
-import { statusOf, statusProp } from "@orbis/core/traits";
+import { Button } from "@expo/ui/swift-ui";
+import { fmtShortDate } from "@orbis/core/i18n";
+import { dueProp, statusOf, statusProp } from "@orbis/core/traits";
 import type { Repo } from "@orbis/sync";
 import * as Haptics from "expo-haptics";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Alert, ScrollView, StyleSheet, Text, TextInput, useColorScheme, View } from "react-native";
+import {
+	Alert,
+	ScrollView,
+	StyleSheet,
+	Text,
+	TextInput,
+	type TextInputInstance,
+	View,
+} from "react-native";
 import { hostOf } from "../lib/api";
 import { useRepo, useSpaces } from "../lib/hooks";
-import { t, titleOf } from "../lib/i18n";
+import { lang, t, titleOf } from "../lib/i18n";
 import { useSession, writeFailures } from "../lib/session";
-import { useKeyboardHeight } from "../ui/list";
+import { quickDates } from "../ui/actions";
+import { MenuChip, Options } from "../ui/facts";
+import { StatusSymbol } from "../ui/item";
+import { Icon, useKeyboardHeight } from "../ui/list";
+import { typeSymbol } from "../ui/look";
 import { SpaceGone } from "../ui/status";
 import { C, GUTTER, RADIUS } from "../ui/theme";
 
-const ACCENT = { light: "#be780a", dark: "#f0b040" };
 const INBOX = "";
 
 export default function New() {
-	const { mode, space, id } = useLocalSearchParams<{
+	const { mode, space, id, parent, type } = useLocalSearchParams<{
 		mode?: string;
 		space?: string;
 		id?: string;
+		parent?: string;
+		type?: string;
 	}>();
-	return mode === "update" && space && id ? <NewUpdate id={id} space={space} /> : <NewNote />;
-}
-
-function Choice({
-	label,
-	value,
-	options,
-	onChange,
-}: {
-	label: string;
-	value: string;
-	options: { id: string; name: string }[];
-	onChange: (id: string) => void;
-}) {
-	const dark = useColorScheme() === "dark";
-	return (
-		<View style={styles.choice}>
-			<Text style={styles.choiceLabel}>{label}</Text>
-			<Host matchContents>
-				<Picker
-					modifiers={[pickerStyle("menu"), tint(dark ? ACCENT.dark : ACCENT.light)]}
-					onSelectionChange={(v: string) => onChange(v)}
-					selection={value}
-				>
-					{options.map((o) => (
-						<SwiftText key={o.id} modifiers={[tag(o.id)]}>
-							{o.name}
-						</SwiftText>
-					))}
-				</Picker>
-			</Host>
-		</View>
+	return mode === "update" && space && id ? (
+		<NewUpdate id={id} space={space} />
+	) : (
+		<NewEntry parent={parent} space={space} type={type} />
 	);
 }
 
@@ -105,21 +91,26 @@ function useDone() {
 	};
 }
 
-function NewNote() {
+function NewEntry(from: { space?: string; parent?: string; type?: string }) {
 	const session = useSession();
 	const spaces = useSpaces();
 	// the workspace the switcher shows, or with all of them the first
-	const [spaceId, setSpaceId] = useState(session?.shown ?? spaces[0]?.info.id ?? "");
+	const [spaceId, setSpaceId] = useState(from.space ?? session?.shown ?? spaces[0]?.info.id ?? "");
 	const servers = session?.accounts.length ?? 0;
 	const space = spaces.find((s) => s.info.id === spaceId) ?? spaces[0];
 	const [title, setTitle] = useState("");
 	const [body, setBody] = useState("");
-	const [type, setType] = useState(INBOX);
+	const [type, setType] = useState(from.type ?? INBOX);
+	const [due, setDue] = useState<string | null>(null);
+	const text = useRef<TextInputInstance>(null);
 	const ix = space?.ix;
 	const capture = ix ? ix.captureTypes() : [];
 	const types = ix
 		? [...capture, ...ix.typesByName().map((x) => x.id)].filter((x, i, all) => all.indexOf(x) === i)
 		: [];
+	const schema = ix?.types.get(type)?.schema;
+	const dueDef = dueProp(schema);
+	const parent = from.parent ? ix?.get(from.parent) : undefined;
 	// the copy on this phone must be open first: what is written before would not be kept
 	const canSave = !!space?.repo.status.loaded && !!(title.trim() || body.trim());
 	const keyboard = useKeyboardHeight();
@@ -133,7 +124,9 @@ function NewNote() {
 			space.repo.create({
 				title: title.trim(),
 				body: body.trim() ? body : undefined,
-				...(type && ix?.types.has(type) ? { type } : {}),
+				...(schema ? { type } : {}),
+				...(parent ? { parents: [parent.id] } : {}),
+				...(dueDef && due ? { props: { [dueDef.id]: due } } : {}),
 			}),
 		);
 		await space.repo.saved();
@@ -141,7 +134,11 @@ function NewNote() {
 	};
 	return (
 		<>
-			<Stack.Screen options={{ title: t("quick.title") }} />
+			<Stack.Screen
+				options={{
+					title: schema ? t("below.addOf", { name: schema.name }) : t("quick.title"),
+				}}
+			/>
 			<Toolbar canSave={canSave} onSave={() => void save()} />
 			<ScrollView
 				contentContainerStyle={styles.content}
@@ -155,52 +152,78 @@ function NewNote() {
 						autoFocus
 						multiline
 						onChangeText={(v) => setTitle(v.replace(/\n/g, " "))}
+						onSubmitEditing={() => text.current?.focus()}
 						placeholder={t("item.title")}
 						placeholderTextColor={C.placeholder}
+						returnKeyType="next"
 						scrollEnabled={false}
 						selectionColor={C.accent}
 						style={styles.title}
-						submitBehavior="blurAndSubmit"
+						submitBehavior="submit"
 						value={title}
 					/>
+					<View style={styles.chips}>
+						{ix && (
+							<MenuChip
+								label={schema?.name ?? (parent ? t("kind.note") : t("settings.captureDefault"))}
+								symbol={schema ? typeSymbol(schema) : parent ? "doc.text" : "tray"}
+							>
+								<Options
+									onChange={setType}
+									options={[
+										{ id: INBOX, name: parent ? t("kind.note") : t("settings.captureDefault") },
+										...types.map((x) => ({ id: x, name: ix.typeName(x) ?? "" })),
+									]}
+									value={type}
+								/>
+							</MenuChip>
+						)}
+						{dueDef && (
+							<MenuChip label={due ? fmtShortDate(lang, due) : dueDef.name} symbol="calendar">
+								{quickDates().map((d) => (
+									<Button key={d.label} label={d.label} onPress={() => setDue(d.day)} />
+								))}
+								{due ? <Button label={t("mobile.due.none")} onPress={() => setDue(null)} /> : null}
+							</MenuChip>
+						)}
+						{parent ? (
+							<View style={styles.parent}>
+								<Icon name="folder" size={15} />
+								<Text numberOfLines={1} style={styles.parentText}>
+									{titleOf(parent)}
+								</Text>
+							</View>
+						) : (
+							spaces.length > 1 && (
+								<MenuChip label={space?.info.name ?? ""} symbol="square.stack.3d.up">
+									<Options
+										onChange={(v) => {
+											setSpaceId(v);
+											setType(INBOX);
+											setDue(null);
+										}}
+										options={spaces.map((s) => ({
+											id: s.info.id,
+											name: servers > 1 ? `${s.info.name} · ${hostOf(s.info.server)}` : s.info.name,
+										}))}
+										value={space?.info.id ?? ""}
+									/>
+								</MenuChip>
+							)
+						)}
+					</View>
 					<View style={styles.separator} />
 					<TextInput
 						multiline
 						onChangeText={setBody}
 						placeholder={t("mobile.writeHere")}
 						placeholderTextColor={C.placeholder}
+						ref={text}
 						scrollEnabled={false}
 						selectionColor={C.accent}
 						style={styles.body}
 						value={body}
 					/>
-				</View>
-				<View style={styles.card}>
-					{spaces.length > 1 && (
-						<Choice
-							label={t("space.general")}
-							onChange={(v) => {
-								setSpaceId(v);
-								setType(INBOX);
-							}}
-							options={spaces.map((s) => ({
-								id: s.info.id,
-								name: servers > 1 ? `${s.info.name} · ${hostOf(s.info.server)}` : s.info.name,
-							}))}
-							value={space?.info.id ?? ""}
-						/>
-					)}
-					{ix && (
-						<Choice
-							label={t("triage.type")}
-							onChange={setType}
-							options={[
-								{ id: INBOX, name: t("settings.captureDefault") },
-								...types.map((x) => ({ id: x, name: ix.typeName(x) ?? "" })),
-							]}
-							value={type}
-						/>
-					)}
 				</View>
 			</ScrollView>
 		</>
@@ -223,6 +246,7 @@ function Update({ id, repo, space }: { id: string; repo: Repo; space: string }) 
 	const schema = ix.schemaOf(item);
 	const prop = statusProp(schema);
 	const current = item ? statusOf(item, schema)?.option.id : undefined;
+	const chosen = prop?.options?.find((o) => o.id === (status === KEEP ? current : status));
 	const keyboard = useKeyboardHeight();
 	const saving = useRef(false);
 	const done = useDone();
@@ -253,6 +277,29 @@ function Update({ id, repo, space }: { id: string; repo: Repo; space: string }) 
 				style={styles.sheet}
 			>
 				<View style={styles.card}>
+					{prop && (
+						<View style={[styles.chips, styles.first]}>
+							<MenuChip
+								label={
+									status === KEEP
+										? t("updates.keepStatus")
+										: t("updates.statusTo", {
+												name: prop.options?.find((o) => o.id === status)?.name ?? "",
+											})
+								}
+								symbol={StatusSymbol[chosen?.group ?? "todo"]}
+							>
+								<Options
+									onChange={setStatus}
+									options={[
+										{ id: KEEP, name: t("updates.keepStatus") },
+										...(prop.options ?? []).filter((o) => o.id !== current),
+									]}
+									value={status}
+								/>
+							</MenuChip>
+						</View>
+					)}
 					<TextInput
 						autoFocus
 						multiline
@@ -265,21 +312,6 @@ function Update({ id, repo, space }: { id: string; repo: Repo; space: string }) 
 						value={text}
 					/>
 				</View>
-				{prop && (
-					<View style={styles.card}>
-						<Choice
-							label={t("updates.status")}
-							onChange={setStatus}
-							options={[
-								{ id: KEEP, name: t("updates.keepStatus") },
-								...(prop.options ?? [])
-									.filter((o) => o.id !== current)
-									.map((o) => ({ id: o.id, name: o.name })),
-							]}
-							value={status}
-						/>
-					</View>
-				)}
 			</ScrollView>
 		</>
 	);
@@ -310,12 +342,15 @@ const styles = StyleSheet.create({
 		paddingHorizontal: GUTTER,
 		paddingVertical: 12,
 	},
-	choice: {
+	chips: {
 		alignItems: "center",
 		flexDirection: "row",
-		justifyContent: "space-between",
-		minHeight: 52,
+		flexWrap: "wrap",
+		gap: 8,
+		paddingBottom: 12,
 		paddingHorizontal: GUTTER,
 	},
-	choiceLabel: { color: C.label, fontSize: 17 },
+	first: { paddingTop: 14 },
+	parent: { alignItems: "center", flexDirection: "row", flexShrink: 1, gap: 5, height: 34 },
+	parentText: { color: C.secondary, flexShrink: 1, fontSize: 15 },
 });
