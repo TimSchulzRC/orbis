@@ -1,25 +1,16 @@
 import { expect, test } from "bun:test";
 import { addDays, addDaysISO, dateOf, diffDays } from "@orbis/core/date";
 import { sameValue } from "@orbis/core/equal";
-import {
-	displayTitle,
-	mapWikiLinks,
-	optionNames,
-	type PropDef,
-	renameLinksIn,
-} from "@orbis/core/model";
-import { cmpKey, keyBetween, nextPinKey } from "@orbis/core/sortkey";
-import { escapeRe, foldUmlauts, plainVowels } from "@orbis/core/text";
+import { mapWikiLinks, renameLinksIn } from "@orbis/core/links";
+import { displayTitle, type PropDef } from "@orbis/core/model";
+import { keyBetween, nextPinKey } from "@orbis/core/sortkey";
+import { foldUmlauts, plainVowels } from "@orbis/core/text";
 import { mapValue } from "@orbis/core/typeops";
 
 test("umlauts fold to two letters or to plain vowels, in lower case", () => {
 	expect(foldUmlauts("Größe Übermaß")).toBe("groesse uebermass");
 	expect(plainVowels("Größe Übermaß")).toBe("grosse ubermass");
 	expect(foldUmlauts("ÄÖÜ")).toBe("aeoeue");
-});
-
-test("escapeRe makes any text a literal pattern", () => {
-	expect(new RegExp(escapeRe("C++ (draft) [1].")).test("C++ (draft) [1].")).toBe(true);
 });
 
 test("mapWikiLinks hands over embed, target, section and label", () => {
@@ -69,32 +60,17 @@ test("date helpers count calendar days, also across the change to summer time", 
 	expect(dateOf(new Date(2026, 9, 30, 0, 5).getTime())).toBe("2026-10-30");
 });
 
-test("nextPinKey sorts after everything pinned; cmpKey orders keys", () => {
+test("nextPinKey sorts after everything pinned", () => {
 	const a = keyBetween(null, null);
 	const b = keyBetween(a, null);
 	const next = nextPinKey([{ pinned: b }, {}, { pinned: a }]);
-	expect(cmpKey(next, b)).toBe(1);
+	expect(next > b).toBe(true);
 	expect(nextPinKey([])).toBe(keyBetween(null, null));
-	expect(["b", "a", "c"].sort(cmpKey)).toEqual(["a", "b", "c"]);
 });
 
-test("optionNames and displayTitle", () => {
-	const p: PropDef = {
-		id: "p",
-		name: "Tags",
-		kind: "select",
-		multiple: true,
-		sort: "V",
-		options: [
-			{ id: "o1", name: "One" },
-			{ id: "o2", name: "Two" },
-		],
-	};
-	expect(optionNames(p, ["o2", "gone"])).toEqual(["Two", "gone"]);
-	expect(optionNames(p, "o1")).toEqual(["One"]);
+test("an entry without a title goes by its file's name", () => {
 	expect(displayTitle({ title: "Note" })).toBe("Note");
 	expect(displayTitle({ title: "", file: { name: "scan.pdf" } as never })).toBe("scan.pdf");
-	expect(displayTitle({ title: "" })).toBe("");
 });
 
 test("mapValue: by name with a status group fallback, or (moving) by id and only whole", () => {

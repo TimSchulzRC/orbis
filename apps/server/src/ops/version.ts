@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import type { Item } from "@orbis/core/model";
 import { originText } from "@orbis/core/origin";
-import { blocksAsText } from "@orbis/core/query";
+import { blocksAsText } from "@orbis/core/query-blocks";
 import { OpError, type Ops } from "../ops";
 import type { UpdateInput } from "../schemas";
 import { changeTexts } from "./activity";

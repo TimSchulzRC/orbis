@@ -33,7 +33,10 @@ export function StatusButton({ className }: { className?: string }) {
 	const { spaces } = useAccounts();
 	const update = useUpdate();
 	const notes = useUpdateNotes();
-	const replicas = useReplicas(spaces.map((s) => s.id));
+	const replicas = useReplicas(
+		spaces.map((s) => s.id),
+		{ status: true },
+	);
 	const statuses = replicas.map((r) => r.status);
 	const online = statuses.every((s) => s.online);
 	const pending = statuses.reduce((n, s) => n + s.pending, 0);

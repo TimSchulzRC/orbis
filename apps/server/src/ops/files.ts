@@ -1,14 +1,7 @@
 // Files: attaching a content, a new file item for it, and a new content for an existing file.
 
-import {
-	fileTypeOf,
-	type Item,
-	initItem,
-	META_TYPE,
-	mimeOf,
-	newId,
-	setFileMeta,
-} from "@orbis/core/model";
+import { fileTypeOf, mimeOf } from "@orbis/core/filetype";
+import { type Item, initItem, META_TYPE, newId, setFileMeta } from "@orbis/core/model";
 import { fromB64 } from "@orbis/core/protocol";
 import { MAX_ATTACH } from "../config";
 import { BlockedAddress, DownloadFailed, fetchPublic } from "../fetch-public";

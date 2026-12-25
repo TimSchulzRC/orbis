@@ -1,5 +1,6 @@
 // Property values as agents give them – by name, tolerant – and how they get into an entry.
 
+import { todayISO } from "@orbis/core/date";
 import { DATE_HELP, InputError, matchOption, parseDateTime, parseNumber } from "@orbis/core/input";
 import {
 	type Item,
@@ -8,7 +9,6 @@ import {
 	propByName,
 	setRel,
 	type TypeSchema,
-	todayISO,
 	touch,
 	type Value,
 } from "@orbis/core/model";

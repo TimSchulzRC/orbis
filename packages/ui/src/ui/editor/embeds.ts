@@ -2,7 +2,7 @@
 
 import { ChangeSet, EditorState, type Text } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import { wikiLinkRe } from "@orbis/core/model";
+import { wikiLinkRe } from "@orbis/core/links";
 import { ClipboardCopy } from "lucide-react";
 import { files } from "../../files";
 import { tr } from "../../i18n";

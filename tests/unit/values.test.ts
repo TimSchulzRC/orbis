@@ -1,16 +1,12 @@
-// Format 3: dates with a time, lists in free properties (a former multiple choice) and former property names.
+// Dates with a time, lists in free properties (a former multiple choice) and former property names.
 import { describe, expect, test } from "bun:test";
 import { dayOf, timeOf } from "@orbis/core/date";
-import type { Index } from "@orbis/core/graph";
+import { groupItems } from "@orbis/core/groups";
 import { dateText, parseDateTime } from "@orbis/core/input";
-import { propByName, readSchema, setExtra, upsertProp } from "@orbis/core/model";
-import { groupItems, parseQuery, runQuery as run } from "@orbis/core/query";
+import { propByName, setExtra, upsertProp } from "@orbis/core/model";
 import { dateEnd, dueOf } from "@orbis/core/traits";
 import { freeDef, mapValue, toFree } from "@orbis/core/typeops";
-import { MemRepo } from "../support/helpers";
-
-const runQuery = (q: string, ix: Index, ctx: { today?: string }) =>
-	run(parseQuery(q, ix).def, { ix, ...ctx });
+import { find, MemRepo } from "../support/helpers";
 
 const TODAY = "2026-11-06";
 
@@ -49,10 +45,10 @@ describe("dates with a time", () => {
 		});
 		const x = m.add({ title: "Call", type, props: { p_due: `${TODAY}T15:00` } });
 		expect(dueOf(m.get(x)!, m.index().types.get(type)!.schema)).toBe(TODAY);
-		const hits = (q: string) => runQuery(q, m.index(), { today: TODAY }).items.map((i) => i.id);
+		const hits = (q: string) => find(m.index(), q, { today: TODAY });
 		// German keywords, and the German property name used as a key
-		expect(hits("typ:Task fällig<=heute")).toEqual([x]);
-		expect(hits("typ:Task Fällig:heute")).toEqual([x]);
+		expect(hits("typ:Task fällig<=heute")).toEqual(["Call"]);
+		expect(hits("typ:Task Fällig:heute")).toEqual(["Call"]);
 	});
 });
 
@@ -93,8 +89,8 @@ describe("free properties hold lists", () => {
 		const m = new MemRepo();
 		const x = m.add({ title: "Note", extra: { Authors: { k: "list", v: ["Ada", "Grace"] } } });
 		expect(m.get(x)!.extra.Authors).toEqual({ k: "list", v: ["Ada", "Grace"] });
-		expect(runQuery("Authors:grace", m.index(), {}).items.map((i) => i.id)).toEqual([x]);
-		expect(runQuery("Authors:Lin", m.index(), {}).items).toEqual([]);
+		expect(find(m.index(), "Authors:grace")).toEqual(["Note"]);
+		expect(find(m.index(), "Authors:Lin")).toEqual([]);
 		expect(groupItems([m.get(x)!], "Authors", { ix: m.index() }).map((g) => g.label)).toEqual([
 			"Ada, Grace",
 		]);
@@ -117,8 +113,8 @@ describe("former property names", () => {
 		expect(propByName(schema, "prio")?.id).toBe("p_prio");
 		expect(propByName(schema, "p_prio")?.id).toBe("p_prio");
 		// a sort key or filter written on a device that missed the renames
-		const x = m.add({ title: "A", type, props: { p_prio: 3 } });
-		expect(runQuery("type:Task Prio>2", m.index(), {}).items.map((i) => i.id)).toEqual([x]);
+		m.add({ title: "A", type, props: { p_prio: 3 } });
+		expect(find(m.index(), "type:Task Prio>2")).toEqual(["A"]);
 	});
 
 	test("a current name wins over another property's former name", () => {
@@ -132,7 +128,7 @@ describe("former property names", () => {
 		});
 		m.change(type, (d) => upsertProp(d, "a", { name: "First" }));
 		m.change(type, (d) => upsertProp(d, "b", { name: "Old" }));
-		const schema = readSchema(m.doc(type));
+		const schema = m.get(type)!.schema!;
 		expect(propByName(schema, "Old")?.id).toBe("b");
 	});
 });

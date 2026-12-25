@@ -4,7 +4,8 @@
 
 import type { Index } from "@orbis/core/graph";
 import { type Item, META_TYPE, titleKey } from "@orbis/core/model";
-import { matches, parseQuery } from "@orbis/core/query";
+import { matches } from "@orbis/core/query";
+import { parseQuery } from "@orbis/core/query-text";
 import { isDone, statusOf } from "@orbis/core/traits";
 import type { Store } from "../store";
 import { quoted } from "./text";

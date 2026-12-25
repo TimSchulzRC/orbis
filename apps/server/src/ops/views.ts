@@ -10,7 +10,8 @@ import {
 	type ViewKind,
 	type ViewTab,
 } from "@orbis/core/model";
-import { parseQuery, printQuery, type QueryDef } from "@orbis/core/query";
+import type { QueryDef } from "@orbis/core/query";
+import { parseQuery, printQuery } from "@orbis/core/query-text";
 import { typeTabs } from "@orbis/core/setup";
 import { statusProp } from "@orbis/core/traits";
 import { OpError, type Ops } from "../ops";

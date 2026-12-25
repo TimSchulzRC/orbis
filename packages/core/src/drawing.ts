@@ -18,6 +18,8 @@
 //
 // Core knows elements only as plain objects; the app hands them to Excalidraw as they are.
 import * as Y from "yjs";
+import { cmpKey } from "./sortkey";
+import { replaceRanges } from "./text";
 
 export const DRAWINGS = "drawings";
 
@@ -25,7 +27,7 @@ export const DRAWINGS = "drawings";
 export const DRAWING_INFO = "excalidraw";
 
 /** The canvas settings kept with the drawing; everything else of Excalidraw's state stays on the device. */
-export const DRAWING_STATE_KEYS = [
+const DRAWING_STATE_KEYS = [
 	"viewBackgroundColor",
 	"gridSize",
 	"gridStep",
@@ -60,7 +62,7 @@ export interface DrawingInfo {
 	version: string;
 }
 
-export interface Scene {
+interface Scene {
 	elements: SceneElement[];
 	files: Record<string, DrawingFile>;
 	state: Record<string, unknown>;
@@ -71,7 +73,7 @@ export interface Scene {
 /** ```excalidraw, the id on the next line, the closing fence. */
 const FENCE = /^```excalidraw[ \t]*\n[ \t]*([A-Za-z0-9_-]+)[ \t]*\n```[ \t]*$/gm;
 
-export interface DrawingBlock {
+interface DrawingBlock {
 	from: number;
 	to: number;
 	id: string;
@@ -93,15 +95,7 @@ export function drawingFence(id: string): string {
 
 /** Replaces each drawing block of the text with what `fn` returns for it. */
 export function replaceDrawings(body: string, fn: (b: DrawingBlock) => string): string {
-	const blocks = findDrawings(body);
-	if (!blocks.length) return body;
-	let out = "";
-	let pos = 0;
-	for (const b of blocks) {
-		out += body.slice(pos, b.from) + fn(b);
-		pos = b.to;
-	}
-	return out + body.slice(pos);
+	return replaceRanges(body, findDrawings(body), fn);
 }
 
 // ---- the scene in the document ----
@@ -152,10 +146,8 @@ function isElement(v: unknown): v is SceneElement {
 }
 
 /** Excalidraw's order: by fractional index, then by id so every device sorts the same. */
-export function byIndex(a: SceneElement, b: SceneElement): number {
-	const x = a.index ?? "";
-	const y = b.index ?? "";
-	return x < y ? -1 : x > y ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+function byIndex(a: SceneElement, b: SceneElement): number {
+	return cmpKey(a.index ?? "", b.index ?? "") || cmpKey(a.id, b.id);
 }
 
 /** Every stored copy of each element, by element id. */
@@ -288,8 +280,7 @@ export function setDrawingState(doc: Y.Doc, id: string, state: Record<string, un
 }
 
 /** Is a version of `remote` newer than `local`? Excalidraw's rule: higher version, on a tie the lower nonce. */
-export function isNewer(remote: SceneElement, local: SceneElement | undefined): boolean {
-	if (!local) return true;
+function isNewer(remote: SceneElement, local: SceneElement): boolean {
 	return (
 		remote.version > local.version ||
 		(remote.version === local.version && remote.versionNonce < local.versionNonce)

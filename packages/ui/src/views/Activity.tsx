@@ -32,7 +32,7 @@ export function Activity() {
 	// a choice whose workspaces were all hidden since is "All" again
 	const only = picked?.some((id) => spaces.some((s) => s.id === id)) ? picked : null;
 	const ids = spaces.map((s) => s.id).filter((id) => !only || only.includes(id));
-	const repos = useReplicas(ids);
+	const repos = useReplicas(ids, { status: true });
 	const [fetched, setFetched] = useState<Record<string, Fetched>>({});
 	const [filter, setFilter] = useState<"all" | "agent" | "you">("all");
 	const load = (space: string, before?: number) =>

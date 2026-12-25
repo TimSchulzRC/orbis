@@ -1,6 +1,6 @@
+import type { Group as QueryGroup } from "@orbis/core/groups";
 import { fmtBytes } from "@orbis/core/i18n";
 import { type Item, propByName, STATUS_GROUPS, type StatusGroup } from "@orbis/core/model";
-import type { Group as QueryGroup } from "@orbis/core/query";
 import { dueOf, firstOfGroup, hasOptions, isDone, statusOf, statusProp } from "@orbis/core/traits";
 import type { Repo } from "@orbis/sync";
 import { useItemHref, useRepo } from "../hooks";

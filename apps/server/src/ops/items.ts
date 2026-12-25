@@ -2,13 +2,12 @@
 
 import type { Index } from "@orbis/core/graph";
 import { statusGroupOf } from "@orbis/core/input";
+import { parseWikiLinks, renameLinksIn } from "@orbis/core/links";
 import {
 	appendUpdate,
 	type Item,
 	initItem,
 	newId,
-	parseWikiLinks,
-	renameLinksIn,
 	replaceBody,
 	setExtra,
 	setMember,
@@ -22,7 +21,7 @@ import {
 	type Value,
 } from "@orbis/core/model";
 import { isInInbox, isSorted, keepInInbox, setPinned } from "@orbis/core/placement";
-import { normalizeBlocks } from "@orbis/core/query";
+import { normalizeBlocks } from "@orbis/core/query-blocks";
 import { nextPinKey } from "@orbis/core/sortkey";
 import {
 	firstOfGroup,

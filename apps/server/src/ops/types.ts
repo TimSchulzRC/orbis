@@ -1,6 +1,7 @@
 // Types: what a workspace has (schema), its first setup, defining and changing types, and previews
 // of what deleting or converting one would do.
 
+import { todayISO } from "@orbis/core/date";
 import { type Lang, translate } from "@orbis/core/i18n";
 import {
 	type ComputedDef,
@@ -20,7 +21,6 @@ import {
 	type TypeItem,
 	type TypeSchema,
 	titleKey,
-	todayISO,
 	upsertProp,
 } from "@orbis/core/model";
 import { freshColor } from "@orbis/core/palette";

@@ -1,6 +1,6 @@
 // Reading: one item with everything about it, lists, the full-text search and what is going on.
 
-import { dateOf } from "@orbis/core/date";
+import { dateOf, todayISO } from "@orbis/core/date";
 import { findDrawings } from "@orbis/core/drawing";
 import type { Index } from "@orbis/core/graph";
 import {
@@ -9,19 +9,12 @@ import {
 	META_TYPE,
 	optionNames,
 	type PropDef,
-	todayISO,
 	type UpdateEntry,
 } from "@orbis/core/model";
 import { findSection, type Heading, outline, page } from "@orbis/core/outline";
-import {
-	blocksAsText,
-	parseQuery,
-	printQuery,
-	type QueryDef,
-	relDate,
-	runQuery,
-	tabDef,
-} from "@orbis/core/query";
+import { type QueryDef, relDate, runQuery, tabDef } from "@orbis/core/query";
+import { blocksAsText } from "@orbis/core/query-blocks";
+import { parseQuery, printQuery } from "@orbis/core/query-text";
 import { excerpt, searchHits } from "@orbis/core/search";
 import { typeTabs } from "@orbis/core/setup";
 import { running } from "@orbis/core/today";
