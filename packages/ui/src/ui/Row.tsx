@@ -100,7 +100,7 @@ export async function setStatus(item: Item, optionId: string, repo: Repo = curre
 }
 
 /** Where an entry lives, short: the last two places of its path ("… › Frankreich › Nordlicht"). */
-export function shortPath(ids: string[], ix: Index = current.index()): string {
+export function shortPath(ids: string[], ix: Index): string {
 	const label = ix.pathText(ids.slice(-2));
 	return ids.length > 2 ? `… › ${label}` : label;
 }

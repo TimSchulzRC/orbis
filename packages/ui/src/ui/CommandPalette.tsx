@@ -290,12 +290,12 @@ function PaletteBody({
 			const path = ix.ancestors(item.id);
 			return (
 				<Button variant="plain" {...common}>
-					<ItemIcon item={item} />
+					<ItemIcon item={item} ix={ix} />
 					<span className="min-w-0 flex-1">
 						<span className="block truncate">{titleOf(item, t)}</span>
 						{path.length > 0 ? (
 							<span className="block truncate text-xs text-muted-foreground">
-								{shortPath(path)}
+								{shortPath(path, ix)}
 							</span>
 						) : (
 							it.excerpt && (
