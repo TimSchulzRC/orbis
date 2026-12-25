@@ -45,7 +45,7 @@ export function Swipe({
 							style={[styles.action, { backgroundColor: a.color }]}
 						>
 							<Icon color="#fff" name={a.icon} size={21} />
-							<Text numberOfLines={1} style={styles.text}>
+							<Text numberOfLines={2} style={styles.text}>
 								{a.title}
 							</Text>
 						</Pressable>
@@ -72,5 +72,11 @@ export function Swipe({
 const styles = StyleSheet.create({
 	row: { backgroundColor: C.card },
 	action: { alignItems: "center", gap: 4, justifyContent: "center", width: WIDTH },
-	text: { color: "#fff", fontSize: 13, fontWeight: "500", paddingHorizontal: 4 },
+	text: {
+		color: "#fff",
+		fontSize: 13,
+		fontWeight: "500",
+		paddingHorizontal: 6,
+		textAlign: "center",
+	},
 });

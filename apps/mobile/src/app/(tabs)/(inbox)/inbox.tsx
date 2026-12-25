@@ -67,7 +67,7 @@ export default function Inbox() {
 								left={[
 									sorted
 										? {
-												title: t("review.doneAction"),
+												title: t("inbox.checkOff"),
 												icon: "checkmark",
 												color: "#23905f",
 												run: () => moveInbox(repo, item, false),

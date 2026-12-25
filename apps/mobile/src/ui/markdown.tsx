@@ -278,6 +278,7 @@ function Table({ table, ctx }: { table: Tokens.Table; ctx: Ctx }) {
 	const stretch = wide < room ? room / wide : 1;
 	return (
 		<ScrollView
+			contentContainerStyle={styles.tableRoom}
 			horizontal
 			scrollEnabled={wide > room}
 			showsHorizontalScrollIndicator={false}
@@ -527,7 +528,8 @@ const styles = StyleSheet.create({
 	codespan: { backgroundColor: C.fill, fontFamily: "Menlo", fontSize: 15 },
 	hr: { backgroundColor: C.separator, height: StyleSheet.hairlineWidth, marginVertical: 8 },
 	/** To the screen's edges, so a wide table shows that it goes on. */
-	tableScroll: { marginHorizontal: -(GUTTER + 4), paddingHorizontal: GUTTER + 4 },
+	tableScroll: { marginHorizontal: -(GUTTER + 4) },
+	tableRoom: { paddingHorizontal: GUTTER + 4 },
 	table: {
 		borderColor: C.separator,
 		borderRadius: 8,
@@ -555,7 +557,7 @@ const styles = StyleSheet.create({
 	tab: { backgroundColor: C.fill, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4 },
 	tabOn: { backgroundColor: C.accent },
 	tabText: { color: C.secondary, fontSize: 13, fontWeight: "500" },
-	tabTextOn: { color: "#fff" },
+	tabTextOn: { color: C.onAccent },
 	queryTitle: { color: C.secondary, fontSize: 13, fontWeight: "600", paddingVertical: 4 },
 	queryRow: { alignItems: "center", flexDirection: "row", gap: 10, minHeight: 40 },
 	queryText: { color: C.label, flex: 1, fontSize: 16 },

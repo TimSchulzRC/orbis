@@ -136,7 +136,7 @@ function NewEntry(from: { space?: string; parent?: string; type?: string }) {
 		<>
 			<Stack.Screen
 				options={{
-					title: schema ? t("below.addOf", { name: schema.name }) : t("quick.title"),
+					title: schema?.name ?? t("quick.title"),
 				}}
 			/>
 			<Toolbar canSave={canSave} onSave={() => void save()} />
