@@ -7,8 +7,8 @@ import { useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { pal } from "./item-look";
 
-// the two greys are left to people without a name
-const PERSON_COLORS = COLORS.filter((color) => color !== "slate" && color !== "gray");
+// not the two greys, which are left to people without a name, and not red, which warns and deletes
+const PERSON_COLORS = COLORS.filter((color) => !["slate", "gray", "red"].includes(color));
 
 /** A person's palette colour, from the account id alone: the same on every device, without asking anyone. */
 export function personColor(id: string): (typeof COLORS)[number] {
