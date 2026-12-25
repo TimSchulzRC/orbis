@@ -549,7 +549,7 @@ time,
 }
 .cm-placeholder {
 	/* biome-ignore lint/complexity/noImportantStyles: CodeMirror injects its base theme at runtime, after this sheet and with higher specificity */
-	color: var(--faint) !important; /* placeholders may be faint (design rules § 1.1) */
+	color: var(--faint) !important; /* placeholders may be faint */
 }
 
 @keyframes agent-flash {
@@ -602,7 +602,7 @@ tr:hover .cell-tools button:not(.tap-y) {
 	}
 }
 
-/* Content widths (design rules § 1.4): reading 760, overview 1040, a spreadsheet the whole column.
+/* Content widths: reading 760, overview 1040, a spreadsheet the whole column.
    Padding sits outside the width. */
 .page-read,
 .page-wide,
@@ -634,7 +634,7 @@ tr:hover .cell-tools button:not(.tap-y) {
 /* a side panel docked at the right (the updates, Updates.tsx): the page makes room for it, as fast
    as the panel slides in */
 :root {
-	/* as wide as dragged (Updates.tsx sets --side-panel-width), but the page keeps a strip, and the
+	/* as wide as dragged (UpdatesSheet.tsx sets --side-panel-width), but the page keeps a strip, and the
 	   sidebar beside it its narrowest width (SIDEBAR_WIDTH.min) */
 	--column-min: 3rem;
 	--side-panel: min(
@@ -707,7 +707,6 @@ tr:hover .cell-tools button:not(.tap-y) {
 	padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 8px);
 }
 
-/* design rules § 1.2 */
 .page-title {
 	font-size: 36px;
 	font-weight: 700;

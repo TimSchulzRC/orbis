@@ -29,10 +29,11 @@ import { createAndOpen } from "../actions";
 import { Dialog, DialogContent, DialogTitle } from "../components/ui/dialog";
 import { Input } from "../components/ui/input";
 import { itemPath, openItem, spaceHref, useOnChange, useWindowKeys } from "../hooks";
-import { getLang, setLang, titleOf, useT } from "../i18n";
+import { setLang, titleOf, useT } from "../i18n";
 import { modName } from "../lib/platform";
 import { cn } from "../lib/utils";
 import { setTheme } from "../theme";
+import { moveOnArrow } from "./arrow-keys";
 import { captureSpace, openShelf } from "./inbox";
 import { InTray, ItemIcon, RelTime, StatusPill, TypeGlyph } from "./item-look";
 import { Button, Kbd } from "./primitives";
@@ -46,11 +47,21 @@ const MAX_HITS = 30;
 /** Recently changed items shown before anything is typed. */
 const RECENT_COUNT = 8;
 
+type NavEntry = { kind: "nav"; label: string; path: string; icon: ReactNode };
+type CommandEntry = { kind: "cmd"; label: string; run: () => void };
 type Entry =
 	| { kind: "item"; id: string; space: string; excerpt: string }
 	| { kind: "create"; type: string | null; title: string }
-	| { kind: "nav"; label: string; path: string; icon: ReactNode }
-	| { kind: "cmd"; label: string; run: () => void };
+	| NavEntry
+	| CommandEntry;
+
+const nav = (label: string, path: string, icon: ReactNode): NavEntry => ({
+	kind: "nav",
+	label,
+	path,
+	icon,
+});
+const command = (label: string, run: () => void): CommandEntry => ({ kind: "cmd", label, run });
 
 const icon = (Icon: LucideIcon) => <Icon className="text-muted-foreground" size={16} />;
 
@@ -79,7 +90,7 @@ export function PaletteHost() {
 }
 
 /** Always rendered, so it can fade out: `query` is the text it opens with, null closes it. */
-export function CommandPalette({ query, onClose }: { query: string | null; onClose: () => void }) {
+function CommandPalette({ query, onClose }: { query: string | null; onClose: () => void }) {
 	const { t } = useT();
 	const open = query !== null;
 	const input = useRef<HTMLInputElement>(null);
@@ -148,41 +159,42 @@ function PaletteBody({
 	const repoOf = (space: string) => repos[shown.findIndex((s) => s.id === space)] ?? repos[0]!;
 	const several = shown.length > 1;
 	const nameOf = (space: string) => shown.find((s) => s.id === space)?.name ?? "";
-	const navs: [label: string, path: string, icon: ReactNode][] = [
-		[t("nav.home"), "#/", icon(House)],
-		[t("nav.inbox"), "#/inbox", icon(Inbox)],
+	const navs = [
+		nav(t("nav.home"), "#/", icon(House)),
+		nav(t("nav.inbox"), "#/inbox", icon(Inbox)),
 		...shown.flatMap((s, n) => {
 			const ix = repos[n]!.index();
 			const of = (label: string) => (several ? `${label} · ${s.name}` : label);
 			return [
-				[of(t("below.untyped")), spaceHref(s.id, "/notes"), icon(FileText)],
+				nav(of(t("below.untyped")), spaceHref(s.id, "/notes"), icon(FileText)),
 				...ix
 					.typesInOrder()
-					.map((x): (typeof navs)[number] => [
-						of(ix.typePlural(x.id)),
-						spaceHref(s.id, itemPath(x.id)),
-						<TypeGlyph key={x.id} schema={x.schema} />,
-					]),
-				[of(t("nav.files")), spaceHref(s.id, "/files"), icon(Paperclip)],
-				[of(t("nav.graph")), spaceHref(s.id, "/graph"), icon(Waypoints)],
-				[of(t("space.settings")), spaceHref(s.id, "/settings"), icon(SlidersHorizontal)],
-			] satisfies typeof navs;
+					.map((x) =>
+						nav(
+							of(ix.typePlural(x.id)),
+							spaceHref(s.id, itemPath(x.id)),
+							<TypeGlyph schema={x.schema} />,
+						),
+					),
+				nav(of(t("nav.files")), spaceHref(s.id, "/files"), icon(Paperclip)),
+				nav(of(t("nav.graph")), spaceHref(s.id, "/graph"), icon(Waypoints)),
+				nav(of(t("space.settings")), spaceHref(s.id, "/settings"), icon(SlidersHorizontal)),
+			];
 		}),
-		[t("nav.activity"), "#/activity", icon(History)],
-		[t("nav.trash"), "#/trash", icon(Trash2)],
+		nav(t("nav.activity"), "#/activity", icon(History)),
+		nav(t("nav.trash"), "#/trash", icon(Trash2)),
 	];
 	const captureIn = captureSpace() ?? shown[0]!.id;
 	const repo = repoOf(captureIn);
 	const ix = repo.index();
-	const cmds: [string, () => void][] = [
-		[t("palette.cmd.sortInbox"), () => openShelf()],
-		[t("nav.settings"), openSettings],
-		[t("palette.cmd.newType"), () => openNewType(captureIn)],
-		[t("palette.cmd.language"), () => setLang(getLang() === "de" ? "en" : "de")],
-		...(["system", "light", "dark"] as const).map((v): [string, () => void] => [
-			t("palette.cmd.theme", { name: t(`theme.${v}`) }),
-			() => setTheme(v),
-		]),
+	const commands = [
+		command(t("palette.cmd.sortInbox"), () => openShelf()),
+		command(t("nav.settings"), openSettings),
+		command(t("palette.cmd.newType"), () => openNewType(captureIn)),
+		command(t("palette.cmd.language"), () => setLang(lang === "de" ? "en" : "de")),
+		...(["system", "light", "dark"] as const).map((v) =>
+			command(t("palette.cmd.theme", { name: t(`theme.${v}`) }), () => setTheme(v)),
+		),
 	];
 
 	const query = q.trim();
@@ -216,50 +228,29 @@ function PaletteBody({
 		}));
 	}, [query, found]);
 
-	const items: Entry[] = (() => {
-		const out: Entry[] = [];
-		const lq = query.toLowerCase();
-		const matches = (label: string) =>
-			label
-				.toLowerCase()
-				.split(/\s+/)
-				.some((w) => w.startsWith(lq)) || label.toLowerCase().startsWith(lq);
-		const toNav = ([label, path, icon]: (typeof navs)[number]) => ({
-			kind: "nav" as const,
-			label,
-			path,
-			icon,
-		});
-		out.push(...navs.filter(([label]) => query && matches(label)).map(toNav));
-		if (query)
-			out.push(
-				...cmds
-					.filter(([label]) => matches(label))
-					.map(([label, run]) => ({ kind: "cmd" as const, label, run })),
-			);
-		out.push(...hits);
-		if (query)
-			out.push(
+	const startsWithQuery = ({ label }: { label: string }) => {
+		const [name, start] = [label.toLowerCase(), query.toLowerCase()];
+		return name.startsWith(start) || name.split(/\s+/).some((word) => word.startsWith(start));
+	};
+	const items: Entry[] = query
+		? [
+				...navs.filter(startsWithQuery),
+				...commands.filter(startsWithQuery),
+				...hits,
 				...[null, ...ix.typesByName().map((x) => x.id)].map((type) => ({
 					kind: "create" as const,
 					type,
 					title: query,
 				})),
-			);
-		else out.push(...navs.map(toNav));
-		return out;
-	})();
+			]
+		: [...hits, ...navs];
 
-	const groupOf = (it: Entry) =>
-		it.kind === "item"
-			? t(query ? "palette.group.hits" : "today.recentTitle")
-			: t(
-					it.kind === "nav"
-						? "palette.group.goTo"
-						: it.kind === "cmd"
-							? "palette.group.commands"
-							: "palette.group.create",
-				);
+	const groups: Record<Entry["kind"], string> = {
+		item: t(query ? "palette.group.hits" : "today.recentTitle"),
+		nav: t("palette.group.goTo"),
+		cmd: t("palette.group.commands"),
+		create: t("palette.group.create"),
+	};
 	const keys = [
 		[t("palette.keys.choose"), "↑", "↓"],
 		[t("palette.keys.open"), "↵"],
@@ -278,7 +269,7 @@ function PaletteBody({
 		else if (it.kind === "create")
 			createAndOpen({ type: it.type, title: it.title }, repo, captureIn);
 		else if (it.kind === "nav") location.hash = it.path;
-		else if (it.kind === "cmd") it.run();
+		else it.run();
 	};
 
 	const row = (it: Entry, i: number) => {
@@ -371,15 +362,10 @@ function PaletteBody({
 						setSel(0);
 					}}
 					onKeyDown={(e) => {
-						if (e.key === "ArrowDown") {
+						if (moveOnArrow(e, items.length, setSel)) return;
+						if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && query) {
 							e.preventDefault();
-							setSel((s) => Math.min(items.length - 1, s + 1));
-						} else if (e.key === "ArrowUp") {
-							e.preventDefault();
-							setSel((s) => Math.max(0, s - 1));
-						} else if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && q.trim()) {
-							e.preventDefault();
-							run({ kind: "create", type: null, title: q.trim() });
+							run({ kind: "create", type: null, title: query });
 						} else if (e.key === "Enter" && items[sel]) {
 							e.preventDefault();
 							run(items[sel]!);
@@ -401,7 +387,7 @@ function PaletteBody({
 									i > 0 && "mt-1.5",
 								)}
 							>
-								{groupOf(it)}
+								{groups[it.kind]}
 							</div>
 						)}
 						{row(it, i)}

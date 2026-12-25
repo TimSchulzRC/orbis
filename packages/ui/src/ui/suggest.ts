@@ -1,18 +1,14 @@
 import type { Item } from "@orbis/core/model";
 import { canPlaceIn } from "@orbis/core/placement";
 import type { Repo } from "@orbis/sync";
-import { repo as current } from "../repo";
 
 /** Why the picker suggests an entry ("picker.reason.*"). */
-export type PickReason = "agent" | "mentioned" | "parent" | "similar" | "target" | "recent";
+export type PickReason = "agent" | "mentioned" | "parent" | "similar" | "target";
 
-export function placeSuggestions(
-	item: Item,
-	repo: Repo = current,
-): { id: string; reason: Exclude<PickReason, "target" | "recent"> }[] {
+export function placeSuggestions(item: Item, repo: Repo): { id: string; reason: PickReason }[] {
 	const ix = repo.index();
-	const out: ReturnType<typeof placeSuggestions> = [];
-	const add = (id: string | undefined, reason: (typeof out)[number]["reason"]) => {
+	const out: { id: string; reason: PickReason }[] = [];
+	const add = (id: string | undefined, reason: PickReason) => {
 		const target = ix.get(id);
 		if (target && !out.some((o) => o.id === target.id) && canPlaceIn(item, target, ix))
 			out.push({ id: target.id, reason });

@@ -73,15 +73,12 @@ test("a file in a line with text shows below that line, the text stays", async (
 	expect(lineTexts()).toEqual(["Siehe "]);
 });
 
+/** The files of the device answer with `own`, and with nothing for the rest. */
+const deviceFiles = (own: Partial<DeviceFiles>) =>
+	setFiles(new Proxy(noFiles, { get: (t, k) => Reflect.get(own, k) ?? Reflect.get(t, k) }));
+
 function fakeUploads() {
-	setFiles(
-		new Proxy(noFiles, {
-			get: (t, k) =>
-				k === "add"
-					? async (_f: File, name: string) => ({ id: addFile(name), name })
-					: Reflect.get(t, k),
-		}) as DeviceFiles,
-	);
+	deviceFiles({ add: async (_f: File, name: string) => ({ id: addFile(name), name }) });
 }
 
 const pdf = () => {
@@ -177,16 +174,7 @@ const shown = (selector: string) =>
 
 /** The device holds every file's content as `bytes`; the clipboard writes are kept. */
 function copyable(bytes: Blob) {
-	setFiles(
-		new Proxy(noFiles, {
-			get: (t, k) =>
-				k === "content"
-					? async () => bytes
-					: k === "url"
-						? async () => URL.createObjectURL(bytes)
-						: Reflect.get(t, k),
-		}) as DeviceFiles,
-	);
+	deviceFiles({ content: async () => bytes, url: async () => URL.createObjectURL(bytes) });
 	const write = vi.fn(async (_items: ClipboardItem[]) => undefined);
 	vi.spyOn(navigator.clipboard, "write").mockImplementation(write);
 	return write;

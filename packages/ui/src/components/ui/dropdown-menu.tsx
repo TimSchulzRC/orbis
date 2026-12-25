@@ -17,18 +17,14 @@ const DropdownMenu = Menu.Root;
 const DropdownMenuTrigger = Menu.Trigger;
 const DropdownMenuSub = Menu.Sub;
 
-function DropdownMenuContent({
-	className,
-	sideOffset = 4,
-	...props
-}: React.ComponentProps<typeof Menu.Content>) {
+function DropdownMenuContent({ className, ...props }: React.ComponentProps<typeof Menu.Content>) {
 	return (
 		<Menu.Portal>
 			<Menu.Content
 				className={cn(CONTENT, className)}
 				collisionPadding={8}
 				data-slot="dropdown-menu-content"
-				sideOffset={sideOffset}
+				sideOffset={4}
 				{...props}
 			/>
 		</Menu.Portal>
@@ -39,30 +35,12 @@ function DropdownMenuItem({ className, ...props }: React.ComponentProps<typeof M
 	return <Menu.Item className={cn(ITEM, className)} data-slot="dropdown-menu-item" {...props} />;
 }
 
-function DropdownMenuCheckboxItem({
-	className,
-	...props
-}: React.ComponentProps<typeof Menu.CheckboxItem>) {
-	return (
-		<Menu.CheckboxItem
-			className={cn(ITEM, className)}
-			data-slot="dropdown-menu-checkbox-item"
-			{...props}
-		/>
-	);
+function DropdownMenuCheckboxItem(props: React.ComponentProps<typeof Menu.CheckboxItem>) {
+	return <Menu.CheckboxItem className={ITEM} data-slot="dropdown-menu-checkbox-item" {...props} />;
 }
 
-function DropdownMenuSubTrigger({
-	className,
-	...props
-}: React.ComponentProps<typeof Menu.SubTrigger>) {
-	return (
-		<Menu.SubTrigger
-			className={cn(ITEM, className)}
-			data-slot="dropdown-menu-sub-trigger"
-			{...props}
-		/>
-	);
+function DropdownMenuSubTrigger(props: React.ComponentProps<typeof Menu.SubTrigger>) {
+	return <Menu.SubTrigger className={ITEM} data-slot="dropdown-menu-sub-trigger" {...props} />;
 }
 
 function DropdownMenuSubContent({
@@ -82,11 +60,8 @@ function DropdownMenuSubContent({
 	);
 }
 
-function DropdownMenuSeparator({
-	className,
-	...props
-}: React.ComponentProps<typeof Menu.Separator>) {
-	return <Menu.Separator className={cn("my-1 h-px bg-line", className)} {...props} />;
+function DropdownMenuSeparator() {
+	return <Menu.Separator className="my-1 h-px bg-line" />;
 }
 
 export {

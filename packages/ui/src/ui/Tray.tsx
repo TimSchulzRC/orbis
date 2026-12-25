@@ -1,6 +1,6 @@
 // The inbox tray below every page; on a desktop it floats over the page, centred in the window, or
-// beside the middle where a wide sidebar or side panel would lie over it. The tray opens its panel, the list and an entry to sort; the pen beside it the
-// panel at a new note.
+// beside the middle where a wide sidebar or side panel would lie over it. The tray opens its panel,
+// the list and an entry to sort; the pen beside it the panel at a new note.
 
 import { inboxSince } from "@orbis/core/inbox";
 import { Check, ChevronDown, ChevronUp, Inbox, SquarePen } from "lucide-react";
@@ -14,10 +14,8 @@ import { InboxPanel } from "../views/Review";
 import { dismissShelf, newNote, openShelf, useInboxItems, useShelf } from "./inbox";
 import { Button } from "./primitives";
 
-const FILL = 10;
 /** One part of the desktop bar's button group: its own frame, joined to the next. */
 const SEGMENT = "rounded-xl border border-line bg-surface";
-const DAY = 86_400_000;
 /** Pixels a finger moves up on the tray to open its panel. */
 const SWIPE_UP = 40;
 
@@ -26,7 +24,6 @@ export function Tray({ desktop }: { desktop: boolean }) {
 	const entries = useInboxItems();
 	const count = entries.length;
 	const { open, at } = useShelf();
-	const openPanel = () => openShelf();
 	const touch = useRef<number | null>(null);
 	const ages = entries.map((e) => age(inboxSince(e.item))).sort((a, b) => b - a);
 	// the legend of the marks, while the panel above is shut
@@ -40,14 +37,14 @@ export function Tray({ desktop }: { desktop: boolean }) {
 					desktop ? cn(SEGMENT, "min-h-11") : "min-h-10 flex-1",
 					"hover:bg-hover",
 				)}
-				onClick={() => (open ? dismissShelf() : openPanel())}
+				onClick={() => (open ? dismissShelf() : openShelf())}
 				onTouchEnd={(e) => {
 					if (
 						touch.current !== null &&
 						touch.current - (e.changedTouches[0]?.clientY ?? 0) > SWIPE_UP
 					) {
 						e.preventDefault();
-						openPanel();
+						openShelf();
 					}
 					touch.current = null;
 				}}
@@ -96,75 +93,75 @@ export function Tray({ desktop }: { desktop: boolean }) {
 						: "relative shrink-0 px-3 pb-2 pt-1",
 				)}
 			>
-				<div>
-					{open && (
-						// on a phone an entry takes the whole screen, as a sheet
-						<div
-							className={cn(
-								desktop
-									? // over the whole window, above the bar (44px high, 16px from the bottom)
-										"pointer-events-auto fixed inset-x-6 bottom-15 mx-auto max-w-[1040px] pb-10"
-									: at
-										? "fixed inset-x-0 bottom-0 top-3 z-50 pt-safe"
-										: "absolute inset-x-2 bottom-full pb-7",
-							)}
+				{open && (
+					// on a phone an entry takes the whole screen, as a sheet
+					<div
+						className={cn(
+							desktop
+								? // over the whole window, above the bar (44px high, 16px from the bottom)
+									"pointer-events-auto fixed inset-x-6 bottom-15 mx-auto max-w-[1040px] pb-10"
+								: at
+									? "fixed inset-x-0 bottom-0 top-3 z-50 pt-safe"
+									: "absolute inset-x-2 bottom-full pb-7",
+						)}
+					>
+						<InboxPanel desktop={desktop} />
+					</div>
+				)}
+				{desktop ? (
+					// the inbox, the pen and, all sorted, a word on it: side by side in one frame
+					// the room at the right starts with the sidebar's width (what the window has more than
+					// the column), which centres the bar in the window; it never gets below the docked panel's
+					<div className="flex overflow-x-clip">
+						<span className="min-w-3 flex-[1_1_0px]" />
+						<ButtonGroup className="pointer-events-auto shrink-0 rounded-xl shadow-[0_6px_24px_-12px_rgb(0_0_0/0.35)]">
+							{tray}
+							<Tip label={t("quick.title")}>
+								<Button
+									aria-label={t("quick.title")}
+									className={cn(
+										SEGMENT,
+										"tap flex min-h-11 w-11 shrink-0 items-center justify-center text-muted-foreground hover:bg-hover hover:text-fg",
+									)}
+									onClick={() => newNote()}
+									variant="plain"
+								>
+									<SquarePen aria-hidden size={18} />
+								</Button>
+							</Tip>
+							{empty}
+						</ButtonGroup>
+						<span className="min-w-[calc(var(--docked-panel,0px)+0.75rem)] flex-[1_1_calc(100vw-100%)]" />
+					</div>
+				) : (
+					<div className="flex items-center gap-2">
+						<div className="flex min-w-0 flex-[1_0_0%]">{tray}</div>
+						<Button
+							aria-label={t("quick.title")}
+							className="tap flex size-10 shrink-0 items-center justify-center rounded-xl border border-line hover:bg-hover"
+							onClick={() => newNote()}
+							variant="plain"
 						>
-							<InboxPanel desktop={desktop} />
-						</div>
-					)}
-					{desktop ? (
-						// the inbox, the pen and, all sorted, a word on it: side by side in one frame
-						// the room at the right starts with the sidebar's width (what the window has more than
-						// the column), which centres the bar in the window; it never gets below the docked panel's
-						<div className="flex overflow-x-clip">
-							<span className="min-w-3 flex-[1_1_0px]" />
-							<ButtonGroup className="pointer-events-auto shrink-0 rounded-xl shadow-[0_6px_24px_-12px_rgb(0_0_0/0.35)]">
-								{tray}
-								<Tip label={t("quick.title")}>
-									<Button
-										aria-label={t("quick.title")}
-										className={cn(
-											SEGMENT,
-											"tap flex min-h-11 w-11 shrink-0 items-center justify-center text-muted-foreground hover:bg-hover hover:text-fg",
-										)}
-										onClick={() => newNote()}
-										variant="plain"
-									>
-										<SquarePen aria-hidden size={18} />
-									</Button>
-								</Tip>
-								{empty}
-							</ButtonGroup>
-							<span className="min-w-[calc(var(--docked-panel,0px)+0.75rem)] flex-[1_1_calc(100vw-100%)]" />
-						</div>
-					) : (
-						<div className="flex items-center gap-2">
-							<div className="flex min-w-0 flex-[1_0_0%]">{tray}</div>
-							<Button
-								aria-label={t("quick.title")}
-								className="tap flex size-10 shrink-0 items-center justify-center rounded-xl border border-line hover:bg-hover"
-								onClick={() => newNote()}
-								variant="plain"
-							>
-								<SquarePen size={20} />
-							</Button>
-						</div>
-					)}
-				</div>
+							<SquarePen size={20} />
+						</Button>
+					</div>
+				)}
 			</section>
 		</>
 	);
 }
 
+const DAY = 86_400_000;
 /** How long an entry has lain: 0 put down today, 1 since yesterday, 2 over a week. */
 type Age = 0 | 1 | 2;
-function age(since: number, now = Date.now()): Age {
-	if (since >= new Date(now).setHours(0, 0, 0, 0)) return 0;
-	return now - since > 7 * DAY ? 2 : 1;
+function age(since: number): Age {
+	if (since >= new Date().setHours(0, 0, 0, 0)) return 0;
+	return Date.now() - since > 7 * DAY ? 2 : 1;
 }
 const AGE_LOOK = ["bg-faint", "bg-inbox", "bg-danger"] as const;
 const AGE_TEXT = ["tray.age.today", "tray.age.days", "tray.age.week"] as const;
 
+const FILL = 10;
 /** One mark per entry on a track of ten, the oldest first, coloured by how long it has lain; past ten a "+n". */
 function Fill({ ages }: { ages: Age[] }) {
 	return (

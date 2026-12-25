@@ -4,10 +4,9 @@
 // the next entry and the one left down under "Done" in the list, with its undo. The entry's card
 // keeps one height, so the choices below it never move.
 
-import type { Item } from "@orbis/core/model";
 import { ArrowLeft, Check, ChevronDown, Layers, X } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { replica, spaceById, useAccounts } from "../accounts";
+import { replica, useAccounts } from "../accounts";
 import { isBlank } from "../actions";
 import { openItem, useOnChange, useRepo } from "../hooks";
 import { titleOf, useT } from "../i18n";
@@ -32,8 +31,18 @@ import { Button, Empty, IconButton, MenuItem, Popover } from "../ui/primitives";
 import { backNow, HEAD_LINE, InboxHead, InboxList, InboxSpaces } from "../ui/Shelf";
 import { SortChoices } from "../ui/SortChoices";
 import { SpaceScope } from "../ui/Spaces";
+import { useSpaceName } from "../ui/space-choice";
 import { KEYS, readJSON, writeJSON } from "../ui/storage";
-import { revert, type Undo, usePickers, useTriageActions } from "../ui/TriageActions";
+import {
+	checkOff,
+	pin,
+	putOff,
+	revert,
+	trash,
+	type Undo,
+	usePickers,
+	useTriageActions,
+} from "../ui/TriageActions";
 
 interface Sorted {
 	key: string;
@@ -42,8 +51,9 @@ interface Sorted {
 	undo: Undo;
 }
 
-/** The work on this device: kept while the panel is closed. What was done stays, also across a reload and into tomorrow, until "Fertig" or cleared by hand. */
+/** The order and the chosen entry, kept while the panel is closed. */
 let session: { order: string[]; at?: string } | null = null;
+/** What was done on this device, kept until "Done" or cleared by hand, also across a reload. */
 const storedSorted = () => readJSON<Sorted[]>(KEYS.inboxSorted, []);
 
 /** Pixels the arrow keys scroll a long entry. */
@@ -116,8 +126,8 @@ function Inbox({
 	panel: React.RefObject<HTMLDivElement | null>;
 }) {
 	const { t } = useT();
-	const { shown } = useAccounts();
 	const { spaces } = useInboxSpaces();
+	const nameOf = useSpaceName();
 	const entries = useInboxItems(spaces);
 	const later = useLaterItems(spaces);
 	const drafting = useDraftKey();
@@ -171,10 +181,10 @@ function Inbox({
 	}, [key, drafting]);
 	useEffect(() => writeJSON(KEYS.inboxSorted, stored), [stored]);
 
-	// "Done", "Tomorrow", "Pin" and "Delete" move on and show under "Done"; sorting stays, with a notice
-	const act = useTriageActions(() => entry!.space, { quiet: true });
-	const sort = useTriageActions(() => entry!.space);
-	const record = (target: InboxEntry, what: string, undo?: Undo | null) => {
+	const space = entry?.space ?? ""; // "": no entry, so nothing to sort
+	const pick = usePickers(space, useTriageActions(space));
+	// "Done", "Tomorrow", "Pin" and "Delete" move on and show under "Done"
+	const record = (target: InboxEntry, what: string, undo?: Undo) => {
 		if (!undo) return;
 		const title = replica(target.space).repo.get(target.item.id)?.title ?? target.item.title; // may have just been edited
 		setSorted((list) => [
@@ -183,21 +193,17 @@ function Inbox({
 		]);
 		setChosen(target.key);
 	};
-	const placeIn = (list: Item[], place: string) => sort.place(list, place);
-	const typeAs = (list: Item[], type: string) => sort.giveType(list, type);
-	const pick = usePickers(() => entry!.space, placeIn, typeAs);
-	const current = entry && (replica(entry.space).repo.get(entry.item.id) ?? entry.item);
-	const checkOff = () =>
-		current && record(entry!, t("review.done.checkedOff"), act.checkOff([current]));
-	const later_ = () =>
-		entry &&
-		(waiting
-			? backNow(replica(entry.space).repo, entry.item.id)
-			: record(entry, t("review.done.later"), act.later([entry.item])));
-	const pin = () => current && record(entry!, t("review.done.pinned"), act.pin([current]));
-	const trash = () =>
-		entry &&
-		void act.trash([entry.item]).then((back) => record(entry, t("review.done.trashed"), back));
+	const onDone = () =>
+		entry && record(entry, t("review.done.checkedOff"), checkOff(space, entry.item));
+	const onPin = () => entry && record(entry, t("review.done.pinned"), pin(space, entry.item));
+	const onLater = () => {
+		if (!entry) return;
+		if (waiting) backNow(replica(space).repo, entry.item.id);
+		else record(entry, t("review.done.later"), putOff(space, entry.item));
+	};
+	const onTrash = async () => {
+		if (entry) record(entry, t("review.done.trashed"), (await trash(space, [entry.item], t))?.undo);
+	};
 	const undo = (target = sorted.at(-1)) => {
 		if (!target) return;
 		revert(target.undo);
@@ -244,12 +250,12 @@ function Inbox({
 			else dismissShelf();
 		} else if (pressed === "u" || pressed === "z") undo();
 		else if (!entry) return;
-		else if (pressed === "d") checkOff();
+		else if (pressed === "d") onDone();
 		else if (pressed === "e") pick.setPlacing([entry.item]);
 		else if (pressed === "y" && isNote) pick.setTyping([entry.item]);
-		else if (pressed === "s") later_();
-		else if (pressed === "a") pin();
-		else if (pressed === "x" || pressed === "Delete") trash();
+		else if (pressed === "s") onLater();
+		else if (pressed === "a") onPin();
+		else if (pressed === "x" || pressed === "Delete") void onTrash();
 		else if (pressed === "ArrowDown" || pressed === "ArrowUp")
 			card.current?.scrollBy({ top: pressed === "ArrowDown" ? ARROW_SCROLL : -ARROW_SCROLL });
 		else if (pressed === "j" || pressed === "ArrowRight") step(1);
@@ -288,7 +294,6 @@ function Inbox({
 		};
 	}, []);
 
-	const several = shown.length > 1;
 	const touchX = useRef<number | null>(null);
 	const list = (
 		<InboxList
@@ -319,17 +324,17 @@ function Inbox({
 				key={entry.key}
 				onMoved={(to) => moved(entry.key, to)}
 				scroller={card}
-				space={several ? spaceById(entry.space)?.name : undefined}
+				space={nameOf(entry.space)}
 			/>
 			<SortChoices
 				className="mt-6"
 				item={entry.item}
 				keys={desktop}
-				onDone={checkOff}
-				onLater={later_}
+				onDone={onDone}
+				onLater={onLater}
 				onPick={() => pick.setPlacing([entry.item])}
-				onPin={pin}
-				onTrash={trash}
+				onPin={onPin}
+				onTrash={() => void onTrash()}
 				onTypes={() => pick.setTyping([entry.item])}
 				waiting={waiting}
 			/>
@@ -363,18 +368,10 @@ function Inbox({
 					<IconButton
 						className="-ml-1.5"
 						icon={ArrowLeft}
-						iconSize={16}
 						label={t("tray.title")}
 						onClick={() => openShelf()}
-						title={t("tray.title")}
 					/>
-					<IconButton
-						icon={X}
-						iconSize={16}
-						label={t("review.close")}
-						onClick={dismissShelf}
-						title={t("review.close")}
-					/>
+					<IconButton icon={X} label={t("review.close")} onClick={dismissShelf} />
 				</div>
 				<div className="mt-2 flex min-h-0 flex-1 flex-col">{body}</div>
 				{/* below, so nothing above moves */}
@@ -392,10 +389,8 @@ function Inbox({
 						<IconButton
 							className="ml-auto shrink-0"
 							icon={X}
-							iconSize={16}
 							label={t("review.close")}
 							onClick={dismissShelf}
-							title={t("review.close")}
 						/>
 					</div>
 					<div className="flex min-h-0 flex-1 flex-col p-6">{body}</div>
@@ -455,8 +450,8 @@ function SpaceChoice({
 		if (fresh) {
 			writeJSON(KEYS.captureSpace, to);
 			const from = replica(entry.space).repo;
-			const item = from.get(entry.item.id);
-			if (!item || isBlank(item, from.index())) return newNote(to);
+			const { id } = entry.item;
+			if (!from.index().get(id) || isBlank(from, id)) return newNote(to);
 		}
 		(document.activeElement as HTMLElement | null)?.blur();
 		const moved = await moveTo(entry.item.id, entry.space, to);
@@ -518,7 +513,7 @@ function LastSorted({ last, onUndo }: { last: Sorted; onUndo: () => void }) {
 	);
 }
 
-function Finished({ count, onDone }: { count: number; onDone?: () => void }) {
+function Finished({ count, onDone }: { count: number; onDone: () => void }) {
 	const { t } = useT();
 	return (
 		<div className="flex flex-1 flex-col justify-center rounded-2xl border border-line bg-surface">
@@ -526,11 +521,9 @@ function Finished({ count, onDone }: { count: number; onDone?: () => void }) {
 				icon={<Check className="text-ok" size={22} />}
 				title={count ? t("review.finished", { count }) : t("inbox.empty")}
 			>
-				{onDone && (
-					<Button className="mt-2" onClick={onDone} variant="primary">
-						{t("review.finish")}
-					</Button>
-				)}
+				<Button className="mt-2" onClick={onDone} variant="primary">
+					{t("review.finish")}
+				</Button>
 			</Empty>
 		</div>
 	);

@@ -1,7 +1,7 @@
 // "Home", the start page, across every workspace seen. Empty sections are left out.
 
 import { todayISO } from "@orbis/core/date";
-import { fmtDate } from "@orbis/core/i18n";
+import { fmtDate, fmtPercent } from "@orbis/core/i18n";
 import { type Item, SETTINGS_ID } from "@orbis/core/model";
 import { cmpKey } from "@orbis/core/sortkey";
 import { dueBy, recentlyChanged, running } from "@orbis/core/today";
@@ -15,6 +15,7 @@ import { DueLabel, ItemIcon, itemLook, kindLabel, pal, RelTime } from "../ui/ite
 import { Card, SectionTitle } from "../ui/primitives";
 import { RowStatus } from "../ui/Row";
 import { SpaceScope, useReplicas } from "../ui/Spaces";
+import { useSpaceName } from "../ui/space-choice";
 
 /** Entries each section shows at most. */
 const RECENT = 4;
@@ -52,8 +53,7 @@ export function Today() {
 	const recent = all((ix) => recentlyChanged(ix, RECENT))
 		.sort((a, b) => b.value.updated - a.value.updated)
 		.slice(0, RECENT);
-	const several = shown.length > 1;
-	const nameOf = (space: string) => (several ? shown.find((s) => s.id === space)?.name : undefined);
+	const nameOf = useSpaceName();
 
 	const part = dayPart(new Date().getHours());
 	const name = account?.user.name.trim().split(/\s+/)[0];
@@ -199,9 +199,7 @@ function RunningRow({ item, touched, space }: { item: Item; touched: number; spa
 			</span>
 			{counted && (
 				<span className="shrink-0 text-[13px] tabular-nums text-muted-foreground">
-					{new Intl.NumberFormat(lang, { style: "percent", maximumFractionDigits: 0 }).format(
-						counted.done / counted.total,
-					)}
+					{fmtPercent(lang, counted.done / counted.total)}
 				</span>
 			)}
 		</a>

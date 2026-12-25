@@ -2,38 +2,31 @@ import type { Item } from "@orbis/core/model";
 import { isInInbox } from "@orbis/core/placement";
 import { cascadeCount, trashRoots } from "@orbis/core/trash";
 import { RotateCcw, Trash2 } from "lucide-react";
-import { useState } from "react";
-import { useAccounts } from "../accounts";
 import { useDocumentTitle, useItemHref, useRepo } from "../hooks";
 import { titleOf, useT } from "../i18n";
 import { confirmAction, notify } from "../ui/feedback";
 import { ItemIcon, RelTime } from "../ui/item-look";
 import { Button, Empty } from "../ui/primitives";
 import { SpaceFilter, SpaceScope, useReplicas } from "../ui/Spaces";
+import { useSpaceChoice, useSpaceName } from "../ui/space-choice";
 
 export function TrashView() {
 	const { t } = useT();
-	const { shown: spaces } = useAccounts();
+	const { spaces, only, setOnly } = useSpaceChoice();
+	const nameOf = useSpaceName();
 	useDocumentTitle(t("nav.trash"));
-	// its own choice among the workspaces the sidebar shows; null: all of them
-	const [picked, setOnly] = useState<string[] | null>(null);
-	// a choice whose workspaces were all hidden since is "All" again
-	const only = picked?.some((id) => spaces.some((s) => s.id === id)) ? picked : null;
-	const chosen = spaces.filter((s) => !only || only.includes(s.id));
-	const repos = useReplicas(chosen.map((s) => s.id));
-	const items = chosen
-		.flatMap((s, n) => trashRoots(repos[n]!.records).map((item) => ({ item, space: s })))
+	const repos = useReplicas(spaces.map((s) => s.id));
+	const items = spaces
+		.flatMap((s, n) => trashRoots(repos[n]!.records).map((item) => ({ item, space: s.id })))
 		.sort((a, b) => b.item.updated - a.item.updated);
 	const emptyAll = async () => {
-		if (
-			!(await confirmAction({
-				title: t("trash.emptyConfirm"),
-				body: t("trash.emptyHint", { count: items.length }),
-				yes: t("trash.emptyAll"),
-				danger: true,
-			}))
-		)
-			return;
+		const sure = await confirmAction({
+			title: t("trash.emptyConfirm"),
+			body: t("trash.emptyHint", { count: items.length }),
+			yes: t("trash.emptyAll"),
+			danger: true,
+		});
+		if (!sure) return;
 		const done = await Promise.all(repos.map((r) => r.purge({ all: true })));
 		if (done.includes(false)) notify(t("trash.purgeFailed"));
 	};
@@ -52,9 +45,9 @@ export function TrashView() {
 			{items.length ? (
 				<ul className="divide-y divide-line rounded-xl border border-line bg-surface">
 					{items.map(({ item, space }) => (
-						<li className="flex items-center gap-3 px-3 py-2" key={`${space.id}:${item.id}`}>
-							<SpaceScope id={space.id}>
-								<TrashRow item={item} space={spaces.length > 1 ? space.name : undefined} />
+						<li className="flex items-center gap-3 px-3 py-2" key={`${space}:${item.id}`}>
+							<SpaceScope id={space}>
+								<TrashRow item={item} space={nameOf(space)} />
 							</SpaceScope>
 						</li>
 					))}
@@ -71,7 +64,7 @@ function TrashRow({ item, space }: { item: Item; space?: string }) {
 	const repo = useRepo();
 	const itemHref = useItemHref();
 	const { t } = useT();
-	// where it was: the entries above it (so two "R&S" in the trash can be told apart)
+	// where it was: the entries above it (so two of the same name can be told apart)
 	const path: string[] = [];
 	let id = item.place?.parent;
 	for (let n = 0; id && n < 4; n++) {
@@ -91,25 +84,18 @@ function TrashRow({ item, space }: { item: Item; space?: string }) {
 			const path = now ? ix.ancestors(item.id) : [];
 			const title = titleOf(item, t);
 			if (path.length) notify(t("trash.restoredUnder", { title, place: ix.pathText(path) }));
-			else
-				notify(
-					now && isInInbox(now, ix)
-						? t("trash.restoredInbox", { title })
-						: t("trash.restored", { title }),
-				);
+			else if (now && isInInbox(now, ix)) notify(t("trash.restoredInbox", { title }));
+			else notify(t("trash.restored", { title }));
 		}, 50);
 	};
 	const purge = async () => {
-		if (
-			!(await confirmAction({
-				title: t("trash.purgeConfirm", { title: titleOf(item, t) }),
-				body: t("trash.purgeHint"),
-				yes: t("trash.purge"),
-				danger: true,
-			}))
-		)
-			return;
-		if (!(await repo.purge({ id: item.id }))) notify(t("trash.purgeFailed"));
+		const sure = await confirmAction({
+			title: t("trash.purgeConfirm", { title: titleOf(item, t) }),
+			body: t("trash.purgeHint"),
+			yes: t("trash.purge"),
+			danger: true,
+		});
+		if (sure && !(await repo.purge({ id: item.id }))) notify(t("trash.purgeFailed"));
 	};
 	return (
 		<>

@@ -4,7 +4,6 @@
 
 import { appendUpdate } from "@orbis/core/model";
 import { SYS } from "@orbis/core/setup";
-import { useState } from "react";
 import { afterEach, expect, test } from "vitest";
 import { commands, page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
@@ -12,15 +11,7 @@ import { ConfirmHost } from "../../packages/ui/src/ui/feedback";
 import { closeShelf, openShelf } from "../../packages/ui/src/ui/inbox";
 import { AppToaster } from "../../packages/ui/src/ui/toasts";
 import { ItemPage } from "../../packages/ui/src/views/ItemPage";
-import { noop, workspace } from "./workspace";
-
-/** The item page; `go` switches it to another item, as navigating does. */
-let go: (id: string) => void = noop;
-function Shown({ start }: { start: string }) {
-	const [id, setId] = useState(start);
-	go = setId;
-	return <ItemPage id={id} isNew={false} />;
-}
+import { workspace } from "./workspace";
 
 afterEach(() => {
 	cleanup();
@@ -113,7 +104,7 @@ test("wide: the panel docks beside the page, which stays in use; only what was o
 				by: "agent:claude",
 			}),
 		);
-	await render(<Shown start={project} />);
+	const { rerender } = await render(<ItemPage id={project} isNew={false} />);
 
 	await page.getByRole("button", { name: /^Neues Update, .*40 neu/ }).click();
 	const panel = page.getByRole("dialog", { name: /^Updates zu / });
@@ -134,11 +125,11 @@ test("wide: the panel docks beside the page, which stays in use; only what was o
 	await panel
 		.getByRole("textbox", { name: "Update zu Relaunch schreiben" })
 		.fill("Halb geschrieben");
-	go(other);
+	await rerender(<ItemPage id={other} isNew={false} />);
 	await expect
 		.element(page.getByRole("dialog").getByRole("textbox", { name: "Update zu Website schreiben" }))
 		.toHaveValue("");
-	go(project);
+	await rerender(<ItemPage id={project} isNew={false} />);
 	await expect
 		.element(
 			page.getByRole("dialog").getByRole("textbox", { name: "Update zu Relaunch schreiben" }),
@@ -171,7 +162,7 @@ test("wide: opening the inbox closes the docked panel, which leaves the focus th
 	repo.change(project, (d) =>
 		appendUpdate(d, { at: Date.now() - 60_000, text: "Decision pending.", by: "agent:claude" }),
 	);
-	await render(<Shown start={project} />);
+	const { rerender } = await render(<ItemPage id={project} isNew={false} />);
 	await page.getByRole("button", { name: "Updates, 1 neu" }).click();
 	await expect.element(page.getByRole("dialog", { name: /^Updates zu / })).toBeVisible();
 
@@ -185,7 +176,7 @@ test("wide: opening the inbox closes the docked panel, which leaves the focus th
 
 	// closed, as by hand: the next page does not open it again
 	closeShelf();
-	go(other);
+	await rerender(<ItemPage id={other} isNew={false} />);
 	await expect.element(page.getByRole("textbox", { name: "Titel" })).toHaveValue("Website");
 	expect(page.getByRole("dialog").query()).toBeNull();
 	await page.viewport(1280, 900);

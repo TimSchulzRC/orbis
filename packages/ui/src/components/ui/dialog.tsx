@@ -2,13 +2,7 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import * as React from "react";
 import { cn } from "../../lib/utils";
 
-function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
-	return <DialogPrimitive.Root data-slot="dialog" {...props} />;
-}
-
-function DialogPortal({ ...props }: React.ComponentProps<typeof DialogPrimitive.Portal>) {
-	return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />;
-}
+const Dialog = DialogPrimitive.Root;
 
 /** Shared by everything that opens over the page (dialogs, palette, phone menu, tray panel). */
 const BACKDROP = "fixed inset-0 z-50 bg-black/40 backdrop-blur-sm";
@@ -41,17 +35,26 @@ function DialogOverlay({
 }
 
 /** A notice at the bottom ("Undo") stays usable over a dialog: a click on it does not close the dialog. */
-const onToast = (e: Event) => !!(e.target as Element | null)?.closest?.("[data-sonner-toaster]");
+function keepOnToast(e: Event) {
+	if ((e.target as Element | null)?.closest?.("[data-sonner-toaster]")) e.preventDefault();
+}
+
+/** For `onCloseAutoFocus`: the focus goes back to what had it when the dialog opened. */
+function useFocusReturn() {
+	const previous = React.useRef(document.activeElement as HTMLElement | null);
+	return (e: Event) => {
+		e.preventDefault();
+		if (previous.current?.isConnected) previous.current.focus({ preventScroll: true });
+	};
+}
 
 function DialogContent({
 	className,
 	overlayClassName,
-	children,
-	onInteractOutside,
 	...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & { overlayClassName?: string }) {
 	return (
-		<DialogPortal data-slot="dialog-portal">
+		<DialogPrimitive.Portal>
 			<DialogOverlay className={overlayClassName}>
 				<DialogPrimitive.Content
 					className={cn(
@@ -59,16 +62,11 @@ function DialogContent({
 						className,
 					)}
 					data-slot="dialog-content"
-					onInteractOutside={(e) => {
-						if (onToast(e)) e.preventDefault();
-						onInteractOutside?.(e);
-					}}
+					onInteractOutside={keepOnToast}
 					{...props}
-				>
-					{children}
-				</DialogPrimitive.Content>
+				/>
 			</DialogOverlay>
-		</DialogPortal>
+		</DialogPrimitive.Portal>
 	);
 }
 
@@ -78,11 +76,10 @@ function DialogContent({
  */
 function SheetContent({
 	className,
-	children,
 	onInteractOutside,
-	modal = true,
+	modal,
 	...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & { modal?: boolean }) {
+}: React.ComponentProps<typeof DialogPrimitive.Content> & { modal: boolean }) {
 	const panel = (
 		// `duration-200` is for sliding in and out; without `transition-none` a dragged width would lag
 		<DialogPrimitive.Content
@@ -95,16 +92,14 @@ function SheetContent({
 			)}
 			data-slot="sheet-content"
 			onInteractOutside={(e) => {
-				if (onToast(e)) e.preventDefault();
+				keepOnToast(e);
 				onInteractOutside?.(e);
 			}}
 			{...props}
-		>
-			{children}
-		</DialogPrimitive.Content>
+		/>
 	);
 	return (
-		<DialogPortal>
+		<DialogPrimitive.Portal>
 			{/* lighter than a dialog's: the page stays readable beside the panel */}
 			{modal ? (
 				<DialogOverlay className="bg-black/30 backdrop-blur-none duration-200">
@@ -113,7 +108,7 @@ function SheetContent({
 			) : (
 				panel
 			)}
-		</DialogPortal>
+		</DialogPrimitive.Portal>
 	);
 }
 
@@ -137,33 +132,17 @@ function DialogTitle({ className, ...props }: React.ComponentProps<typeof Dialog
 	);
 }
 
-export {
-	Backdrop,
-	Dialog,
-	DialogContent,
-	DialogHeader,
-	DialogOverlay,
-	DialogPortal,
-	DialogTitle,
-	SheetContent,
-};
-
 /** Layout-preserving modal for mobile sheets and media viewer. */
 function ModalSurface({
 	children,
 	title,
 	onClose,
-	enabled = true,
 }: {
 	children: React.ReactElement;
 	title: string;
 	onClose: () => void;
-	enabled?: boolean;
 }) {
-	const previous = React.useRef<HTMLElement | null>(
-		typeof document === "undefined" ? null : (document.activeElement as HTMLElement),
-	);
-	if (!enabled) return children;
+	const returnFocus = useFocusReturn();
 	return (
 		<Dialog
 			onOpenChange={(open) => {
@@ -171,21 +150,27 @@ function ModalSurface({
 			}}
 			open
 		>
-			<DialogPortal>
+			<DialogPrimitive.Portal>
 				<DialogTitle className="sr-only">{title}</DialogTitle>
 				<DialogPrimitive.Content
 					aria-describedby={undefined}
 					asChild
-					onCloseAutoFocus={(event) => {
-						event.preventDefault();
-						if (previous.current?.isConnected) previous.current.focus({ preventScroll: true });
-					}}
+					onCloseAutoFocus={returnFocus}
 				>
 					{children}
 				</DialogPrimitive.Content>
-			</DialogPortal>
+			</DialogPrimitive.Portal>
 		</Dialog>
 	);
 }
 
-export { ModalSurface };
+export {
+	Backdrop,
+	Dialog,
+	DialogContent,
+	DialogHeader,
+	DialogTitle,
+	ModalSurface,
+	SheetContent,
+	useFocusReturn,
+};

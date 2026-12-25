@@ -6,6 +6,7 @@ import { Input } from "../components/ui/input";
 import { useIndex, useRepo } from "../hooks";
 import { titleOf, useT } from "../i18n";
 import { cn } from "../lib/utils";
+import { moveOnArrow } from "./arrow-keys";
 import { ItemIcon } from "./item-look";
 import { Button, Dialog } from "./primitives";
 import { type PickReason, placeSuggestions } from "./suggest";
@@ -18,7 +19,6 @@ export function ItemPicker({
 	title,
 	onPick,
 	onClose,
-	exclude,
 	filter,
 	suggestions = [],
 	onCreate,
@@ -26,8 +26,7 @@ export function ItemPicker({
 	title: string;
 	onPick: (id: string) => void;
 	onClose: () => void;
-	exclude?: (i: Item) => boolean;
-	filter?: (i: Item) => boolean;
+	filter: (i: Item) => boolean;
 	suggestions?: { id: string; reason: PickReason }[];
 	onCreate?: (title: string) => void;
 }) {
@@ -35,7 +34,7 @@ export function ItemPicker({
 	const repo = useRepo();
 	const [q, setQ] = useState("");
 	const [sel, setSel] = useState(0);
-	const allowed = (i: Item) => !exclude?.(i) && (!filter || filter(i)) && i.type !== META_TYPE;
+	const allowed = (i: Item) => filter(i) && i.type !== META_TYPE;
 	const suggested = q.trim()
 		? []
 		: suggestions.filter((s) => repo.get(s.id) && allowed(repo.get(s.id)!));
@@ -69,16 +68,9 @@ export function ItemPicker({
 					setSel(0);
 				}}
 				onKeyDown={(e) => {
-					if (e.key === "ArrowDown") {
-						e.preventDefault();
-						setSel((s) => Math.min(rows.length - 1, s + 1));
-					} else if (e.key === "ArrowUp") {
-						e.preventDefault();
-						setSel((s) => Math.max(0, s - 1));
-					} else if (e.key === "Enter") {
-						e.preventDefault();
-						pick(rows[sel]);
-					}
+					if (moveOnArrow(e, rows.length, setSel) || e.key !== "Enter") return;
+					e.preventDefault();
+					pick(rows[sel]);
 				}}
 				placeholder={t("picker.search")}
 				value={q}
@@ -157,7 +149,7 @@ export function PlacePicker({
 	const ix = repo.index();
 	return (
 		<ItemPicker
-			exclude={(x) => list.some((p) => !canPlaceIn(p, x, ix))}
+			filter={(x) => list.every((p) => canPlaceIn(p, x, ix))}
 			onClose={onClose}
 			onCreate={(name) => onPick(repo.create({ title: name }))}
 			onPick={onPick}

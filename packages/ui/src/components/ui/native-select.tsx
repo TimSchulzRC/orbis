@@ -8,12 +8,10 @@ import { cn } from "../../lib/utils";
  */
 function NativeSelect({
 	className,
-	size = "default",
 	overlay,
 	full,
 	...props
-}: Omit<React.ComponentProps<"select">, "size"> & {
-	size?: "sm" | "default";
+}: React.ComponentProps<"select"> & {
 	overlay?: boolean;
 	full?: boolean;
 }) {
@@ -28,19 +26,15 @@ function NativeSelect({
 	}
 	return (
 		<div
-			className={cn(
-				"group/native-select relative min-w-0 w-fit has-[select:disabled]:opacity-50",
-				full && "w-full",
-			)}
+			className={cn("relative min-w-0 w-fit has-[select:disabled]:opacity-50", full && "w-full")}
 			data-slot="native-select-wrapper"
 		>
 			<select
 				className={cn(
-					"h-9 w-full min-w-0 appearance-none rounded-md border border-input bg-transparent px-3 py-2 pr-9 text-sm shadow-xs transition-[color,border-color,box-shadow] outline-none selection:bg-primary selection:text-primary-foreground placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed data-[size=sm]:h-8 data-[size=sm]:py-1 dark:bg-input/30 dark:hover:bg-input/50",
+					"h-9 w-full min-w-0 appearance-none rounded-md border border-input bg-transparent px-3 py-2 pr-9 text-sm shadow-xs transition-[color,border-color,box-shadow] outline-none selection:bg-primary selection:text-primary-foreground placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed dark:bg-input/30 dark:hover:bg-input/50",
 					"framed",
 					className,
 				)}
-				data-size={size}
 				data-slot="native-select"
 				{...props}
 			/>
