@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Index } from "@orbis/core/graph";
+import type { Lang } from "@orbis/core/i18n";
 import {
 	type Item,
 	type ItemInit,
@@ -11,7 +12,9 @@ import {
 	newId,
 	readItem,
 } from "@orbis/core/model";
-import type { Writer } from "@orbis/core/setup";
+import { type EvalCtx, runQuery } from "@orbis/core/query";
+import { parseQuery } from "@orbis/core/query-text";
+import { runSetup, type Writer } from "@orbis/core/setup";
 import { resolveCascade } from "@orbis/core/trash";
 import * as Y from "yjs";
 
@@ -83,6 +86,20 @@ export class MemRepo {
 	index() {
 		return new Index(this.records());
 	}
+}
+
+/** A new workspace: the shipped types and settings. */
+export function setupRepo(lang: Lang = "de"): MemRepo {
+	const m = new MemRepo();
+	runSetup(m.writer, lang);
+	return m;
+}
+
+/** The titles of what a query in its text form finds, sorted. */
+export function find(ix: Index, query: string, ctx: Omit<EvalCtx, "ix"> = {}): string[] {
+	return runQuery(parseQuery(query, ix).def, { ix, ...ctx })
+		.items.map((i) => i.title)
+		.sort();
 }
 
 /** A second device: a full copy of the documents, merged back with sync(). */

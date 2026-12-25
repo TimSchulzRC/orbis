@@ -1,7 +1,8 @@
 // "Home", the start page, across every workspace seen. Empty sections are left out.
 
+import { todayISO } from "@orbis/core/date";
 import { fmtDate } from "@orbis/core/i18n";
-import { type Item, SETTINGS_ID, todayISO } from "@orbis/core/model";
+import { type Item, SETTINGS_ID } from "@orbis/core/model";
 import { cmpKey } from "@orbis/core/sortkey";
 import { dueBy, recentlyChanged, running } from "@orbis/core/today";
 import { Sun } from "lucide-react";

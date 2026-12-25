@@ -2,9 +2,9 @@
 // first and follow the types' descriptions and capabilities.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { todayISO } from "@orbis/core/date";
 import { acceptLang, LANGS, type Lang } from "@orbis/core/i18n";
 import { InputError } from "@orbis/core/input";
-import { todayISO } from "@orbis/core/model";
 import { agentOrigin, type Person, parseOrigin } from "@orbis/core/origin";
 import { workspaceRules } from "@orbis/core/rules";
 import { z } from "zod";

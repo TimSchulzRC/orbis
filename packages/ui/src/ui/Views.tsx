@@ -1,8 +1,8 @@
 // View tabs, shared by a type's page and query blocks. A tab's filter is added to the query.
 
+import { type Group, groupId } from "@orbis/core/groups";
 import type { T } from "@orbis/core/i18n";
 import { titleKey, type ViewKind, type ViewTab } from "@orbis/core/model";
-import { type Group, groupId } from "@orbis/core/query";
 import { keyBetween } from "@orbis/core/sortkey";
 import { statusProp } from "@orbis/core/traits";
 import {

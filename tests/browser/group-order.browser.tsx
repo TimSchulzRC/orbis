@@ -4,15 +4,9 @@
 // order.
 
 import type { ViewKind, ViewTab } from "@orbis/core/model";
-import {
-	blockSource,
-	findBlocks,
-	parseQuery,
-	queryFence,
-	readBlock,
-	runQuery,
-	tabDef,
-} from "@orbis/core/query";
+import { runQuery, tabDef } from "@orbis/core/query";
+import { blockSource, findBlocks, queryFence, readBlock } from "@orbis/core/query-blocks";
+import { parseQuery } from "@orbis/core/query-text";
 import { SYS } from "@orbis/core/setup";
 import { useState } from "react";
 import { afterEach, expect, test } from "vitest";

@@ -2,29 +2,14 @@
 // script of its own swaps the app once it has quit and starts the new one.
 import { afterEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import {
-	chmodSync,
-	existsSync,
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { appBundle, install, replaceableApp, SWAP } from "../../apps/desktop/src/install";
 import { pickUpdate } from "../../apps/desktop/src/updates";
+import { removeTempDirs, tempDir } from "../support/helpers";
 
-const dirs: string[] = [];
-const tempDir = () => {
-	const d = mkdtempSync(join(tmpdir(), "orbis-install-"));
-	dirs.push(d);
-	return d;
-};
-afterEach(() => {
-	for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
-});
+const installDir = () => tempDir("orbis-install-");
+afterEach(removeTempDirs);
 
 test("the .app of the running program", () => {
 	expect(appBundle("/Applications/Orbis.app/Contents/MacOS/Orbis")).toBe("/Applications/Orbis.app");
@@ -36,7 +21,7 @@ test("the .app of the running program", () => {
 });
 
 test("only a Mac app in a writable folder replaces itself", () => {
-	const dir = tempDir();
+	const dir = installDir();
 	const exe = join(dir, "Orbis.app/Contents/MacOS/Orbis");
 	expect(replaceableApp("darwin", exe)).toBe(join(dir, "Orbis.app"));
 	expect(replaceableApp("linux", exe)).toBeNull();
@@ -73,7 +58,7 @@ test("the update carries the installer's SHA-256 from GitHub", () => {
 });
 
 test("a download with another SHA-256, or without one, is not installed", async () => {
-	const dir = tempDir();
+	const dir = installDir();
 	const fetch = async () => new Response("not the DMG");
 	await expect(
 		install(
@@ -92,7 +77,7 @@ test("a download with another SHA-256, or without one, is not installed", async 
 
 /** SWAP with a stand-in for macOS's `open`, which writes down how it was called. */
 function swap(pid: number, next: string, app: string, args: string[]) {
-	const bin = tempDir();
+	const bin = installDir();
 	const log = join(bin, "open.log");
 	writeFileSync(join(bin, "open"), `#!/bin/sh\nprintf "%s " "$@" > ${log}\n`, { mode: 0o755 });
 	const r = spawnSync("/bin/sh", ["-c", SWAP, "orbis-update", String(pid), next, app, ...args], {
@@ -108,7 +93,7 @@ const fakeApp = (path: string, version: string) => {
 };
 
 test("the script puts the new app in place of the old one and starts it with its arguments", () => {
-	const dir = tempDir();
+	const dir = installDir();
 	const app = join(dir, "Applications/Orbis.app");
 	const next = join(dir, "update/Orbis.app");
 	fakeApp(app, "old");
@@ -124,7 +109,7 @@ test("the script puts the new app in place of the old one and starts it with its
 });
 
 test("the script keeps the old app when the new one is missing", () => {
-	const dir = tempDir();
+	const dir = installDir();
 	const app = join(dir, "Orbis.app");
 	fakeApp(app, "old");
 	const r = swap(spawnSync("true").pid, join(dir, "missing.app"), app, []);

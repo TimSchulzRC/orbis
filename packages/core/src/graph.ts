@@ -2,16 +2,16 @@
 // the same structure (including how cycles resolve).
 
 import { sameValue } from "./equal";
+import { looksLikeFileName } from "./filetype";
 import { sameTypeName } from "./input";
+import { parseWikiLinks } from "./links";
 import {
 	type ComputedDef,
 	type Item,
 	isContent,
-	looksLikeFileName,
 	META_TYPE,
 	type Progress,
 	type PropDef,
-	parseWikiLinks,
 	SETTINGS_ID,
 	type TypeItem,
 	type TypeSchema,

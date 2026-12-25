@@ -1,5 +1,4 @@
-// Data for the "Today" page. Dormant entries (done above them) are left out, as the
-// focus lists do.
+// Data for the "Today" page. Dormant entries (something above them is done) are left out.
 
 import type { Index } from "./graph";
 import { type Item, META_TYPE } from "./model";
@@ -12,17 +11,13 @@ export function dueBy(ix: Index, today: string): { item: Item; due: string }[] {
 	for (const item of ix.live) {
 		if (item.kind !== "note") continue;
 		const schema = ix.schemaOf(item);
-		const due = dueOf(item, schema)?.slice(0, 10);
+		const due = dueOf(item, schema);
 		if (!due || due > today || isDone(item, schema) || ix.isDormant(item)) continue;
 		out.push({ item, due });
 	}
 	return out.sort((a, b) => cmpKey(a.due, b.due) || a.item.title.localeCompare(b.item.title));
 }
 
-/**
- * A project is an active-status item whose main child type differs from its own. Nested active
- * projects are left out; `touched` counts edits anywhere below.
- */
 /** The latest edit on the item or anywhere below it. */
 function lastTouched(ix: Index, item: Item): number {
 	return [...ix.descendants(item.id)].reduce(
