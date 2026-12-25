@@ -1,6 +1,7 @@
 // Derived indexes over all items. Devices, server and agents run the same code, so everyone sees
 // the same structure (including how cycles resolve).
 
+import { sameValue } from "./equal";
 import { looksLikeFileName } from "./filetype";
 import { sameTypeName } from "./input";
 import { parseWikiLinks } from "./links";
@@ -60,8 +61,10 @@ export class Index {
 	private _cycles?: Map<string, string>;
 	private _backlinks?: Map<string, Backlink[]>;
 	private _desc = new Map<string, Set<string>>();
+	private _byType?: Map<string, Item[]>;
 
-	constructor(records: Map<string, Item> | Item[]) {
+	/** With `prev`, the index before some of the records changed, only what the changes touch is derived anew. */
+	constructor(records: Map<string, Item> | Item[], prev?: Index) {
 		this.all = records instanceof Map ? records : new Map(records.map((r) => [r.id, r]));
 		this.live = [];
 		for (const r of this.all.values()) {
@@ -70,6 +73,41 @@ export class Index {
 			this.byId.set(r.id, r);
 			if (r.type === META_TYPE && r.schema) this.types.set(r.id, r as TypeItem);
 		}
+		if (prev) this.takeOver(prev);
+	}
+
+	/** Typing into a text, say, changes neither the tree nor the titles, and rarely a link. */
+	private takeOver(prev: Index) {
+		if (prev.live.length !== this.live.length) return;
+		let places = true;
+		let titles = true;
+		let links = true;
+		for (const r of this.live) {
+			const old = prev.byId.get(r.id);
+			if (old === r) continue;
+			if (!old) return;
+			const named = r.title === old.title && r.file?.name === old.file?.name;
+			places &&= named && sameValue(r.place, old.place);
+			// where entries share a title, the last changed one has it
+			titles &&= named && (r.updated === old.updated || !prev.sharesName(old));
+			links &&=
+				titles &&
+				sameValue(r.refs, old.refs) &&
+				sameValue(r.rels, old.rels) &&
+				(!prev._backlinks || r.body === old.body || sameValue(linksOf(r), linksOf(old)));
+		}
+		if (places) {
+			this._parents = prev._parents;
+			this._children = prev._children;
+			this._cycles = prev._cycles;
+			this._desc = prev._desc;
+		}
+		if (titles) {
+			this._titles = prev._titles;
+			this._files = prev._files;
+			this._shared = prev._shared;
+		}
+		if (links) this._backlinks = prev._backlinks;
 	}
 
 	get(id?: string | null): Item | undefined {
@@ -172,6 +210,13 @@ export class Index {
 		return byTitle.get(k) ?? file ?? (this.byId.has(title.trim()) ? title.trim() : undefined);
 	};
 
+	/** Another entry answers to its title or file name too. */
+	private sharesName(item: Item): boolean {
+		const shared = this._shared;
+		if (!shared) return false;
+		return shared.has(titleKey(item.title)) || shared.has(titleKey(item.file?.name ?? ""));
+	}
+
 	/**
 	 * How a [[link]] to the item is written: its title when that leads to it and to nothing
 	 * else, else its id (two entries with one title, or # | [ ] in it), so the link stays exact.
@@ -243,8 +288,8 @@ export class Index {
 	/** Everything above, from the top down. */
 	ancestors(id: string): string[] {
 		const out: string[] = [];
-		for (let p = this.parentOf(id); p; p = this.parentOf(p)) out.unshift(p);
-		return out;
+		for (let p = this.parentOf(id); p; p = this.parentOf(p)) out.push(p);
+		return out.reverse();
 	}
 
 	/** Everything below, each entry after the one it lies in. */
@@ -264,7 +309,8 @@ export class Index {
 	}
 
 	wouldCycle(child: string, parent: string): boolean {
-		return child === parent || this.ancestors(parent).includes(child);
+		for (let p: string | undefined = parent; p; p = this.parentOf(p)) if (p === child) return true;
+		return false;
 	}
 
 	/**
@@ -370,13 +416,16 @@ export class Index {
 
 	/** The nearest entry of type `of` above; without `of`, the parent. */
 	above(id: string, of?: string): string | undefined {
-		if (!of) return this.parentOf(id);
-		return this.ancestors(id).findLast((p) => this.byId.get(p)?.type === of);
+		let p = this.parentOf(id);
+		while (p && of && this.byId.get(p)?.type !== of) p = this.parentOf(p);
+		return p;
 	}
 
 	/** "Area": the first pinned entry above (Work, Personal …). */
 	area(id: string): string | undefined {
-		return this.ancestors(id).find((p) => this.byId.get(p)?.pinned);
+		let area: string | undefined;
+		for (let p = this.parentOf(id); p; p = this.parentOf(p)) if (this.byId.get(p)?.pinned) area = p;
+		return area;
 	}
 
 	/** Embedded, linked or referenced from a note; relations don't count. */
@@ -482,10 +531,11 @@ export class Index {
 	 * the focus lists.
 	 */
 	isDormant(item: Item): boolean {
-		return [item.id, ...this.ancestors(item.id)].some((id) => {
+		for (let id: string | undefined = item.id; id; id = this.parentOf(id)) {
 			const x = this.byId.get(id);
-			return x && statusOf(x, this.schemaOf(x))?.group === "done";
-		});
+			if (x && statusOf(x, this.schemaOf(x))?.group === "done") return true;
+		}
+		return false;
 	}
 
 	/**
@@ -527,8 +577,13 @@ export class Index {
 		return n;
 	}
 
-	itemsOfType(typeId: string): Item[] {
-		return this.live.filter((r) => r.type === typeId);
+	/** The index's own array: sort a copy. */
+	itemsOfType(typeId: string): readonly Item[] {
+		if (!this._byType) {
+			this._byType = new Map();
+			for (const r of this.live) if (r.type) pushTo(this._byType, r.type, r);
+		}
+		return this._byType.get(typeId) ?? [];
 	}
 
 	tags(): { tag: string; count: number }[] {

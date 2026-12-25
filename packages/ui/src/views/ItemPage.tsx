@@ -26,7 +26,15 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAccounts } from "../accounts";
 import { createAndOpen, isBlank } from "../actions";
 import { Tip } from "../components/ui/tooltip";
-import { leavePage, setParams, showTitle, useDocumentTitle, useIndex, useRepo } from "../hooks";
+import {
+	leavePage,
+	setParams,
+	showTitle,
+	useDocumentTitle,
+	useIndex,
+	useRepo,
+	useRepoValue,
+} from "../hooks";
 import { getLang, titleOf, tr, useT } from "../i18n";
 import { cn } from "../lib/utils";
 import type { repo } from "../repo";
@@ -58,6 +66,7 @@ import { TypePage } from "./TypePage";
 
 export function ItemPage({ id, isNew }: { id: string; isNew: boolean }) {
 	const scoped = useRepo();
+	const synced = useRepoValue((repo) => repo.status.synced);
 	const { t } = useT();
 	const item = scoped.get(id);
 	// the title after the id: at once when the page opens, while typing a moment later
@@ -80,11 +89,7 @@ export function ItemPage({ id, isNew }: { id: string; isNew: boolean }) {
 		return () => clearTimeout(wait);
 	}, [id, title]);
 	if (!item || item.kind === "settings")
-		return (
-			<PagePlaceholder>
-				{scoped.status.synced ? t("item.missing") : t("item.loading")}
-			</PagePlaceholder>
-		);
+		return <PagePlaceholder>{synced ? t("item.missing") : t("item.loading")}</PagePlaceholder>;
 	if (item.kind === "op") return <PagePlaceholder>{item.title}</PagePlaceholder>;
 	if (item.kind === "file") return <FilePage item={item} key={id} />;
 	if (item.type === META_TYPE) return <TypePage item={item} key={id} />;
