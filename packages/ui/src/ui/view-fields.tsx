@@ -4,7 +4,6 @@
 import { perIndex } from "@orbis/core/graph";
 import { type PropDef, type PropKind, titleKey, type ViewTab } from "@orbis/core/model";
 import { type Cond, typesIn, viewTypeIds } from "@orbis/core/query";
-import { parseQuery } from "@orbis/core/query-text";
 import { dueProp } from "@orbis/core/traits";
 import {
 	Calendar,
@@ -23,6 +22,7 @@ import {
 import type { ComponentType } from "react";
 import { useIndex } from "../hooks";
 import { useT } from "../i18n";
+import { targetOf } from "./queries";
 
 /** The relations that show on the other entry too ("Blockiert diese"), and the types they point to. */
 const mirrored = perIndex((ix) =>
@@ -32,7 +32,7 @@ const mirrored = perIndex((ix) =>
 			.map((p) => ({
 				type: id,
 				name: p.inverseName!,
-				targets: p.target ? typesIn(parseQuery(p.target, ix).def.where) : [],
+				targets: typesIn(targetOf(p, ix)),
 			})),
 	),
 );
