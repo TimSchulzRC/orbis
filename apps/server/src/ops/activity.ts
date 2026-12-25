@@ -8,7 +8,7 @@ import type { ActivityEvent, FieldChange } from "@orbis/core/protocol";
 import { OpError, type Ops, placeKind } from "../ops";
 import { cut, minuteText, titleOf } from "./text";
 
-export interface ActivityOpts {
+interface ActivityOpts {
 	/** an ISO time, an entry id or the cursor of the last call: the entries changed after it */
 	since?: string;
 	days?: number;

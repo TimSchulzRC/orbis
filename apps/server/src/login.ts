@@ -4,7 +4,7 @@ import type { LoginMethods } from "@orbis/core/api";
 import { type Lang, translate } from "@orbis/core/i18n";
 import { createTransport } from "nodemailer";
 
-export interface OAuthProvider {
+interface OAuthProvider {
 	id: "oidc" | "github" | "google";
 	/** button label */
 	name: string;
@@ -14,7 +14,7 @@ export interface OAuthProvider {
 	discoveryUrl?: string;
 }
 
-export type SendCode = (to: string, code: string, lang: string | undefined) => Promise<void>;
+type SendCode = (to: string, code: string, lang: string | undefined) => Promise<void>;
 
 export interface LoginConfig {
 	password: boolean;
