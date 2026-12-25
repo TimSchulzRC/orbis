@@ -23,6 +23,7 @@ beforeEach(async () => {
 	localStorage.removeItem("orbis.inbox.sorted");
 	repo = await workspace();
 	await panel();
+	await expect.element(card()).toBeVisible();
 });
 afterEach(() => cleanup());
 
@@ -52,7 +53,6 @@ const giveType = async () => {
 
 describe("sorting", () => {
 	test("a type keeps the entry in the inbox and on the card; a pin takes it out, the undo brings it back", async () => {
-		await expect.element(card()).toBeVisible();
 		const title = titleNow();
 		await giveType();
 		await expect.poll(() => entryNow().type).not.toBeNull();
@@ -73,7 +73,6 @@ describe("sorting", () => {
 	});
 
 	test('"Erledigt" files a note without a type and a place under Notes, the undo brings it back up', async () => {
-		await expect.element(card()).toBeVisible();
 		const title = titleNow();
 		await expect.element(doneButton()).toBeEnabled();
 		await commands.keys("press", "d");
@@ -90,7 +89,6 @@ describe("sorting", () => {
 
 describe('"Erledigt"', () => {
 	test("stays after the panel is opened anew (as after a reload), until cleared by hand", async () => {
-		await expect.element(card()).toBeVisible();
 		const title = titleNow();
 		await page.getByRole("button", { name: /Morgen/ }).click();
 		await expect.poll(() => sortedBelow(title)).toBe(true);
@@ -103,7 +101,6 @@ describe('"Erledigt"', () => {
 	});
 
 	test('set aside with "Morgen", it waits again once it is due', async () => {
-		await expect.element(card()).toBeVisible();
 		const title = titleNow();
 		await page.getByRole("button", { name: /Morgen/ }).click();
 		await expect.poll(() => sortedBelow(title)).toBe(true);
@@ -122,7 +119,6 @@ describe('"Erledigt"', () => {
 
 describe("editing in the card", () => {
 	test("title and text are edited in place, no mode; typed there, a letter is no key of the panel", async () => {
-		await expect.element(card()).toBeVisible();
 		const title = titleNow();
 		await card().click();
 		await commands.keys("press", "Control+End");
@@ -134,7 +130,6 @@ describe("editing in the card", () => {
 	});
 
 	test("Esc leaves the text and keeps what was typed; the keys are the panel's again", async () => {
-		await expect.element(card()).toBeVisible();
 		const title = titleNow();
 		await page.getByRole("article").getByRole("textbox").nth(1).click();
 		await expect
@@ -155,10 +150,8 @@ describe("editing in the card", () => {
 
 describe("the card's text", () => {
 	test("a query shows its results, as on the note's page", async () => {
-		await expect.element(card()).toBeVisible();
-		const id = repo.index().live.find((i) => i.title === titleNow())!.id;
 		repo
-			.getDoc(id)
+			.getDoc(entryNow().id)
 			.getText("body")
 			.insert(0, `${queryFence('{"where":{"type":"task"}}')}\n`);
 		await expect.poll(() => document.querySelector("main article .cm-queryblock")).not.toBeNull();
@@ -167,7 +160,6 @@ describe("the card's text", () => {
 
 describe("the list", () => {
 	test("a click on a row shows that entry beside", async () => {
-		await expect.element(card()).toBeVisible();
 		const rows = [
 			...document.querySelectorAll<HTMLButtonElement>("main li > button[aria-current]"),
 		];

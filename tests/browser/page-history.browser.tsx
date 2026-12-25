@@ -5,7 +5,6 @@
 import { replaceBody } from "@orbis/core/model";
 import type { ActivityEvent } from "@orbis/core/protocol";
 import { SYS } from "@orbis/core/setup";
-import { useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
@@ -19,14 +18,6 @@ afterEach(() => {
 	localStorage.clear();
 	vi.mocked(accounts.spaceCall).mockReset();
 });
-
-/** The item page; `go` switches it to another item, as navigating does. */
-let go: (id: string) => void = noop;
-function Shown({ start }: { start: string }) {
-	const [id, setId] = useState(start);
-	go = setId;
-	return <ItemPage id={id} isNew={false} />;
-}
 
 const event = (id: number, doc: string, e: Partial<ActivityEvent>): ActivityEvent => ({
 	id,
@@ -251,11 +242,11 @@ test("a late answer for the page before never shows on the next one", async () =
 				)
 			: Promise.resolve([event(2, second, { kind: "created" })] as never),
 	);
-	await render(<Shown start={first} />);
+	const { rerender } = await render(<ItemPage id={first} isNew={false} />);
 	await page.getByRole("button", { name: "Erstes Update schreiben" }).click();
 	await page.getByRole("dialog").getByRole("radio", { name: "Verlauf" }).click();
 	// docked, the panel stays open on the next page; the first answer arrives after
-	go(second);
+	await rerender(<ItemPage id={second} isNew={false} />);
 	await expect.element(page.getByRole("dialog").getByText("hat angelegt")).toBeVisible();
 	release();
 	await new Promise((r) => setTimeout(r, 100));
@@ -268,8 +259,8 @@ test("an entry the server folded: the later copy counts, and one folded down to 
 	const repo = await workspace(false);
 	const note = repo.create({ title: "Fritz", pinned: "a" });
 	const typed = event(2, note, {
-		title: "Fritzm",
-		changes: [{ field: "title", from: "Fritz", to: "Fritzm" }],
+		title: "Fritzc",
+		changes: [{ field: "title", from: "Fritz", to: "Fritzc" }],
 	});
 	vi.mocked(accounts.spaceCall).mockResolvedValue([
 		typed,
@@ -278,7 +269,7 @@ test("an entry the server folded: the later copy counts, and one folded down to 
 	await render(<ItemPage id={note} isNew={false} />);
 	await page.getByRole("button", { name: "Verlauf" }).click();
 	const panel = page.getByRole("dialog");
-	await expect.element(panel.getByText("umbenannt: „Fritz“ → „Fritzm“")).toBeVisible();
+	await expect.element(panel.getByText("umbenannt: „Fritz“ → „Fritzc“")).toBeVisible();
 	const live = (e: ActivityEvent) => {
 		repo.events = [e, ...repo.events.filter((x) => x.id !== e.id)];
 		(repo as unknown as { emit(): void }).emit();
@@ -287,11 +278,11 @@ test("an entry the server folded: the later copy counts, and one folded down to 
 	live({
 		...typed,
 		ts: Date.now(),
-		title: "Fritzmeier",
-		changes: [{ field: "title", from: "Fritz", to: "Fritzmeier" }],
+		title: "Fritzchen",
+		changes: [{ field: "title", from: "Fritz", to: "Fritzchen" }],
 	});
-	await expect.element(panel.getByText("umbenannt: „Fritz“ → „Fritzmeier“")).toBeVisible();
-	expect(panel.getByText("umbenannt: „Fritz“ → „Fritzm“", { exact: true }).query()).toBeNull();
+	await expect.element(panel.getByText("umbenannt: „Fritz“ → „Fritzchen“")).toBeVisible();
+	expect(panel.getByText("umbenannt: „Fritz“ → „Fritzc“", { exact: true }).query()).toBeNull();
 	// deleted back to the title it had: nothing changed, so no entry
 	live({ ...typed, ts: Date.now() + 1, title: "Fritz", changes: [] });
 	await expect.element(panel.getByText("hat angelegt")).toBeVisible();

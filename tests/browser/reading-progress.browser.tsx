@@ -43,18 +43,12 @@ async function books(computed: ComputedDef) {
 	return { repo, book };
 }
 
-test("the page head shows the share of the two numbers and names the one it reads", async () => {
-	const { book } = await books({ fn: "progress", value: "p_at", total: "p_pages" });
-	await render(<ItemPage id={book} isNew={false} />);
-	const bar = page.getByRole("progressbar", { name: "Aktuelle Seite: 120 von 300" });
-	await expect.element(bar).toHaveAttribute("aria-valuenow", "40");
-});
-
-test("both numbers stand next to the bar, not as rows, and are edited there", async () => {
+test("the page head shows the share; both numbers stand next to the bar, not as rows, and are edited there", async () => {
 	const { repo, book } = await books({ fn: "progress", value: "p_at", total: "p_pages" });
 	await render(<ItemPage id={book} isNew={false} />);
 	const bar = page.getByRole("progressbar");
 	await expect.element(bar).toHaveAttribute("aria-valuenow", "40");
+	await expect.element(bar).toHaveAccessibleName("Aktuelle Seite: 120 von 300");
 	// once each: next to the bar, no row below
 	const at = page.getByRole("textbox", { name: "Aktuelle Seite" });
 	const pages = page.getByRole("textbox", { name: "Seiten", exact: true });

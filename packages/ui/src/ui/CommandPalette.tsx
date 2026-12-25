@@ -90,7 +90,7 @@ export function PaletteHost() {
 }
 
 /** Always rendered, so it can fade out: `query` is the text it opens with, null closes it. */
-export function CommandPalette({ query, onClose }: { query: string | null; onClose: () => void }) {
+function CommandPalette({ query, onClose }: { query: string | null; onClose: () => void }) {
 	const { t } = useT();
 	const open = query !== null;
 	const input = useRef<HTMLInputElement>(null);
