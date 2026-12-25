@@ -1,6 +1,7 @@
 // The fields a view can show, sort, group and filter by: the properties of the types it lists and
 // the built-in ones.
 
+import { perIndex } from "@orbis/core/graph";
 import { type PropDef, type PropKind, titleKey, type ViewTab } from "@orbis/core/model";
 import { type Cond, typesIn, viewTypeIds } from "@orbis/core/query";
 import { parseQuery } from "@orbis/core/query-text";
@@ -22,6 +23,19 @@ import {
 import type { ComponentType } from "react";
 import { useIndex } from "../hooks";
 import { useT } from "../i18n";
+
+/** The relations that show on the other entry too ("Blockiert diese"), and the types they point to. */
+const mirrored = perIndex((ix) =>
+	[...ix.types.values()].flatMap(({ id, schema }) =>
+		schema.properties
+			.filter((p) => p.kind === "relation" && !p.symmetric && p.inverseName)
+			.map((p) => ({
+				type: id,
+				name: p.inverseName!,
+				targets: p.target ? typesIn(parseQuery(p.target, ix).def.where) : [],
+			})),
+	),
+);
 
 type Icon = ComponentType<{ size?: number; className?: string }>;
 
@@ -81,15 +95,9 @@ export function useViewFields(
 			push({ key: p.name, label: p.name, kind: p.kind, prop: p, builtin });
 		}
 	}
-	// the other side of relations that can point here ("Blockiert diese")
-	for (const type of ix.types.values())
-		for (const p of type.schema.properties) {
-			if (p.kind !== "relation" || p.symmetric || !p.inverseName) continue;
-			const target = p.target ? typesIn(parseQuery(p.target, ix).def.where) : [];
-			if (target.length && !target.some((x) => typeIds.includes(x))) continue;
-			if (!typeIds.includes(type.id) && !target.length) continue;
-			push({ key: p.inverseName, label: p.inverseName, kind: "relation" });
-		}
+	for (const { type, name, targets } of mirrored(ix))
+		if (targets.length ? targets.some((x) => typeIds.includes(x)) : typeIds.includes(type))
+			push({ key: name, label: name, kind: "relation" });
 	push({ key: "above", label: t("field.above"), kind: "item" });
 	push({ key: "area", label: t("field.area"), kind: "item" });
 	push({ key: "tags", label: t("item.tags"), kind: "tags" });

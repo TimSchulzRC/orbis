@@ -62,6 +62,7 @@ export class Index {
 	private _backlinks?: Map<string, Backlink[]>;
 	private _desc = new Map<string, Set<string>>();
 	private _byType?: Map<string, Item[]>;
+	private _tags?: { tag: string; count: number }[];
 
 	/** With `prev`, the index before some of the records changed, only what the changes touch is derived anew. */
 	constructor(records: Map<string, Item> | Item[], prev?: Index) {
@@ -586,11 +587,25 @@ export class Index {
 		return this._byType.get(typeId) ?? [];
 	}
 
+	/** The tags in use, the most used first. */
 	tags(): { tag: string; count: number }[] {
-		const m = new Map<string, number>();
-		for (const r of this.live) for (const t of r.tags) m.set(t, (m.get(t) ?? 0) + 1);
-		return [...m]
-			.map(([tag, count]) => ({ tag, count }))
-			.sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+		if (!this._tags) {
+			const counts = new Map<string, number>();
+			for (const r of this.live) for (const t of r.tags) counts.set(t, (counts.get(t) ?? 0) + 1);
+			this._tags = [...counts]
+				.map(([tag, count]) => ({ tag, count }))
+				.sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+		}
+		return this._tags;
 	}
+}
+
+/** `read`'s result, kept with the index it was read from: an index never changes. */
+export function perIndex<T>(read: (ix: Index) => T): (ix: Index) => T {
+	const known = new WeakMap<Index, { value: T }>();
+	return (ix) => {
+		const kept = known.get(ix) ?? { value: read(ix) };
+		known.set(ix, kept);
+		return kept.value;
+	};
 }

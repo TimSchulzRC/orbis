@@ -1,7 +1,7 @@
 import { todayISO } from "@orbis/core/date";
 import { type Group, groupId, groupItems, orderGroups } from "@orbis/core/groups";
 import type { ViewKind } from "@orbis/core/model";
-import { type EvalCtx, pathBase, type QueryDef, runQuery } from "@orbis/core/query";
+import { pathBase, type QueryDef } from "@orbis/core/query";
 import { AlertTriangle } from "lucide-react";
 import { useState } from "react";
 import { useIndex } from "../hooks";
@@ -12,18 +12,12 @@ import { GalleryView } from "./Gallery";
 import { fieldLabel, HiddenGroups, LANDING_LINE, useGroups } from "./groups";
 import { openShelf } from "./inbox";
 import { Button } from "./primitives";
+import { useQuery } from "./queries";
 import { ItemRow, treeOrder } from "./Row";
 import { GroupedTable } from "./Table";
 import { CalendarView, TimelineView } from "./TimeViews";
 import { Triage } from "./Triage";
 import type { Look, ViewProps } from "./view-props";
-
-export function useQuery(def: QueryDef, thisId?: string) {
-	const ix = useIndex();
-	const ctx: EvalCtx = { ix, thisId };
-	const res = runQuery(def, ctx);
-	return { ...res, ctx };
-}
 
 /** Rows a long result shows at first, and how many more each "more" adds. */
 const FIRST_PAGE = 100;
