@@ -3,6 +3,8 @@ import { replaceBody, setCapability } from "@orbis/core/model";
 import { blockSource, findBlocks, queryFence, readBlock } from "@orbis/core/query";
 import { BLOCKED_BY, SYS, typeTabs } from "@orbis/core/setup";
 import type { Ops } from "@orbis/server/ops";
+import { create } from "@orbis/server/ops/items";
+import { updateType } from "@orbis/server/ops/types";
 import type { Store } from "@orbis/server/store";
 import { removeTempDirs } from "../support/helpers";
 import { setupStore } from "../support/store";
@@ -23,7 +25,7 @@ const prio = () =>
 
 /** A page with a query block; returns its id. */
 function page(where: object, columns: string[]): string {
-	const id = ops.create({ title: `Overview ${JSON.stringify(where)}` }, A).id;
+	const id = create(ops, { title: `Overview ${JSON.stringify(where)}` }, A).id;
 	const def = { where, columns, sort: [{ key: "Priorität" }] };
 	s.change(id, A, (d) => replaceBody(d, `Text\n\n${queryFence(blockSource(def as never))}\n`));
 	s.flush();
@@ -36,7 +38,8 @@ test("renaming a property: the type's default views, pages on the type and its f
 	expect(s.records.get(SYS.project)!.schema!.views).toBeDefined(); // setup writes the shipped views into the type
 	const onType = page({ type: SYS.project }, ["Status", "Priorität"]);
 	const anyType = page({ tag: "x" }, ["Priorität"]); // the task's "Priorität" may be meant
-	ops.updateType(
+	updateType(
+		ops,
 		"Projekt",
 		{ change_properties: [{ property: "Priorität", name: "Importance" }] },
 		A,
@@ -65,7 +68,7 @@ test("removing a property: it leaves views, filters, grouping, the template and 
 		setCapability(d, "due", prio().id);
 	});
 	s.flush();
-	ops.updateType("Projekt", { remove_properties: ["Priorität"] }, A);
+	updateType(ops, "Projekt", { remove_properties: ["Priorität"] }, A);
 	s.flush();
 	expect(
 		tabsOf(SYS.project).flatMap((t) => [
@@ -81,7 +84,8 @@ test("removing a property: it leaves views, filters, grouping, the template and 
 });
 
 test("stored views change tab by tab", () => {
-	ops.updateType(
+	updateType(
+		ops,
 		"Projekt",
 		{
 			views: [
@@ -92,7 +96,8 @@ test("stored views change tab by tab", () => {
 		A,
 	);
 	s.flush();
-	ops.updateType(
+	updateType(
+		ops,
 		"Projekt",
 		{ change_properties: [{ property: "Priorität", name: "Importance" }] },
 		A,
@@ -111,20 +116,20 @@ test("renaming a type: relation targets that name it follow", () => {
 			.types.get(SYS.task)!
 			.schema.properties.find((p) => p.id === BLOCKED_BY)!.target;
 	expect(blocked()).toBe("typ:Task | typ:Projekt");
-	ops.updateType("Projekt", { name: "Venture" }, A);
+	updateType(ops, "Projekt", { name: "Venture" }, A);
 	s.flush();
 	expect(blocked()).toBe("typ:Task | typ:Venture");
 });
 
 test("changing a property's kind: an option becomes its name as text and back", () => {
-	const id = ops.create({ title: "P", type: "Projekt", properties: { Priorität: "Hoch" } }, A).id;
+	const id = create(ops, { title: "P", type: "Projekt", properties: { Priorität: "Hoch" } }, A).id;
 	s.flush();
 	const optionId = s.records.get(id)!.props[prio().id];
 	expect(optionId).not.toBe("Hoch");
-	ops.updateType("Projekt", { change_properties: [{ property: "Priorität", kind: "text" }] }, A);
+	updateType(ops, "Projekt", { change_properties: [{ property: "Priorität", kind: "text" }] }, A);
 	s.flush();
 	expect(s.records.get(id)!.props[prio().id]).toBe("Hoch");
-	ops.updateType("Projekt", { change_properties: [{ property: "Priorität", kind: "select" }] }, A);
+	updateType(ops, "Projekt", { change_properties: [{ property: "Priorität", kind: "select" }] }, A);
 	s.flush();
 	expect(s.records.get(id)!.props[prio().id]).toBe(optionId!);
 });

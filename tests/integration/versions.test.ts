@@ -3,7 +3,9 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { replaceBody, touch } from "@orbis/core/model";
 import { personOrigin } from "@orbis/core/origin";
-import { type Ops, versionOf } from "@orbis/server/ops";
+import type { Ops } from "@orbis/server/ops";
+import { create } from "@orbis/server/ops/items";
+import { versionOf } from "@orbis/server/ops/version";
 import type { Store } from "@orbis/server/store";
 import * as Y from "yjs";
 import { removeTempDirs } from "../support/helpers";
@@ -178,7 +180,8 @@ test("the version covers the content update can overwrite, not places or progres
 });
 
 test("versions do not depend on the order keys were written in", () => {
-	const a = ops.create(
+	const a = create(
+		ops,
 		{ title: "X", type: "Projekt", properties: { Status: "Planung" }, tags: ["a"] },
 		"agent:test",
 	);

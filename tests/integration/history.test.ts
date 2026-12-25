@@ -2,6 +2,7 @@ import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { putBackUpdate, removeUpdate, replaceBody, touch } from "@orbis/core/model";
 import { agentOrigin, personOrigin } from "@orbis/core/origin";
 import type { Ops } from "@orbis/server/ops";
+import { create, update } from "@orbis/server/ops/items";
 import type { Store } from "@orbis/server/store";
 import { undoStep } from "@orbis/server/undo";
 import { removeTempDirs } from "../support/helpers";
@@ -42,7 +43,7 @@ function typing(origin: string, id: string, texts: string[]) {
 test("every change of the text keeps a version; typing in one step folds into one", () => {
 	ops.call(
 		AG,
-		ok(() => ops.create({ title: "Mapping concept", body: "Line one\n" }, AG)),
+		ok(() => create(ops, { title: "Mapping concept", body: "Line one\n" }, AG)),
 	);
 	const id = idOf("Mapping concept");
 	expect(s.versions(id)).toEqual([]); // created: nothing to keep yet, the first change keeps it
@@ -58,14 +59,14 @@ test("every change of the text keeps a version; typing in one step folds into on
 	edit(ANNA, id, "Line one\nLine two\nLine three\n");
 	ops.call(
 		AG,
-		ok(() => ops.update("Mapping concept", { body: "Line zero\n", body_mode: "prepend" }, AG)),
+		ok(() => update(ops, "Mapping concept", { body: "Line zero\n", body_mode: "prepend" }, AG)),
 	);
 	expect(s.versions(id).map((x) => x.origin)).toEqual([AG, TIM, ANNA, AG]);
 	expect(s.versionText(s.versions(id).at(-1)!.id)).toBe(s.records.get(id)!.body);
 	// only changes of the text make versions
 	ops.call(
 		AG,
-		ok(() => ops.update("Mapping concept", { tags_add: ["concept"] }, AG)),
+		ok(() => update(ops, "Mapping concept", { tags_add: ["concept"] }, AG)),
 	);
 	expect(s.versions(id).length).toBe(4);
 });
@@ -74,7 +75,7 @@ test("versions are stored compressed", () => {
 	const long = "A long paragraph about the integration that repeats a lot. ".repeat(400);
 	ops.call(
 		AG,
-		ok(() => ops.create({ title: "Long" }, AG)),
+		ok(() => create(ops, { title: "Long" }, AG)),
 	);
 	const id = idOf("Long");
 	edit(TIM, id, long);

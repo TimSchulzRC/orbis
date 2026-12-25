@@ -18,7 +18,9 @@ import { MAX_BLOB } from "./config";
 import { body, fail, json } from "./http";
 import { handleMcp } from "./mcp";
 import { Mirror } from "./mirror";
-import { fileName, OpError, Ops } from "./ops";
+import { OpError, Ops } from "./ops";
+import { addFile, fileName, replaceFile } from "./ops/files";
+import { purge } from "./ops/items";
 import { AreaError, Store } from "./store";
 import { UndoError, undoStep } from "./undo";
 
@@ -271,7 +273,7 @@ export class Workspace {
 				return fail(400, "id or all: true required");
 			try {
 				return json<PurgeResult>({
-					purged: new Ops(store, this.blobs).purge(typeof b.id === "string" ? b.id : undefined),
+					purged: purge(new Ops(store, this.blobs), typeof b.id === "string" ? b.id : undefined),
 				});
 			} catch (e) {
 				if (e instanceof OpError) return fail(404, e.message);
@@ -369,12 +371,12 @@ export class Workspace {
 		try {
 			const said = ops.call(ctx.origin, () => {
 				if (id) {
-					const r = ops.replaceFile(id, got, ctx.origin);
+					const r = replaceFile(ops, id, got, ctx.origin);
 					out = r.item;
 					previous = r.previous;
 					return previous ? "replaced" : "same content";
 				}
-				out = ops.addFile({ name, hash: got.hash, size: got.size, parent }, ctx.origin);
+				out = addFile(ops, { name, hash: got.hash, size: got.size, parent }, ctx.origin);
 				return "created";
 			});
 			const f = out!.file!;

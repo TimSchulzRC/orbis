@@ -1,6 +1,7 @@
 // Dates with a time through the agent operations.
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import type { Ops } from "@orbis/server/ops";
+import { create } from "@orbis/server/ops/items";
 import { removeTempDirs } from "../support/helpers";
 import { setupStore } from "../support/store";
 
@@ -12,7 +13,8 @@ const A = "agent:test";
 beforeEach(() => ({ ops } = setupStore("orbis-dates-")));
 
 test("a date property keeps its time", () => {
-	const x = ops.create(
+	const x = create(
+		ops,
 		{ title: "Call", type: "Task", properties: { Fällig: "2026-10-30T09:00:00.000+02:00" } },
 		A,
 	);

@@ -167,3 +167,25 @@ export function redoStep(store: Store, stepId: string, actor: string): UndoResul
 	if (!undo) throw new UndoError(`Step "${stepId}" is not undone.`);
 	return undoStep(store, undo, actor);
 }
+
+/** The last step of `actor` that isn't undone; with `redo`, the one whose undo happened last. */
+export function lastStep(store: Store, actor: string, redo: boolean): string {
+	if (redo) {
+		const undos = store.db
+			.query(
+				"SELECT s.id, s.undoes FROM steps s JOIN steps t ON t.id = s.undoes WHERE t.actor = ? AND t.undoes IS NULL ORDER BY s.ts DESC, s.rowid DESC LIMIT 50",
+			)
+			.all(actor) as { id: string; undoes: string }[];
+		const hit = undos.find((u) => store.activeUndo(u.undoes) === u.id);
+		if (!hit) throw new UndoError("Nothing of yours is undone.");
+		return hit.undoes;
+	}
+	const steps = store.db
+		.query(
+			"SELECT id FROM steps WHERE actor = ? AND undoes IS NULL ORDER BY ts DESC, rowid DESC LIMIT 50",
+		)
+		.all(actor) as { id: string }[];
+	const hit = steps.find((s) => !store.activeUndo(s.id));
+	if (!hit) throw new UndoError("You have no step to undo.");
+	return hit.id;
+}

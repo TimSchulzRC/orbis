@@ -2,9 +2,10 @@ import { afterAll, beforeEach, expect, test } from "bun:test";
 import { initItem, setMeta, setTab, setTabs } from "@orbis/core/model";
 import { typeTabs } from "@orbis/core/setup";
 import type { Ops } from "@orbis/server/ops";
+import { addUpdate, create, update } from "@orbis/server/ops/items";
 import { storeWriter } from "@orbis/server/setup";
 import type { Store } from "@orbis/server/store";
-import { redoStep, UndoError, undoStep } from "@orbis/server/undo";
+import { lastStep, redoStep, UndoError, undoStep } from "@orbis/server/undo";
 import * as Y from "yjs";
 import { addCard, CARD, removeTempDirs } from "../support/helpers";
 import { ok, setupStore, stepOf } from "../support/store";
@@ -29,7 +30,8 @@ test("one agent step with several changes is taken back as a whole, across items
 	ops.call(
 		AG,
 		ok(() =>
-			ops.create(
+			create(
+				ops,
 				{ title: "Nordlicht · France", type: "Projekt", properties: { Status: "Planung" } },
 				AG,
 			),
@@ -37,13 +39,21 @@ test("one agent step with several changes is taken back as a whole, across items
 	);
 	ops.call(
 		AG,
-		ok(() => ops.create({ title: "Mapping", type: "Task", parent: "Nordlicht · France" }, AG)),
+		ok(() => create(ops, { title: "Mapping", type: "Task", parent: "Nordlicht · France" }, AG)),
 	);
 	// "Nordlicht: mapping done, review on Friday" (the German workspace takes "erledigt" and "Freitag")
 	const out = ops.call(AG, () => {
-		ops.update("Mapping", { properties: { Status: "erledigt" } }, AG);
-		ops.addUpdate("Nordlicht · France", "Mapping done, review on Friday", "In Bearbeitung", AG, AG);
-		ops.create(
+		update(ops, "Mapping", { properties: { Status: "erledigt" } }, AG);
+		addUpdate(
+			ops,
+			"Nordlicht · France",
+			"Mapping done, review on Friday",
+			"In Bearbeitung",
+			AG,
+			AG,
+		);
+		create(
+			ops,
 			{
 				title: "Review",
 				type: "Task",
@@ -80,13 +90,14 @@ test("one agent step with several changes is taken back as a whole, across items
 test("fields changed again later keep their newer value", () => {
 	ops.call(
 		AG,
-		ok(() => ops.create({ title: "Website", type: "Projekt" }, AG)),
+		ok(() => create(ops, { title: "Website", type: "Projekt" }, AG)),
 	);
 	const step = stepOf(
 		ops.call(
 			AG,
 			ok(() =>
-				ops.update(
+				update(
+					ops,
 					"Website",
 					{ title: "Website new", properties: { Status: "aktiv" }, tags_add: ["web"] },
 					AG,
@@ -96,7 +107,7 @@ test("fields changed again later keep their newer value", () => {
 	);
 	ops.call(
 		"web:tim@phone",
-		ok(() => ops.update("Website new", { title: "Website 2027" }, "web:tim@phone")),
+		ok(() => update(ops, "Website new", { title: "Website 2027" }, "web:tim@phone")),
 	);
 	const r = undoStep(s, step, AG);
 	const w = byTitle("Website 2027");
@@ -109,11 +120,11 @@ test("fields changed again later keep their newer value", () => {
 test("a step pushed by a device (delete with cascade over two documents) can be undone", () => {
 	ops.call(
 		AG,
-		ok(() => ops.create({ title: "Project", type: "Projekt", pin: true }, AG)),
+		ok(() => create(ops, { title: "Project", type: "Projekt", pin: true }, AG)),
 	);
 	ops.call(
 		AG,
-		ok(() => ops.create({ title: "Task", type: "Task", parent: "Project" }, AG)),
+		ok(() => create(ops, { title: "Task", type: "Task", parent: "Project" }, AG)),
 	);
 	const p = byTitle("Project").id;
 	const t = byTitle("Task").id;
@@ -149,12 +160,12 @@ test("undoing a creation sends the new item to the trash; text typed later stays
 	const step = stepOf(
 		ops.call(
 			AG,
-			ok(() => ops.create({ title: "Idea" }, AG)),
+			ok(() => create(ops, { title: "Idea" }, AG)),
 		),
 	);
 	ops.call(
 		"web:x",
-		ok(() => ops.update("Idea", { body: "More text", body_mode: "append" }, "web:x")),
+		ok(() => update(ops, "Idea", { body: "More text", body_mode: "append" }, "web:x")),
 	);
 	undoStep(s, step, "web:x");
 	const it = [...s.records.values()].find((r) => r.title === "Idea")!;
@@ -165,20 +176,20 @@ test("undoing a creation sends the new item to the trash; text typed later stays
 test("the undo tool takes back the agent's own last step", () => {
 	ops.call(
 		AG,
-		ok(() => ops.create({ title: "One" }, AG)),
+		ok(() => create(ops, { title: "One" }, AG)),
 	);
 	ops.call(
 		AG,
-		ok(() => ops.create({ title: "Two" }, AG)),
+		ok(() => create(ops, { title: "Two" }, AG)),
 	);
-	expect(ops.lastStep(AG, false)).toBeDefined();
-	undoStep(s, ops.lastStep(AG, false), AG);
+	expect(lastStep(s, AG, false)).toBeDefined();
+	undoStep(s, lastStep(s, AG, false), AG);
 	expect(s.index().resolveTitle("Two")).toBeUndefined();
 	expect(s.index().resolveTitle("One")).toBeDefined();
 	// the next "last step" skips the undone one
-	undoStep(s, ops.lastStep(AG, false), AG);
+	undoStep(s, lastStep(s, AG, false), AG);
 	expect(s.index().resolveTitle("One")).toBeUndefined();
-	redoStep(s, ops.lastStep(AG, true), AG);
+	redoStep(s, lastStep(s, AG, true), AG);
 	expect(s.index().resolveTitle("One")).toBeDefined();
 });
 
@@ -210,23 +221,23 @@ test("a saved filter in a type's view shows in the activity and can be undone", 
 
 test("after old rows fold, recent steps still undo and older ones are too old", () => {
 	ops.call(AG, () => {
-		ops.create({ title: "Website", type: "Projekt" }, AG);
+		create(ops, { title: "Website", type: "Projekt" }, AG);
 		return "ok";
 	});
 	const old = stepOf(
 		ops.call(AG, () => {
-			ops.update("Website", { properties: { Status: "aktiv" } }, AG);
+			update(ops, "Website", { properties: { Status: "aktiv" } }, AG);
 			return "ok";
 		}),
 	);
 	ops.call(AG, () => {
-		ops.create({ title: "Shop", type: "Projekt" }, AG);
+		create(ops, { title: "Shop", type: "Projekt" }, AG);
 		return "ok";
 	});
 	const recent = stepOf(
 		ops.call(AG, () => {
-			ops.update("Website", { title: "Website 2027" }, AG);
-			ops.update("Shop", { title: "Shop 2027" }, AG);
+			update(ops, "Website", { title: "Website 2027" }, AG);
+			update(ops, "Shop", { title: "Shop 2027" }, AG);
 			return "ok";
 		}),
 	);

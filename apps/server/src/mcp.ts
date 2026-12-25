@@ -10,7 +10,25 @@ import { workspaceRules } from "@orbis/core/rules";
 import { z } from "zod";
 import type { Blobs } from "./blobs";
 import { MAX_ATTACH } from "./config";
-import { LONG_TEXT, OpError, Ops, QUERY_HELP } from "./ops";
+import { OpError, Ops } from "./ops";
+import { activity } from "./ops/activity";
+import { attach } from "./ops/files";
+import { history } from "./ops/history";
+import {
+	addUpdate,
+	create,
+	place,
+	purge,
+	remove,
+	restore,
+	setStatusGroup,
+	suggest,
+	update,
+} from "./ops/items";
+import { focus, get, LONG_TEXT, QUERY_HELP, query, search } from "./ops/read";
+import { rulesBlock } from "./ops/rules";
+import { convertPreview, defineType, deletePreview, schema, setup, updateType } from "./ops/types";
+import { written } from "./ops/version";
 import {
 	attachInput,
 	convertInput,
@@ -23,7 +41,7 @@ import {
 	updateTypeInput,
 } from "./schemas";
 import type { Store } from "./store";
-import { redoStep, UndoError, undoStep } from "./undo";
+import { lastStep, redoStep, UndoError, undoStep } from "./undo";
 
 const INSTRUCTIONS = `Orbis is the user's personal system for knowledge and work: notes linked like Obsidian, projects and tasks like Notion, all in one graph. You are their interface: they tell you what happened, you record it; they ask, you answer from the data.
 
@@ -137,7 +155,7 @@ function buildMcpServer(
 			const touched: Touched = new Set();
 			const full: Touched = new Set();
 			const res = await fn(a, touched, full);
-			const block = ops.rulesBlock(touched, full);
+			const block = rulesBlock(ops, touched, full);
 			return block
 				? `${typeof res === "string" ? res : JSON.stringify(res, null, 1)}\n\n${block}`
 				: res;
@@ -168,7 +186,7 @@ function buildMcpServer(
 			inputSchema: {},
 			annotations: ro,
 		},
-		wrap(() => ops.schema()),
+		wrap(() => schema(ops)),
 	);
 	server.registerTool(
 		"setup",
@@ -178,7 +196,7 @@ function buildMcpServer(
 				"Only for a workspace that is not set up yet (schema says not_set_up): creates the default types (project, task) and the settings, as the app does. Refused once it is set up. language: de or en (default: the language of the request, else de).",
 			inputSchema: { language: z.enum(LANGS as [Lang, ...Lang[]]).optional() },
 		},
-		write((a) => ops.setup(a.language ?? lang, origin)),
+		write((a) => setup(ops, a.language ?? lang, origin)),
 	);
 	server.registerTool(
 		"query",
@@ -195,7 +213,7 @@ function buildMcpServer(
 		},
 		wrap(
 			ruled((a, touched) => {
-				const r = ops.query(a.query, a);
+				const r = query(ops, a.query, a);
 				mark(touched, r.items);
 				const head = `${r.total} item(s)${r.list ? ` in "${r.list}"` : ""} · ${r.query}${r.missing_types ? ` · ⚠ deleted type(s): ${r.missing_types.join(", ")}` : ""}`;
 				const more =
@@ -215,10 +233,10 @@ function buildMcpServer(
 		wrap(
 			ruled((a, touched, full) => {
 				const { ref, ...opts } = a;
-				const out = ops.get(ref, opts);
-				touched.add(out.id as string);
-				full.add(out.id as string);
-				for (const c of (out.children as { id: string }[] | undefined) ?? []) touched.add(c.id); // listed children bring their own
+				const out = get(ops, ref, opts);
+				touched.add(out.id);
+				full.add(out.id);
+				mark(touched, out.children ?? []); // listed children bring their own
 				return out;
 			}),
 		),
@@ -234,7 +252,7 @@ function buildMcpServer(
 		},
 		wrap(
 			ruled((a, touched) => {
-				const hits = ops.search(a.query, a.limit);
+				const hits = search(ops, a.query, a.limit);
 				for (const h of hits) touched.add(h.item.id);
 				return hits.length
 					? hits
@@ -256,7 +274,7 @@ function buildMcpServer(
 			inputSchema: {},
 			annotations: ro,
 		},
-		wrap(ruled((_a, touched) => ops.focus(touched))),
+		wrap(ruled((_a, touched) => focus(ops, touched))),
 	);
 	server.registerTool(
 		"create",
@@ -268,10 +286,11 @@ function buildMcpServer(
 		},
 		write(
 			(a, touched) =>
-				`Created:\n${ops.written(
+				`Created:\n${written(
+					ops,
 					mark(
 						touched,
-						a.items.map((x) => ops.create(x, origin)),
+						a.items.map((x) => create(ops, x, origin)),
 					),
 				)}`,
 		),
@@ -286,7 +305,7 @@ function buildMcpServer(
 		},
 		write((a, touched) => {
 			const { ref, ...rest } = a;
-			return `Updated:\n${ops.written(mark(touched, [ops.update(ref, rest, origin)]))}`;
+			return `Updated:\n${written(ops, mark(touched, [update(ops, ref, rest, origin)]))}`;
 		}),
 	);
 	server.registerTool(
@@ -299,7 +318,7 @@ function buildMcpServer(
 		},
 		write(
 			(a, touched) =>
-				`Status set:\n${ops.written(mark(touched, ops.setStatusGroup(a.refs, a.status, origin)))}`,
+				`Status set:\n${written(ops, mark(touched, setStatusGroup(ops, a.refs, a.status, origin)))}`,
 		),
 	);
 	server.registerTool(
@@ -311,7 +330,7 @@ function buildMcpServer(
 			inputSchema: placeInput.shape,
 		},
 		write((a, touched) => {
-			const r = ops.place(a.ref, a, origin);
+			const r = place(ops, a.ref, a, origin);
 			touched.add(r.now.id);
 			return `Placed:\n${ops.lines([r.now])}${r.in_inbox ? "\nIt is in the inbox now (no type, no place)." : ""}`;
 		}),
@@ -326,7 +345,7 @@ function buildMcpServer(
 		},
 		write(
 			(a, touched) =>
-				`Update posted:\n${ops.written(mark(touched, [ops.addUpdate(a.ref, a.text, a.status, agent, origin)]))}`,
+				`Update posted:\n${written(ops, mark(touched, [addUpdate(ops, a.ref, a.text, a.status, agent, origin)]))}`,
 		),
 	);
 	server.registerTool(
@@ -337,7 +356,7 @@ function buildMcpServer(
 				"Propose a type, a place and property values for an inbox item. Nothing changes until the user accepts it in the app.",
 			inputSchema: suggestInput.shape,
 		},
-		write((a, touched) => ops.suggest(a.ref, a, agent, origin, touched)),
+		write((a, touched) => suggest(ops, a.ref, a, agent, origin, touched)),
 	);
 	server.registerTool(
 		"define_type",
@@ -347,7 +366,7 @@ function buildMcpServer(
 				"Create a type with properties and capabilities. It gets its page (the list of its entries) in the sidebar.",
 			inputSchema: defineTypeInput.shape,
 		},
-		write((a) => ops.defineType(a, origin)),
+		write((a) => defineType(ops, a, origin)),
 	);
 	server.registerTool(
 		"update_type",
@@ -358,7 +377,7 @@ function buildMcpServer(
 			inputSchema: updateTypeInput.shape,
 		},
 		write((a) =>
-			a.delete_preview ? ops.deletePreview(a.type) : ops.updateType(a.type, a, origin),
+			a.delete_preview ? deletePreview(ops, a.type) : updateType(ops, a.type, a, origin),
 		),
 	);
 	server.registerTool(
@@ -370,7 +389,7 @@ function buildMcpServer(
 			inputSchema: convertInput.shape,
 			annotations: ro,
 		},
-		wrap((a) => ops.convertPreview(a)),
+		wrap((a) => convertPreview(ops, a)),
 	);
 	server.registerTool(
 		"attach",
@@ -381,7 +400,7 @@ function buildMcpServer(
 			inputSchema: attachInput.shape,
 		},
 		wrap(
-			ruled((a, touched) => ops.attach(a, origin, touched)),
+			ruled((a, touched) => attach(ops, a, origin, touched)),
 			true,
 		),
 	);
@@ -395,7 +414,7 @@ function buildMcpServer(
 			annotations: { destructiveHint: true },
 		},
 		write((a, touched) => {
-			const r = ops.remove(a.ref, a.children, origin);
+			const r = remove(ops, a.ref, a.children, origin);
 			touched.add(r.item.id);
 			return `Moved "${r.item.title}" to the trash${r.below ? ` with ${r.below} item(s) below it` : ""}.`;
 		}),
@@ -409,7 +428,7 @@ function buildMcpServer(
 			inputSchema: { ref: z.string() },
 		},
 		write((a, touched) => {
-			const r = ops.restore(a.ref, origin);
+			const r = restore(ops, a.ref, origin);
 			touched.add(r.item.id);
 			return `Restored "${r.item.title}"${r.back ? ` with ${r.back} item(s) below it` : ""}.`;
 		}),
@@ -427,7 +446,7 @@ function buildMcpServer(
 			if (!a.ref && !a.empty_trash)
 				throw new OpError("Give ref (an item in the trash) or empty_trash: true.");
 			const title = a.ref && store.records.get(a.ref)?.title;
-			const n = ops.purge(a.empty_trash ? undefined : a.ref).length;
+			const n = purge(ops, a.empty_trash ? undefined : a.ref).length;
 			return a.empty_trash
 				? `Emptied the trash: deleted ${n} item(s) for good.`
 				: `Deleted "${title ?? a.ref}"${n > 1 ? ` with ${n - 1} item(s) below it` : ""} for good.`;
@@ -443,7 +462,7 @@ function buildMcpServer(
 		},
 		wrap(
 			ruled((a, touched) => {
-				const step = a.step ?? ops.lastStep(origin, !!a.redo);
+				const step = a.step ?? lastStep(store, origin, !!a.redo);
 				const r = (a.redo ? redoStep : undoStep)(store, step, origin);
 				const ix = store.index();
 				const items = mark(
@@ -500,7 +519,7 @@ function buildMcpServer(
 			},
 			annotations: ro,
 		},
-		wrap(ruled((a, touched) => ops.activity(a, origin, touched))),
+		wrap(ruled((a, touched) => activity(ops, a, origin, touched))),
 	);
 	server.registerTool(
 		"history",
@@ -516,7 +535,7 @@ function buildMcpServer(
 			},
 			annotations: ro,
 		},
-		wrap(ruled((a, touched) => ops.history(a.ref, a, touched))),
+		wrap(ruled((a, touched) => history(ops, a.ref, a, touched))),
 	);
 
 	server.registerPrompt(

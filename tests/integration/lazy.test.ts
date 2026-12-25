@@ -4,7 +4,8 @@ import { afterAll, expect, spyOn, test } from "bun:test";
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { PERSONAL as P, readItem } from "@orbis/core/model";
-import { versionOf } from "@orbis/server/ops";
+import { create, update } from "@orbis/server/ops/items";
+import { versionOf } from "@orbis/server/ops/version";
 import { AreaError, Store } from "@orbis/server/store";
 import { undoStep } from "@orbis/server/undo";
 import * as Y from "yjs";
@@ -155,14 +156,14 @@ test("sync: a device's change to a document not in memory merges with the server
 test("undo works on documents that are no longer in memory", () => {
 	const { s, ops } = seeded(0);
 	const out = ops.call(AG, () => {
-		ops.create({ title: "Garden", type: "Projekt", properties: { Status: "Planung" } }, AG);
-		ops.create({ title: "Dig the bed", type: "Task", parent: "Garden" }, AG);
+		create(ops, { title: "Garden", type: "Projekt", properties: { Status: "Planung" } }, AG);
+		create(ops, { title: "Dig the bed", type: "Task", parent: "Garden" }, AG);
 		return "ok";
 	});
 	const step = stepOf(out);
 	ops.call(
 		AG,
-		ok(() => ops.update("Garden", { properties: { Status: "aktiv" } }, AG)),
+		ok(() => update(ops, "Garden", { properties: { Status: "aktiv" } }, AG)),
 	);
 	for (let i = 0; i < 6; i++) s.create({ title: `Filler ${i}` }, "seed");
 	s.trim();

@@ -5,6 +5,7 @@ import { replaceBody, setMeta, touch } from "@orbis/core/model";
 import { agentOrigin, personOrigin } from "@orbis/core/origin";
 import { changeSize, FOLD_MAX_TEXT, FOLD_PAUSE_MS } from "@orbis/server/fold";
 import type { Ops } from "@orbis/server/ops";
+import { update } from "@orbis/server/ops/items";
 import { Store } from "@orbis/server/store";
 import { undoStep } from "@orbis/server/undo";
 import { removeTempDirs } from "../support/helpers";
@@ -173,11 +174,11 @@ test("agents, other people and undos keep entries of their own", () => {
 	const id = note("Plan", "one\n");
 	rename(TIM, id, "Plan A");
 	ops.call(AG, () => {
-		ops.update("Plan A", { title: "Plan B" }, AG);
+		update(ops, "Plan A", { title: "Plan B" }, AG);
 		return "ok";
 	});
 	ops.call(AG, () => {
-		ops.update("Plan B", { title: "Plan C" }, AG);
+		update(ops, "Plan B", { title: "Plan C" }, AG);
 		return "ok";
 	});
 	rename(ANNA, id, "Plan D");

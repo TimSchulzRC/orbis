@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { deleteType } from "@orbis/core/typeops";
-import { versionOf } from "@orbis/server/ops";
+import { versionOf } from "@orbis/server/ops/version";
 import { storeWriter } from "@orbis/server/setup";
 import type { Store } from "@orbis/server/store";
 import { Store as ServerStore } from "@orbis/server/store";

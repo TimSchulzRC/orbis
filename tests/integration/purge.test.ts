@@ -5,6 +5,7 @@ import { type ServerMsg, toB64 } from "@orbis/core/protocol";
 import { deleteItem } from "@orbis/core/trash";
 import { sha256 } from "@orbis/server/blobs";
 import { Ops } from "@orbis/server/ops";
+import { purge } from "@orbis/server/ops/items";
 import { storeWriter } from "@orbis/server/setup";
 import { Store } from "@orbis/server/store";
 import { type Conn, Workspace } from "@orbis/server/workspace";
@@ -109,8 +110,8 @@ test("purging removes every trace on the server and tells connected devices", as
 	expect(rowsOf(s, [project, task]).every((n) => n > 0)).toBe(true);
 
 	const ops = new Ops(s, w.blobs);
-	expect(() => ops.purge(other)).toThrow("Nothing in the trash");
-	expect(ops.purge(project).sort()).toEqual([project, task].sort());
+	expect(() => purge(ops, other)).toThrow("Nothing in the trash");
+	expect(purge(ops, project).sort()).toEqual([project, task].sort());
 	expect(rowsOf(s, [project, task])).toEqual([0, 0, 0, 0]);
 	expect(s.records.has(project) || s.records.has(task)).toBe(false);
 	expect(device.got.at(-1)).toEqual({
@@ -127,7 +128,7 @@ test("purging removes every trace on the server and tells connected devices", as
 	).toBe(0);
 
 	// empty the trash: the file goes with its own content; content another file uses stays
-	expect(ops.purge().sort()).toEqual([attachment, copy].sort());
+	expect(purge(ops).sort()).toEqual([attachment, copy].sort());
 	expect(w.blobs.has(sha256(own))).toBe(false);
 	expect(w.blobs.has(sha256(shared))).toBe(true);
 	expect(s.records.has(other)).toBe(true);
@@ -149,7 +150,7 @@ test("a device that was offline cannot push a purged document back, not even aft
 	Y.applyUpdate(stale, s.stateOf(project));
 	deleteItem(storeWriter(s, "web:Tim"), s.index(), project);
 	s.flush();
-	new Ops(s, w.blobs).purge(project);
+	purge(new Ops(s, w.blobs), project);
 	const seq = s.seq;
 	// the offline device edits its copy and comes back
 	stale.transact(() => replaceBody(stale, "edited offline"));

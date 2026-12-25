@@ -3,6 +3,8 @@ import { FORMAT, SETTINGS_ID, setSettings, setTab, setTabs } from "@orbis/core/m
 import { type Group, groupId, groupItems, orderGroups, runQuery, tabDef } from "@orbis/core/query";
 import { runSetup, SYS, typeTabs, upgradeSetup } from "@orbis/core/setup";
 import type { Ops } from "@orbis/server/ops";
+import { create } from "@orbis/server/ops/items";
+import { typeInfo, updateType } from "@orbis/server/ops/types";
 import { storeWriter } from "@orbis/server/setup";
 import type { Store } from "@orbis/server/store";
 import * as Y from "yjs";
@@ -79,9 +81,9 @@ test("an empty view list: the stored views go, the defaults show again", () => {
 });
 
 test("a tab's filter is added to the type (AND)", () => {
-	ops.create({ title: "Open", type: "Task" }, A);
-	ops.create({ title: "Running", type: "Task", properties: { Status: "In Arbeit" } }, A);
-	ops.create({ title: "Finished", type: "Task", properties: { Status: "Erledigt" } }, A);
+	create(ops, { title: "Open", type: "Task" }, A);
+	create(ops, { title: "Running", type: "Task", properties: { Status: "In Arbeit" } }, A);
+	create(ops, { title: "Finished", type: "Task", properties: { Status: "Erledigt" } }, A);
 	s.flush();
 	const ix = s.index();
 	const base = { type: SYS.task };
@@ -223,7 +225,8 @@ test("groups in the order put by hand: named ones in that order, the others keep
 });
 
 test("update_type sets the views; the same name keeps its tab; hidden groups are kept as option ids", () => {
-	ops.updateType(
+	updateType(
+		ops,
 		"Projekt",
 		{
 			views: [
@@ -255,12 +258,12 @@ test("update_type sets the views; the same name keeps its tab; hidden groups are
 	});
 	expect(tabs[1]!.hiddenGroups).toEqual(["st_backlog", "st_done", "st_canceled"]);
 	expect(tabs[1]!.groupOrder).toEqual(["st_paused", "st_active"]);
-	expect(ops.typeInfo(s.index().types.get(SYS.project)!).views[1]).toMatchObject({
+	expect(typeInfo(ops, s.index().types.get(SYS.project)!).views[1]).toMatchObject({
 		name: "Plan",
 		group_order: ["st_paused", "st_active"],
 	});
-	ops.create({ title: "Running", type: "Projekt", properties: { Status: "In Bearbeitung" } }, A);
-	ops.create({ title: "Later", type: "Projekt", properties: { Status: "Backlog" } }, A);
+	create(ops, { title: "Running", type: "Projekt", properties: { Status: "In Bearbeitung" } }, A);
+	create(ops, { title: "Later", type: "Projekt", properties: { Status: "Backlog" } }, A);
 	s.flush();
 	const ix = s.index();
 	const def = tabDef({ type: SYS.project }, tabs[1]!);
@@ -280,7 +283,8 @@ test("update_type sets the views; the same name keeps its tab; hidden groups are
 			.map((g) => g.label),
 	).toEqual(["Planung", "Pausiert", "In Bearbeitung"]);
 	// a board without a grouping of its own has status columns: their names are status options
-	ops.updateType(
+	updateType(
+		ops,
 		"Projekt",
 		{ views: [{ name: "Aktiv", view: "board", group_order: ["Pausiert"] }] },
 		A,
@@ -288,7 +292,7 @@ test("update_type sets the views; the same name keeps its tab; hidden groups are
 	tabs = tabsOf(SYS.project);
 	expect(tabs.map((t) => [t.id, t.kind])).toEqual([["v_active", "board"]]);
 	expect(tabs[0]!.groupOrder).toEqual(["st_paused"]);
-	expect(() => ops.updateType("Projekt", { views: [] }, A)).toThrow(/at least one view/);
+	expect(() => updateType(ops, "Projekt", { views: [] }, A)).toThrow(/at least one view/);
 });
 
 test("views live in the type: shipped types get theirs at setup, own types one table", () => {
