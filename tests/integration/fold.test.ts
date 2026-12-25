@@ -1,15 +1,14 @@
 // A person's edits of one document fold into one activity entry until they pause: renaming a note
 // key by key is one entry, not one per letter. Entries stored before that fold when the server starts.
 import { afterAll, afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
-import { replaceBody, setMeta, touch } from "@orbis/core/model";
-import { agentOrigin, personOrigin } from "@orbis/core/origin";
+import { setMeta } from "@orbis/core/model";
 import { changeSize, FOLD_MAX_TEXT, FOLD_PAUSE_MS } from "@orbis/server/fold";
 import type { Ops } from "@orbis/server/ops";
-import { update } from "@orbis/server/ops/items";
+import { create, update } from "@orbis/server/ops/items";
 import { Store } from "@orbis/server/store";
 import { undoStep } from "@orbis/server/undo";
 import { removeTempDirs } from "../support/helpers";
-import { setupStore, tool as storeTool } from "../support/store";
+import { AG, ANNA, edit, ok, setupStore, TIM, write } from "../support/store";
 
 afterAll(removeTempDirs);
 afterEach(() => void setSystemTime());
@@ -23,10 +22,6 @@ beforeEach(() => {
 	now = Date.now();
 });
 
-const AG = agentOrigin("claude-code", { id: "u1", name: "Tim" });
-const TIM = personOrigin({ id: "u1", name: "Tim" }, "Mac");
-const ANNA = personOrigin({ id: "u2", name: "Anna" }, "Phone");
-const tool = (name: string, args: unknown) => storeTool(s, name, args);
 const MIN = 60_000;
 
 /** Time passes. */
@@ -35,37 +30,19 @@ function wait(ms: number) {
 	setSystemTime(new Date(now));
 }
 /** One keystroke in the title field: a step of its own, as the app sends it. Returns the step. */
-function rename(origin: string, id: string, title: string): string {
-	const step = s.step(origin, (step) => {
-		s.change(id, origin, (d) => {
-			setMeta(d, { title });
-			touch(d);
-		});
-		return step;
-	});
-	s.flush();
-	return step;
-}
-function write(origin: string, id: string, body: string): string {
-	const step = s.step(origin, (step) => {
-		s.change(id, origin, (d) => {
-			replaceBody(d, body);
-			touch(d);
-		});
-		return step;
-	});
-	s.flush();
-	return step;
-}
+const rename = (origin: string, id: string, title: string) =>
+	edit(s, origin, id, (d) => setMeta(d, { title }));
 const note = (title = "", body = "") => s.create({ title, body }, TIM);
 const entries = (id: string) => s.events({ doc: id, limit: 100 }).reverse();
-const titles = (id: string) =>
+/** What each entry changed in `field`, from → to. */
+const changes = (id: string, field: string) =>
 	entries(id).map((e) =>
 		e.changes
-			.filter((c) => c.field === "title")
+			.filter((c) => c.field === field)
 			.map((c) => `${c.from}→${c.to}`)
 			.join(),
 	);
+const titles = (id: string) => changes(id, "title");
 
 test("renaming a note key by key is one entry, from the first title to the last", () => {
 	const id = note();
@@ -118,53 +95,41 @@ test("an entry that changed about a page of text is full: writing a lot leaves s
 	for (let n = 0; n < 12; n++) {
 		wait(MIN / 2);
 		text += para;
-		write(TIM, id, text);
+		write(s, TIM, id, text);
 	}
-	const mine = entries(id).slice(1);
-	expect(mine.map((e) => e.changes.map((c) => `${c.from}→${c.to}`).join())).toEqual([
-		"6→2006",
-		"2006→4006",
-		"4006→6006",
-	]);
+	expect(changes(id, "body")).toEqual(["", "6→2006", "2006→4006", "4006→6006"]);
 	expect(s.versions(id).map((v) => v.len)).toEqual([6, 2006, 4006, 6006]);
-	expect(s.eventText(mine[1]!.id)).toMatchObject({ from: 2, to: 3 });
+	expect(s.eventText(entries(id)[2]!.id)).toMatchObject({ from: 2, to: 3 });
 	// polishing: many small edits add up slowly and stay in the entry
 	wait(MIN);
 	text += "The end.\n";
-	write(TIM, id, text);
+	write(s, TIM, id, text);
 	for (let n = 0; n < 30; n++) {
 		wait(MIN);
-		write(TIM, id, text.replace("Intro", `Intro ${n}`));
+		write(s, TIM, id, text.replace("Intro", `Intro ${n}`));
 	}
 	expect(entries(id).length).toBe(5);
 	// a big block pasted or deleted at once fills an entry: what comes next is a new one
 	wait(MIN);
 	const id2 = note("Paste", "x\n");
 	wait(FOLD_PAUSE_MS);
-	write(TIM, id2, `x\n${"y".repeat(FOLD_MAX_TEXT)}`);
+	write(s, TIM, id2, `x\n${"y".repeat(FOLD_MAX_TEXT)}`);
 	wait(MIN);
-	write(TIM, id2, "x\n");
+	write(s, TIM, id2, "x\n");
 	wait(MIN);
-	write(TIM, id2, "x\nz\n");
-	expect(
-		entries(id2)
-			.slice(1)
-			.map((e) => e.changes.map((c) => `${c.from}→${c.to}`).join()),
-	).toEqual([`2→${FOLD_MAX_TEXT + 2}`, `${FOLD_MAX_TEXT + 2}→2`, "2→4"]);
+	write(s, TIM, id2, "x\nz\n");
+	const full = FOLD_MAX_TEXT + 2;
+	expect(changes(id2, "body")).toEqual(["", `2→${full}`, `${full}→2`, "2→4"]);
 });
 
-test("different kinds of edits in one sitting are one entry", async () => {
-	await tool("create", {
-		items: [{ title: "Website", type: "Projekt", properties: { Status: "Planung" } }],
-	});
-	const id = s.index().resolveTitle("Website")!;
+test("different kinds of edits in one sitting are one entry", () => {
+	const id = create(ops, { title: "Website", type: "Projekt" }, AG).id;
 	wait(FOLD_PAUSE_MS);
 	rename(TIM, id, "Website 2");
 	wait(MIN);
-	write(TIM, id, "Plan\n");
+	write(s, TIM, id, "Plan\n");
 	wait(MIN);
-	s.step(TIM, () => s.change(id, TIM, (d) => setMeta(d, { pinned: "a" })));
-	s.flush();
+	edit(s, TIM, id, (d) => setMeta(d, { pinned: "a" }));
 	const mine = entries(id).filter((e) => e.origin === TIM);
 	expect(mine.length).toBe(1);
 	expect(mine[0]!.changes.map((c) => c.field).sort()).toEqual(["body", "pinned", "title"]);
@@ -173,14 +138,11 @@ test("different kinds of edits in one sitting are one entry", async () => {
 test("agents, other people and undos keep entries of their own", () => {
 	const id = note("Plan", "one\n");
 	rename(TIM, id, "Plan A");
-	ops.call(AG, () => {
-		update(ops, "Plan A", { title: "Plan B" }, AG);
-		return "ok";
-	});
-	ops.call(AG, () => {
-		update(ops, "Plan B", { title: "Plan C" }, AG);
-		return "ok";
-	});
+	for (const title of ["Plan B", "Plan C"])
+		ops.call(
+			AG,
+			ok(() => update(ops, id, { title }, AG)),
+		);
 	rename(ANNA, id, "Plan D");
 	rename(TIM, id, "Plan E");
 	const last = rename(TIM, id, "Plan F");
@@ -223,11 +185,11 @@ test("typed and taken back: an entry with nothing left is not shown, and shows a
 test("writing a text in several steps keeps one version, and the entry shows all of it", () => {
 	const id = note("Letter", "Dear Anna\n");
 	wait(FOLD_PAUSE_MS);
-	write(TIM, id, "Dear Anna\nI ");
+	write(s, TIM, id, "Dear Anna\nI ");
 	wait(3 * MIN);
-	write(TIM, id, "Dear Anna\nI am late.\n");
+	write(s, TIM, id, "Dear Anna\nI am late.\n");
 	wait(3 * MIN);
-	write(TIM, id, "Dear Anna\nI am late.\nTim\n");
+	write(s, TIM, id, "Dear Anna\nI am late.\nTim\n");
 	expect(s.versions(id).map((v) => s.versionText(v.id))).toEqual([
 		"Dear Anna\n",
 		"Dear Anna\nI am late.\nTim\n",
@@ -240,7 +202,7 @@ test("writing a text in several steps keeps one version, and the entry shows all
 	});
 	// after a pause: the next version
 	wait(FOLD_PAUSE_MS);
-	write(TIM, id, "Dear Anna\nI am late.\nYours, Tim\n");
+	write(s, TIM, id, "Dear Anna\nI am late.\nYours, Tim\n");
 	expect(s.versions(id).length).toBe(3);
 	expect(s.eventText(entries(id).at(-1)!.id)).toMatchObject({
 		before: "Dear Anna\nI am late.\nTim\n",
