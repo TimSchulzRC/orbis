@@ -5,10 +5,10 @@
  * The stage every stable release carries in its name. Changed by hand when Orbis leaves it;
  * .github/scripts/resolve-release.sh puts the same word into the title of the GitHub release.
  */
-export const STABLE_STAGE = "Alpha";
+const STABLE_STAGE = "Alpha";
 
 /** "Dev" for a dev build, "Nightly" for 0.0.2-nightly.20261030.1, STABLE_STAGE for 0.0.2. */
-export function appStage(version: string): string {
+function appStage(version: string): string {
 	if (!version || version === "dev") return "Dev";
 	if (version.includes("-nightly.")) return "Nightly";
 	return STABLE_STAGE;

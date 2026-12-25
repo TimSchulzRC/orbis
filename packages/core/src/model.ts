@@ -387,7 +387,7 @@ export function statusParts({ options, default: preset }: Pick<PropDef, "options
 	return { options: grouped, default: keeps ? preset : grouped?.[0]?.id };
 }
 
-export function readSchema(doc: Y.Doc): TypeSchema {
+function readSchema(doc: Y.Doc): TypeSchema {
 	const s = schemaMap(doc);
 	const text = (k: string) => {
 		const v = s.get(k);

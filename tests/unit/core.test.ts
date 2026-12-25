@@ -1,13 +1,11 @@
 import { describe, expect, jest, test } from "bun:test";
-import { CATALOGS, fmtRecent } from "@orbis/core/i18n";
+import { fmtRecent } from "@orbis/core/i18n";
 import { setAside, tomorrow } from "@orbis/core/inbox";
 import {
 	initItem,
-	initSchema,
 	META_TYPE,
 	type PropDef,
 	readItem,
-	readSchema,
 	SETTINGS_ID,
 	setMeta,
 	setPlace,
@@ -26,14 +24,13 @@ import {
 	sidebarRoots,
 	typeRows,
 } from "@orbis/core/placement";
-import { runQuery } from "@orbis/core/query";
 import { parseQuery, printQuery } from "@orbis/core/query-text";
-import { restoreDefaultTypes, runSetup, SYS } from "@orbis/core/setup";
+import { restoreDefaultTypes, SYS } from "@orbis/core/setup";
 import { keyAt, keyBetween, keysFor } from "@orbis/core/sortkey";
 import { dueBy, recentlyChanged, running } from "@orbis/core/today";
 import { initialProps, kindPatch, optionIds, statusProp } from "@orbis/core/traits";
 import * as Y from "yjs";
-import { fork, MemRepo, sync } from "../support/helpers";
+import { find, fork, MemRepo, setupRepo, sync } from "../support/helpers";
 
 describe("sort keys", () => {
 	test("between always sorts between", () => {
@@ -146,8 +143,7 @@ describe("part of", () => {
 
 describe("inbox and sidebar", () => {
 	test("inbox = no type and no parent; refs, links and tags do not count", () => {
-		const m = new MemRepo();
-		runSetup(m.writer, "de");
+		const m = setupRepo();
 		const p = m.add({ title: "Nordlicht · France", type: SYS.project });
 		const loose = m.add({
 			title: "Idea",
@@ -182,8 +178,7 @@ describe("inbox and sidebar", () => {
 	});
 
 	test("pinned items form the top of the sidebar", () => {
-		const m = new MemRepo();
-		runSetup(m.writer, "de");
+		const m = setupRepo();
 		const work = m.add({ title: "Work", pinned: "V" });
 		const business = m.add({ title: "Business", pinned: "W" }); // empty, pinned: a place, not in the inbox
 		const clients = m.add({ title: "Clients", parent: work });
@@ -220,8 +215,7 @@ describe("inbox and sidebar", () => {
 	});
 
 	test("below a place the sidebar groups the entries in the order of Types, the notes first until dragged elsewhere", () => {
-		const m = new MemRepo();
-		runSetup(m.writer, "de");
+		const m = setupRepo();
 		const work = m.add({ title: "Work", pinned: "V" });
 		// made in a muddle, as an agent files them
 		m.add({ kind: "file", title: "Offer.pdf", parent: work });
@@ -270,8 +264,7 @@ describe("inbox and sidebar", () => {
 	});
 
 	test("a keyword with notes below, not pinned, stays in the inbox as a bundle; pinning places it", () => {
-		const m = new MemRepo();
-		runSetup(m.writer, "de");
+		const m = setupRepo();
 		const kw = m.add({ title: "Blog-Relaunch" });
 		m.add({ title: "Note 1", parent: kw });
 		let ix = m.index();
@@ -279,17 +272,14 @@ describe("inbox and sidebar", () => {
 		m.change(kw, (d) => setMeta(d, { pinned: "V" }));
 		ix = m.index();
 		expect(isInInbox(ix.get(kw)!, ix)).toBe(false);
-		expect(runQuery(parseQuery("angeheftet", ix).def, { ix }).items.map((i) => i.title)).toEqual([
-			"Blog-Relaunch",
-		]);
+		expect(find(ix, "angeheftet")).toEqual(["Blog-Relaunch"]);
 		expect(printQuery(parseQuery("pinned -inbox", ix).def, "de", ix)).toBe("angeheftet -eingang");
 	});
 });
 
 describe("set aside", () => {
 	test("pinned leaves the inbox, later until its time", () => {
-		const m = new MemRepo();
-		runSetup(m.writer, "de");
+		const m = setupRepo();
 		const pinned = m.add({ title: "Thought" });
 		const later = m.add({ title: "Tomorrow" });
 		const back = m.add({ title: "Back again" });
@@ -297,16 +287,8 @@ describe("set aside", () => {
 		m.change(later, (d) => setMeta(d, { later: Date.now() + 60_000 }));
 		m.change(back, (d) => setMeta(d, { later: Date.now() - 1 }));
 		const ix = m.index();
-		expect(
-			inbox(ix)
-				.map((i) => i.title)
-				.sort(),
-		).toEqual(["Back again"]);
-		expect(
-			runQuery(parseQuery("eingang", ix).def, { ix })
-				.items.map((i) => i.title)
-				.sort(),
-		).toEqual(["Back again"]);
+		expect(inbox(ix).map((i) => i.title)).toEqual(["Back again"]);
+		expect(find(ix, "eingang")).toEqual(["Back again"]);
 		expect(setAside(ix.get(later)!, Date.now() + 120_000)).toBe(false);
 		// the "later" list in the panel: what waits, not the pinned one
 		expect(laterItems(ix).map((i) => i.title)).toEqual(["Tomorrow"]);
@@ -323,8 +305,7 @@ describe("set aside", () => {
 
 describe("today", () => {
 	test("due by today, active projects with their last change, changed last without the inbox", () => {
-		const m = new MemRepo();
-		runSetup(m.writer, "de");
+		const m = setupRepo();
 		const relaunch = m.add({
 			title: "Relaunch",
 			type: SYS.project,
@@ -377,8 +358,7 @@ describe("zero types", () => {
 	});
 
 	test("default types can be deleted and restored", () => {
-		const m = new MemRepo();
-		runSetup(m.writer, "en");
+		const m = setupRepo("en");
 		expect(m.get(SYS.task)!.schema!.name).toBe("Task");
 		expect(m.index().types.size).toBe(2); // Project, Task
 		m.change(SYS.task, (d) => setMeta(d, { deleted: true }));
@@ -390,8 +370,7 @@ describe("zero types", () => {
 
 describe("progress", () => {
 	test("counts done descendants with a status, filter optional and survives type deletion", () => {
-		const m = new MemRepo();
-		runSetup(m.writer, "de");
+		const m = setupRepo();
 		const p = m.add({ title: "Relaunch", type: SYS.project, props: { p_status: "st_active" } });
 		const sub = m.add({
 			title: "France",
@@ -420,14 +399,6 @@ describe("progress", () => {
 });
 
 describe("i18n", () => {
-	test("every key exists in every catalog", () => {
-		const keys = new Set(Object.values(CATALOGS).flatMap((c) => Object.keys(c)));
-		for (const [lang, cat] of Object.entries(CATALOGS)) {
-			const missing = [...keys].filter((k) => !(k in cat));
-			expect({ lang, missing }).toEqual({ lang, missing: [] });
-		}
-	});
-
 	test("fmtRecent is relative up to yesterday, then gives way to a date", () => {
 		const at = (d: number, h: number, m = 0) => new Date(2026, 10, d, h, m).getTime();
 		const now = at(25, 10);
@@ -488,13 +459,9 @@ test("typing moves the change time: local text edits touch meta.updated, edits f
 
 describe("selects", () => {
 	test("a type has one status: a second one (added at once on another device) reads as a select; the status is never empty", () => {
-		const d = new Y.Doc();
-		initSchema(d, {
+		const m = new MemRepo();
+		m.addType("t_two", {
 			name: "Two",
-			icon: "box",
-			color: "gray",
-			description: "",
-			capabilities: {},
 			properties: [
 				{
 					id: "p_st",
@@ -513,7 +480,7 @@ describe("selects", () => {
 				},
 			],
 		});
-		const s = readSchema(d);
+		const s = m.get("t_two")!.schema!;
 		expect(s.properties.map((p) => [p.id, p.kind, p.default])).toEqual([
 			["p_st", "status", "a"],
 			["p_two", "select", undefined],

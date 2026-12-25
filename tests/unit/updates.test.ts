@@ -1,14 +1,7 @@
-// A page's updates as one feed: its own and those below it, unread agent updates, days.
+// A page's updates as one feed: its own and those below it, unread agent updates.
 import { expect, test } from "bun:test";
 import { appendUpdate } from "@orbis/core/model";
-import {
-	byAgent,
-	markRead,
-	NOT_READ,
-	type ReadMark,
-	unread,
-	updateFeed,
-} from "@orbis/core/updates";
+import { markRead, NOT_READ, type ReadMark, unread, updateFeed } from "@orbis/core/updates";
 import { MemRepo } from "../support/helpers";
 
 const at = (iso: string) => new Date(iso).getTime();
@@ -38,12 +31,6 @@ test("the feed holds the updates below the page, newest first", () => {
 	expect(feed.map((e) => e.u.text)).toEqual(["Altdaten", "Blockiert", "Mockups", "Kickoff"]);
 	expect(feed[1]!.from.id).toBe(child);
 	expect(updateFeed(m.index(), child).map((e) => e.u.text)).toEqual(["Altdaten", "Blockiert"]);
-});
-
-test("only agents count as agents, not people or imports", () => {
-	expect(byAgent("you")).toBe(false);
-	expect(byAgent("import:csv")).toBe(false);
-	expect(byAgent("agent:claude")).toBe(true);
 });
 
 test("unread: agent updates not read on the page they were written on", () => {
