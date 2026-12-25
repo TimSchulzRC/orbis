@@ -24,6 +24,7 @@ import { formatToolbar } from "./toolbar";
 interface Link {
 	from: number;
 	to: number;
+	/** As written: a web link's text can run over several lines. */
 	text: string;
 	/** A page title, optionally with "#Section", or a web address. */
 	target: string;
@@ -92,6 +93,15 @@ function linkAt(state: EditorState, pos: number) {
 
 const pageTitle = (target: string) => target.split("#")[0]!.trim();
 
+/** What starts a further line of a link's text: its indentation, and the marks of a quote around it. */
+const LINE_START = /^[ \t>]*/;
+/** The text for a field of one line. */
+const oneLine = (text: string) =>
+	text
+		.split("\n")
+		.map((line, i) => (i ? line.replace(LINE_START, "") : line).trim())
+		.join(" ");
+
 function openLink(link: Link) {
 	if (link.web) return void window.open(webHref(link.target), "_blank", "noopener");
 	const title = pageTitle(link.target);
@@ -125,7 +135,7 @@ function linkMenu(view: EditorView, el: HTMLElement, at: { left: number; top: nu
 								label: tr("editor.link.editText"),
 								icon: Pencil,
 								run: async () => {
-									const text = await askText(below(), link.text, tr("editor.link.text"));
+									const text = await askText(below(), oneLine(link.text), tr("editor.link.text"));
 									const now = linkAt(view.state, link.from);
 									if (text !== null && now?.from === link.from && now.to === link.to)
 										view.dispatch({
@@ -146,7 +156,7 @@ function linkMenu(view: EditorView, el: HTMLElement, at: { left: number; top: nu
 									view.focus();
 									const page = link.web ? undefined : pageTitle(link.target);
 									view.plugin(formatToolbar)?.openLink({
-										text: link.text,
+										text: oneLine(link.text),
 										target: page === undefined ? link.target : (repo.get(page)?.title ?? page),
 									});
 								},
@@ -207,6 +217,31 @@ class LinkWidget extends WidgetType {
 	}
 }
 
+/** The pieces a link is drawn in, one for each of its lines: a decoration must not span a line break. */
+function piecesOf({ doc }: EditorState, link: Link): { from: number; to: number; text: string }[] {
+	const first = doc.lineAt(link.from);
+	const label = link.text.trim() ? "" : link.target;
+	if (link.to <= first.to) return [{ from: link.from, to: link.to, text: label || link.text }];
+	const textEnd = link.from + 1 + link.text.length; // behind the "["
+	const textOf = (from: number, to: number) => doc.sliceString(from, Math.min(to, textEnd));
+	const pieces = [
+		{ from: link.from, to: first.to, text: label || textOf(link.from + 1, first.to) },
+	];
+	for (let n = first.number + 1; pieces.at(-1)!.to < link.to; n++) {
+		const line = doc.line(n);
+		const start = LINE_START.exec(line.text)![0];
+		const textFrom = line.from + start.length;
+		const to = Math.min(line.to, link.to);
+		// the marks of a quote hide with the piece, an indentation stays in front of it
+		pieces.push({
+			from: start.includes(">") ? line.from : textFrom,
+			to,
+			text: textOf(textFrom, to),
+		});
+	}
+	return pieces;
+}
+
 function build(view: EditorView): DecorationSet {
 	const deco: Range<Decoration>[] = [];
 	for (const { from, to } of view.visibleRanges)
@@ -216,11 +251,10 @@ function build(view: EditorView): DecorationSet {
 				continue;
 			}
 			const exists = link.web || !!repo.resolveTitle(pageTitle(link.target));
-			deco.push(
-				Decoration.replace({
-					widget: new LinkWidget(link.text || link.target, link.target, link.web, exists),
-				}).range(link.from, link.to),
-			);
+			for (const { from, to, text } of piecesOf(view.state, link)) {
+				const widget = text ? new LinkWidget(text, link.target, link.web, exists) : undefined;
+				deco.push(Decoration.replace({ widget }).range(from, to));
+			}
 		}
 	return Decoration.set(deco, true);
 }
