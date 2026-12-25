@@ -52,6 +52,9 @@ class EmbedWidget extends WidgetType {
 		wrap.innerHTML = this.html;
 		hydrateFiles(wrap);
 		hydrateDrawings(wrap);
+		// a picture that loads right after a change grows its block unseen by CodeMirror, and the block
+		// handles would stand beside another line
+		wrap.addEventListener("load", () => view.requestMeasure(), true);
 		const onImage = (type: "click" | "contextmenu", run: (id: string, e: MouseEvent) => void) =>
 			wrap.addEventListener(type, (e) => {
 				const img = (e.target as HTMLElement).closest<HTMLImageElement>(".embed-img img");
