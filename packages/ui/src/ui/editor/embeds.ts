@@ -60,10 +60,7 @@ class EmbedWidget extends WidgetType {
 				run(img.dataset.id, e);
 			});
 		// the full view pages through all images of the text
-		onImage("click", (id) => {
-			const ids = embeddedImages(view.state.doc.toString());
-			openLightbox(ids, ids.indexOf(id));
-		});
+		onImage("click", (id) => openLightbox(embeddedImages(view.state.doc.toString()), id));
 		// the desktop app has no menu of its own on a right click, and the browser's copies the small copy shown
 		onImage("contextmenu", (id, e) =>
 			showMenu({ left: e.clientX, top: e.clientY + 4 }, [

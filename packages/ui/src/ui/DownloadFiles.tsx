@@ -12,7 +12,7 @@ import { MenuItem, SectionAction } from "./primitives";
 const NAMED = 3;
 
 /** Starts the download and says what became of it. `title` names the ZIP, with today's date. */
-export function useDownloadFiles() {
+function useDownloadFiles() {
 	const device = useFiles();
 	const { t } = useT();
 	return async (files: ArchiveFile[], title: string) => {

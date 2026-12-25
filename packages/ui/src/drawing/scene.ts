@@ -6,11 +6,12 @@ import type * as Y from "yjs";
 import type { DeviceFiles } from "../files";
 import { KEYS } from "../ui/storage";
 
+// fonts come from this app (copied by the build), so drawings also work offline
+(window as { EXCALIDRAW_ASSET_PATH?: string }).EXCALIDRAW_ASSET_PATH ??= "/excalidraw/";
+
 /** Excalidraw's code and styles are big, so they load only when a drawing is shown. */
 let loading: Promise<typeof import("@excalidraw/excalidraw")> | undefined;
 export function loadExcalidraw() {
-	// fonts come from this app (copied by the build), so drawings also work offline
-	(window as { EXCALIDRAW_ASSET_PATH?: string }).EXCALIDRAW_ASSET_PATH ??= "/excalidraw/";
 	loading ??= import("@excalidraw/excalidraw");
 	return loading;
 }
@@ -30,7 +31,7 @@ export function saveLibrary(items: LibraryItems) {
 	localStorage.setItem(KEYS.drawingLibrary, JSON.stringify(items));
 }
 
-export function blobToDataURL(blob: Blob): Promise<string> {
+function blobToDataURL(blob: Blob): Promise<string> {
 	return new Promise((resolve, reject) => {
 		const r = new FileReader();
 		r.onload = () => resolve(r.result as string);
