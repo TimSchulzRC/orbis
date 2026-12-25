@@ -592,6 +592,8 @@
 	"op.typeToType": "Type \"{name}\" turned into \"{target}\"",
 	"page.createdOn": "created on {date}",
 	"page.editedOn": "Edited on {date}",
+	"page.people": "Also on this page: {names}",
+	"page.peopleTitle": "Also on this page",
 	"palette.cmd.language": "Switch language (Deutsch)",
 	"palette.cmd.newType": "New type",
 	"palette.cmd.sortInbox": "Sort the inbox",

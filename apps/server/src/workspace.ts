@@ -6,6 +6,7 @@ import { type Person, personOrigin } from "@orbis/core/origin";
 import {
 	type ClientMsg,
 	fromB64,
+	type Presence,
 	type ServerMsg,
 	toB64,
 	type WireUpdate,
@@ -23,12 +24,17 @@ import { AreaError, Store } from "./store";
 import { UndoError, undoStep } from "./undo";
 
 export interface Conn {
+	id: string;
 	userId: string;
 	session?: string; // a password change closes connections of the other sessions
 	workspace: string;
 	areas: Set<string>; // only areas it said hello for are sent and accepted
 	origin: string;
 	user: Person;
+	/** The user's whole name, for the others. */
+	name: string;
+	/** Where it is, as last told. */
+	presence?: { area: string; at: Presence };
 }
 
 // The workspace is the unit of rights now; inside it only the personal area syncs.
@@ -37,6 +43,13 @@ const AREAS = new Set([PERSONAL]);
 const SYNC_BATCH = 150;
 /** Activity entries per request at most. */
 const MAX_ACTIVITY = 500;
+
+// it goes to everybody else as it is: no longer than an id and a Yjs position ever are
+const short = z.string().max(100);
+const presence: z.ZodType<Presence> = z.object({
+	doc: short,
+	sel: z.object({ anchor: short, head: short }).optional(),
+});
 
 const clientMsg: z.ZodType<ClientMsg> = z.discriminatedUnion("t", [
 	z.object({
@@ -53,6 +66,7 @@ const clientMsg: z.ZodType<ClientMsg> = z.discriminatedUnion("t", [
 			z.object({ k: z.string(), d: z.string(), u: z.string(), s: z.string().optional() }),
 		),
 	}),
+	z.object({ t: z.literal("presence"), area: z.string(), at: presence.nullable() }),
 	z.object({ t: z.literal("ping") }),
 ]);
 
@@ -143,12 +157,31 @@ export class Workspace {
 			});
 		}
 		ws.data.areas.add(area);
+		for (const other of this.conns)
+			if (other.data.presence?.area === area && other.data.userId !== ws.data.userId)
+				send(ws, presenceOf(other.data, area));
+	}
+
+	/** Tells the other members where this connection is now; a user's own devices are not told. */
+	private moved(conn: Conn, area: string, at: Presence | null) {
+		conn.presence = at ? { area, at } : undefined;
+		for (const ws of this.conns)
+			if (ws.data.areas.has(area) && ws.data.userId !== conn.userId)
+				send(ws, presenceOf(conn, area));
+	}
+
+	/** Its connection closed. */
+	left(ws: ServerWebSocket<Conn>) {
+		this.conns.delete(ws);
+		if (ws.data.presence) this.moved(ws.data, ws.data.presence.area, null);
 	}
 
 	message(ws: ServerWebSocket<Conn>, msg: ClientMsg) {
 		if (msg.t === "hello") this.hello(ws, msg);
 		else if (msg.t === "ping") send(ws, { t: "pong" });
-		else if (msg.t === "push") {
+		else if (msg.t === "presence") {
+			if (ws.data.areas.has(msg.area)) this.moved(ws.data, msg.area, msg.at);
+		} else if (msg.t === "push") {
 			// before the welcome the client has not checked the server id. No ack, so its outbox
 			// resends after the next hello.
 			const area = msg.area;
@@ -238,6 +271,14 @@ export class Workspace {
 		return handleMcp(this.store, req, this.blobs, person, filesUrl);
 	}
 }
+
+const presenceOf = (conn: Conn, area: string): ServerMsg => ({
+	t: "presence",
+	area,
+	conn: conn.id,
+	who: { id: conn.userId, name: conn.name },
+	at: conn.presence?.at ?? null,
+});
 
 /** From this length on a message goes out packed. */
 const PACK_FROM = 1024;

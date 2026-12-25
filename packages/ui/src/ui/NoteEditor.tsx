@@ -8,6 +8,7 @@ import { useIndex, useRepo } from "../hooks";
 import { useT } from "../i18n";
 import { ScopeContext } from "../scope";
 import { Editor } from "./Editor";
+import { othersInText } from "./editor/others";
 import { queryBlocks } from "./editor/queryBlocks";
 import { toolbarExtract } from "./editor/toolbar";
 
@@ -32,7 +33,7 @@ export function NoteEditor({
 		<Editor
 			autoFocus={autoFocus}
 			doc={doc}
-			extra={[queryBlocks(item.id), toolbarExtract.of(true)]}
+			extra={[queryBlocks(item.id), toolbarExtract.of(true), othersInText(repo.peers, item.id)]}
 			minHeight={minHeight}
 			nodeId={item.id}
 			onView={onView}

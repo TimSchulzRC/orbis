@@ -12,6 +12,7 @@ import { itemHref, useIndex, usePhone } from "../hooks";
 import { titleOf, tr, useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { repo } from "../repo";
+import { PagePeople } from "./PagePeople";
 import { PlacePicker } from "./Picker";
 import { Button } from "./primitives";
 import { notify } from "./toasts";
@@ -122,7 +123,10 @@ export function Crumbs({
 			<nav aria-label={t("item.path")} className="flex min-w-0 items-center gap-1">
 				{lead}
 			</nav>
-			<div className="ml-auto flex shrink-0 items-center">{tools}</div>
+			<div className="ml-auto flex shrink-0 items-center">
+				<PagePeople id={item.id} />
+				{tools}
+			</div>
 		</div>
 	);
 	return top ? createPortal(bar, top) : bar;

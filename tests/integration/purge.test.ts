@@ -29,11 +29,13 @@ function serverSide(w: Workspace) {
 	const got: ServerMsg[] = [];
 	const ws = {
 		data: {
+			id: "c",
 			userId: "u",
 			workspace: "w",
 			areas: new Set<string>(),
 			origin: "web:Tim",
 			user: { id: "u", name: "Tim" },
+			name: "Tim",
 		} satisfies Conn,
 		send: (s: string) => got.push(JSON.parse(s)),
 		close: noop,
