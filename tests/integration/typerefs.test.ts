@@ -2,18 +2,16 @@ import { afterAll, beforeEach, expect, test } from "bun:test";
 import { replaceBody, setCapability } from "@orbis/core/model";
 import { blockSource, findBlocks, queryFence, readBlock } from "@orbis/core/query-blocks";
 import { BLOCKED_BY, SYS, typeTabs } from "@orbis/core/setup";
-import type { Ops } from "@orbis/server/ops";
 import type { Store } from "@orbis/server/store";
 import { removeTempDirs } from "../support/helpers";
-import { setupStore } from "../support/store";
+import { AG, type Agent, setupStore } from "../support/store";
 
 afterAll(removeTempDirs);
 
 let s: Store;
-let ops: Ops;
-const A = "agent:test";
+let agent: Agent;
 // the store is set up in German: shipped names ("Projekt", "Priorität", "Hoch") and query words stay German
-beforeEach(() => ({ s, ops } = setupStore("orbis-typerefs-")));
+beforeEach(() => ({ s, agent } = setupStore("orbis-typerefs-")));
 const tabsOf = (id: string) => typeTabs(s.records.get(id)!, "de");
 const prio = () =>
 	s
@@ -23,9 +21,9 @@ const prio = () =>
 
 /** A page with a query block; returns its id. */
 function page(where: object, columns: string[]): string {
-	const id = ops.create({ title: `Overview ${JSON.stringify(where)}` }, A).id;
+	const id = agent.create({ title: `Overview ${JSON.stringify(where)}` }).id;
 	const def = { where, columns, sort: [{ key: "Priorität" }] };
-	s.change(id, A, (d) => replaceBody(d, `Text\n\n${queryFence(blockSource(def as never))}\n`));
+	s.change(id, AG, (d) => replaceBody(d, `Text\n\n${queryFence(blockSource(def as never))}\n`));
 	s.flush();
 	return id;
 }
@@ -36,12 +34,9 @@ test("renaming a property: the type's default views, pages on the type and its f
 	expect(s.records.get(SYS.project)!.schema!.views).toBeDefined(); // setup writes the shipped views into the type
 	const onType = page({ type: SYS.project }, ["Status", "Priorität"]);
 	const anyType = page({ tag: "x" }, ["Priorität"]); // the task's "Priorität" may be meant
-	ops.updateType(
-		"Projekt",
-		{ change_properties: [{ property: "Priorität", name: "Importance" }] },
-		A,
-	);
-	s.flush();
+	agent.updateType("Projekt", {
+		change_properties: [{ property: "Priorität", name: "Importance" }],
+	});
 	const tabs = tabsOf(SYS.project);
 	expect(tabs.find((t) => t.id === "v_all")!.columns).toContain("Importance");
 	expect(tabs.flatMap((t) => t.columns ?? [])).not.toContain("Priorität");
@@ -60,13 +55,12 @@ test("removing a property: it leaves views, filters, grouping, the template and 
 		"Priorität",
 		"area",
 	]);
-	s.change(SYS.project, A, (d) => {
+	s.change(SYS.project, AG, (d) => {
 		setCapability(d, "template", { body: "x", values: { [prio().id]: "o_x" } });
 		setCapability(d, "due", prio().id);
 	});
 	s.flush();
-	ops.updateType("Projekt", { remove_properties: ["Priorität"] }, A);
-	s.flush();
+	agent.updateType("Projekt", { remove_properties: ["Priorität"] });
 	expect(
 		tabsOf(SYS.project).flatMap((t) => [
 			...(t.columns ?? []),
@@ -81,23 +75,15 @@ test("removing a property: it leaves views, filters, grouping, the template and 
 });
 
 test("stored views change tab by tab", () => {
-	ops.updateType(
-		"Projekt",
-		{
-			views: [
-				{ name: "A", query: "spalten:Priorität,Status" },
-				{ name: "B", query: "spalten:Status" },
-			],
-		},
-		A,
-	);
-	s.flush();
-	ops.updateType(
-		"Projekt",
-		{ change_properties: [{ property: "Priorität", name: "Importance" }] },
-		A,
-	);
-	s.flush();
+	agent.updateType("Projekt", {
+		views: [
+			{ name: "A", query: "spalten:Priorität,Status" },
+			{ name: "B", query: "spalten:Status" },
+		],
+	});
+	agent.updateType("Projekt", {
+		change_properties: [{ property: "Priorität", name: "Importance" }],
+	});
 	expect(tabsOf(SYS.project).map((t) => [t.name, t.columns])).toEqual([
 		["A", ["Importance", "Status"]],
 		["B", ["Status"]],
@@ -111,20 +97,16 @@ test("renaming a type: relation targets that name it follow", () => {
 			.types.get(SYS.task)!
 			.schema.properties.find((p) => p.id === BLOCKED_BY)!.target;
 	expect(blocked()).toBe("typ:Task | typ:Projekt");
-	ops.updateType("Projekt", { name: "Venture" }, A);
-	s.flush();
+	agent.updateType("Projekt", { name: "Venture" });
 	expect(blocked()).toBe("typ:Task | typ:Venture");
 });
 
 test("changing a property's kind: an option becomes its name as text and back", () => {
-	const id = ops.create({ title: "P", type: "Projekt", properties: { Priorität: "Hoch" } }, A).id;
-	s.flush();
+	const id = agent.create({ title: "P", type: "Projekt", properties: { Priorität: "Hoch" } }).id;
 	const optionId = s.records.get(id)!.props[prio().id];
 	expect(optionId).not.toBe("Hoch");
-	ops.updateType("Projekt", { change_properties: [{ property: "Priorität", kind: "text" }] }, A);
-	s.flush();
+	agent.updateType("Projekt", { change_properties: [{ property: "Priorität", kind: "text" }] });
 	expect(s.records.get(id)!.props[prio().id]).toBe("Hoch");
-	ops.updateType("Projekt", { change_properties: [{ property: "Priorität", kind: "select" }] }, A);
-	s.flush();
+	agent.updateType("Projekt", { change_properties: [{ property: "Priorität", kind: "select" }] });
 	expect(s.records.get(id)!.props[prio().id]).toBe(optionId!);
 });

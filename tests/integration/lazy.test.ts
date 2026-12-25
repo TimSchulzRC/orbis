@@ -4,21 +4,20 @@ import { afterAll, expect, spyOn, test } from "bun:test";
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { PERSONAL as P, readItem } from "@orbis/core/model";
-import { versionOf } from "@orbis/server/ops";
+import { versionOf } from "@orbis/server/ops/version";
 import { AreaError, Store } from "@orbis/server/store";
 import { undoStep } from "@orbis/server/undo";
 import * as Y from "yjs";
 import { docUpdate, removeTempDirs, tempDir } from "../support/helpers";
-import { ok, setupStore, stepOf, tool } from "../support/store";
+import { AG, deviceUpdate, setupStore, tool } from "../support/store";
 
 afterAll(removeTempDirs);
 
-const AG = "agent:test";
 const body = (s: Store, id: string) => s.records.get(id)?.body;
 
 // set up in German: "Projekt", "Planung" and "aktiv" below are German names and words
 function seeded(n: number, cacheSize = 3) {
-	const { dir, s, ops } = setupStore("orbis-lazy-", cacheSize);
+	const { dir, s, agent } = setupStore("orbis-lazy-", cacheSize);
 	const ids = Array.from({ length: n }, (_, i) =>
 		s.create({ title: `Note ${i}`, body: `Text ${i}` }, "seed"),
 	);
@@ -26,7 +25,13 @@ function seeded(n: number, cacheSize = 3) {
 		s.change(id, "seed", (d) => d.getText("body").insert(0, `New ${i} `));
 	s.flush();
 	s.trim();
-	return { dir, s, ops, ids };
+	return { dir, s, agent, ids };
+}
+/** Pushes a document out of memory by loading the others. */
+function letGo(s: Store, id: string, ids: string[]) {
+	for (const other of ids) if (other !== id) s.getDoc(other);
+	s.trim();
+	expect(s.loaded.has(id)).toBe(false);
 }
 
 test("a start keeps no document in memory", () => {
@@ -114,9 +119,7 @@ test("a document let go is loaded again as it was, and its next change is not lo
 	expect(s.getDoc(id).getText("body").toString()).toBe("New 0 Text 0");
 	s.change(id, "web:tim", (d) => d.getText("body").insert(0, "One "));
 	s.flush();
-	for (const other of ids.slice(1)) s.getDoc(other);
-	s.trim();
-	expect(s.loaded.has(id)).toBe(false);
+	letGo(s, id, ids);
 	s.change(id, "web:tim", (d) => d.getText("body").insert(0, "Two "));
 	s.flush();
 	expect(body(s, id)).toBe("Two One New 0 Text 0");
@@ -129,41 +132,32 @@ test("sync: a device's change to a document not in memory merges with the server
 	const { s, ids } = seeded(6);
 	const id = ids[1]!;
 	// the device has the document from an earlier sync and edits it offline
-	const device = new Y.Doc();
-	Y.applyUpdate(device, s.stateOf(id));
-	const sv = Y.encodeStateVector(device);
-	device.getText("body").insert(device.getText("body").length, " from the phone");
+	const sent = deviceUpdate(s, id, (d) => {
+		const text = d.getText("body");
+		text.insert(text.length, " from the phone");
+	});
 	// meanwhile an agent changed it on the server, then it was let go
 	s.change(id, AG, (d) => d.getText("body").insert(0, "Agent: "));
 	s.flush();
-	for (const other of ids.filter((x) => x !== id)) s.getDoc(other);
-	s.trim();
-	expect(s.loaded.has(id)).toBe(false);
-	s.applyRemote(id, Y.encodeStateAsUpdate(device, sv), "web:phone");
+	letGo(s, id, ids);
+	s.applyRemote(id, sent, "web:phone");
 	s.flush();
 	expect(body(s, id)).toBe("Agent: New 1 Text 1 from the phone");
 	// a document of another area is refused without loading it
-	for (const other of ids.filter((x) => x !== id)) s.getDoc(other);
-	s.trim();
-	expect(s.loaded.has(id)).toBe(false);
-	expect(() =>
-		s.applyRemote(id, Y.encodeStateAsUpdate(device), "web:phone", undefined, undefined, "a_other"),
-	).toThrow(AreaError);
+	letGo(s, id, ids);
+	expect(() => s.applyRemote(id, sent, "web:phone", undefined, undefined, "a_other")).toThrow(
+		AreaError,
+	);
 	expect(s.loaded.has(id)).toBe(false);
 });
 
 test("undo works on documents that are no longer in memory", () => {
-	const { s, ops } = seeded(0);
-	const out = ops.call(AG, () => {
-		ops.create({ title: "Garden", type: "Projekt", properties: { Status: "Planung" } }, AG);
-		ops.create({ title: "Dig the bed", type: "Task", parent: "Garden" }, AG);
-		return "ok";
+	const { s, agent } = seeded(0);
+	const step = agent.step(() => {
+		agent.create({ title: "Garden", type: "Projekt", properties: { Status: "Planung" } });
+		agent.create({ title: "Dig the bed", type: "Task", parent: "Garden" });
 	});
-	const step = stepOf(out);
-	ops.call(
-		AG,
-		ok(() => ops.update("Garden", { properties: { Status: "aktiv" } }, AG)),
-	);
+	agent.step(() => agent.update("Garden", { properties: { Status: "aktiv" } }));
 	for (let i = 0; i < 6; i++) s.create({ title: `Filler ${i}` }, "seed");
 	s.trim();
 	const garden = s.index().resolveTitle("Garden")!;

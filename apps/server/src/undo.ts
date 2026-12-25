@@ -114,8 +114,8 @@ function undoInDoc(store: Store, id: string, stepId: string, actor: string, res:
 	for (const r of rows) if (r.step === stepId) Y.applyUpdate(doc, r.data);
 	const after = fields(doc);
 	const current = fields(store.getDoc(id));
-	const createdByStep = !before.has("meta:kind");
-	if (createdByStep) {
+	// the step made the document
+	if (!before.has("meta:kind")) {
 		if (current.get("meta:deleted") !== true) {
 			store.change(id, actor, (doc) => metaMap(doc).set("deleted", true));
 			res.trashed.push(id);
@@ -124,14 +124,9 @@ function undoInDoc(store: Store, id: string, stepId: string, actor: string, res:
 	}
 	const back: [string, unknown][] = [];
 	for (const key of new Set([...before.keys(), ...after.keys()])) {
-		const stepChanged = !sameValue(before.get(key), after.get(key));
-		if (!stepChanged) continue;
-		const changedSince = !sameValue(current.get(key), after.get(key));
-		if (changedSince) {
-			res.kept.push({ doc: id, field: key });
-			continue;
-		}
-		back.push([key, before.get(key)]);
+		if (sameValue(before.get(key), after.get(key))) continue; // not changed by the step
+		if (sameValue(current.get(key), after.get(key))) back.push([key, before.get(key)]);
+		else res.kept.push({ doc: id, field: key }); // changed again since
 	}
 	if (!back.length) return;
 	store.change(id, actor, (doc) => {
@@ -166,4 +161,26 @@ export function redoStep(store: Store, stepId: string, actor: string): UndoResul
 	const undo = store.activeUndo(stepId);
 	if (!undo) throw new UndoError(`Step "${stepId}" is not undone.`);
 	return undoStep(store, undo, actor);
+}
+
+/** The last step of `actor` that isn't undone; with `redo`, the one whose undo happened last. */
+export function lastStep(store: Store, actor: string, redo: boolean): string {
+	if (redo) {
+		const undos = store.db
+			.query(
+				"SELECT s.id, s.undoes FROM steps s JOIN steps t ON t.id = s.undoes WHERE t.actor = ? AND t.undoes IS NULL ORDER BY s.ts DESC, s.rowid DESC LIMIT 50",
+			)
+			.all(actor) as { id: string; undoes: string }[];
+		const hit = undos.find((u) => store.activeUndo(u.undoes) === u.id);
+		if (!hit) throw new UndoError("Nothing of yours is undone.");
+		return hit.undoes;
+	}
+	const steps = store.db
+		.query(
+			"SELECT id FROM steps WHERE actor = ? AND undoes IS NULL ORDER BY ts DESC, rowid DESC LIMIT 50",
+		)
+		.all(actor) as { id: string }[];
+	const hit = steps.find((s) => !store.activeUndo(s.id));
+	if (!hit) throw new UndoError("You have no step to undo.");
+	return hit.id;
 }

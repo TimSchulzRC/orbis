@@ -1,6 +1,8 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
+import { setFileMeta } from "@orbis/core/model";
+import { typeTabs } from "@orbis/core/setup";
 import { deleteType } from "@orbis/core/typeops";
-import { versionOf } from "@orbis/server/ops";
+import { versionOf } from "@orbis/server/ops/version";
 import { storeWriter } from "@orbis/server/setup";
 import type { Store } from "@orbis/server/store";
 import { Store as ServerStore } from "@orbis/server/store";
@@ -14,18 +16,10 @@ beforeEach(() => ({ s } = setupStore("orbis-mcp-")));
 
 const rpc = (method: string, params: unknown) => storeRpc(s, method, params);
 const tool = (name: string, args: unknown) => storeTool(s, name, args);
-const count = () => s.live().length;
-
-const weeklyReview = async (store: Store) =>
-	(await storeRpc(store, "prompts/get", { name: "weekly_review" })).result.messages![0]!.content
-		.text;
-/** The queries the weekly review tells the agent to run, as written in its prompt. */
-const reviewQueries = [
-	...(await weeklyReview(setupStore("orbis-mcp-").s)).matchAll(/query "([^"]+)"/g),
-].map((m) => m[1]!);
+const get = async (args: unknown) => JSON.parse((await tool("get", args)).text);
 
 test("all or nothing: one bad item in a create call, nothing is created", async () => {
-	const before = count();
+	const before = s.live().length;
 	const seq = s.seq;
 	const r = await tool("create", {
 		items: [
@@ -35,7 +29,7 @@ test("all or nothing: one bad item in a create call, nothing is created", async 
 	});
 	expect(r.error).toBe(true);
 	expect(r.text).toMatch(/^Nothing changed\. "purple" is not an option of "Status"/);
-	expect(count()).toBe(before);
+	expect(s.live().length).toBe(before);
 	expect(s.seq).toBe(seq);
 	expect(s.index().resolveTitle("Good")).toBeUndefined();
 	// and the store still works normally afterwards
@@ -145,16 +139,18 @@ test("a link to the item itself is refused", async () => {
 	).toBe(true);
 });
 
-test("prompts process_inbox and weekly_review", async () => {
-	const r = await rpc("prompts/list", {});
-	expect(r.result.prompts!.map((p) => p.name).sort()).toEqual(["process_inbox", "weekly_review"]);
-	const text = await weeklyReview(s);
+test("prompts process_inbox and weekly_review; the queries the review names all parse", async () => {
+	const list = await rpc("prompts/list", {});
+	expect(list.result.prompts!.map((p) => p.name).sort()).toEqual([
+		"process_inbox",
+		"weekly_review",
+	]);
+	const review = await rpc("prompts/get", { name: "weekly_review" });
+	const text = review.result.messages![0]!.content.text;
 	for (const part of ["done>-7d", "blocked", "14 days", "inbox"]) expect(text).toContain(part);
-	expect(reviewQueries).toHaveLength(4);
-});
-
-test.each(reviewQueries)("the weekly review's query %p parses", async (q) => {
-	expect((await tool("query", { query: q })).error).toBe(false);
+	const queries = [...text.matchAll(/query "([^"]+)"/g)].map((m) => m[1]!);
+	expect(queries).toHaveLength(4);
+	for (const query of queries) expect((await tool("query", { query })).error, query).toBe(false);
 });
 
 test("with zero types the agent still reads, creates, queries and gets told how to start a type", async () => {
@@ -205,7 +201,7 @@ test("get: a long body comes as its outline; section, offset pages and full read
 	const body = report();
 	expect(body.length).toBeGreaterThan(12000);
 	await tool("create", { items: [{ title: "Status report", body }] });
-	const got = JSON.parse((await tool("get", { ref: "Status report" })).text);
+	const got = await get({ ref: "Status report" });
 	expect(got.body).toBeUndefined();
 	expect(got.body_length).toBe(body.length);
 	expect(got.body_note).toMatch(/outline.*section.*offset.*full: true/);
@@ -213,18 +209,14 @@ test("get: a long body comes as its outline; section, offset pages and full read
 	expect(got.outline[1]).toMatch(/^## Open points · at \d+ · \d+ chars$/);
 
 	// a section by path, with its subsections, and where it is
-	const sec = JSON.parse(
-		(await tool("get", { ref: "Status report", section: "status > open points" })).text,
-	);
+	const sec = await get({ ref: "Status report", section: "status > open points" });
 	expect(sec.section).toMatch(/^Status > Open points · level 2 · at \d+ · \d+ of \d+ chars$/);
 	expect(sec.body.startsWith("## Open points")).toBe(true);
 	expect(sec.body).toContain("### Details");
 	expect(sec.body).not.toContain("## Done");
 	expect(sec.outline).toBeUndefined();
 	// a heading alone works when it is unique; an unknown one lists the headings
-	expect(
-		JSON.parse((await tool("get", { ref: "Status report", section: "Details" })).text).body,
-	).toMatch(/^### Details/);
+	expect((await get({ ref: "Status report", section: "Details" })).body).toMatch(/^### Details/);
 	const none = await tool("get", { ref: "Status report", section: "Does not exist" });
 	expect(none.error).toBe(true);
 	expect(none.text).toContain("- Status > Open points (at ");
@@ -234,9 +226,7 @@ test("get: a long body comes as its outline; section, offset pages and full read
 	let offset: number | undefined = 0;
 	let pages = 0;
 	while (offset !== undefined) {
-		const p = JSON.parse(
-			(await tool("get", { ref: "Status report", offset, max_chars: 5000 })).text,
-		);
+		const p = await get({ ref: "Status report", offset, max_chars: 5000 });
 		text += p.body;
 		pages++;
 		const next = p.body_more ? Number(/offset: (\d+)/.exec(p.body_more)![1]) : undefined;
@@ -248,9 +238,7 @@ test("get: a long body comes as its outline; section, offset pages and full read
 	expect(text).toBe(body);
 	// a page inside a section stays inside it
 	const at = Number(/at (\d+)/.exec(got.outline[3])![1]);
-	const inSec = JSON.parse(
-		(await tool("get", { ref: "Status report", section: "Done", max_chars: 1000 })).text,
-	);
+	const inSec = await get({ ref: "Status report", section: "Done", max_chars: 1000 });
 	expect(inSec.body_range).toMatch(
 		new RegExp(`^characters ${at}–\\d+ of the section \\(${at}–\\d+\\)$`),
 	);
@@ -262,40 +250,33 @@ test("get: a long body comes as its outline; section, offset pages and full read
 		/past the end/,
 	);
 	// all of it, and the outline next to a short answer
-	expect(JSON.parse((await tool("get", { ref: "Status report", full: true })).text).body).toBe(
-		body,
-	);
-	const short = JSON.parse(
-		(await tool("get", { ref: "Status report", section: "Appendix", outline: true })).text,
-	);
+	expect((await get({ ref: "Status report", full: true })).body).toBe(body);
+	const short = await get({ ref: "Status report", section: "Appendix", outline: true });
 	expect(short.outline).toHaveLength(5);
 	// a short body comes whole as before; include_body false leaves it out
 	await tool("create", { items: [{ title: "Short", body: "# One\nText" }] });
-	expect(JSON.parse((await tool("get", { ref: "Short" })).text)).toMatchObject({
+	expect(await get({ ref: "Short" })).toMatchObject({
 		body: "# One\nText",
 	});
-	expect(
-		JSON.parse((await tool("get", { ref: "Short", include_body: false })).text).body,
-	).toBeUndefined();
+	expect((await get({ ref: "Short", include_body: false })).body).toBeUndefined();
 });
 
 test("get: a long body without headings comes in pages; a long file text too", async () => {
 	const body = "A sentence without a heading. ".repeat(1000);
 	await tool("create", { items: [{ title: "Running text", body }] });
-	const got = JSON.parse((await tool("get", { ref: "Running text" })).text);
+	const got = await get({ ref: "Running text" });
 	expect(got.body.length).toBe(12000);
 	expect(got.body_more).toBe("More from offset 12000: get with offset: 12000.");
 	// a file keeps its extracted text in its meta: the same paging applies to it
-	const { setFileMeta } = await import("@orbis/core/model");
 	const id = s.create({ kind: "file", title: "Manual.txt" }, "test");
 	s.change(id, "test", (d) =>
 		setFileMeta(d, { name: "Manual.txt", text: "First page. ".repeat(3000) }),
 	);
 	s.flush();
-	const f = JSON.parse((await tool("get", { ref: id })).text);
+	const f = await get({ ref: id });
 	expect(f.text.length).toBe(12000);
 	expect(f.text_more).toMatch(/offset: 12000/);
-	const p2 = JSON.parse((await tool("get", { ref: id, offset: 30000 })).text);
+	const p2 = await get({ ref: id, offset: 30000 });
 	expect(p2.text).toBe("First page. ".repeat(3000).slice(30000));
 	expect(p2.text_more).toBeUndefined();
 });
@@ -311,15 +292,13 @@ test("get: children and updates come in pages", async () => {
 	});
 	for (let n = 0; n < 20; n++)
 		await tool("add_update", { ref: "Big project", text: `Status ${n}` });
-	const first = JSON.parse((await tool("get", { ref: "Big project" })).text);
+	const first = await get({ ref: "Big project" });
 	expect(first.children).toHaveLength(60);
 	expect(first.children_range).toBe("1–60 of 70 – more with children_offset: 60");
 	expect(first.updates.map((u: { text: string }) => u.text).at(-1)).toBe("Status 19");
 	expect(first.updates).toHaveLength(15);
 	expect(first.updates_range).toBe("1–15 newest of 20 – older ones with updates_offset: 15");
-	const next = JSON.parse(
-		(await tool("get", { ref: "Big project", children_offset: 60, updates_offset: 15 })).text,
-	);
+	const next = await get({ ref: "Big project", children_offset: 60, updates_offset: 15 });
 	expect(next.children).toHaveLength(10);
 	expect(next.children_range).toBe("61–70 of 70");
 	expect(next.updates.map((u: { text: string }) => u.text)).toEqual([
@@ -362,9 +341,7 @@ test("schema names every view as its tab shows it; that name finds an unnamed vi
 	expect(project.views.map((v: { name: string }) => v.name)).toContain("Kalender");
 	// giving the views back as schema shows them keeps the unnamed calendar unnamed, with its id
 	const calendar = s.index().types.get("sys:project")!;
-	const before = calendar.schema.views?.length
-		? calendar.schema.views
-		: (await import("@orbis/core/setup")).typeTabs(calendar, "de");
+	const before = calendar.schema.views?.length ? calendar.schema.views : typeTabs(calendar, "de");
 	const views2 = project.views.map((v: { name: string; query: string }) => ({
 		name: v.name,
 		query: v.query,
