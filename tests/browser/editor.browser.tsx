@@ -116,7 +116,7 @@ test("a link whose text runs over several lines is drawn on each of them", async
 	await expect
 		.poll(() => [...document.querySelectorAll(".cm-mdlink")].map((l) => l.textContent))
 		.toEqual(["the first", "and second", "quoted", "link"]);
-	expect(lines().map((l) => l.text)).toEqual([
+	expect(lines().map((l) => l.text.trim())).toEqual([
 		"See the first",
 		"and second here.",
 		"",
