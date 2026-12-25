@@ -609,6 +609,7 @@
 	"palette.newTyped": "Neu: {name}",
 	"palette.placeholder": "Suchen… oder tippen, um anzulegen",
 	"palette.quoted": "„{text}“",
+	"person.former": "Ehemaliges Mitglied",
 	"picker.create": "Neu anlegen: „{title}“",
 	"picker.none": "Nichts gefunden",
 	"picker.reason.agent": "Agent",

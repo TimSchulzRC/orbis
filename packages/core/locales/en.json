@@ -609,6 +609,7 @@
 	"palette.newTyped": "New {name}",
 	"palette.placeholder": "Search… or type to create",
 	"palette.quoted": "“{text}”",
+	"person.former": "Former member",
 	"picker.create": "Create \"{title}\"",
 	"picker.none": "Nothing found",
 	"picker.reason.agent": "agent",
