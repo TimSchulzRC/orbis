@@ -139,7 +139,7 @@ final class Microphone {
 	private var feeder: Feeder?
 	private var observer: NSObjectProtocol?
 
-	init(uid: String? = nil) {
+	init(uid: String?) {
 		self.uid = uid
 	}
 

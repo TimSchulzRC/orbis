@@ -1,4 +1,4 @@
-// What the meeting recorder and dictation share about speech recognition.
+// The locale speech recognition listens in for a language.
 
 import Foundation
 import Speech

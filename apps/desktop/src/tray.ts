@@ -1,7 +1,6 @@
 // The menu in the menu bar while dictation is on: how it is doing, its settings at hand (the
 // language and the microphone above all, to switch them between two dictations), and the app
-// itself. Built as a
-// template, so the tests can read it without Electron.
+// itself. Built as a template, so the tests can read it without Electron.
 
 import {
 	languageName,

@@ -41,7 +41,7 @@ export function helperLanguages(helper: string): Promise<string[]> {
 	});
 }
 
-export const DICTATION_DEFAULTS: DictationSettings = {
+const DICTATION_DEFAULTS: DictationSettings = {
 	enabled: false,
 	lang: null,
 	microphone: null,
@@ -81,6 +81,11 @@ export function readDictationHistory(file: string): DictationEntry[] {
 	} catch {
 		return [];
 	}
+}
+
+function writeJson(file: string, data: unknown) {
+	mkdirSync(dirname(file), { recursive: true });
+	writeFileSync(file, JSON.stringify(data, null, "\t"));
 }
 
 /** Starting with the Mac (login.ts), where the app can. */
@@ -255,15 +260,12 @@ export class Dictation {
 
 	private save(next: DictationSettings) {
 		this.settings = next;
-		mkdirSync(dirname(this.file), { recursive: true });
-		writeFileSync(this.file, JSON.stringify(this.settings, null, "\t"));
+		writeJson(this.file, next);
 	}
 
 	private saveHistory(next: DictationEntry[]) {
 		this.entries = next.slice(0, HISTORY_SIZE);
-		const file = historyFile(this.file);
-		mkdirSync(dirname(file), { recursive: true });
-		writeFileSync(file, JSON.stringify(this.entries, null, "\t"));
+		writeJson(historyFile(this.file), this.entries);
 		this.opts.onHistory?.(this.entries);
 	}
 
