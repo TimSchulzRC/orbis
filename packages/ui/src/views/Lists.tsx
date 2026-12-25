@@ -13,11 +13,11 @@ import { NOTES } from "@orbis/core/placement";
 import { type Cond, type QueryDef, tabDef } from "@orbis/core/query";
 import { NOTES_WHERE, notesTabs, typeTabs } from "@orbis/core/setup";
 import { ArrowUpDown, Plus, SlidersHorizontal, Upload } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { createAndOpen } from "../actions";
 import { Input } from "../components/ui/input";
-import { setParams, useDocumentTitle, useFiles, useRepo, useRoute } from "../hooks";
-import { tr, useT } from "../i18n";
+import { setParams, useDocumentTitle, useFiles, useRepo, useRoute, useSpaceId } from "../hooks";
+import { useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { defaultColumns } from "../ui/cells";
 import { FilterMenu } from "../ui/FilterMenu";
@@ -92,6 +92,22 @@ export function NotesPage() {
 	);
 }
 
+type Drafts = Record<string, QueryDef["where"]>;
+const keptDrafts = new Map<string, Drafts>();
+
+/** The filters of a list's views that are not saved yet: they stay until saved, discarded or the app reloads. */
+function useFilterDrafts(listId: string) {
+	const key = `${useSpaceId()} ${listId}`;
+	const [drafts, setDrafts] = useState<Drafts>(() => keptDrafts.get(key) ?? {});
+	const setDraft = (tab: string, draft: { where: QueryDef["where"] } | null) => {
+		const { [tab]: _, ...others } = drafts;
+		const next = draft ? { ...others, [tab]: draft.where } : others;
+		keptDrafts.set(key, next);
+		setDrafts(next);
+	};
+	return { drafts, setDraft };
+}
+
 /**
  * Entries in views shown as tabs. A view's look is saved at once; a filter is a draft until "Save".
  * `base`: what every view lists; `init`: what a new entry starts with; `id`: the list's key per device.
@@ -113,10 +129,10 @@ function EntryList({
 }) {
 	const { t } = useT();
 	const [tab, pickTab] = useTabChoice(listId, tabs, true);
-	const [draft, setDraft] = useState<{ tab: string; where: QueryDef["where"] } | null>(null);
-	const tabWhere = draft?.tab === tab.id ? draft.where : tab.where;
+	const { drafts, setDraft } = useFilterDrafts(listId);
+	const tabWhere = tab.id in drafts ? drafts[tab.id] : tab.where;
 	const def: QueryDef = tabDef(base, { ...tab, where: tabWhere });
-	const dirty = !!draft && !sameValue(draft.where, tabs.find((x) => x.id === draft.tab)?.where);
+	const dirty = !sameValue(tabWhere, tab.where);
 	const saveLook = (patch: Partial<ViewTab>) => {
 		const changed = Object.entries(patch).filter(
 			([k, v]) => !sameValue(v, tab[k as keyof ViewTab]),
@@ -128,25 +144,9 @@ function EntryList({
 				writeTab(tab.id, { kind: tab.kind }),
 			);
 	};
-	// leaving with an unsaved filter: say that it was not kept
-	const dirtyRef = useRef(false);
-	dirtyRef.current = dirty;
-	useEffect(
-		() => () => {
-			if (dirtyRef.current) notify(tr("view.draftDropped"));
-		},
-		[],
-	);
-	const pick = (id: string) => {
-		if (dirty) {
-			notify(t("view.draftDropped"));
-			setDraft(null);
-		}
-		pickTab(id);
-	};
 	const addTab = ({ id, ...tab }: ViewTab) => {
 		writeTab(id, tab);
-		pick(id);
+		pickTab(id);
 	};
 	const tabEdit: TabEdit = {
 		add: (kind) => addTab(newTab(tabs, kind)),
@@ -155,7 +155,7 @@ function EntryList({
 		remove: (id) => {
 			const { id: _, ...whole } = tabs.find((x) => x.id === id)!;
 			writeTab(id, null);
-			if (draft?.tab === id) setDraft(null);
+			setDraft(id, null);
 			notify.undo(t("view.removed", { name: tabName(whole, t) }), () => writeTab(id, whole));
 		},
 		move: (id, pos) => writeTab(id, { pos }),
@@ -176,11 +176,10 @@ function EntryList({
 		/>
 	);
 	const setTabFilter = (where: QueryDef["where"]) =>
-		!sameValue(where, tabWhere) && setDraft({ tab: tab.id, where });
+		!sameValue(where, tabWhere) && setDraft(tab.id, { where });
 	const saveDraft = () => {
-		if (!draft) return;
-		writeTab(draft.tab, { where: draft.where ?? null });
-		setDraft(null);
+		writeTab(tab.id, { where: tabWhere ?? null });
+		setDraft(tab.id, null);
 		notify(t("view.saved"));
 	};
 	return (
@@ -188,7 +187,7 @@ function EntryList({
 			<ViewTabs
 				active={tab.id}
 				edit={tabEdit}
-				onPick={pick}
+				onPick={pickTab}
 				right={
 					<>
 						<FilterMenu base={base} fields={fields} onChange={setTabFilter} where={tabWhere} />
@@ -236,7 +235,7 @@ function EntryList({
 			{dirty && (
 				<DraftBar
 					className="sticky top-0 z-10 mb-3 rounded-xl bg-surface px-3 py-2"
-					onDiscard={() => setDraft(null)}
+					onDiscard={() => setDraft(tab.id, null)}
 					onSave={saveDraft}
 				/>
 			)}

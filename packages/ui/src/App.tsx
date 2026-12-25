@@ -1,7 +1,7 @@
 import { SETTINGS_ID } from "@orbis/core/model";
 import type { Repo } from "@orbis/sync";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
-import { type ComponentType, useEffect, useState } from "react";
+import { type ComponentType, useEffect, useRef, useState } from "react";
 import { useAccounts } from "./accounts";
 import { DrawingHost } from "./drawing/Drawing";
 import {
@@ -17,6 +17,7 @@ import {
 } from "./hooks";
 import { useT } from "./i18n";
 import { cn } from "./lib/utils";
+import { useKeptPlace } from "./page-place";
 import { globalPage } from "./scope";
 import { AgentNotice } from "./ui/AgentNotice";
 import { SignedOut, TooNew } from "./ui/Banners";
@@ -76,6 +77,10 @@ function Main() {
 	const wide = useDesktop();
 	const [sidebar, setSidebar] = useLocalStorage(KEYS.sidebarOpen, true);
 	const [top, setTop] = useState<HTMLElement | null>(null); // where the page's path and tools go
+	const main = useRef<HTMLElement>(null);
+	// by workspace too, so a switch opens the page anew on the other replica
+	const pageKey = `${globalPage(route.parts, route.space) ? "" : active?.id}${route.path === "/inbox" ? "/" : route.path}`;
+	useKeptPlace(main, pageKey);
 	// leaving the page closes the tray's panel, except for "#/inbox" and pages it was open at
 	useOnChange(route.path, syncShelf);
 	useWindowKeys((e) => {
@@ -148,13 +153,11 @@ function Main() {
 						// room for the inbox below the last line: instead of the page's own, not on top of it
 						setUp && wide && !isGraph && "tray-room",
 					)}
+					ref={main}
 					tabIndex={-1}
 				>
-					{/* keyed by workspace so a switch remounts the page on the other replica */}
 					<PageTop value={wide ? top : null}>
-						<PageBoundary
-							key={`${globalPage(route.parts, route.space) ? "" : active?.id}${route.path === "/inbox" ? "/" : route.path}`}
-						>
+						<PageBoundary key={pageKey}>
 							<Page />
 						</PageBoundary>
 					</PageTop>
