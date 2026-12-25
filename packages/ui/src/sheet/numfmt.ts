@@ -492,6 +492,9 @@ function nameList(lang: Lang, kind: "month" | "weekday", width: "long" | "short"
 
 const pad = (n: number, width: number) => String(n).padStart(width, "0");
 
+/** What Excel shows for a number no date stands for. */
+const NO_DATE = "########";
+
 /** Milliseconds in the unit of an elapsed time ("[h]", "[mm]", "[s]"). */
 const ELAPSED_MS: Record<string, number> = { h: 3_600_000, m: 60_000, s: 1000 };
 
@@ -503,6 +506,9 @@ function formatDate(v: number, code: string, opts: FormatOptions): string {
 	const unit = 1000 / 10 ** Math.min(3, (fraction?.s.length ?? 1) - 1);
 	const rounded = Math.round((v * DAY_MS) / unit) * unit;
 	const p = serialToParts(rounded / DAY_MS, opts.date1904);
+	// after 31 December 9999 there are no dates (from the year 275760 on not even in JavaScript); a
+	// time that counts on ("[h]") needs none
+	if (!(p.y <= 9999) && !toks.some((t) => t.kind === "elapsed")) return NO_DATE;
 	const isTime = (t: Token) => t.kind === "date" || t.kind === "elapsed";
 	/** "m" and "mm" mean minutes right after an hour or before a second. */
 	const isMinutes = (i: number) =>
