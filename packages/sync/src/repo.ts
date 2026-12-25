@@ -71,7 +71,13 @@ const TAB = Symbol("tab");
 /** One area until teams come; the single sync cursor belongs to it. */
 const AREAS = [PERSONAL];
 
+/** What typing changes elsewhere on the page (links, lists) shows once it pauses this long. */
+const TYPING_PAUSE_MS = 300;
+/** How often the app shows what has come in while the device catches up. */
+const CATCH_UP_MS = 300;
 const SEARCH_DEBOUNCE_MS = 400;
+/** The search index is built in slices of this length, so it never holds up the app. */
+const SEARCH_SLICE_MS = 8;
 const PING_MS = 25_000;
 const FIRST_RETRY_MS = 1000;
 const MAX_RETRY_MS = 30_000;
@@ -96,7 +102,12 @@ export class Repo {
 	docs = new Map<string, Y.Doc>();
 	private stored = new Map<string, Uint8Array>();
 	records = new Map<string, Item>();
+	/** Counts the changes of `records`. */
 	version = 0;
+	/** The version the app was last told of. */
+	private toldVersion = 0;
+	/** Counts the changes of `status` and `events`. */
+	private statusVersion = 0;
 	readonly status: SyncStatus;
 	events: ActivityEvent[] = [];
 	readonly device: string;
@@ -110,6 +121,10 @@ export class Repo {
 	private dirty = new Set<string>();
 	private searchDirty = new Set<string>();
 	private flushScheduled = false;
+	/** All changes since the last flush were typed into a text, here or in another tab. */
+	private onlyTyped = true;
+	private catchingUp = false;
+	private tellTimer: ReturnType<typeof setTimeout> | null = null;
 	private searchTimer: ReturnType<typeof setTimeout> | null = null;
 	/** Documents the server deleted for good: never applied or sent again. */
 	private purged = new Set<string>();
@@ -187,9 +202,10 @@ export class Repo {
 		this.status.lastSeq = lastSeq ?? 0;
 		this.lastId = lastId;
 		this.materialize();
-		this.reindex();
+		this.reindexSoon();
 		this.status.loaded = true;
-		this.emit();
+		this.statusVersion++;
+		this.tell();
 		this.compact(toCompact).catch((e) => console.warn("compact failed", e));
 
 		this.host.tabs?.listen((msg) => this.applyFromTab(msg));
@@ -221,15 +237,29 @@ export class Repo {
 		this.listeners.add(l);
 		return () => this.listeners.delete(l);
 	};
-	getVersion = () => this.version;
+	getVersion = () => this.toldVersion;
+	getStatusVersion = () => this.statusVersion;
 
 	onEvent(l: (e: ActivityEvent) => void) {
 		this.eventListeners.add(l);
 		return () => this.eventListeners.delete(l);
 	}
 
-	private emit() {
+	/** Tells the app that the data changed. */
+	private tell() {
+		if (this.tellTimer) clearTimeout(this.tellTimer);
+		this.tellTimer = null;
+		this.toldVersion = this.version;
+		for (const l of this.listeners) l();
+	}
+
+	private recordsChanged() {
 		this.version++;
+		this.tell();
+	}
+
+	private statusChanged() {
+		this.statusVersion++;
 		for (const l of this.listeners) l();
 	}
 
@@ -250,32 +280,35 @@ export class Repo {
 		}
 		doc.on("update", (update: Uint8Array, origin: unknown, _doc: Y.Doc, tr: Y.Transaction) => {
 			if (origin === LOAD) return;
-			if (origin === TAB) {
-				this.touch(id);
-				return;
-			}
 			// remote updates are persisted in bulk by the sync handler
-			if (origin !== REMOTE) this.local(id, update, tr);
-			this.touch(id);
+			if (origin !== REMOTE && origin !== TAB) this.local(id, update, tr);
+			// change() gives no origin, an open editor does
+			this.touch(id, origin !== REMOTE && origin !== null);
 		});
 		return doc;
 	}
 
-	private touch(id: string) {
+	private touch(id: string, typed: boolean) {
 		this.dirty.add(id);
 		this.searchDirty.add(id);
-		if (!this.flushScheduled) {
-			this.flushScheduled = true;
-			queueMicrotask(() => {
-				this.flushScheduled = false;
-				this.materialize();
-				this.emit();
-			});
-		}
-		if (!this.searchTimer) this.searchTimer = setTimeout(() => this.reindex(), SEARCH_DEBOUNCE_MS);
+		this.onlyTyped &&= typed;
+		this.reindexSoon();
+		if (this.flushScheduled) return;
+		this.flushScheduled = true;
+		queueMicrotask(() => {
+			this.flushScheduled = false;
+			this.materialize();
+			if (this.onlyTyped) {
+				if (this.tellTimer) clearTimeout(this.tellTimer);
+				this.tellTimer = setTimeout(() => this.tell(), TYPING_PAUSE_MS);
+			} else if (this.catchingUp) this.tellTimer ??= setTimeout(() => this.tell(), CATCH_UP_MS);
+			else this.tell();
+			this.onlyTyped = true;
+		});
 	}
 
 	private materialize() {
+		this.version++;
 		for (const id of this.dirty) {
 			const rec = readItem(id, this.docs.get(id)!);
 			if (rec) this.records.set(id, rec);
@@ -284,13 +317,23 @@ export class Repo {
 		for (const id of resolveCascade(this.records)) this.searchDirty.add(id);
 	}
 
-	private reindex() {
-		this.searchTimer = null;
+	private reindexSoon(wait = SEARCH_DEBOUNCE_MS) {
+		this.searchTimer ??= setTimeout(() => {
+			this.searchTimer = null;
+			this.reindex(SEARCH_SLICE_MS);
+			if (this.searchDirty.size) this.reindexSoon(0);
+		}, wait);
+	}
+
+	/** Brings the search index up to date, or as far as it gets in `ms`. */
+	private reindex(ms = Number.POSITIVE_INFINITY) {
+		const end = Date.now() + ms;
 		for (const id of this.searchDirty) {
 			const r = this.records.get(id);
 			if (r) indexRecord(this.searchIndex, r);
+			this.searchDirty.delete(id);
+			if (Date.now() > end) return;
 		}
-		this.searchDirty.clear();
 	}
 
 	/** A change made here: stored, sent to the server and to the other tabs. */
@@ -329,7 +372,7 @@ export class Repo {
 			this.retry = 0;
 			this.status.online = true;
 			this.status.synced = false;
-			this.emit();
+			this.statusChanged();
 			// the outbox is pushed only after the server's "welcome" was checked
 			for (const area of AREAS)
 				this.send({
@@ -352,7 +395,7 @@ export class Repo {
 			clearInterval(ping);
 			if (this.ws === ws) this.ws = null;
 			this.status.online = false;
-			this.emit();
+			this.statusChanged();
 			const delay = Math.min(MAX_RETRY_MS, FIRST_RETRY_MS * 2 ** this.retry++);
 			setTimeout(() => this.connect(), delay);
 		};
@@ -397,11 +440,12 @@ export class Repo {
 		// the server folds edits by the same author into one event, so replace by id
 		this.events = [event, ...this.events.filter((e) => e.id !== event.id)].slice(0, MAX_EVENTS);
 		for (const l of this.eventListeners) l(event);
-		this.emit();
+		this.statusChanged();
 	}
 
 	private async onWelcome(msg: Extract<ServerMsg, { t: "welcome" }>) {
 		this.serverFormat = msg.format;
+		if (msg.format > FORMAT) this.recordsChanged(); // read-only from now on
 		const known = this.serverId ?? (await this.db.serverId());
 		if (known && known !== msg.server && this.hasData) {
 			// Usually the server was set up anew and this copy is stale (replace, recommended); rarely it
@@ -437,6 +481,7 @@ export class Repo {
 			await this.uploadAll();
 			await this.outbox.flush(AREAS);
 		}
+		this.catchingUp = !!msg.initial && !msg.done;
 		const rows: StoredRow[] = [];
 		for (const it of msg.items) {
 			if (this.purged.has(it.d)) continue;
@@ -461,8 +506,11 @@ export class Repo {
 			this.status.lastSeq = msg.last;
 			this.lastId = msg.lastId;
 		}
-		if (msg.done || !msg.initial) this.status.synced = true;
-		this.emit();
+		if (!this.catchingUp) {
+			this.status.synced = true;
+			this.tell();
+		}
+		this.statusChanged();
 	}
 
 	private async onAck(msg: Extract<ServerMsg, { t: "ack" }>) {
@@ -475,7 +523,7 @@ export class Repo {
 		}
 		await this.saved(); // a merged item is stored before its ack removes it
 		await this.db.write({ acked: msg.keys, cursor });
-		this.emit();
+		this.statusChanged();
 	}
 
 	/** Runs on the server, which holds the history. Pushes local changes first; does nothing offline. */
@@ -525,7 +573,7 @@ export class Repo {
 		resolveCascade(this.records);
 		await this.db.drop(ids);
 		for (const l of this.purgeListeners) l(items);
-		this.emit();
+		this.recordsChanged();
 	}
 
 	/** After documents were purged (their last records), e.g. to drop file contents only they used. */
@@ -548,9 +596,10 @@ export class Repo {
 		return this.index().live;
 	}
 
-	/** Rebuilt lazily when data changed. */
+	/** Brought up to date lazily when data changed. */
 	index(): Index {
-		if (this.ix?.v !== this.version) this.ix = { v: this.version, index: new Index(this.records) };
+		if (this.ix?.v !== this.version)
+			this.ix = { v: this.version, index: new Index(this.records, this.ix?.index) };
 		return this.ix.index;
 	}
 
