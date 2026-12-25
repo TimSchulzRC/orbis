@@ -1,5 +1,5 @@
-// The app's name with the stage of its build, like T3 Code: a stable release still says "(Alpha)"
-// while Orbis is one. The version comes from the server (/api/info, ORBIS_BUILD_VERSION).
+// The app's name with the stage of its build: a stable release still says "(Alpha)" while Orbis is
+// one. The version comes from the server (/api/info, ORBIS_BUILD_VERSION).
 
 /**
  * The stage every stable release carries in its name. Changed by hand when Orbis leaves it;

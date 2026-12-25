@@ -46,11 +46,8 @@ export function words(lang: Lang, key: string): string[] {
 		.filter(Boolean);
 }
 
-/**
- * The language an HTTP client prefers (Accept-Language, by weight) among ours; `fallback` when it
- * names none of them.
- */
-export function acceptLang(header: string | null | undefined, fallback: Lang = "de"): Lang {
+/** The language an HTTP client prefers (Accept-Language, by weight) among ours, else German. */
+export function acceptLang(header: string | null | undefined): Lang {
 	let best: { lang: Lang; q: number } | undefined;
 	for (const part of (header ?? "").split(",")) {
 		const [tag = "", ...params] = part.trim().toLowerCase().split(";");
@@ -63,7 +60,7 @@ export function acceptLang(header: string | null | undefined, fallback: Lang = "
 		);
 		if (lang && q > 0 && (!best || q > best.q)) best = { lang, q };
 	}
-	return best?.lang ?? fallback;
+	return best?.lang ?? "de";
 }
 
 /** `pref` is a device language such as "de-AT". */
@@ -143,8 +140,10 @@ export function fmtRelative(lang: Lang, ts: number, now = Date.now()) {
 	});
 }
 
-/** Relative while the moment is today or yesterday ("vor 3 Stunden", "gestern"); undefined for
- * older moments, which read better as a date. */
+/**
+ * Relative while the moment is today or yesterday ("vor 3 Stunden", "gestern"); undefined for
+ * older moments, which read better as a date.
+ */
 export function fmtRecent(lang: Lang, ts: number, now = Date.now()) {
 	const days = diffDays(dateOf(ts), dateOf(now));
 	if (days > 1) return;

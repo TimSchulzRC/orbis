@@ -1,5 +1,6 @@
+import { todayISO } from "@orbis/core/date";
 import { groupId, groupItems, orderGroups } from "@orbis/core/groups";
-import { type Item, todayISO, type ViewKind } from "@orbis/core/model";
+import type { Item, ViewKind } from "@orbis/core/model";
 import { type EvalCtx, pathBase, type QueryDef, runQuery } from "@orbis/core/query";
 import { AlertTriangle } from "lucide-react";
 import { useState } from "react";

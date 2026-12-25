@@ -3,7 +3,7 @@
 
 import { createHash } from "node:crypto";
 import type { TextVersion } from "@orbis/core/api";
-import { DAY_MS, dateOf } from "@orbis/core/date";
+import { DAY_MS, dateOf, todayISO } from "@orbis/core/date";
 import { textDiff, unifiedDiff } from "@orbis/core/diff";
 import { findDrawings } from "@orbis/core/drawing";
 import { fileTypeOf, mimeOf } from "@orbis/core/filetype";
@@ -52,7 +52,6 @@ import {
 	type TypeItem,
 	type TypeSchema,
 	titleKey,
-	todayISO,
 	touch,
 	upsertProp,
 	type Value,

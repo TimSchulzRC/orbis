@@ -459,7 +459,7 @@ test("typing moves the change time: local text edits touch meta.updated, edits f
 		const doc = new Y.Doc();
 		initItem(doc, { title: "Note", body: "Old", created: 1000, updated: 1000 });
 		let now = 50_000;
-		const stop = touchOnTextEdit(doc, 3000, () => now);
+		const stop = touchOnTextEdit(doc, () => now);
 		const updated = () => doc.getMap<unknown>("meta").get("updated");
 		doc.getText("body").insert(3, " and new"); // typed here
 		jest.advanceTimersByTime(0);

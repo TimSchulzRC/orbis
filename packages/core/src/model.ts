@@ -36,7 +36,7 @@ import { cmpKey, keyBetween } from "./sortkey";
 export const META_TYPE = "sys:type";
 export const SETTINGS_ID = "sys:settings";
 
-export type Kind = "note" | "file" | "op" | "settings";
+type Kind = "note" | "file" | "op" | "settings";
 
 export type StatusGroup = "todo" | "active" | "done";
 export const STATUS_GROUPS: StatusGroup[] = ["todo", "active", "done"];
@@ -67,7 +67,7 @@ export const PROP_KINDS: PropKind[] = [
 	"computed",
 ];
 /** Free properties hold values left over when a type or property goes. Never added by hand. "list" holds a former multiple choice. */
-export type FreeKind = "text" | "number" | "date" | "checkbox" | "url" | "select" | "list";
+type FreeKind = "text" | "number" | "date" | "checkbox" | "url" | "select" | "list";
 
 export interface OptionDef {
 	id: string;
@@ -206,7 +206,7 @@ export interface FileMeta {
 	history?: { hash: string; at: number }[];
 }
 
-export interface Suggestion {
+interface Suggestion {
 	type?: string;
 	parent?: string;
 	props?: Record<string, Value>;
@@ -215,7 +215,7 @@ export interface Suggestion {
 	at: number;
 }
 
-export interface OpRecord {
+interface OpRecord {
 	action: string; // e.g. "deleteType"
 	label: string;
 	payload: unknown;
@@ -241,7 +241,7 @@ export const PERSONAL = "personal";
  */
 export const FORMAT = 5;
 
-export interface SettingsRecord {
+interface SettingsRecord {
 	setupLang?: string;
 	format?: number;
 	icon?: string; // the workspace's icon in the sidebar (ICONS); unset: the default one
@@ -370,21 +370,21 @@ export const DOC_MAPS = [
 ] as const;
 
 /** Narrow on reading: the data comes from other devices. */
-export type MetaValue = string | number | boolean | Suggestion;
+type MetaValue = string | number | boolean | Suggestion;
 
 export function metaMap(doc: Y.Doc): Y.Map<MetaValue> {
 	return doc.getMap<MetaValue>("meta");
 }
 
-export function schemaMap(doc: Y.Doc): Y.Map<unknown> {
+function schemaMap(doc: Y.Doc): Y.Map<unknown> {
 	return doc.getMap<unknown>("schema");
 }
 
-/** A status is single, never empty (its first option is the default) and every option has a group. */
-function asStatus(p: PropDef): PropDef {
-	const options = p.options?.map((o) => ({ ...o, group: o.group ?? ("todo" as const) }));
-	const keeps = p.default && options?.some((o) => o.id === p.default);
-	return { ...p, multiple: undefined, options, default: keeps ? p.default : options?.[0]?.id };
+/** A status is never empty (without a default, its first option is it) and every option has a group. */
+export function statusParts({ options, default: preset }: Pick<PropDef, "options" | "default">) {
+	const grouped = options?.map((o) => ({ ...o, group: o.group ?? ("todo" as const) }));
+	const keeps = preset && grouped?.some((o) => o.id === preset);
+	return { options: grouped, default: keeps ? preset : grouped?.[0]?.id };
 }
 
 export function readSchema(doc: Y.Doc): TypeSchema {
@@ -419,7 +419,9 @@ export function readSchema(doc: Y.Doc): TypeSchema {
 	for (const [i, p] of properties.entries())
 		if (p.kind === "status")
 			properties[i] =
-				p.id === statusId ? asStatus(p) : { ...p, kind: "select", multiple: undefined };
+				p.id === statusId
+					? { ...p, multiple: undefined, ...statusParts(p) }
+					: { ...p, kind: "select", multiple: undefined };
 	return {
 		removedProperties: properties.filter((p) => p.removed),
 		name: text("name") ?? "",
@@ -532,7 +534,7 @@ export function readItem(id: string, doc: Y.Doc): Item | null {
 export const NOTES_TABS = "notesTabs";
 type TabsKey = "tabs" | typeof NOTES_TABS;
 
-export function readTabs(doc: Y.Doc, key: TabsKey = "tabs"): ViewTab[] {
+function readTabs(doc: Y.Doc, key: TabsKey = "tabs"): ViewTab[] {
 	const tabs: ViewTab[] = [];
 	for (const [id, v] of doc.getMap<unknown>(key)) {
 		const o = plain(v);
@@ -590,7 +592,7 @@ export function initItem(doc: Y.Doc, init: ItemInit, now = Date.now()) {
 		for (const t of ids) setRel(doc, p, t, true);
 }
 
-export type MetaField =
+type MetaField =
 	| "title"
 	| "type"
 	| "pinned"
@@ -620,18 +622,15 @@ export function touch(doc: Y.Doc, now = Date.now()) {
 	metaMap(doc).set("updated", now);
 }
 
+const TOUCH_ORIGIN = "touch";
+const TOUCH_EVERY_MS = 3000;
+
 /**
- * Local text edits move meta.updated right away, then at most every `every` ms (the last edit of a
- * burst counts too). Remote edits don't, they bring their own time. Stamps in a separate
+ * Local text edits move meta.updated right away, then at most every TOUCH_EVERY_MS (the last edit
+ * of a burst counts too). Remote edits don't, they bring their own time. Stamps in a separate
  * transaction so it stays out of the text's undo history. Returns a stop function.
  */
-const TOUCH_ORIGIN = "touch";
-
-export function touchOnTextEdit(
-	doc: Y.Doc,
-	every = 3000,
-	clock: () => number = Date.now,
-): () => void {
+export function touchOnTextEdit(doc: Y.Doc, clock: () => number = Date.now): () => void {
 	const text = doc.getText("body");
 	let last = 0;
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -642,7 +641,7 @@ export function touchOnTextEdit(
 	};
 	const onEdit = (_e: Y.YTextEvent, tr: Y.Transaction) => {
 		if (!tr.local || timer) return;
-		const wait = Math.max(0, last + every - clock());
+		const wait = Math.max(0, last + TOUCH_EVERY_MS - clock());
 		timer = setTimeout(stamp, wait);
 	};
 	text.observe(onEdit);
@@ -667,15 +666,14 @@ export function setPlace(doc: Y.Doc, parentId: string | null, sort?: string, at 
 	places.set(parentId, { sort: sort ?? keyBetween(null, null), at: now?.at ?? at });
 }
 
+/** No value: such a property is not stored. */
+export function isEmpty(v: unknown): v is null | undefined | "" | [] {
+	return v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);
+}
+
 export function setProp(doc: Y.Doc, propId: string, value: Value | null | undefined) {
 	const props = doc.getMap<Value>("props");
-	if (
-		value === null ||
-		value === undefined ||
-		value === "" ||
-		(Array.isArray(value) && !value.length)
-	)
-		props.delete(propId);
+	if (isEmpty(value)) props.delete(propId);
 	else if (JSON.stringify(props.get(propId)) !== JSON.stringify(value)) props.set(propId, value);
 }
 
@@ -683,23 +681,17 @@ export function setExtra(doc: Y.Doc, name: string, value: FreeValue | null | und
 	const extra = doc.getMap<FreeValue>("extra");
 	const key = name.trim();
 	if (!key) return;
-	if (!value || value.v === "" || value.v === null || (Array.isArray(value.v) && !value.v.length))
-		extra.delete(key);
+	if (!value || isEmpty(value.v)) extra.delete(key);
 	else extra.set(key, value);
 }
 
 export function setRel(doc: Y.Doc, propId: string, target: string, on: boolean) {
 	const rels = doc.getMap<unknown>("rels");
-	const found = rels.get(propId);
-	let m: Y.Map<unknown>;
-	if (found instanceof Y.Map) m = found;
+	if (on) ensureSubMap(rels, propId).set(target, true);
 	else {
-		if (!on) return;
-		m = new Y.Map();
-		rels.set(propId, m);
+		const targets = rels.get(propId);
+		if (targets instanceof Y.Map) targets.delete(target);
 	}
-	if (on) m.set(target, true);
-	else m.delete(target);
 }
 
 export function setMember(doc: Y.Doc, set: "tags" | "refs", key: string, on: boolean) {
@@ -718,9 +710,11 @@ export function refOrder(doc: Y.Doc): string[] {
 		.map(([k]) => k);
 }
 
-/** Gives a new key to each ref that shares its place with the one before (added at once on two
+/**
+ * Gives a new key to each ref that shares its place with the one before (added at once on two
  * devices), so one can go between two. Other refs keep theirs: rewriting a ref would bring it back
- * if another device removed it meanwhile. */
+ * if another device removed it meanwhile.
+ */
 function keyedRefs(doc: Y.Doc): Y.Map<string> {
 	const m = doc.getMap<string>("refs");
 	let prev: string | null = null;
@@ -735,8 +729,10 @@ function keyedRefs(doc: Y.Doc): Y.Map<string> {
 	return m;
 }
 
-/** A ref at the front (a link from the text, pinned) or the end (set by hand); one already there
- * keeps its place. Writes no other ref, see keyedRefs. */
+/**
+ * A ref at the front (a link from the text, pinned) or the end (set by hand); one already there
+ * keeps its place. Writes no other ref, see keyedRefs.
+ */
 export function addRef(doc: Y.Doc, target: string, front = false) {
 	const m = doc.getMap<string>("refs");
 	if (m.has(target)) return;
@@ -790,8 +786,8 @@ export function replaceText(doc: Y.Doc, name: DocText, next: string) {
 	if (endNext > start) text.insert(start, next.slice(start, endNext));
 }
 
-export function appendUpdate(doc: Y.Doc, entry: Omit<UpdateEntry, "id"> & { id?: string }) {
-	doc.getArray<UpdateEntry>("updates").push([{ ...entry, id: entry.id ?? newId() } as UpdateEntry]);
+export function appendUpdate(doc: Y.Doc, entry: Omit<UpdateEntry, "id">) {
+	doc.getArray<UpdateEntry>("updates").push([{ ...entry, id: newId() }]);
 }
 
 /** Takes an update out; returns it and where it was, to put it back. */
@@ -867,15 +863,21 @@ export function setCapability<K extends keyof Capabilities>(
 /** A change of a record: undefined leaves a field, null clears it. */
 export type Patch<T> = { [K in keyof T]?: T[K] | null };
 
+/** Writes a patch into a map. `clears`: other values that count as null. */
+function patchMap(m: Y.Map<unknown>, patch: object, clears = (_v: unknown): boolean => false) {
+	for (const [k, v] of Object.entries(patch)) {
+		if (v === undefined) continue;
+		if (v === null || clears(v)) m.delete(k);
+		else m.set(k, v);
+	}
+}
+
 /** Each property is its own Y.Map, so two devices can change different properties at once. */
 export function upsertProp(doc: Y.Doc, propId: string, patch: Patch<Omit<PropDef, "id">>) {
 	const props = ensureSubMap(schemaMap(doc), "properties");
-	const found = props.get(propId);
-	const prop: Y.Map<unknown> = found instanceof Y.Map ? found : new Y.Map<unknown>();
-	if (prop !== found) {
-		props.set(propId, prop);
-		if (!patch.sort) prop.set("sort", keyBetween(lastSortKey(props), null));
-	}
+	const isNew = !(props.get(propId) instanceof Y.Map);
+	const prop = ensureSubMap(props, propId);
+	if (isNew && !patch.sort) prop.set("sort", keyBetween(lastSortKey(props), null));
 	// a rename keeps the old name, so views that still name it keep working (see propByName)
 	const was = prop.get("name");
 	if (
@@ -894,11 +896,7 @@ export function upsertProp(doc: Y.Doc, propId: string, patch: Patch<Omit<PropDef
 		].slice(-5);
 		prop.set("formerNames", next);
 	}
-	for (const [k, v] of Object.entries(patch)) {
-		if (v === undefined) continue;
-		if (v === null || v === "") prop.delete(k);
-		else prop.set(k, v);
-	}
+	patchMap(prop, patch, (v) => v === "");
 }
 
 /**
@@ -933,17 +931,11 @@ export function removeProp(doc: Y.Doc, propId: string) {
 }
 
 export function setFileMeta(doc: Y.Doc, patch: Patch<FileMeta>) {
-	const f = doc.getMap<unknown>("file");
-	for (const [k, v] of Object.entries(patch)) {
-		if (v === undefined) continue;
-		if (v === null) f.delete(k);
-		else f.set(k, v);
-	}
+	patchMap(doc.getMap<unknown>("file"), patch);
 }
 
-export function setOp(doc: Y.Doc, patch: Partial<OpRecord>) {
-	const o = doc.getMap<unknown>("op");
-	for (const [k, v] of Object.entries(patch)) if (v !== undefined) o.set(k, v);
+export function setOp(doc: Y.Doc, op: OpRecord) {
+	patchMap(doc.getMap<unknown>("op"), op);
 }
 
 /** `null` as the patch removes the tab. */
@@ -964,11 +956,7 @@ export function setTab(
 			m = toMap(isObject(o) ? o : {});
 			tabs.set(id, m);
 		}
-		for (const [k, v] of Object.entries(patch)) {
-			if (v === undefined) continue;
-			if (v === null || (Array.isArray(v) && !v.length)) m.delete(k);
-			else m.set(k, v);
-		}
+		patchMap(m, patch, (v) => Array.isArray(v) && !v.length);
 	}
 	touch(doc);
 }
@@ -1000,11 +988,7 @@ function toMap(o: Record<string, unknown>): Y.Map<unknown> {
 }
 
 export function setSettings(doc: Y.Doc, patch: Patch<Omit<SettingsRecord, "notesViews">>) {
-	const s = doc.getMap<unknown>("settings");
-	for (const [k, v] of Object.entries(patch)) {
-		if (v === null) s.delete(k);
-		else if (v !== undefined) s.set(k, v);
-	}
+	patchMap(doc.getMap<unknown>("settings"), patch);
 }
 
 export function normalizeTag(t: string): string {
@@ -1027,8 +1011,6 @@ export function shortId(prefix: string): string {
 export function titleKey(title: string) {
 	return title.trim().toLowerCase();
 }
-
-export { addDaysISO, todayISO } from "./date";
 
 /** A date range as stored: "2026-03-01/2026-06-30", either side may be empty. */
 export function parseRange(v: unknown): { start: string; end: string } {

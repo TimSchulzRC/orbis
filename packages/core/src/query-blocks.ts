@@ -3,8 +3,9 @@ import type { Index } from "./graph";
 import type { Lang } from "./i18n";
 import type { QueryDef } from "./query";
 import { parseQuery, printQuery } from "./query-text";
+import { replaceRanges } from "./text";
 
-export const QUERY_FENCE = /^```query[ \t]*(.*)\n([\s\S]*?)^```[ \t]*$/gm;
+const QUERY_FENCE = /^```query[ \t]*(.*)\n([\s\S]*?)^```[ \t]*$/gm;
 
 export function stripQueryBlocks(body: string) {
 	return body.includes("```") ? body.replace(QUERY_FENCE, "") : body;
@@ -72,14 +73,6 @@ export function blocksAsText(body: string, lang: Lang, ix: Index): string {
 }
 
 /** Replaces each query block of the body with what `fn` returns for it. */
-function replaceBlocks(body: string, fn: (b: Block) => string): string {
-	const blocks = findBlocks(body);
-	if (!blocks.length) return body;
-	let out = "";
-	let pos = 0;
-	for (const b of blocks) {
-		out += body.slice(pos, b.from) + fn(b);
-		pos = b.to;
-	}
-	return out + body.slice(pos);
+export function replaceBlocks(body: string, fn: (b: Block) => string): string {
+	return replaceRanges(body, findBlocks(body), fn);
 }

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { addDaysISO } from "@orbis/core/date";
 import { groupItems } from "@orbis/core/groups";
-import { addDaysISO, setMember } from "@orbis/core/model";
+import { setMember } from "@orbis/core/model";
 import { runQuery, tabDef } from "@orbis/core/query";
 import { blocksAsText, findBlocks, normalizeBlocks, readBlock } from "@orbis/core/query-blocks";
 import { parseQuery, printQuery } from "@orbis/core/query-text";

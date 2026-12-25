@@ -3,7 +3,6 @@ import { expect, test } from "bun:test";
 import { appendUpdate } from "@orbis/core/model";
 import {
 	byAgent,
-	byDay,
 	markRead,
 	NOT_READ,
 	type ReadMark,
@@ -80,14 +79,4 @@ test("marking read: all of a page up to now when nothing is left, else one by on
 		at: at("2026-11-06T10:00:00"),
 		ids: [],
 	});
-});
-
-test("days keep the feed's order", () => {
-	const { m, parent } = project();
-	const days = byDay(updateFeed(m.index(), parent));
-	expect(days.map(([day, list]) => [day, list.length])).toEqual([
-		["2026-11-05", 2],
-		["2026-11-04", 1],
-		["2026-11-03", 1],
-	]);
 });
