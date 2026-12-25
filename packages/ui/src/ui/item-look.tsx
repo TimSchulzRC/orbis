@@ -12,7 +12,7 @@ import { isInInbox } from "@orbis/core/placement";
 import { CircleCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { Badge } from "../components/ui/badge";
-import { useIndex, useItemHref } from "../hooks";
+import { useIndexValue, useItemHref } from "../hooks";
 import { titleOf, tr, useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { repo } from "../repo";
@@ -87,8 +87,7 @@ export function ItemIcon({
 	ix?: Index;
 }) {
 	const { t } = useT();
-	const here = useIndex();
-	const look = itemLook(item, ix ?? here);
+	const look = useIndexValue((here) => itemLook(item, ix ?? here));
 	return (
 		<look.icon
 			aria-label={kindLabel(look, t)}

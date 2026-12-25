@@ -1,6 +1,9 @@
+import { sameValue } from "@orbis/core/equal";
+import type { Index } from "@orbis/core/graph";
 import type { Repo } from "@orbis/sync";
 import {
 	type KeyboardEvent as ReactKeyboardEvent,
+	useCallback,
 	useContext,
 	useEffect,
 	useEffectEvent,
@@ -16,7 +19,8 @@ import { repo } from "./repo";
 import { ScopeContext } from "./scope";
 import { readJSON, writeJSON } from "./ui/storage";
 
-const useScopedRepo = () => useContext(ScopeContext)?.repo ?? repo;
+/** The replica of this part of the page, for what a click does: never re-renders. */
+export const useScopedRepo = () => useContext(ScopeContext)?.repo ?? repo;
 
 /** Re-renders on changes to the entries of this part of the page (it may be another workspace's). */
 export function useRepo() {
@@ -36,6 +40,21 @@ export function useSyncedRepo() {
 export function useRepoValue<T>(read: (repo: Repo) => T): T {
 	const scoped = useScopedRepo();
 	return useSyncExternalStore(scoped.subscribe, () => read(scoped));
+}
+
+/** What `read` finds in the entries: re-renders only when that changes. For rows, of which there are many. */
+export function useIndexValue<T>(read: (ix: Index) => T): T {
+	const scoped = useScopedRepo();
+	const known = useRef<{ repo: Repo; read: typeof read; version: number; value: T }>(null);
+	return useSyncExternalStore(scoped.subscribe, () => {
+		const version = scoped.getVersion();
+		const last = known.current;
+		if (last?.repo === scoped && last.read === read && last.version === version) return last.value;
+		const next = read(scoped.index());
+		const value = last && sameValue(last.value, next) ? last.value : next;
+		known.current = { repo: scoped, read, version, value };
+		return value;
+	});
 }
 
 export { navigate, parseHash, spaceHref };
@@ -77,21 +96,25 @@ function safeDecode(s: string) {
 
 let route = parse();
 const routeListeners = new Set<() => void>();
+const sameRoute = (a: Route, b: Route) =>
+	a.path === b.path && a.space === b.space && a.query.toString() === b.query.toString();
 const reroute = () => {
-	route = parse();
+	const next = parse();
+	if (sameRoute(route, next)) return; // only the title behind an item's id is new
+	route = next;
 	for (const f of routeListeners) f();
 };
 window.addEventListener("hashchange", reroute);
+const onRoute = (f: () => void) => {
+	routeListeners.add(f);
+	return () => routeListeners.delete(f);
+};
 
-export function useRoute(): Route {
-	return useSyncExternalStore(
-		(f) => {
-			routeListeners.add(f);
-			return () => routeListeners.delete(f);
-		},
-		() => route,
-	);
-}
+export const useRoute = () => useSyncExternalStore(onRoute, () => route);
+
+/** Whether the address is such a one: re-renders only when that changes. */
+export const useRouteIs = (test: (route: Route) => boolean) =>
+	useSyncExternalStore(onRoute, () => test(route));
 
 function replaceHash(hash: string) {
 	history.replaceState(history.state, "", `#${hash}`);
@@ -246,13 +269,14 @@ export function useFocusDraft<V>(value: V) {
 
 export function useLocalStorage<T>(key: string, init: T): [T, (v: T) => void] {
 	const [value, setValue] = useState<T>(() => readJSON(key, init));
-	return [
-		value,
+	const store = useCallback(
 		(next: T) => {
 			setValue(next);
 			writeJSON(key, next);
 		},
-	];
+		[key],
+	);
+	return [value, store];
 }
 
 export function useStoredSet(

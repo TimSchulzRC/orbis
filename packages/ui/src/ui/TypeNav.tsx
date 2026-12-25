@@ -8,9 +8,18 @@ import {
 	typeRows,
 } from "@orbis/core/placement";
 import { keysFor } from "@orbis/core/sortkey";
+import type { Repo } from "@orbis/sync";
 import { ChevronRight, EyeOff, Paperclip, Pencil, Pin, PinOff, Plus } from "lucide-react";
 import { Tip } from "../components/ui/tooltip";
-import { itemPath, spaceHref, useLocalStorage, useRepo, useRoute, useSpaceId } from "../hooks";
+import {
+	itemPath,
+	spaceHref,
+	useIndexValue,
+	useLocalStorage,
+	useRouteIs,
+	useScopedRepo,
+	useSpaceId,
+} from "../hooks";
 import { useT } from "../i18n";
 import { left } from "../lib/drag";
 import { cn } from "../lib/utils";
@@ -28,7 +37,7 @@ import { editType, openNewType } from "./type-edit";
  * Puts the rows of "Types" (NOTES, types and FILES) in this order: every row gets a fresh key, written
  * only where it changed. The order of the types below each place in the tree follows.
  */
-function orderTypeRows(repo: ReturnType<typeof useRepo>, order: string[]) {
+function orderTypeRows(repo: Repo, order: string[]) {
 	const ix = repo.index();
 	const settings = ix.all.get(SETTINGS_ID)?.settings;
 	keysFor(order.length).forEach((pos, i) => {
@@ -43,9 +52,9 @@ function orderTypeRows(repo: ReturnType<typeof useRepo>, order: string[]) {
 
 /** Is the page of this type (or "Notes", "Files") open, in this workspace? */
 function useTypeOpen(id: string, here: boolean) {
-	const route = useRoute();
-	if (!here) return false;
-	return isFixedRow(id) ? route.parts[0] === id : route.parts[0] === "i" && route.parts[1] === id;
+	return useRouteIs(
+		({ parts }) => here && (isFixedRow(id) ? parts[0] === id : parts[0] === "i" && parts[1] === id),
+	);
 }
 const typeHref = (space: string, id: string) =>
 	spaceHref(space, isFixedRow(id) ? `/${id}` : itemPath(id));
@@ -53,15 +62,15 @@ const typeHref = (space: string, id: string) =>
 /** The name of a type's row or heading; also for "Notes" and "Files". */
 export function useTypeLabel(id: string) {
 	const { t } = useT();
-	const ix = useRepo().index();
-	return id === FILES ? t("nav.files") : id === NOTES ? t("below.untyped") : ix.typePlural(id);
+	const plural = useIndexValue((ix) => ix.typePlural(id));
+	return id === FILES ? t("nav.files") : id === NOTES ? t("below.untyped") : plural;
 }
 
 function TypeRowIcon({ id, size }: { id: string; size: number }) {
-	const ix = useRepo().index();
+	const schema = useIndexValue((ix) => ix.get(id)?.schema);
 	if (id === FILES) return <Paperclip className="shrink-0" size={size} />;
 	if (id === NOTES) return <NOTE_ICON className="shrink-0" size={size} />;
-	return <TypeGlyph schema={ix.get(id)?.schema} size={size} />;
+	return <TypeGlyph schema={schema} size={size} />;
 }
 
 /**
@@ -78,8 +87,7 @@ export function TypeTiles({
 	divided: boolean;
 }) {
 	const { t } = useT();
-	const ix = useRepo().index();
-	const ids = typeRows(ix).filter((id) => isTypePinned(id, ix));
+	const ids = useIndexValue((ix) => typeRows(ix).filter((id) => isTypePinned(id, ix)));
 	if (!ids.length) return null;
 	return (
 		<>
@@ -144,15 +152,14 @@ function TypeTile({ id, touch, here }: { id: string; touch?: boolean; here: bool
  */
 export function TypeNav({ touch, here }: { touch?: boolean; here: boolean }) {
 	const { t } = useT();
-	const repo = useRepo();
+	const repo = useScopedRepo();
 	const space = useSpaceId()!;
-	const ix = repo.index();
 	const [open, setOpen] = useLocalStorage<boolean>(KEYS.sidebarTypes(space), false);
 	const menu = useContextMenu();
-	const ids = typeRows(ix);
+	const ids = useIndexValue(typeRows);
+	const pinned = useIndexValue((ix) => ids.filter((id) => isTypePinned(id, ix)));
 	const live = useLiveOrder<HTMLElement>("data-type-row", 14);
 	useDragEnd(live.reset);
-	const pinned = ids.filter((id) => isTypePinned(id, ix));
 	/** The rows with the dragged one where the pointer is, if it is one of these. */
 	const over = (e: React.DragEvent) => {
 		const d = dragged.entry;
@@ -168,7 +175,7 @@ export function TypeNav({ touch, here }: { touch?: boolean; here: boolean }) {
 			icon={on ? <Pin size={14} /> : <PinOff size={14} />}
 			onClick={() => {
 				close();
-				for (const id of ids) if (isTypePinned(id, ix) !== on) pinType(repo, id, on);
+				for (const id of ids) if (pinned.includes(id) !== on) pinType(repo, id, on);
 			}}
 		>
 			{t(on ? "types.pinAll" : "types.unpinAll")}
@@ -271,7 +278,7 @@ function TypeRow({
 	held: boolean;
 }) {
 	const { t } = useT();
-	const ix = useRepo().index();
+	const hidden = useIndexValue((ix) => treeModeOf(id, ix) === "hide");
 	const space = useSpaceId()!;
 	const menu = useContextMenu();
 	const label = useTypeLabel(id);
@@ -297,7 +304,7 @@ function TypeRow({
 			>
 				{label}
 			</a>
-			{treeModeOf(id, ix) === "hide" && (
+			{hidden && (
 				<span
 					className="pointer-events-none shrink-0 text-muted-foreground"
 					title={t("tree.hidden")}
