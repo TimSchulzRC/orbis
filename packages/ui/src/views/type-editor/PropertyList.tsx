@@ -6,13 +6,13 @@ import { ArrowDown, ArrowUp, ChevronRight, GripVertical } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useRepo } from "../../hooks";
 import { useT } from "../../i18n";
+import { useReorder } from "../../lib/drag";
 import { cn } from "../../lib/utils";
 import { isBadge } from "../../ui/Properties";
 import { Button } from "../../ui/primitives";
 import { EmptyGroup, SettingsGroup } from "../../ui/SettingRows";
 import { FieldIcon } from "../../ui/view-fields";
 import { AddProperty } from "./AddProperty";
-import { useDragRows } from "./drag-rows";
 import { kindLabel } from "./parts";
 
 /** The property whose page was just left with "back"; one just added lights up in the list. */
@@ -102,7 +102,10 @@ function PropGroup({
 	onOpen: (id: string) => void;
 	left?: Left;
 }) {
-	const { row, over, drag } = useDragRows(move);
+	const order = useReorder(
+		props.map((p) => p.id),
+		move,
+	);
 	const flash = useFlash(left?.added ? left.id : undefined);
 	// back from a property (the list is new then): its row in view and focused, so the keyboard
 	// goes on from there
@@ -118,11 +121,12 @@ function PropGroup({
 			{props.map((p, i) => (
 				<div
 					key={p.id}
-					{...row(p.id)}
+					{...order.source(p.id)}
+					{...order.target(p.id)}
 					className={cn(
 						"group flex items-center gap-2 px-2 transition-colors duration-700 hover:bg-hover motion-reduce:transition-none",
-						over === p.id && "bg-hover",
-						drag === p.id && "opacity-50",
+						order.landing(p.id) && "bg-hover",
+						order.dragged === p.id && "opacity-50",
 						flash === p.id && "bg-inbox/15",
 					)}
 				>

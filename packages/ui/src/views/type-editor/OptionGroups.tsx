@@ -11,11 +11,11 @@ import {
 import { GripVertical, Plus, X } from "lucide-react";
 import { Input } from "../../components/ui/input";
 import { useT } from "../../i18n";
+import { useReorder } from "../../lib/drag";
 import { cn } from "../../lib/utils";
 import { pal } from "../../ui/item-look";
 import { Button, IconButton, Popover, Seg } from "../../ui/primitives";
 import { EmptyGroup, SettingsGroup } from "../../ui/SettingRows";
-import { useDragRows } from "./drag-rows";
 import { ColorDots, type PropPatch } from "./parts";
 
 const groupOf = (o: OptionDef) => o.group ?? "todo";
@@ -46,9 +46,10 @@ export function OptionGroups({ prop, set }: { prop: PropDef; set: (patch: PropPa
 	const add = (group?: StatusGroup) =>
 		save(insert(options, { id: shortId("o"), name: t("type.newOption"), group, color: "gray" }));
 	// dropped on another option: takes its place, in its group
-	const { row, over, drag } = useDragRows((from, to) => {
-		const a = options.findIndex((o) => o.id === from);
-		const b = options.findIndex((o) => o.id === to);
+	const ids = options.map((o) => o.id);
+	const order = useReorder(ids, (from, to) => {
+		const a = ids.indexOf(from);
+		const b = ids.indexOf(to);
 		const moved = { ...options[a]!, ...(isStatus ? { group: options[b]!.group } : {}) };
 		const rest = without(from);
 		const at = rest.findIndex((o) => o.id === to) + (a < b ? 1 : 0);
@@ -57,11 +58,12 @@ export function OptionGroups({ prop, set }: { prop: PropDef; set: (patch: PropPa
 	const optionRow = (o: OptionDef) => (
 		<div
 			key={o.id}
-			{...row(o.id)}
+			{...order.source(o.id)}
+			{...order.target(o.id)}
 			className={cn(
 				"flex items-center gap-2.5 px-2 py-1.5 pr-3",
-				over === o.id && "bg-hover",
-				drag === o.id && "opacity-50",
+				order.landing(o.id) && "bg-hover",
+				order.dragged === o.id && "opacity-50",
 			)}
 		>
 			<GripVertical aria-hidden className="shrink-0 cursor-grab text-faint" size={14} />
