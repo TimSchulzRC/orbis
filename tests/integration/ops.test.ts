@@ -147,7 +147,7 @@ test("place moves an entry, also a file; null takes it out", () => {
 	const a = create(ops, { title: "Project A" }, A).id;
 	const b = create(ops, { title: "Project B", parent: a }, A).id;
 	const f = s.create({ kind: "file", title: "sketch.png", parent: a }, A);
-	expect(get(ops, f).part_of).toBe("Project A");
+	expect(s.index().parentOf(f)).toBe(a);
 	place(ops, f, { parent: "Project B" }, A);
 	expect(s.index().parentOf(f)).toBe(b);
 	expect(s.index().childrenOf(a)).toEqual([b]);
@@ -393,7 +393,7 @@ test("query blocks written by an agent in text form are stored as JSON and read 
 });
 
 test("markdown mirror writes items below their home and removes stale files", () => {
-	const m = new Mirror(s, join(dir, "vault"));
+	const m = new Mirror(s, join(dir, "vault"), ops.blobs);
 	const a = create(ops, { title: "Work", pin: true }, A);
 	const p = create(
 		ops,
@@ -417,7 +417,7 @@ test("markdown mirror writes items below their home and removes stale files", ()
 });
 
 test("a note's drawing: agents read its text, the mirror writes it as .excalidraw next to the note", () => {
-	const m = new Mirror(s, join(dir, "vault"));
+	const m = new Mirror(s, join(dir, "vault"), ops.blobs);
 	const work = create(ops, { title: "Work", pin: true }, A);
 	const n = create(
 		ops,

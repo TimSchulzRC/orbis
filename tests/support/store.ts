@@ -1,4 +1,6 @@
+import { join } from "node:path";
 import { runSetup } from "@orbis/core/setup";
+import { Blobs } from "@orbis/server/blobs";
 import { handleMcp } from "@orbis/server/mcp";
 import { Ops } from "@orbis/server/ops";
 import { storeWriter } from "@orbis/server/setup";
@@ -12,8 +14,12 @@ export function setupStore(prefix: string, cacheSize?: number) {
 	const s = new Store(dir, cacheSize);
 	runSetup(storeWriter(s, "system:setup"), "de");
 	s.flush();
-	return { dir, s, ops: new Ops(s) };
+	return { dir, s, ops: opsOn(s) };
 }
+
+const FILES_URL = "http://127.0.0.1/api/files";
+const blobsOf = (s: Store) => new Blobs(join(s.dir, "blobs"), s);
+export const opsOn = (s: Store) => new Ops(s, blobsOf(s), FILES_URL);
 
 /** The step id in an agent call's answer ("… (step s… – undo it …)"). */
 export const stepOf = (out: string) => /\(step (s\w+)/.exec(out)![1]!;
@@ -31,7 +37,7 @@ export async function rpc(s: Store, method: string, params?: unknown): Promise<R
 		headers: { "content-type": "application/json", accept: MCP_ACCEPT },
 		body: rpcBody(method, params),
 	});
-	return (await handleMcp(s, req, undefined, { id: "u0", name: "Kai" })).json();
+	return (await handleMcp(s, req, blobsOf(s), { id: "u0", name: "Kai" }, FILES_URL)).json();
 }
 export async function tool(
 	s: Store,

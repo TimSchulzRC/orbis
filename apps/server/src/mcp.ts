@@ -28,6 +28,7 @@ import {
 import { focus, get, LONG_TEXT, QUERY_HELP, query, search } from "./ops/read";
 import { rulesBlock } from "./ops/rules";
 import { convertPreview, defineType, deletePreview, schema, setup, updateType } from "./ops/types";
+import { undo } from "./ops/undo";
 import { written } from "./ops/version";
 import {
 	attachInput,
@@ -41,7 +42,7 @@ import {
 	updateTypeInput,
 } from "./schemas";
 import type { Store } from "./store";
-import { lastStep, redoStep, UndoError, undoStep } from "./undo";
+import { UndoError } from "./undo";
 
 const INSTRUCTIONS = `Orbis is the user's personal system for knowledge and work: notes linked like Obsidian, projects and tasks like Notion, all in one graph. You are their interface: they tell you what happened, you record it; they ask, you answer from the data.
 
@@ -79,16 +80,18 @@ Rules for agents:
 
 /** The instructions, with the workspace's rules for agents as they are now (the server is built per request). */
 function instructions(ops: Ops): string {
-	const ws = workspaceRules(ops.ix);
-	if (!ws) return INSTRUCTIONS;
-	const text =
-		ws.text.length > 8000
-			? `${ws.text.slice(0, 8000).trimEnd()}\n… (shortened – read it in full with schema)`
-			: ws.text;
-	return `${INSTRUCTIONS}\n\nRules for agents of this workspace (binding everywhere, as of now):\n${text}`;
+	const parts = [INSTRUCTIONS];
+	const rules = workspaceRules(ops.ix)?.text;
+	if (rules) {
+		const text =
+			rules.length > 8000
+				? `${rules.slice(0, 8000).trimEnd()}\n… (shortened – read it in full with schema)`
+				: rules;
+		parts.push(`Rules for agents of this workspace (binding everywhere, as of now):\n${text}`);
+	}
+	return [...parts, filesHelp(ops.filesUrl)].join("\n\n");
 }
 
-/** The HTTP file API, for the instructions and the attach description. */
 function filesHelp(url: string) {
 	return `HTTP file API (token: the one this MCP connection uses, as $ORBIS_TOKEN – never write the real token into answers or files):
 - Upload a new file: curl -fsS -X POST -H "Authorization: Bearer $ORBIS_TOKEN" --data-binary @report.pdf "${url}?name=report.pdf&parent=<id>" → JSON with id, hash, size. Always give parent (an id or exact title): without it the file lands in the inbox, and from there you can no longer place it yourself – only suggest a place, which the user has to accept.
@@ -106,16 +109,13 @@ export function agentName(req: Request): string {
 	return "mcp";
 }
 
-const json = (x: unknown) => ({
-	content: [{ type: "text" as const, text: JSON.stringify(x, null, 1) }],
-});
+const asText = (x: unknown) => (typeof x === "string" ? x : JSON.stringify(x, null, 1));
 const text = (s: string) => ({ content: [{ type: "text" as const, text: s }] });
 
 function wrap<A>(fn: (args: A) => unknown, writes = false) {
 	return async (args: A) => {
 		try {
-			const res = await fn(args);
-			return typeof res === "string" ? text(res) : json(res);
+			return text(asText(await fn(args)));
 		} catch (e) {
 			if (e instanceof OpError || e instanceof InputError || e instanceof UndoError)
 				return { ...text(writes ? `Nothing changed. ${e.message}` : e.message), isError: true };
@@ -132,20 +132,11 @@ const userPrompt = (text: string) => ({
 /** The items a tool answer is about: the rules for agents that apply to them end the answer. */
 type Touched = Set<string>;
 
-function buildMcpServer(
-	store: Store,
-	origin: string,
-	blobs?: Blobs,
-	lang: Lang = "de",
-	filesUrl?: string,
-) {
-	const ops = new Ops(store, blobs, filesUrl);
+function buildMcpServer(ops: Ops, origin: string, lang: Lang) {
 	const agent = parseOrigin(origin).name;
 	const server = new McpServer(
 		{ name: "orbis", version: "0.2.0" },
-		{
-			instructions: filesUrl ? `${instructions(ops)}\n\n${filesHelp(filesUrl)}` : instructions(ops),
-		},
+		{ instructions: instructions(ops) },
 	);
 	const ro = { readOnlyHint: true };
 	/** A tool about items: what it touched gets its rules for agents appended (`full`: owners shown uncut). */
@@ -156,19 +147,12 @@ function buildMcpServer(
 			const full: Touched = new Set();
 			const res = await fn(a, touched, full);
 			const block = rulesBlock(ops, touched, full);
-			return block
-				? `${typeof res === "string" ? res : JSON.stringify(res, null, 1)}\n\n${block}`
-				: res;
+			return block ? `${asText(res)}\n\n${block}` : res;
 		};
 	/** All or nothing, with hints and the rules for agents appended to the answer. */
 	const write = <A>(fn: (a: A, touched: Touched) => string | object) =>
 		wrap(
-			ruled((a: A, touched) =>
-				ops.call(origin, () => {
-					const r = fn(a, touched);
-					return typeof r === "string" ? r : JSON.stringify(r, null, 1);
-				}),
-			),
+			ruled((a: A, touched) => ops.call(origin, () => asText(fn(a, touched)))),
 			true,
 		);
 	/** Mark items as touched and pass them on. */
@@ -395,8 +379,7 @@ function buildMcpServer(
 		"attach",
 		{
 			title: "Attach file",
-			description:
-				`Create a file from a public URL or base64 (small files only; max ${MAX_ATTACH / 1024 / 1024} MB) below a parent, optionally with tags. Any file type. Always give parent: without it the file lands in the inbox, and agents can't place inbox items afterwards (only suggest). replace: put the new content into an existing file instead. ${filesUrl ? `A file on your disk goes over HTTP, not base64: curl -fsS -X POST -H "Authorization: Bearer $ORBIS_TOKEN" --data-binary @file.xsd "${filesUrl}?name=file.xsd&parent=<id>" (PUT ${filesUrl}/<file id> replaces a content). $ORBIS_TOKEN is the token of this MCP connection.` : ""}`.trim(),
+			description: `Create a file from a public URL or base64 (small files only; max ${MAX_ATTACH / 1024 / 1024} MB) below a parent, optionally with tags. Any file type. Always give parent: without it the file lands in the inbox, and agents can't place inbox items afterwards (only suggest). replace: put the new content into an existing file instead. A file on your disk goes over HTTP, not base64: curl -fsS -X POST -H "Authorization: Bearer $ORBIS_TOKEN" --data-binary @file.xsd "${ops.filesUrl}?name=file.xsd&parent=<id>" (PUT ${ops.filesUrl}/<file id> replaces a content). $ORBIS_TOKEN is the token of this MCP connection.`,
 			inputSchema: attachInput.shape,
 		},
 		wrap(
@@ -445,7 +428,7 @@ function buildMcpServer(
 		wrap((a: { ref?: string; empty_trash?: boolean }) => {
 			if (!a.ref && !a.empty_trash)
 				throw new OpError("Give ref (an item in the trash) or empty_trash: true.");
-			const title = a.ref && store.records.get(a.ref)?.title;
+			const title = a.ref && ops.store.records.get(a.ref)?.title;
 			const n = purge(ops, a.empty_trash ? undefined : a.ref).length;
 			return a.empty_trash
 				? `Emptied the trash: deleted ${n} item(s) for good.`
@@ -461,36 +444,7 @@ function buildMcpServer(
 			inputSchema: { step: z.string().optional(), redo: z.boolean().optional() },
 		},
 		wrap(
-			ruled((a, touched) => {
-				const step = a.step ?? lastStep(store, origin, !!a.redo);
-				const r = (a.redo ? redoStep : undoStep)(store, step, origin);
-				const ix = store.index();
-				const items = mark(
-					touched,
-					[...r.changed, ...r.trashed]
-						.map((id) => ix.get(id) ?? store.records.get(id))
-						.filter((i): i is NonNullable<typeof i> => !!i),
-				);
-				const titleOf = (id: string) => `"${store.records.get(id)?.title}"`;
-				for (const k of r.kept) touched.add(k.doc);
-				const keptFields = [
-					...new Set(
-						r.kept.map((k) => `${titleOf(k.doc)} ${k.field.replace(/^\w+[.:]?\w*:/, "")}`),
-					),
-				];
-				const kept = r.kept.length
-					? `\nKept newer values (changed again after that step): ${keptFields.join(", ")}`
-					: "";
-				const trashed = r.trashed.length
-					? `\nTo the trash (created in that step): ${r.trashed.map(titleOf).join(", ")}`
-					: "";
-				const done = `${a.redo ? "Redone" : "Undone"} step ${r.undid}`;
-				const list = items.length
-					? `:\n${ops.lines(items.filter((i) => !i.deleted))}`
-					: " – nothing to change.";
-				const back = `(step ${r.step} – ${a.redo ? "undo" : "redo"} with undo${a.redo ? "" : " redo: true"})`;
-				return `${done}${list}${trashed}${kept}\n${back}`;
-			}),
+			ruled((a, touched) => undo(ops, a, origin, touched)),
 			true,
 		),
 	);
@@ -573,17 +527,14 @@ Then ask what I want to change. Don't change anything before I answer.`),
 export async function handleMcp(
 	store: Store,
 	req: Request,
-	blobs: Blobs | undefined,
+	blobs: Blobs,
 	person: Person,
-	filesUrl?: string,
+	filesUrl: string,
 ): Promise<Response> {
-	store.flush();
 	const server = buildMcpServer(
-		store,
+		new Ops(store, blobs, filesUrl),
 		agentOrigin(agentName(req), person),
-		blobs,
 		acceptLang(req.headers.get("accept-language")),
-		filesUrl,
 	);
 	const transport = new WebStandardStreamableHTTPServerTransport({
 		sessionIdGenerator: undefined,

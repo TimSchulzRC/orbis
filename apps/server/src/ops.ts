@@ -26,9 +26,9 @@ export const placeKind = (i: Item, ix: Index) => (isInInbox(i, ix) ? "inbox" : "
 export class Ops {
 	constructor(
 		readonly store: Store,
-		readonly blobs?: Blobs,
+		readonly blobs: Blobs,
 		/** The workspace's file API (…/w/<id>/api/files), for download and upload commands in answers. */
-		readonly filesUrl?: string,
+		readonly filesUrl: string,
 	) {}
 
 	get ix(): Index {

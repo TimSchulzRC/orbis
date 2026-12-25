@@ -220,7 +220,7 @@ test("a very long rule is cut in answers about other items, whole in get of its 
 });
 
 test("the mirror keeps the rules: a section on the page, the workspace's in the README", () => {
-	const m = new Mirror(s, join(dir, "vault"));
+	const m = new Mirror(s, join(dir, "vault"), ops.blobs);
 	tree();
 	setWorkspaceRules("Rule workspace");
 	m.sync();

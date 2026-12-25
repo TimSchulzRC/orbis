@@ -4,7 +4,7 @@ import { PERSONAL, replaceBody, setFileMeta } from "@orbis/core/model";
 import { type ServerMsg, toB64 } from "@orbis/core/protocol";
 import { deleteItem } from "@orbis/core/trash";
 import { sha256 } from "@orbis/server/blobs";
-import { Ops } from "@orbis/server/ops";
+
 import { purge } from "@orbis/server/ops/items";
 import { storeWriter } from "@orbis/server/setup";
 import { Store } from "@orbis/server/store";
@@ -18,7 +18,7 @@ import {
 } from "@orbis/sync";
 import * as Y from "yjs";
 import { docUpdate, removeTempDirs, tempDir } from "../support/helpers";
-import { setupStore, tool as storeTool } from "../support/store";
+import { opsOn, setupStore, tool as storeTool } from "../support/store";
 
 afterAll(removeTempDirs);
 
@@ -109,7 +109,7 @@ test("purging removes every trace on the server and tells connected devices", as
 	).toBe(copy);
 	expect(rowsOf(s, [project, task]).every((n) => n > 0)).toBe(true);
 
-	const ops = new Ops(s, w.blobs);
+	const ops = opsOn(s);
 	expect(() => purge(ops, other)).toThrow("Nothing in the trash");
 	expect(purge(ops, project).sort()).toEqual([project, task].sort());
 	expect(rowsOf(s, [project, task])).toEqual([0, 0, 0, 0]);
@@ -150,7 +150,7 @@ test("a device that was offline cannot push a purged document back, not even aft
 	Y.applyUpdate(stale, s.stateOf(project));
 	deleteItem(storeWriter(s, "web:Tim"), s.index(), project);
 	s.flush();
-	purge(new Ops(s, w.blobs), project);
+	purge(opsOn(s), project);
 	const seq = s.seq;
 	// the offline device edits its copy and comes back
 	stale.transact(() => replaceBody(stale, "edited offline"));
@@ -218,7 +218,7 @@ test("a device drops purged documents from memory and storage and ignores them a
 					body: JSON.stringify(body),
 				}),
 				path,
-				{ user: { id: "u", name: "Tim" } },
+				{ user: { id: "u", name: "Tim" }, filesUrl: "" },
 			);
 			return { ok: res.ok, statusText: res.statusText, body: await res.json() };
 		},

@@ -354,6 +354,6 @@ export function purge(ops: Ops, ref?: string): string[] {
 	if (!ids.length) return [];
 	const items = ids.map((id) => records.get(id)!);
 	ops.store.purge(ids);
-	ops.blobs?.forget(items);
+	ops.blobs.forget(items);
 	return ids;
 }

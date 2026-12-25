@@ -25,7 +25,6 @@ export async function attach(
 	origin: string,
 	touched?: Set<string>,
 ): Promise<string> {
-	if (!ops.blobs) throw new OpError("Files are not available.");
 	const data = await attachedData(input);
 	const hash = await ops.blobs.put(data);
 	return ops.call(origin, () => {
@@ -65,7 +64,7 @@ async function download(url: string): Promise<Uint8Array> {
 	}
 }
 
-/** A file item for a content the server has (attach, HTTP upload). Call inside `ops.call`. */
+/** A file item for a content the server has (attach, HTTP upload). Call inside a step. */
 export function addFile(
 	ops: Ops,
 	input: {
@@ -104,14 +103,14 @@ export function addFile(
 			size: input.size,
 		});
 	});
-	ops.blobs?.schedule(item.id);
+	ops.blobs.schedule(item.id);
 	return item;
 }
 
 /**
  * New content for a file, same item ("Replace…" in the app): the old content stays in its history,
  * previews and text are made anew. `previous` is undefined when the content is the same. Call
- * inside `ops.call`.
+ * inside a step.
  */
 export function replaceFile(
 	ops: Ops,
@@ -139,7 +138,7 @@ export function replaceFile(
 			history: [...(f.history ?? []), { hash: f.hash, at: Date.now() }],
 		}),
 	);
-	ops.blobs?.schedule(item.id);
+	ops.blobs.schedule(item.id);
 	return { item: now, previous: f.hash };
 }
 

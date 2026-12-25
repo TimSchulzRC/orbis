@@ -125,10 +125,10 @@ function propValues(ix: Index, i: Item): Facts | undefined {
 
 function fileInfo(ops: Ops, i: Item, f: FileMeta, opts: GetOptions) {
 	const ix = ops.store.index();
-	const url = ops.filesUrl && `${ops.filesUrl}/${i.id}`;
+	const url = `${ops.filesUrl}/${i.id}`;
 	const media = ["image", "audio", "video"].includes(f.filetype);
 	// a text read from another content (replaced, undone) is not shown; it is read anew
-	const reading = !media && !!ops.blobs?.needsWork(i);
+	const reading = !media && ops.blobs.needsWork(i);
 	return {
 		file: {
 			name: f.name,
@@ -141,17 +141,15 @@ function fileInfo(ops: Ops, i: Item, f: FileMeta, opts: GetOptions) {
 			height: f.height,
 			duration: f.duration,
 			versions_before: f.history?.length || undefined,
-			...(url && {
-				download: url,
-				download_curl: `curl -fsS -H "Authorization: Bearer $ORBIS_TOKEN" -o ${shq(f.name)} ${shq(url)}`,
-				replace_curl: `curl -fsS -X PUT -H "Authorization: Bearer $ORBIS_TOKEN" --data-binary @${shq(f.name)} ${shq(url)}`,
-			}),
+			download: url,
+			download_curl: `curl -fsS -H "Authorization: Bearer $ORBIS_TOKEN" -o ${shq(f.name)} ${shq(url)}`,
+			replace_curl: `curl -fsS -X PUT -H "Authorization: Bearer $ORBIS_TOKEN" --data-binary @${shq(f.name)} ${shq(url)}`,
 		},
 		used_in: ix.usedIn(i.id).map((b) => `${ix.get(b.from)?.title} (${b.kind})`),
 		...(reading
 			? { text_note: "The server is still reading this file's text; get it again in a moment." }
 			: f.text && opts.include_body !== false
-				? textPart("text", ops.blobs?.text(f) ?? f.text, opts)
+				? textPart("text", ops.blobs.text(f)!, opts)
 				: {}),
 	};
 }
@@ -327,7 +325,7 @@ export function search(ops: Ops, q: string, limit = 15) {
 		.slice(0, limit)
 		.map(({ i, terms }) => {
 			if (!q.trim()) return { item: i };
-			const text = i.body || (i.file && ops.blobs?.text(i.file)) || i.file?.text || "";
+			const text = i.body || (i.file && ops.blobs.text(i.file)) || "";
 			const e = excerpt(text, q, 160, terms);
 			return { item: i, snippet: e.text || undefined, heading: e.heading };
 		});
