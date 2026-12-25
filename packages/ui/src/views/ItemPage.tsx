@@ -35,17 +35,8 @@ import { acceptFileDrops } from "../ui/Editor";
 import { INBOX_ICON, NOTE_ICON } from "../ui/icons";
 import { TypeChip, TypeGlyph } from "../ui/item-look";
 import { NoteEditor } from "../ui/NoteEditor";
-import {
-	AddRef,
-	Crumbs,
-	LinksMenu,
-	LinksRow,
-	PageDates,
-	PlaceDialog,
-	pinnedRefs,
-	placeWithUndo,
-	TrashBanner,
-} from "../ui/PageParts";
+import { AddRef, LinksMenu, LinksRow, pinnedRefs } from "../ui/PageLinks";
+import { Crumbs, PageDates, PlaceDialog, placeWithUndo, TrashBanner } from "../ui/PageParts";
 import { NumberField, PropertyBlock } from "../ui/Properties";
 import { Button, Dialog, MenuItem, MoreMenu, PagePlaceholder, Popover } from "../ui/primitives";
 import { ProgressBand } from "../ui/progress";
