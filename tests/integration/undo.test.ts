@@ -44,8 +44,8 @@ test("one agent step with several changes is taken back as a whole, across items
 	});
 	expect(byTitle("Mapping").props.p_status).toBe("st_done");
 	const r = undoStep(s, step, TIM);
-	expect(s.stepState(r.step)).toMatchObject({ undoes: step }); // an undo …
-	expect(s.stepState(r.step).redo).toBeUndefined(); // … not a redo
+	expect(s.steps.state(r.step)).toMatchObject({ undoes: step }); // an undo …
+	expect(s.steps.state(r.step).redo).toBeUndefined(); // … not a redo
 	expect(r.changed.length).toBe(2);
 	expect(r.trashed).toEqual([byTitle("Review").id]);
 	expect(byTitle("Mapping").props.p_status).toBe("st_todo");
@@ -53,15 +53,15 @@ test("one agent step with several changes is taken back as a whole, across items
 	expect(byTitle("Nordlicht · France").props.p_status).toBe("st_planning");
 	expect(byTitle("Nordlicht · France").updates).toEqual([]);
 	expect(s.index().resolveTitle("Review")).toBeUndefined();
-	expect(s.activeUndo(step)).toBe(r.step);
+	expect(s.steps.activeUndo(step)).toBe(r.step);
 	expect(() => undoStep(s, step, TIM)).toThrow(UndoError);
 	// redo: everything is back, and the activity calls it a redo
 	const again = redoStep(s, step, TIM);
-	expect(s.stepState(again.step)).toMatchObject({ undoes: r.step, redo: true });
+	expect(s.steps.state(again.step)).toMatchObject({ undoes: r.step, redo: true });
 	expect(byTitle("Mapping").props.p_status).toBe("st_done");
 	expect(byTitle("Nordlicht · France").updates.length).toBe(1);
 	expect(s.index().resolveTitle("Review")).toBeDefined();
-	expect(s.activeUndo(step)).toBeUndefined();
+	expect(s.steps.activeUndo(step)).toBeUndefined();
 });
 
 test("fields changed again later keep their newer value", () => {
@@ -99,12 +99,12 @@ test("a step pushed by a device (delete with cascade over two documents) can be 
 	s.flush();
 	expect(s.index().get(p)).toBeUndefined();
 	expect(s.index().get(t)).toBeUndefined();
-	const ev = s.events({ limit: 5 }).filter((e) => e.step === step);
+	const ev = s.events.list({ limit: 5 }).filter((e) => e.step === step);
 	expect(ev.length).toBe(2);
 	undoStep(s, step, TIM);
 	expect(s.index().get(p)).toBeDefined();
 	expect(s.index().get(t)).toBeDefined();
-	expect(s.events({ limit: 1 })[0]!.undoes).toBe(step);
+	expect(s.events.list({ limit: 1 })[0]!.undoes).toBe(step);
 });
 
 test("undoing a creation sends the new item to the trash; text typed later stays there", () => {
@@ -130,7 +130,7 @@ test("the undo tool takes back the agent's own last step", () => {
 test("an update a device sends without a step is logged without one", () => {
 	s.applyRemote("x", docUpdate({ id: "x", title: "Old" }), TIM);
 	s.flush();
-	expect(s.events({ limit: 1 })[0]!.step).toBeUndefined();
+	expect(s.events.list({ limit: 1 })[0]!.step).toBeUndefined();
 });
 
 test("a saved filter in a type's view shows in the activity and can be undone", () => {
@@ -140,7 +140,7 @@ test("a saved filter in a type's view shows in the activity and can be undone", 
 		setTabs(d, before);
 		setTab(d, before[0]!.id, { where: { under: { id: "demo-x" } } });
 	});
-	const ev = s.events({ limit: 5 }).find((e) => e.doc === CARD)!;
+	const ev = s.events.list({ limit: 5 }).find((e) => e.doc === CARD)!;
 	expect(ev.changes.map((c) => c.field)).toEqual(["views"]);
 	expect(ev.step).toBe(step);
 	undoStep(s, step, TIM);

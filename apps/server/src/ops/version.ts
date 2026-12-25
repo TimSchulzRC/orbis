@@ -59,7 +59,7 @@ export function checkVersion(ops: Ops, item: Item, input: UpdateInput) {
 	const parts = [
 		`"${item.title}" [${item.id}] changed since you read it (base_version ${base}, now ${now}).`,
 	];
-	const events = ops.store.events({ doc: item.id, limit: 3 }).map((e) => {
+	const events = ops.store.events.list({ doc: item.id, limit: 3 }).map((e) => {
 		const what = e.changes.length ? `: ${changeTexts(ops, e).join(", ")}` : ` (${e.kind})`;
 		return `- ${minute(e.ts)} by ${originText(e.origin)}${what}`;
 	});

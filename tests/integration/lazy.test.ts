@@ -74,7 +74,7 @@ test("stored records from another RECORD_VERSION are read anew", () => {
 	s.db
 		.query("UPDATE records SET data = json_set(data, '$.title', 'old') WHERE id = ?")
 		.run(ids[2]!);
-	s.kvSet("recordVersion", "0");
+	s.db.exec("UPDATE kv SET value = '0' WHERE key = 'recordVersion'");
 	s.db.close();
 	const again = new Store(dir, 3);
 	expect(again.records.get(ids[2]!)?.title).toBe("Note 2");
@@ -177,7 +177,7 @@ test("MCP tools change documents that are not in memory", async () => {
 			.error,
 	).toBe(false);
 	expect(s.records.get(ids[0]!)).toMatchObject({ title: "Renamed", body: "New text" });
-	expect(s.events({ doc: ids[0] })[0]).toMatchObject({
+	expect(s.events.list({ doc: ids[0] })[0]).toMatchObject({
 		kind: "updated",
 		origin: expect.stringContaining("agent"),
 	});
@@ -187,7 +187,7 @@ test("all or nothing: a failed call leaves a document that had to be loaded as i
 	const { s, ids } = seeded(6);
 	const id = ids[0]!;
 	expect(s.loaded.has(id)).toBe(false);
-	const seq = s.seq;
+	const seq = s.log.seq;
 	expect(() =>
 		s.atomic(() => {
 			s.change(id, AG, (d) => d.getMap("meta").set("title", "Half done"));
@@ -195,7 +195,7 @@ test("all or nothing: a failed call leaves a document that had to be loaded as i
 			throw new Error("bad item");
 		}),
 	).toThrow("bad item");
-	expect(s.seq).toBe(seq);
+	expect(s.log.seq).toBe(seq);
 	expect(s.records.get(id)!.title).toBe("Note 0");
 	expect(s.getDoc(id).getMap("meta").get("title")).toBe("Note 0");
 });

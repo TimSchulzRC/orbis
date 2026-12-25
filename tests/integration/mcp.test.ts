@@ -20,7 +20,7 @@ const get = async (args: unknown) => JSON.parse((await tool("get", args)).text);
 
 test("all or nothing: one bad item in a create call, nothing is created", async () => {
 	const before = s.live().length;
-	const seq = s.seq;
+	const seq = s.log.seq;
 	const r = await tool("create", {
 		items: [
 			{ title: "Good", type: "Task" },
@@ -30,7 +30,7 @@ test("all or nothing: one bad item in a create call, nothing is created", async 
 	expect(r.error).toBe(true);
 	expect(r.text).toMatch(/^Nothing changed\. "purple" is not an option of "Status"/);
 	expect(s.live().length).toBe(before);
-	expect(s.seq).toBe(seq);
+	expect(s.log.seq).toBe(seq);
 	expect(s.index().resolveTitle("Good")).toBeUndefined();
 	// and the store still works normally afterwards
 	expect((await tool("create", { items: [{ title: "Good", type: "Task" }] })).error).toBe(false);

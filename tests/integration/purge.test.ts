@@ -94,7 +94,7 @@ test("purging removes every trace on the server and tells connected devices", as
 	deleteItem(storeWriter(s, "web:Tim"), s.index(), attachment);
 	deleteItem(storeWriter(s, "web:Tim"), s.index(), copy);
 	s.flush();
-	const cursor = s.last(PERSONAL);
+	const cursor = s.log.last(PERSONAL);
 	expect(
 		(s.db.query("SELECT doc FROM updates WHERE seq = ?").get(cursor.seq) as { doc: string }).doc,
 	).toBe(copy);
@@ -136,7 +136,7 @@ test("a device that was offline cannot push a purged document back, not even aft
 	deleteItem(storeWriter(s, "web:Tim"), s.index(), project);
 	s.flush();
 	purge(opsOn(s), project);
-	const seq = s.seq;
+	const seq = s.log.seq;
 	// the offline device edits its copy and comes back
 	stale.transact(() => replaceBody(stale, "edited offline"));
 	const device = serverSide(w);
@@ -147,7 +147,7 @@ test("a device that was offline cannot push a purged document back, not even aft
 		items: [{ k: "k1", d: project, u: toB64(Y.encodeStateAsUpdate(stale)) }],
 	});
 	expect(device.got.at(-1)).toMatchObject({ t: "ack", keys: ["k1"] });
-	expect(s.seq).toBe(seq);
+	expect(s.log.seq).toBe(seq);
 	expect(s.records.has(project)).toBe(false);
 	w.shut();
 
@@ -251,11 +251,11 @@ test("a purge after a restart still reaches a device whose cursor sat on purged 
 	const dir = tempDir("orbis-purge-seq-");
 	const s = new Store(dir);
 	for (const id of ["a", "b", "c"]) s.applyRemote(id, docUpdate({ id, title: id }), "web:x");
-	const cursor = s.last(PERSONAL); // on c's row, the newest
+	const cursor = s.log.last(PERSONAL); // on c's row, the newest
 	s.purge(["c"]);
 	s.db.close();
 	const again = new Store(dir);
 	again.purge(["b"]);
-	expect(again.knowsCursor(PERSONAL, cursor.seq, cursor.uid)).toBe(true);
-	expect(again.purgedSince(PERSONAL, cursor.seq).sort()).toEqual(["b", "c"]);
+	expect(again.log.knowsCursor(PERSONAL, cursor.seq, cursor.uid)).toBe(true);
+	expect(again.log.purgedSince(PERSONAL, cursor.seq).sort()).toEqual(["b", "c"]);
 });
