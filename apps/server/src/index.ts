@@ -19,6 +19,7 @@ import type {
 	User,
 } from "@orbis/core/api";
 import { acceptLang, LANGS, type Lang } from "@orbis/core/i18n";
+import { newId } from "@orbis/core/model";
 import { agentOrigin, firstName, type Person, personOrigin } from "@orbis/core/origin";
 import { upgradeSetup } from "@orbis/core/setup";
 import type { Server, ServerWebSocket } from "bun";
@@ -485,11 +486,13 @@ async function workspaceRoute(
 	if (rest === "/sync") {
 		const ok = srv.upgrade(req, {
 			data: {
+				id: newId(),
 				workspace: id,
 				areas: new Set<string>(),
 				origin: personOrigin(person),
 				user: person,
 				userId: user.id,
+				name: user.name.trim() || person.name,
 				session: token,
 			},
 			headers: { "sec-websocket-protocol": "orbis" },
@@ -560,11 +563,14 @@ const server = Bun.serve<Conn>({
 	websocket: {
 		maxPayloadLength: MAX_WS_MESSAGE,
 		perMessageDeflate: true,
+		// a device that went silent without closing (asleep, out of the network) is gone after this many
+		// seconds, also for those who see who is there; Bun's own pings keep the others open
+		idleTimeout: 60,
 		open(ws) {
 			open.get(ws.data.workspace)?.conns.add(ws);
 		},
 		close(ws) {
-			open.get(ws.data.workspace)?.conns.delete(ws);
+			open.get(ws.data.workspace)?.left(ws);
 		},
 		message(ws: ServerWebSocket<Conn>, raw) {
 			if (!accounts.role(ws.data.workspace, ws.data.userId)) {
