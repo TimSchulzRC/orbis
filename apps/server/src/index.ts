@@ -2,7 +2,7 @@
 // server's own page, only the apps in APP_ORIGINS (the desktop app, a web app served elsewhere) may
 // call the server from a browser (CORS). ORBIS_WEB_APP=off serves no web app (headless).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { extname, join, resolve } from "node:path";
+import { join } from "node:path";
 import type {
 	AccountInfo,
 	InviteCode,
@@ -26,15 +26,14 @@ import { AccountError, Accounts, randomToken } from "./accounts";
 import { FRESH_SECONDS, SIGNUP_COOKIE } from "./auth";
 import { DATA, MAX_ATTACH, MAX_BLOB, MAX_WS_MESSAGE, PORT } from "./config";
 import { body, fail, json } from "./http";
-import { iconPath } from "./icons";
 import { loginConfig, loginMethods } from "./login";
 import { agentName } from "./mcp";
 import { SETUP_ORIGIN, setUp, storeWriter } from "./setup";
 import { allowedHosts, appOrigins } from "./trust";
+import { serveWebApp } from "./web-app";
 import { type Conn, parseClientMsg, Workspace } from "./workspace";
 
 const HOST = process.env.HOST ?? "127.0.0.1";
-const DIST = resolve(process.env.ORBIS_WEB_DIST ?? join(import.meta.dir, "../../web/dist"));
 const PUBLIC_URL = process.env.ORBIS_PUBLIC_URL ?? "";
 /** Every server brings the web app; ORBIS_WEB_APP=off makes it a server for sync, API and MCP only (headless). */
 const WEB_APP = !/^(off|0|false|no)$/i.test(process.env.ORBIS_WEB_APP ?? "on");
@@ -179,28 +178,6 @@ const accountError = (e: unknown) => {
 	if (e instanceof AccountError) return fail(e.status, e.message);
 	throw e;
 };
-
-const IMMUTABLE = "public, max-age=31536000, immutable";
-
-function cacheControl(path: string, isIndex: boolean): string {
-	if (path.startsWith("/assets/")) return IMMUTABLE;
-	if (isIndex || path.endsWith("sw.js")) return "no-cache";
-	return "public, max-age=3600";
-}
-
-async function serveStatic(path: string): Promise<Response> {
-	const clean = iconPath(path.replace(/\.\.+/g, ""), VERSION);
-	let file = Bun.file(join(DIST, clean === "/" ? "index.html" : clean));
-	let isIndex = clean === "/";
-	if (!(await file.exists())) {
-		if (extname(clean)) return new Response("Not found", { status: 404 });
-		file = Bun.file(join(DIST, "index.html"));
-		isIndex = true;
-		if (!(await file.exists()))
-			return new Response("Web app not built. Run `bun run build`.", { status: 503 });
-	}
-	return new Response(file, { headers: { "cache-control": cacheControl(clean, isIndex) } });
-}
 
 const done = () => json<Ok>({ ok: true });
 const INVITES = "/api/invites/";
@@ -566,7 +543,7 @@ async function route(incoming: Request, srv: Server<Conn>): Promise<Response | u
 		return new Response("This Orbis server serves sync, API and MCP only (ORBIS_WEB_APP=off).", {
 			status: 404,
 		});
-	return serveStatic(path);
+	return serveWebApp(req, path, VERSION);
 }
 
 const server = Bun.serve<Conn>({
@@ -582,6 +559,7 @@ const server = Bun.serve<Conn>({
 	},
 	websocket: {
 		maxPayloadLength: MAX_WS_MESSAGE,
+		perMessageDeflate: true,
 		open(ws) {
 			open.get(ws.data.workspace)?.conns.add(ws);
 		},
