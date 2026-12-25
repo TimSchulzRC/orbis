@@ -24,11 +24,13 @@ export interface LoginConfig {
 	oauth: OAuthProvider[];
 }
 
+type Env = Record<string, string | undefined>;
+
 const WAYS = ["password", "code", "passkey"] as const;
 const DEFAULT_LOGIN = "password,passkey";
 
 // ORBIS_SMTP_URL=log prints the codes to the server log instead of sending mail.
-function mailer(env: Record<string, string | undefined>, host: string): SendCode | undefined {
+function mailer(env: Env, host: string): SendCode | undefined {
 	const url = env.ORBIS_SMTP_URL?.trim();
 	if (!url) return undefined;
 	if (url === "log")
@@ -56,22 +58,7 @@ function mailer(env: Record<string, string | undefined>, host: string): SendCode
 	};
 }
 
-/** Throws when the settings cannot work, e.g. codes without a mailer or no way to sign up. */
-export function loginConfig(
-	env: Record<string, string | undefined>,
-	publicUrl: string,
-): LoginConfig {
-	const pub = publicUrl ? new URL(publicUrl) : undefined;
-	const listed = env.ORBIS_LOGIN?.trim();
-	const ways = new Set(
-		(listed || DEFAULT_LOGIN)
-			.split(",")
-			.map((w) => w.trim().toLowerCase())
-			.filter(Boolean),
-	);
-	for (const w of ways)
-		if (!(WAYS as readonly string[]).includes(w))
-			console.warn(`[orbis] ORBIS_LOGIN: unknown way "${w}" (known: ${WAYS.join(", ")})`);
+function oauthProviders(env: Env): OAuthProvider[] {
 	const oauth: OAuthProvider[] = [];
 	const issuer = env.ORBIS_OIDC_ISSUER?.trim();
 	if (issuer && env.ORBIS_OIDC_CLIENT_ID)
@@ -84,20 +71,33 @@ export function loginConfig(
 				? issuer
 				: `${issuer.replace(/\/+$/, "")}/.well-known/openid-configuration`,
 		});
-	if (env.ORBIS_GITHUB_CLIENT_ID && env.ORBIS_GITHUB_CLIENT_SECRET)
-		oauth.push({
-			id: "github",
-			name: "GitHub",
-			clientId: env.ORBIS_GITHUB_CLIENT_ID,
-			clientSecret: env.ORBIS_GITHUB_CLIENT_SECRET,
-		});
-	if (env.ORBIS_GOOGLE_CLIENT_ID && env.ORBIS_GOOGLE_CLIENT_SECRET)
-		oauth.push({
-			id: "google",
-			name: "Google",
-			clientId: env.ORBIS_GOOGLE_CLIENT_ID,
-			clientSecret: env.ORBIS_GOOGLE_CLIENT_SECRET,
-		});
+	const add = (
+		id: OAuthProvider["id"],
+		name: string,
+		clientId: string | undefined,
+		clientSecret: string | undefined,
+	) => {
+		if (clientId && clientSecret) oauth.push({ id, name, clientId, clientSecret });
+	};
+	add("github", "GitHub", env.ORBIS_GITHUB_CLIENT_ID, env.ORBIS_GITHUB_CLIENT_SECRET);
+	add("google", "Google", env.ORBIS_GOOGLE_CLIENT_ID, env.ORBIS_GOOGLE_CLIENT_SECRET);
+	return oauth;
+}
+
+/** Throws when the settings cannot work, e.g. codes without a mailer or no way to sign up. */
+export function loginConfig(env: Env, publicUrl: string): LoginConfig {
+	const pub = publicUrl ? new URL(publicUrl) : undefined;
+	const listed = env.ORBIS_LOGIN?.trim();
+	const ways = new Set(
+		(listed || DEFAULT_LOGIN)
+			.split(",")
+			.map((w) => w.trim().toLowerCase())
+			.filter(Boolean),
+	);
+	for (const w of ways)
+		if (!(WAYS as readonly string[]).includes(w))
+			console.warn(`[orbis] ORBIS_LOGIN: unknown way "${w}" (known: ${WAYS.join(", ")})`);
+	const oauth = oauthProviders(env);
 	if (oauth.length && !pub)
 		console.warn(
 			"[orbis] OAuth needs ORBIS_PUBLIC_URL (the address the provider sends people back to); it stays off",

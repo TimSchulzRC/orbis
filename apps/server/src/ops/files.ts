@@ -10,7 +10,6 @@ import {
 	setFileMeta,
 } from "@orbis/core/model";
 import { fromB64 } from "@orbis/core/protocol";
-import { sha256 } from "../blobs";
 import { MAX_ATTACH } from "../config";
 import { BlockedAddress, DownloadFailed, fetchPublic } from "../fetch-public";
 import { OpError, type Ops } from "../ops";
@@ -28,8 +27,7 @@ export async function attach(
 ): Promise<string> {
 	if (!ops.blobs) throw new OpError("Files are not available.");
 	const data = await attachedData(input);
-	const hash = sha256(data);
-	await ops.blobs.put(hash, data);
+	const hash = await ops.blobs.put(data);
 	return ops.call(origin, () => {
 		if (input.replace) {
 			const r = replaceFile(ops, input.replace, { hash, size: data.length }, origin);

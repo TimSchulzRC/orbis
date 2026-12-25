@@ -67,8 +67,8 @@ async function setUp() {
 	const s = w.store;
 	const shared = new TextEncoder().encode("same content in two files");
 	const own = new TextEncoder().encode("only the purged file has this");
-	await w.blobs.put(sha256(shared), shared);
-	await w.blobs.put(sha256(own), own);
+	await w.blobs.put(shared);
+	await w.blobs.put(own);
 	const file = (title: string, hash: string) => {
 		const id = s.create({ kind: "file", title }, "web:Tim");
 		s.change(id, "web:Tim", (d) =>
