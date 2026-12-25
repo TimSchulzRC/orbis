@@ -26,7 +26,7 @@ export const tint = (c: string) => ({
 	background: `color-mix(in srgb, ${c} 12%, transparent)`,
 });
 
-export const GROUP_COLOR: Record<StatusGroup, string> = {
+const GROUP_COLOR: Record<StatusGroup, string> = {
 	todo: "var(--faint)",
 	active: "var(--t-inbox)",
 	done: "var(--ok)",
@@ -99,40 +99,24 @@ export function ItemIcon({
 	);
 }
 
-export function TypeGlyph({
-	schema,
-	size = 16,
-	className,
-}: {
-	schema?: TypeSchema;
-	size?: number;
-	className?: string;
-}) {
+export function TypeGlyph({ schema, size = 16 }: { schema?: TypeSchema; size?: number }) {
 	const Icon = (schema && ICON[schema.icon]) || ICON.circle!;
 	return (
-		<Icon
-			aria-hidden
-			className={cn("shrink-0", className)}
-			size={size}
-			style={{ color: pal(schema?.color) }}
-		/>
+		<Icon aria-hidden className="shrink-0" size={size} style={{ color: pal(schema?.color) }} />
 	);
 }
 
-export function TypeChip({ schema, onClick }: { schema: TypeSchema; onClick?: () => void }) {
-	const El = onClick ? "button" : "span";
+export function TypeChip({ schema, onClick }: { schema: TypeSchema; onClick: () => void }) {
 	return (
-		<El
-			className={cn(
-				"inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium",
-				onClick && "tap-y",
-			)}
+		<button
+			className="tap-y inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium"
 			onClick={onClick}
 			style={tint(pal(schema.color))}
+			type="button"
 		>
 			<TypeGlyph schema={schema} size={12} />
 			{schema.name}
-		</El>
+		</button>
 	);
 }
 
@@ -180,13 +164,7 @@ export function StatusPill({
 	const statusGroup = group ?? option.group;
 	const color = option.color ? pal(option.color) : GROUP_COLOR[statusGroup ?? "todo"];
 	return (
-		<Badge
-			className={cn(
-				"inline-flex items-center gap-1.5 whitespace-nowrap rounded-full font-medium",
-				small ? "px-1.5 py-0 text-xs" : "px-2 py-0.5 text-xs",
-			)}
-			style={tint(color)}
-		>
+		<Badge className={cn("gap-1.5", small && "px-1.5 py-0")} style={tint(color)}>
 			{statusGroup ? (
 				<StatusGlyph option={{ ...option, group: statusGroup }} size={12} />
 			) : (
@@ -239,7 +217,7 @@ export function Tag({
 
 /**
  * `draggable={false}` where the link sits in something dragged itself (the browser would drag the link).
- * `prefix` is read out before the title only ("Project: Fritzmeier"), for a chip without a visible label.
+ * `prefix` is read out before the title only ("Project: Website"), for a chip without a visible label.
  */
 export function ItemLink({
 	item,
@@ -302,27 +280,20 @@ export function RelTime({ ts }: { ts: number }) {
 	return <time dateTime={new Date(ts).toISOString()}>{fmtRelative(lang, ts)}</time>;
 }
 
-/** `cell`: sized like the other values in a table column. */
-export function DueLabel({ due, done, cell }: { due?: string; done?: boolean; cell?: boolean }) {
+export function DueLabel({ due, done }: { due: string; done?: boolean }) {
 	const { t, lang } = useT();
-	if (!due) return null;
 	const today = todayISO();
-	const overdue = !done && due < today;
 	const isToday = due === today;
-	const tone = overdue
-		? "text-danger"
-		: isToday
-			? "text-warn"
-			: cell
-				? "text-fg"
-				: "text-muted-foreground";
+	const overdue = !done && due < today;
 	return (
 		<span
 			className={cn(
-				"whitespace-nowrap tabular-nums",
-				!cell && "text-xs",
-				!cell && (overdue || isToday) && "font-medium",
-				tone,
+				"whitespace-nowrap text-xs tabular-nums",
+				overdue
+					? "font-medium text-danger"
+					: isToday
+						? "font-medium text-warn"
+						: "text-muted-foreground",
 			)}
 		>
 			{isToday ? t("time.today") : fmtShortDate(lang, due)}

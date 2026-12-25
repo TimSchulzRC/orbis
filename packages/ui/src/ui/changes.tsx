@@ -127,13 +127,11 @@ export function describe(c: FieldChange, item: Item | undefined, ix: Index, t: T
 export function BodyDiff({
 	e,
 	space,
-	prose,
 	onRestore,
 	current,
 }: {
 	e: ActivityEvent;
 	space: string;
-	prose?: boolean;
 	onRestore?: (before: string) => void;
 	current?: string;
 }) {
@@ -190,16 +188,7 @@ export function BodyDiff({
 						</>
 					)}
 				</p>
-				{open && diff && (
-					// its own scroll area, so reachable by keyboard
-					<DiffView
-						className={cn("mt-1 max-h-80 overflow-y-auto", prose && "font-sans text-[13px]")}
-						diff={diff}
-						label={t("activity.diffLabel")}
-						tabIndex={0}
-						words={prose}
-					/>
-				)}
+				{open && diff && <DiffView diff={diff} label={t("activity.diffLabel")} />}
 				{open && got && onRestore && got.before !== current && (
 					<Button
 						className="tap-y mt-1 text-xs text-muted-foreground underline hover:text-fg"
