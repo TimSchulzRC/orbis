@@ -540,25 +540,23 @@ export async function renameSpace(s: Space, name: string) {
 export async function leaveSpace(s: Space) {
 	const me = accountOf(s.server)!.user.id;
 	await manageSpace<Ok>(s, `/members/${me}`, { method: "DELETE" });
-	await deleteReplica(s.id);
-	dropFromList(s);
-	save();
-	restart();
+	await forgetSpace(s);
 }
 
 /** Owners only; deletes it for every member. */
 export async function deleteSpace(s: Space) {
 	await manageSpace<Ok>(s, "", { method: "DELETE" });
-	dropFromList(s);
-	save();
-	await deleteReplica(s.id);
-	restart();
+	await forgetSpace(s);
 }
 
 /** If it was the open one, the first remaining workspace opens instead. */
-function dropFromList(s: Space) {
+async function forgetSpace(s: Space) {
 	spaces = spaces.filter((other) => other.id !== s.id);
 	if (active === s.id) active = spaces[0]?.id ?? null;
+	// off the list first: deleting the copy makes an open replica reload the page
+	save();
+	await deleteReplica(s.id);
+	restart();
 }
 
 export async function joinInvite(code: string) {
