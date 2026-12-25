@@ -162,21 +162,17 @@ export async function mcpTool(
 	);
 }
 
-/** With `workspace`, creates one if the account has none, as the app would. */
+/** Signs up the server's first account; with `workspace`, creates one if it has none, as the app would. */
 export async function firstAccount(url: string, workspace = true) {
-	const signup = (await post(url, "/api/account/signup", {
-		name: "E2E",
-		email: "e2e@example.org",
-		password: "secret12345",
-	}).then((r) => r.json())) as { token: string };
-	const own = (await get(url, "/api/account", signup.token).then((r) => r.json())) as {
-		workspaces: unknown[];
-	};
-	if (workspace && !own.workspaces.length)
-		await post(url, "/api/workspaces", { name: "Persönlich" }, signup.token);
-	const me = (await get(url, "/api/account", signup.token).then((r) => r.json())) as {
-		user: unknown;
-		workspaces: { id: string }[];
-	};
-	return { token: signup.token, me };
+	const { token } = await json(
+		post(url, "/api/account/signup", { name: "E2E", email: "e2e@example.org", password: PASSWORD }),
+	);
+	const account = (): Promise<{ user: unknown; workspaces: { id: string; name: string }[] }> =>
+		json(get(url, "/api/account", token));
+	let me = await account();
+	if (workspace && !me.workspaces.length) {
+		await newWorkspace(url, token, "Persönlich");
+		me = await account();
+	}
+	return { token, me };
 }
