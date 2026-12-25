@@ -4,25 +4,20 @@
 // Pure, without CodeMirror: positions are offsets in a line's text.
 
 /** A cell of a row: `from`–`to` its text without the spaces around it, `start`–`end` all between its pipes. */
-export interface Cell {
+interface Cell {
 	from: number;
 	to: number;
 	start: number;
 	end: number;
 }
 
-export interface Row {
+interface Row {
 	cells: Cell[];
 	/** The row starts with a pipe ("| a | b"). */
 	lead: boolean;
 	/** Where the unescaped pipes are. */
 	pipes: number[];
 }
-
-export type Align = "left" | "center" | "right" | null;
-
-/** The delimiter row under the header: "| --- | :-: |", one or more dashes per cell. */
-export const DELIMITER = /^[\s>]*\|?(\s*:?-+:?\s*\|)+(\s*:?-+:?\s*)?$/;
 
 /** The cells of a table row; a "\|" is a pipe within a cell. */
 export function parseRow(text: string): Row {
@@ -63,24 +58,13 @@ export function cellAt(row: Row, offset: number): number {
 	return Math.max(0, i);
 }
 
-/** How the columns are aligned, from the delimiter row (":--", ":-:", "--:"). */
-export function alignments(delimiter: string): Align[] {
-	const row = parseRow(delimiter);
-	return row.cells.map((c) => {
-		const d = delimiter.slice(c.from, c.to);
-		const l = d.startsWith(":");
-		const r = d.endsWith(":");
-		return l && r ? "center" : r ? "right" : l ? "left" : null;
-	});
-}
-
 /** An empty row of `n` cells, with pipes at its ends (without them empty cells would not count). */
 export function emptyRow(n: number): string {
 	return `| ${Array.from({ length: n }, () => "").join(" | ")} |`;
 }
 
 /** A new table: a header with these names, the delimiter row and `rows` empty rows. */
-export function newTable(header: string[], rows = 1): string {
+export function newTable(header: string[], rows: number): string {
 	return [
 		`| ${header.join(" | ")} |`,
 		`| ${header.map(() => "---").join(" | ")} |`,

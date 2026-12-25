@@ -1,4 +1,4 @@
-// Formatting toolbar above selected text, as in Notion.
+// Formatting toolbar above selected text.
 import { EditorSelection, Facet, Prec } from "@codemirror/state";
 import { type EditorView, keymap, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { titleKey } from "@orbis/core/model";
@@ -21,8 +21,8 @@ import { ICON, NOTE_ICON } from "../icons";
 import { pal } from "../item-look";
 import { kindHint, placeHint, webHref } from "../text";
 import { KINDS, kindName, kindOfRange, markActive, setKindRange, toggleMark } from "./blocks";
-import { iconButton, iconHTML } from "./icons";
-import { showMenu } from "./menu";
+import { el, iconButton, svgIcon } from "./dom";
+import { type MenuEntry, menuRow, showMenu } from "./menu";
 
 const EXTRACT_MENU_ROWS = 10;
 const LINK_HITS = 6;
@@ -57,98 +57,60 @@ function pageLink(page: string, text: string) {
 	return `[[${page}|${text.replace(/[|\]\n]/g, "").trim()}]]`; // a | or ] would end the link
 }
 
+const MARKS = [
+	{ icon: Bold, name: "bold", keys: "B", chars: "**" },
+	{ icon: Italic, name: "italic", keys: "I", chars: "*" },
+	{ icon: Strikethrough, name: "strike", keys: "⇧S", chars: "~~" },
+	{ icon: Code, name: "code", keys: "E", chars: "`" },
+];
+
 class Toolbar {
-	dom: HTMLDivElement;
-	bar: HTMLDivElement;
-	linkBox: HTMLDivElement;
-	input: HTMLInputElement;
-	results: HTMLDivElement;
-	kindBtn: HTMLButtonElement;
-	linkBtn: HTMLButtonElement;
-	extractBtn: HTMLButtonElement;
-	extractSep: HTMLSpanElement;
-	linkSep: HTMLSpanElement;
+	kindBtn = el("button", "cm-tb kind");
+	linkBtn = iconButton(Link2, tr("editor.fmt.link") + key("K"), "cm-tb wide");
+	linkSep = el("span", "cm-tb-sep");
+	extractBtn = iconButton(Scissors, tr("editor.fmt.extract"), "cm-tb wide extract");
+	extractSep = el("span", "cm-tb-sep");
+	marks = MARKS.map(({ icon, name, keys, chars }) => {
+		const button = iconButton(icon, tr(`editor.fmt.${name}`) + key(keys), "cm-tb");
+		button.setAttribute("aria-pressed", "false");
+		button.addEventListener("click", () => toggleMark(this.view, chars));
+		return { button, chars };
+	});
+	input = el("input", "framed");
+	results = el("div", "cm-toolbar-results");
+	dom = el(
+		"div",
+		"cm-toolbar",
+		el(
+			"div",
+			"cm-toolbar-bar",
+			this.kindBtn,
+			el("span", "cm-tb-sep"),
+			this.linkBtn,
+			this.linkSep,
+			...this.marks.map((m) => m.button),
+			this.extractSep,
+			this.extractBtn,
+		),
+		el("div", "cm-toolbar-link", this.input, this.results),
+	);
 	pointerDown = false;
-	marks: { button: HTMLButtonElement; mark: string }[] = [];
 	/** Keeps the bar shown while a menu below it has the focus. */
 	menuOpen = false;
 	linking = false;
 	picked = 0;
 	/** Set while relinking; the selection is then the whole link. */
 	relinkText: string | null = null;
-	hits: { title: string; target: string; type: string; place: string }[] = [];
 	constructor(readonly view: EditorView) {
-		this.dom = document.createElement("div");
-		this.dom.className = "cm-toolbar";
 		this.dom.addEventListener("mousedown", (e) => {
 			if (!(e.target as HTMLElement).closest("input")) e.preventDefault();
 		});
-		this.bar = document.createElement("div");
-		this.bar.className = "cm-toolbar-bar";
-		this.kindBtn = document.createElement("button");
 		this.kindBtn.type = "button";
-		this.kindBtn.className = "cm-tb kind";
-		this.kindBtn.addEventListener("click", () => {
-			const { from, to } = view.state.selection.main;
-			const current = kindOfRange(view.state, from, to);
-			const entries = KINDS.map((k) => ({
-				label: kindName(k.kind),
-				icon: k.icon,
-				active: k.kind === current,
-				run: () => setKindRange(view, from, to, k.kind),
-			}));
-			this.openMenu(this.kindBtn, tr("editor.turnInto"), entries);
-		});
-		const sep = () => Object.assign(document.createElement("span"), { className: "cm-tb-sep" });
-		const mark = (icon: typeof Bold, label: string, chars: string) => {
-			const button = iconButton(icon, label, "cm-tb", 16);
-			button.setAttribute("aria-pressed", "false");
-			button.addEventListener("click", () => toggleMark(view, chars));
-			this.marks.push({ button, mark: chars });
-			return button;
-		};
-		const linkBtn = iconButton(Link2, tr("editor.fmt.link") + key("K"), "cm-tb wide", 16);
-		this.linkBtn = linkBtn;
-		linkBtn.insertAdjacentHTML("beforeend", `<span>${tr("editor.fmt.linkShort")}</span>`);
-		linkBtn.addEventListener("click", () => this.openLink());
-		this.extractBtn = iconButton(Scissors, tr("editor.fmt.extract"), "cm-tb wide extract", 16);
-		this.extractBtn.insertAdjacentHTML(
-			"beforeend",
-			`<span>${tr("editor.fmt.extract")}</span>${iconHTML(ChevronDown, 14)}`,
-		);
-		this.extractBtn.addEventListener("click", () => {
-			const entries = [
-				{ label: tr("kind.note"), icon: NOTE_ICON, run: () => extractAs(view, null) },
-				...repo
-					.index()
-					.typesInOrder()
-					.map((t) => ({
-						label: t.schema.name,
-						icon: ICON[t.schema.icon] ?? ICON.circle,
-						color: pal(t.schema.color),
-						run: () => extractAs(view, t.id),
-					})),
-			];
-			this.openMenu(this.extractBtn, tr("editor.extractAs"), entries, EXTRACT_MENU_ROWS);
-		});
-		this.extractSep = sep();
-		this.linkSep = sep();
-		this.bar.append(
-			this.kindBtn,
-			sep(),
-			linkBtn,
-			this.linkSep,
-			mark(Bold, tr("editor.fmt.bold") + key("B"), "**"),
-			mark(Italic, tr("editor.fmt.italic") + key("I"), "*"),
-			mark(Strikethrough, tr("editor.fmt.strike") + key("⇧S"), "~~"),
-			mark(Code, tr("editor.fmt.code") + key("E"), "`"),
-			this.extractSep,
-			this.extractBtn,
-		);
-		this.linkBox = document.createElement("div");
-		this.linkBox.className = "cm-toolbar-link";
-		this.input = document.createElement("input");
-		this.input.className = "framed";
+		this.kindBtn.addEventListener("click", () => this.openKinds());
+		this.linkBtn.append(el("span", "", tr("editor.fmt.linkShort")));
+		this.linkBtn.addEventListener("click", () => this.openLink());
+		this.extractBtn.append(el("span", "", tr("editor.fmt.extract")), svgIcon(ChevronDown, 14));
+		this.extractBtn.addEventListener("click", () => this.openExtract());
 		this.input.placeholder = tr("editor.fmt.linkPlaceholder");
 		this.input.setAttribute("aria-label", tr("editor.fmt.link"));
 		this.input.addEventListener("input", () => this.search());
@@ -159,10 +121,6 @@ class Toolbar {
 				0,
 			),
 		);
-		this.results = document.createElement("div");
-		this.results.className = "cm-toolbar-results";
-		this.linkBox.append(this.input, this.results);
-		this.dom.append(this.bar, this.linkBox);
 		view.dom.append(this.dom);
 		view.contentDOM.addEventListener("mousedown", this.down);
 		window.addEventListener("mouseup", this.up);
@@ -194,12 +152,15 @@ class Toolbar {
 		const { view } = this;
 		const sel = view.state.selection.main;
 		const kind = kindOfRange(view.state, sel.from, sel.to);
-		this.kindBtn.innerHTML = `<span>${kind ? kindName(kind) : tr("editor.block.mixed")}</span>${iconHTML(ChevronDown, 14)}`;
+		this.kindBtn.replaceChildren(
+			el("span", "", kind ? kindName(kind) : tr("editor.block.mixed")),
+			svgIcon(ChevronDown, 14),
+		);
 		// a link is inline: one block only
 		const multi = view.state.doc.lineAt(sel.from).number !== view.state.doc.lineAt(sel.to).number;
 		this.linkBtn.hidden = this.linkSep.hidden = multi;
-		for (const { button, mark } of this.marks)
-			button.setAttribute("aria-pressed", String(markActive(view.state, mark)));
+		for (const { button, chars } of this.marks)
+			button.setAttribute("aria-pressed", String(markActive(view.state, chars)));
 		this.extractBtn.hidden = this.extractSep.hidden = !view.state.facet(toolbarExtract);
 		view.requestMeasure({
 			read: () => {
@@ -225,12 +186,33 @@ class Toolbar {
 			},
 		});
 	}
-	openMenu(
-		btn: HTMLElement,
-		title: string,
-		entries: Parameters<typeof showMenu>[1][number]["entries"],
-		maxRows?: number,
-	) {
+	openKinds() {
+		const { view } = this;
+		const { from, to } = view.state.selection.main;
+		const current = kindOfRange(view.state, from, to);
+		const entries = KINDS.map((k) => ({
+			label: kindName(k.kind),
+			icon: k.icon,
+			active: k.kind === current,
+			run: () => setKindRange(view, from, to, k.kind),
+		}));
+		this.openMenu(this.kindBtn, tr("editor.turnInto"), entries);
+	}
+	openExtract() {
+		const { view } = this;
+		const types = repo.index().typesInOrder();
+		const entries = [
+			{ label: tr("kind.note"), icon: NOTE_ICON, run: () => extractAs(view, null) },
+			...types.map((t) => ({
+				label: t.schema.name,
+				icon: ICON[t.schema.icon] ?? ICON.circle,
+				color: pal(t.schema.color),
+				run: () => extractAs(view, t.id),
+			})),
+		];
+		this.openMenu(this.extractBtn, tr("editor.extractAs"), entries, EXTRACT_MENU_ROWS);
+	}
+	openMenu(btn: HTMLElement, title: string, entries: MenuEntry[], maxRows?: number) {
 		const { view } = this;
 		this.menuOpen = true;
 		const onClose = () => {
@@ -277,69 +259,28 @@ class Toolbar {
 		const sel = this.view.state.selection.main;
 		const text = this.relinkText ?? this.view.state.sliceDoc(sel.from, sel.to);
 		const ix = repo.index();
-		const found = repo.search(query.trim() ? query : text, LINK_HITS).filter((hit) => hit.title);
-		this.hits = found.map((hit) => ({
-			title: hit.title,
-			target: ix.linkTarget(hit),
-			type: kindHint(hit, ix),
-			place: placeHint(hit, ix),
-		}));
-		this.picked = 0;
-		this.results.textContent = "";
+		const hits = repo.search(query.trim() ? query : text, LINK_HITS).filter((hit) => hit.title);
 		const isWeb = isURL(query);
-		const rows: {
-			icon: typeof Globe;
-			label: string;
-			hint: string;
-			place?: string;
-			run: () => void;
-		}[] = [];
-		if (isWeb)
-			rows.push({
-				icon: Globe,
-				label: query.trim(),
-				hint: tr("editor.fmt.linkWeb"),
-				run: () => this.choose({ url: query.trim() }),
-			});
-		if (this.hits.length)
-			for (const hit of this.hits)
-				rows.push({
-					icon: FileText,
-					label: hit.title,
-					hint: hit.type,
-					place: hit.place,
-					run: () => this.choose({ page: hit.target }),
-				});
-		else if (!isWeb) {
-			const hint = Object.assign(document.createElement("div"), {
-				className: "cm-toolbar-empty",
-				textContent: tr("editor.fmt.linkNone"),
-			});
-			this.results.append(hint);
-		}
-		rows.forEach((row, i) => {
-			const button = document.createElement("button");
-			button.type = "button";
-			button.className = `cm-menu-row${i === 0 ? " active" : ""}`;
-			button.innerHTML = `<span class="cm-menu-icon">${iconHTML(row.icon, 15)}</span><span class="cm-menu-label"></span><span class="cm-menu-hint"></span>`;
-			const label = button.querySelector(".cm-menu-label")!;
-			label.textContent = row.label;
-			button.querySelector(".cm-menu-hint")!.textContent = row.hint;
-			if (row.place) {
-				// The path goes below the title: two entries with one title differ there.
-				const lines = Object.assign(document.createElement("span"), { className: "cm-menu-lines" });
-				label.replaceWith(lines);
-				lines.append(
-					label,
-					Object.assign(document.createElement("span"), {
-						className: "cm-menu-place",
-						textContent: row.place,
-					}),
-				);
-			}
-			button.addEventListener("click", row.run);
+		this.picked = 0;
+		this.results.replaceChildren();
+		const add = (row: Parameters<typeof menuRow>[0], target: { page?: string; url?: string }) => {
+			const button = menuRow(row, 15);
+			button.classList.toggle("active", !this.results.childElementCount);
+			button.addEventListener("click", () => this.choose(target));
 			this.results.append(button);
-		});
+		};
+		if (isWeb)
+			add(
+				{ icon: Globe, label: query.trim(), hint: tr("editor.fmt.linkWeb") },
+				{ url: query.trim() },
+			);
+		for (const hit of hits)
+			add(
+				{ icon: FileText, label: hit.title, hint: kindHint(hit, ix), place: placeHint(hit, ix) },
+				{ page: ix.linkTarget(hit) },
+			);
+		if (!isWeb && !hits.length)
+			this.results.append(el("div", "cm-toolbar-empty", tr("editor.fmt.linkNone")));
 	}
 	key(e: KeyboardEvent) {
 		const rows = [...this.results.querySelectorAll<HTMLButtonElement>("button")];

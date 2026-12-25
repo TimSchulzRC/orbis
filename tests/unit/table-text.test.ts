@@ -4,10 +4,8 @@ import { describe, expect, test } from "bun:test";
 import { parseWikiLinks, renameLinksIn } from "@orbis/core/model";
 import { plainText } from "@orbis/core/search";
 import {
-	alignments,
 	type Change,
 	cellAt,
-	DELIMITER,
 	deleteCell,
 	emptyRow,
 	insertCell,
@@ -45,15 +43,8 @@ describe("parseRow", () => {
 	});
 });
 
-test("delimiter rows and alignment", () => {
-	expect(DELIMITER.test("| --- | :-: | --: |")).toBe(true);
-	expect(DELIMITER.test("---|---")).toBe(true);
-	expect(DELIMITER.test("| Field | Value |")).toBe(false);
-	expect(alignments("| :--- | :-: | --: | --- |")).toEqual(["left", "center", "right", null]);
-});
-
 test("a new table is valid GFM with its header", () => {
-	expect(newTable(["A", "B"])).toBe("| A | B |\n| --- | --- |\n|  |  |");
+	expect(newTable(["A", "B"], 1)).toBe("| A | B |\n| --- | --- |\n|  |  |");
 });
 
 describe("insertCell", () => {

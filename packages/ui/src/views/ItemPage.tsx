@@ -31,7 +31,7 @@ import { getLang, titleOf, tr, useT } from "../i18n";
 import { cn } from "../lib/utils";
 import type { repo } from "../repo";
 import { AgentRulesDialog } from "../ui/AgentRules";
-import { acceptFileDrops } from "../ui/Editor";
+import { acceptFileDrops } from "../ui/editor/insertFiles";
 import { INBOX_ICON, NOTE_ICON } from "../ui/icons";
 import { ItemIcon, TypeChip, TypeGlyph } from "../ui/item-look";
 import { NoteEditor } from "../ui/NoteEditor";

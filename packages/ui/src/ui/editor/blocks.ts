@@ -49,19 +49,24 @@ export function kindOf(text: string): BlockKind {
 	return "text";
 }
 
+/** The line's prefix, after its indentation. */
+function prefixRange(line: Line) {
+	const [, indent, prefix = ""] = PREFIX.exec(line.text)!;
+	const from = line.from + indent!.length;
+	return { from, to: from + prefix.length };
+}
+
 /** The cursor keeps its place in the text. */
 export function setKind(view: EditorView, pos: number, kind: BlockKind) {
 	const line = view.state.doc.lineAt(pos);
-	const match = PREFIX.exec(line.text)!;
-	const from = line.from + match[1]!.length;
-	const old = match[2] ?? "";
-	const changes = view.state.changes({ from, to: from + old.length, insert: prefixOf(kind) });
+	const prefix = prefixRange(line);
+	const changes = view.state.changes({ ...prefix, insert: prefixOf(kind) });
 	const head = view.state.selection.main.head;
 	const inLine = head >= line.from && head <= line.to;
 	view.dispatch({
 		changes,
 		selection: EditorSelection.cursor(
-			changes.mapPos(inLine ? Math.max(head, from + old.length) : line.to, 1),
+			changes.mapPos(inLine ? Math.max(head, prefix.to) : line.to, 1),
 		),
 		scrollIntoView: true,
 	});
@@ -69,7 +74,7 @@ export function setKind(view: EditorView, pos: number, kind: BlockKind) {
 }
 
 /** A selection that ends at the start of a line leaves that line out. */
-export function linesOf(state: EditorState, from: number, to: number) {
+function linesOf(state: EditorState, from: number, to: number) {
 	const first = state.doc.lineAt(from);
 	let last = state.doc.lineAt(to);
 	if (to > from && to === last.from && last.number > first.number)
@@ -79,52 +84,31 @@ export function linesOf(state: EditorState, from: number, to: number) {
 	return out;
 }
 
-/** The fenced code block around `pos`, if any. */
-function fenceAt(state: EditorState, pos: number) {
-	for (
-		let n: ReturnType<typeof syntaxTree>["topNode"] | null = syntaxTree(state).resolveInner(pos, 1);
-		n;
-		n = n.parent
-	)
-		if (n.name === "FencedCode") return n;
-	return null;
+export type SyntaxNode = ReturnType<typeof syntaxTree>["topNode"];
+
+/** The innermost node with one of these names around `pos`. */
+export function nodeAround(state: EditorState, pos: number, ...names: string[]) {
+	let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1);
+	while (node && !names.includes(node.name)) node = node.parent;
+	return node;
 }
 
-const inFence = (state: EditorState, pos: number) => !!fenceAt(state, pos);
+/** The lines with a kind of their own: those of a fenced block or a table have none. */
+const kindLines = (state: EditorState, from: number, to: number) =>
+	linesOf(state, from, to).filter((l) => !nodeAround(state, l.from, "FencedCode", "Table"));
 
-/** Table lines are rows and have no kind of their own. */
-const inTable = (state: EditorState, pos: number) => {
-	for (
-		let n: ReturnType<typeof syntaxTree>["topNode"] | null = syntaxTree(state).resolveInner(pos, 1);
-		n;
-		n = n.parent
-	)
-		if (n.name === "Table") return true;
-	return false;
-};
-
-/** Null unless all selected blocks share one kind. Lines in a fenced block or a table do not count. */
+/** Null unless all selected blocks share one kind. */
 export function kindOfRange(state: EditorState, from: number, to: number): BlockKind | null {
-	const kinds = new Set(
-		linesOf(state, from, to)
-			.filter((l) => !inFence(state, l.from) && !inTable(state, l.from))
-			.map((l) => kindOf(l.text)),
-	);
+	const kinds = new Set(kindLines(state, from, to).map((l) => kindOf(l.text)));
 	return kinds.size === 1 ? [...kinds][0]! : null;
 }
 
-/** Fenced blocks and tables stay as they are; the selection stays on the same text. */
+/** The selection stays on the same text. */
 export function setKindRange(view: EditorView, from: number, to: number, kind: BlockKind) {
 	const { state } = view;
-	const prefix = prefixOf(kind);
+	const insert = prefixOf(kind);
 	const changes = state.changes(
-		linesOf(state, from, to)
-			.filter((l) => !inFence(state, l.from) && !inTable(state, l.from))
-			.map((l) => {
-				const match = PREFIX.exec(l.text)!;
-				const at = l.from + match[1]!.length;
-				return { from: at, to: at + (match[2] ?? "").length, insert: prefix };
-			}),
+		kindLines(state, from, to).map((l) => ({ ...prefixRange(l), insert })),
 	);
 	view.dispatch({ changes, selection: state.selection.map(changes), scrollIntoView: true });
 	view.focus();
@@ -133,20 +117,13 @@ export function setKindRange(view: EditorView, from: number, to: number, kind: B
 /** The line at `pos`, or the whole fenced block or table it lies in. */
 export function blockAt(state: EditorState, pos: number): { from: number; to: number } {
 	const line = state.doc.lineAt(pos);
-	for (
-		let n: ReturnType<typeof syntaxTree>["topNode"] | null = syntaxTree(state).resolveInner(
-			line.from,
-			1,
-		);
-		n;
-		n = n.parent
-	)
-		if (
-			n.name === "FencedCode" ||
-			(n.name === "Table" && n.parent?.name === "Document" && line.text.trim())
-		)
-			return { from: state.doc.lineAt(n.from).from, to: state.doc.lineAt(n.to).to };
-	return { from: line.from, to: line.to };
+	const node = nodeAround(state, line.from, "FencedCode", "Table");
+	// a table in a list or a quote is text, and the empty line after a table is none of its rows
+	const whole =
+		node?.name === "FencedCode" || (node?.parent?.name === "Document" && line.text.trim());
+	return node && whole
+		? { from: state.doc.lineAt(node.from).from, to: state.doc.lineAt(node.to).to }
+		: { from: line.from, to: line.to };
 }
 
 /** The block with its line break: the one after it, or before it for the last block. */
@@ -223,10 +200,10 @@ type MarkNode = Range & { name: string; open: Range; close: Range };
 /** Per block the selected text after its prefix, trimmed. Fenced blocks are left out. */
 function segments(state: EditorState, from: number, to: number) {
 	return linesOf(state, from, to).flatMap((l) => {
-		const start = Math.max(from, l.from + PREFIX.exec(l.text)![0].length);
+		const start = Math.max(from, prefixRange(l).to);
 		const text = state.sliceDoc(start, Math.min(to, l.to));
 		const textStart = start + text.length - text.trimStart().length;
-		return text.trim() && !inFence(state, l.from)
+		return text.trim() && !nodeAround(state, l.from, "FencedCode")
 			? [{ from: textStart, to: textStart + text.trim().length, line: l }]
 			: [];
 	});
