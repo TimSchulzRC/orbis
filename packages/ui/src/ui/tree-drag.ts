@@ -6,7 +6,7 @@
 import type { Item } from "@orbis/core/model";
 import { treeGroupOf } from "@orbis/core/placement";
 import { keyAt } from "@orbis/core/sortkey";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useRepo, useSpaceId } from "../hooks";
 import { dropZone, left } from "../lib/drag";
 import { moveTo } from "../move";
@@ -160,18 +160,22 @@ export function useTreeDrag(
 		});
 	};
 
+	const slot = drag?.slot;
+	const entry = slot ? ix.get(drag.id) : undefined;
+	const entryGroup = entry && treeGroupOf(entry, ix);
 	/** One list as the drag shows it: with the dragged entry at its slot. */
-	const arranged = (items: Item[], parent: string | null, group?: string): Item[] => {
-		const item = drag?.slot?.parent === parent && ix.get(drag.id);
-		if (!item || item.deleted || (parent && treeGroupOf(item, ix) !== group)) return items;
-		const rest = items.filter((i) => i.id !== item.id);
-		const at = rest.findIndex((i) => i.id === drag.slot!.before);
-		rest.splice(at < 0 ? rest.length : at, 0, item);
-		return rest;
-	};
+	const arranged = useCallback(
+		(items: Item[], parent: string | null, group?: string): Item[] => {
+			if (!entry || slot?.parent !== parent || (parent && entryGroup !== group)) return items;
+			const rest = items.filter((i) => i.id !== entry.id);
+			const at = rest.findIndex((i) => i.id === slot.before);
+			rest.splice(at < 0 ? rest.length : at, 0, entry);
+			return rest;
+		},
+		[slot, entry, entryGroup],
+	);
 	// the place it leaves for another list: hidden, not gone, since it carries the drag
-	const leaving =
-		drag?.slot && !drag.link && drag.slot.parent !== drag.from ? drag.from : undefined;
+	const leaving = slot && !drag.link && slot.parent !== drag.from ? drag.from : undefined;
 	return {
 		drag,
 		arranged,

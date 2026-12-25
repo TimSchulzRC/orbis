@@ -331,6 +331,7 @@ export function Kbd({ children }: { children: ReactNode }) {
 	);
 }
 
+/** Rows by the hundred have closed menus: Radix and `children` only come in once one opens. */
 export function Popover({
 	trigger,
 	children,
@@ -350,14 +351,17 @@ export function Popover({
 	point?: { x: number; y: number } | null;
 }) {
 	const [inner, setInner] = useState(false);
+	const anchor = useRef<HTMLSpanElement>(null);
 	const previous = useRef<HTMLElement | null>(null);
 	const isOpen = open ?? inner;
+	// stays once it was open, so that it can fade out
+	const [used, setUsed] = useState(isOpen);
+	if (isOpen && !used) setUsed(true);
 	const setOpen = (next: boolean) => {
 		if (next) previous.current = document.activeElement as HTMLElement;
 		if (open === undefined) setInner(next);
 		onOpenChange?.(next);
 	};
-	const triggerNode = trigger({ onClick: () => setOpen(!isOpen), "aria-expanded": isOpen });
 	// restore focus only if nothing took it meanwhile – taking it from another badge's menu would close that menu
 	const restoreFocus = (e: Event) => {
 		e.preventDefault();
@@ -365,36 +369,41 @@ export function Popover({
 		if (previous.current?.isConnected && (!now || now === document.body))
 			previous.current.focus({ preventScroll: true });
 	};
+	const at = point && {
+		getBoundingClientRect: () => DOMRect.fromRect({ x: point.x, y: point.y, width: 0, height: 0 }),
+	};
 	return (
-		<PopoverRoot onOpenChange={setOpen} open={isOpen}>
-			{point ? (
-				<>
-					<PopoverAnchor
-						virtualRef={{
-							current: {
-								getBoundingClientRect: () =>
-									DOMRect.fromRect({ x: point.x, y: point.y, width: 0, height: 0 }),
-							},
-						}}
-					/>
-					<span className={cn("relative inline-flex", triggerClass)}>{triggerNode}</span>
-				</>
-			) : (
-				<PopoverAnchor asChild>
-					<span className={cn("relative inline-flex", triggerClass)}>{triggerNode}</span>
-				</PopoverAnchor>
+		<>
+			<span className={cn("relative inline-flex", triggerClass)} ref={anchor}>
+				{trigger({ onClick: () => setOpen(!isOpen), "aria-expanded": isOpen })}
+			</span>
+			{used && (
+				<PopoverRoot onOpenChange={setOpen} open={isOpen}>
+					<PopoverAnchor virtualRef={at ? { current: at } : (anchor as { current: HTMLElement })} />
+					<PopoverContent
+						align={align === "right" ? "end" : "start"}
+						className="z-50 max-h-[70vh] w-auto min-w-48 overflow-y-auto rounded-xl p-1"
+						data-popover
+						onCloseAutoFocus={restoreFocus}
+						sideOffset={4}
+					>
+						<PopoverBody close={() => setOpen(false)}>{children}</PopoverBody>
+					</PopoverContent>
+				</PopoverRoot>
 			)}
-			<PopoverContent
-				align={align === "right" ? "end" : "start"}
-				className="z-50 max-h-[70vh] w-auto min-w-48 overflow-y-auto rounded-xl p-1"
-				data-popover
-				onCloseAutoFocus={restoreFocus}
-				sideOffset={4}
-			>
-				{typeof children === "function" ? children(() => setOpen(false)) : children}
-			</PopoverContent>
-		</PopoverRoot>
+		</>
 	);
+}
+
+/** A component of its own: only rendered while the popover shows. */
+function PopoverBody({
+	children,
+	close,
+}: {
+	children: ReactNode | ((close: () => void) => ReactNode);
+	close: () => void;
+}) {
+	return typeof children === "function" ? children(close) : children;
 }
 
 export function MenuItem({
