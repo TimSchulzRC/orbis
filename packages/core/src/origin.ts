@@ -5,6 +5,8 @@
 //   "import:csv", "system:clock"             everything else
 // The device is recorded for later queries, never shown.
 
+import { firstWord } from "./text";
+
 export interface Person {
 	id: string;
 	name: string;
@@ -20,8 +22,10 @@ interface Actor {
 	device?: string;
 }
 
-export const firstName = (user: { name: string; email: string }) =>
-	user.name.trim().split(/\s+/)[0] || user.email.split("@")[0]!;
+/** A user's name, or else the start of their address. */
+export const fullName = (user: { name: string; email: string }) =>
+	user.name.trim() || user.email.split("@")[0]!;
+export const firstName = (user: { name: string; email: string }) => firstWord(fullName(user));
 
 const MAX_DEVICE_LEN = 40;
 // separators of the format; "," joins several origins of one transaction

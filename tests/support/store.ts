@@ -34,7 +34,7 @@ export function setupStore(prefix: string, cacheSize?: number) {
 
 const FILES_URL = "http://127.0.0.1/api/files";
 const blobsOf = (s: Store) => new Blobs(join(s.dir, "blobs"), s);
-export const opsOn = (s: Store) => new Ops(s, blobsOf(s), FILES_URL);
+export const opsOn = (s: Store) => new Ops(s, blobsOf(s), FILES_URL, "u1");
 
 export const AG = agentOrigin("claude-code", { id: "u1", name: "Tim" });
 export const TIM = personOrigin({ id: "u1", name: "Tim" }, "Mac");

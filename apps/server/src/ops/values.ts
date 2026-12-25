@@ -12,6 +12,7 @@ import {
 	touch,
 	type Value,
 } from "@orbis/core/model";
+import { matchPerson } from "@orbis/core/people";
 import { applyRelWrite, planRelation, type RelError, type RelWrite } from "@orbis/core/placement";
 import { writeProp } from "@orbis/core/traits";
 import type * as Y from "yjs";
@@ -77,6 +78,11 @@ export function toValue(
 		case "status":
 			if (!p.multiple) return { value: matchOption(p, String(raw)).id };
 			return { value: (list ?? String(raw).split(",")).map((x) => matchOption(p, x).id) };
+		case "person": {
+			const ids = (list ?? text.split(",")).map((x) => matchPerson(ops.ix, x));
+			if (ids.length > 1 && !p.multiple) throw new OpError(`"${p.name}" takes one person.`);
+			return { value: [...new Set(ids)] };
+		}
 		case "relation": {
 			const rels = (list ?? [String(raw)]).map((x) => ops.resolve(x).id);
 			if (item && rels.includes(item.id))
@@ -143,7 +149,7 @@ export function setRelation(
 	origin: string,
 	fresh?: string,
 ) {
-	const ix = ops.store.index();
+	const ix = ops.index();
 	const item = ix.get(id)!;
 	const values = ix.relValues(item, p);
 	const plans = ids.length
@@ -170,7 +176,7 @@ export function setRelation(
 }
 
 function relationError(ops: Ops, p: PropDef, item: Item, target: string, e: RelError): string {
-	const ix = ops.store.index();
+	const ix = ops.index();
 	const title = ix.get(target)?.title ?? target;
 	switch (e.error) {
 		case "gone":

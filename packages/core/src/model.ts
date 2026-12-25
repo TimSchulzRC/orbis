@@ -1,7 +1,7 @@
 // The data model shared by server, devices and agents. Every item is one Yjs document (guid = item id).
 // Kinds: "note" (a type is a note of type META_TYPE plus a `schema` map), "file" (metadata only,
 // content on the server by SHA-256), "op" (a reversible bulk operation), "settings" (the one shared
-// settings doc).
+// settings doc), "people" (the one list of members, kept by the server).
 //
 // Top-level Yjs types of a document:
 //   meta     Y.Map   scalars: kind, title, type, pinned, created, updated, deleted, later,
@@ -24,11 +24,12 @@
 //   notesTabs  Y.Map  settings doc only: the tabs of the "Notes" page, like a type's `tabs`
 //   file     Y.Map   files only: hash, name, mime, filetype, size, width, height, pages, duration,
 //                    display, thumb, text, extracted, history
-//   op, settings  Y.Map  only in documents of that kind
+//   op, settings, people  Y.Map  only in documents of that kind
 //   drawings Y.Map   notes only: drawingId -> the scene of a drawing block (see drawing.ts)
 import * as Y from "yjs";
 import { type DrawingInfo, drawingsInfo } from "./drawing";
 import type { FileType } from "./filetype";
+import type { Person } from "./origin";
 import type { Cond } from "./query";
 import { flag, json, list, needs, number, type Reader, record, shape, text, time } from "./read";
 import { cmpKey, keyBetween } from "./sortkey";
@@ -36,18 +37,28 @@ import { cmpKey, keyBetween } from "./sortkey";
 /** The type of every type document ("Type"). Not a document itself, so it cannot be deleted. */
 export const META_TYPE = "sys:type";
 export const SETTINGS_ID = "sys:settings";
+export const PEOPLE_ID = "sys:people";
 
-type Kind = "note" | "file" | "op" | "settings";
+type Kind = "note" | "file" | "op" | "settings" | "people";
 
 export type StatusGroup = "todo" | "active" | "done";
 export const STATUS_GROUPS: StatusGroup[] = ["todo", "active", "done"];
 
 /**
  * "select" covers single and multiple choice. "status" is a single choice whose options each sit in
- * a group; a type has at most one.
+ * a group; a type has at most one. "person" names members by their account ids, always as a list.
  */
 export type PropKind =
-	"text" | "number" | "date" | "checkbox" | "url" | "select" | "status" | "relation" | "computed";
+	| "text"
+	| "number"
+	| "date"
+	| "checkbox"
+	| "url"
+	| "select"
+	| "status"
+	| "person"
+	| "relation"
+	| "computed";
 export const PROP_KINDS: PropKind[] = [
 	"text",
 	"number",
@@ -56,6 +67,7 @@ export const PROP_KINDS: PropKind[] = [
 	"url",
 	"select",
 	"status",
+	"person",
 	"relation",
 	"computed",
 ];
@@ -94,7 +106,7 @@ export interface PropDef {
 	kind: PropKind;
 	description?: string;
 	options?: OptionDef[];
-	multiple?: boolean; // relation: several targets; select: several options
+	multiple?: boolean; // relation: several targets; select: several options; person: several people
 	default?: string; // select with one value: the option new items get – then it is never empty
 	target?: string; // relation: query in text form (e.g. "type:Person"), only a hint
 	/**
@@ -231,8 +243,10 @@ export const PERSONAL = "personal";
  * 5: relations may follow the place (`above`) or be another relation's other side (`mirror`);
  *    the built-in field "Above" is stored as `above`, no longer `project`. An older app would store
  *    links in such relations that this one does not read, and write the old field key.
+ * 6: properties may name people (kind "person"), which an older app neither shows nor keeps when
+ *    the type changes.
  */
-export const FORMAT = 5;
+export const FORMAT = 6;
 
 interface SettingsRecord {
 	setupLang?: string;
@@ -246,6 +260,12 @@ interface SettingsRecord {
 	notesTree?: TreeMode;
 	/** The views of the "Notes" page (NOTES_TABS); unset: the default one. */
 	notesViews?: ViewTab[];
+}
+
+/** A member, or someone who was one: their name stays for what they wrote and what names them. */
+export interface PersonRecord {
+	name: string;
+	left?: true;
 }
 
 /**
@@ -308,6 +328,8 @@ export interface Item {
 	drawings?: Record<string, DrawingInfo>;
 	op?: OpRecord;
 	settings?: SettingsRecord;
+	/** By account id. */
+	people?: Record<string, PersonRecord>;
 	suggestion?: Suggestion;
 	/** Out of the inbox until then ("Back tomorrow"). */
 	later?: number;
@@ -352,6 +374,7 @@ export const DOC_MAPS = [
 	"file",
 	"op",
 	"settings",
+	"people",
 ] as const;
 
 /** Narrow on reading: the data comes from other devices. */
@@ -476,6 +499,11 @@ const fileMeta = shape<FileMeta>({
 	history: list(needs(shape<{ hash: string; at: number }>({ hash: text, at: time }), "hash", "at")),
 });
 const opRecord = shape<OpRecord>({ action: text, label: text, payload: json, undone: flag });
+const personRecord = needs(
+	shape<PersonRecord>({ name: text, left: (v) => v === true || undefined }),
+	"name",
+);
+const peopleRecord = record(personRecord);
 const settingsRecord = shape<Omit<SettingsRecord, "notesViews">>({
 	setupLang: text,
 	format: number,
@@ -529,7 +557,7 @@ function readSchema(doc: Y.Doc): TypeSchema {
  * Bump when readItem returns something else for the same document. Server and devices store
  * readItem's result next to each document's state, and read every document again once this changes.
  */
-export const RECORD_VERSION = 7;
+export const RECORD_VERSION = 8;
 
 function placeOf(doc: Y.Doc): Place | undefined {
 	const home = text(metaMap(doc).get("home"));
@@ -600,6 +628,7 @@ export function readItem(id: string, doc: Y.Doc): Item | null {
 		if (drawings) item.drawings = drawings;
 	}
 	if (kind === "op") item.op = opRecord(doc.getMap("op")) as OpRecord;
+	if (kind === "people") item.people = peopleRecord(doc.getMap("people"));
 	if (kind === "settings") {
 		item.settings = settingsRecord(doc.getMap("settings")) ?? {};
 		const views = readTabs(doc, NOTES_TABS);
@@ -1061,6 +1090,19 @@ function toMap(o: Record<string, unknown>): Y.Map<unknown> {
 
 export function setSettings(doc: Y.Doc, patch: Patch<Omit<SettingsRecord, "notesViews">>) {
 	patchMap(doc.getMap<unknown>("settings"), patch);
+}
+
+/** Who is a member now. Those no longer in the list stay, marked as gone. */
+export function setPeople(doc: Y.Doc, members: Person[]) {
+	if (!metaMap(doc).has("kind")) initItem(doc, { kind: "people" });
+	const people = doc.getMap<unknown>("people");
+	const set = (id: string, name: string, left?: true) => {
+		const now = personRecord(people.get(id));
+		if (now?.name !== name || now.left !== left) people.set(id, left ? { name, left } : { name });
+	};
+	for (const { id, name } of members) set(id, name);
+	for (const [id, { name }] of Object.entries(peopleRecord(people) ?? {}))
+		if (!members.some((m) => m.id === id)) set(id, name, true);
 }
 
 export function normalizeTag(t: string): string {

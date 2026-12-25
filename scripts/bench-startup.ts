@@ -80,7 +80,7 @@ if (mode === "gen") {
 } else if (mode === "store" || mode === "server") {
 	const before = memory();
 	const t0 = performance.now();
-	const open = mode === "store" ? new Store(dir) : new Workspace(dir);
+	const open = mode === "store" ? new Store(dir) : new Workspace(dir, () => []);
 	const ms = performance.now() - t0;
 	const store = open instanceof Store ? open : open.store;
 	console.log(

@@ -1,6 +1,7 @@
 // Schema changes never delete values; values of removed properties stay on the page as rows to remove.
 
-import { type Item, optionNames, type PropDef, type TypeSchema } from "@orbis/core/model";
+import type { Item, PropDef, TypeSchema } from "@orbis/core/model";
+import { valueNames } from "@orbis/core/people";
 import {
 	defaultOption,
 	hasValue,
@@ -18,6 +19,7 @@ import { cn } from "../lib/utils";
 import { repo } from "../repo";
 import { FreeValueText } from "./FreeProps";
 import { StatusPill } from "./item-look";
+import { PersonField } from "./People";
 import { PropertyField, SelectMenu } from "./PropertyField";
 import { Button, IconButton, REVEAL } from "./primitives";
 import { RelationField } from "./RelationField";
@@ -30,8 +32,7 @@ function displayValue(item: Item, p: PropDef): string {
 	if (item.rels[p.id]?.length)
 		return item.rels[p.id]!.map((id) => ix.get(id)?.title ?? id).join(", ");
 	if (value === undefined) return "";
-	if (p.options) return optionNames(p, value).join(", ");
-	return String(value);
+	return valueNames(ix, p, value)?.join(", ") ?? String(value);
 }
 
 /**
@@ -98,11 +99,11 @@ interface PageHead {
 }
 
 /**
- * Status, single selections and relations read as badges by themselves at the top, so they need no
- * label: a selection shows its name in the chip, a relation in the tooltip. "Edit type" orders them
+ * Status, single selections, people and relations read as badges by themselves at the top, so they need no
+ * label: a selection and people show its name in the chip, a relation in the tooltip. "Edit type" orders them
  * apart from the rest.
  */
-export const isBadge = (p: PropDef) => isSingle(p) || p.kind === "relation";
+export const isBadge = (p: PropDef) => isSingle(p) || p.kind === "relation" || p.kind === "person";
 
 /**
  * A page adds no property its type lacks. Those with a value show: the badges in a row at the top,
@@ -168,6 +169,8 @@ export function PropertyBlock({
 							<span className="inline-flex flex-wrap items-center gap-1.5">
 								<RelationField badge item={item} prop={p} />
 							</span>
+						) : p.kind === "person" ? (
+							<PersonField badge item={item} prop={p} />
 						) : (
 							<SelectBadge item={item} prop={p} />
 						)}
