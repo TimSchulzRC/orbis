@@ -11,7 +11,7 @@ import { parseQuery, printQuery } from "@orbis/core/query-text";
 import { SYS, typeTabs } from "@orbis/core/setup";
 import { hasValue } from "@orbis/core/traits";
 import { deleteType } from "@orbis/core/typeops";
-import { mirrorsOf, setMirror } from "@orbis/core/typerefs";
+import { followKindChange, mirrorsOf, setMirror } from "@orbis/core/typerefs";
 import { addCard, CARD, find, type MemRepo, setupRepo } from "../support/helpers";
 
 const setup = () => {
@@ -241,6 +241,21 @@ describe("the other side", () => {
 		expect(valuesOf(m, ben, "Tasks")).toEqual(["Ticket"]);
 		setRel(m, ben, CARD, "Tasks", task, false);
 		expect(valuesOf(m, task, "Verantwortlich")).toEqual([]);
+		// made a text, it is no relation anymore: the other side goes, also when that one changes
+		const kindChanged = (type: string, id: string) => {
+			const was = m
+				.index()
+				.types.get(type)!
+				.schema.properties.find((p) => p.id === id)!;
+			m.change(type, (d) => upsertProp(d, id, { kind: "text" }));
+			followKindChange(m.writer, m.index(), type, was, { ...was, kind: "text" }, "de");
+		};
+		kindChanged(SYS.task, "p_project");
+		expect(mirrorsOf(m.index(), SYS.task, "p_project")).toEqual([]);
+		kindChanged(CARD, mirror!.prop.id);
+		expect(mirrorsOf(m.index(), SYS.task, "p_owner")).toEqual([]);
+		expect(m.index().types.get(CARD)!.schema.properties).toMatchObject([{ kind: "text" }]);
+		setMirror(m.writer, m.index(), SYS.task, "p_owner", CARD, "de");
 		// one way only again: the other side goes
 		setMirror(m.writer, m.index(), SYS.task, "p_owner", null, "de");
 		expect(mirrorsOf(m.index(), SYS.task, "p_owner")).toEqual([]);

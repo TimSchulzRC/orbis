@@ -57,6 +57,19 @@ test("the editor opens on Allgemein", async () => {
 	await expect.element(dialog.getByRole("textbox").first()).toHaveClass("framed");
 });
 
+test("a renamed type gets its new plural, also after a visit to that field", async () => {
+	const { dialog, schema } = await setup();
+	const name = dialog.getByRole("textbox", { name: "Name des Typs" });
+	const plural = dialog.getByRole("textbox", { name: "Liste heißt" });
+	await expect.element(plural).toHaveValue("Projekte");
+	await name.fill("Buch");
+	await plural.click();
+	await expect.element(plural).toHaveValue("Bücher");
+	await plural.click();
+	await name.click();
+	expect(schema()).toMatchObject({ name: "Buch", plural: undefined });
+});
+
 test("removing a property shows the list again, its values stay", async () => {
 	const { dialog, schema, openProp } = await setupProps();
 	const prop = schema().properties.find((p) => p.kind === "date")!;

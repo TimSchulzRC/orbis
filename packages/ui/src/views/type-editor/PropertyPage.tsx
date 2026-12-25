@@ -43,10 +43,8 @@ export function PropertyPage({ item, prop }: { item: Item; prop: PropDef }) {
 	/** Stored values follow where they can (an option becomes its name as text and back). */
 	const setKind = (patch: PropPatch) => {
 		set(patch);
-		followKindChange(repo.writer, ix, item.id, prop, {
-			...prop,
-			...(patch as Partial<PropDef>),
-		});
+		const next = { ...prop, ...(patch as Partial<PropDef>) };
+		followKindChange(repo.writer, ix, item.id, prop, next, lang);
 	};
 	/** `to`: the new name; null when the property goes. */
 	const followName = (to: string | null) =>
