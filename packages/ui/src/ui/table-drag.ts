@@ -1,5 +1,5 @@
+import type { Group } from "@orbis/core/groups";
 import type { Item } from "@orbis/core/model";
-import type { Group } from "@orbis/core/query";
 import { useRef, useState } from "react";
 import { titleOf, useT } from "../i18n";
 import { type DropZone, dropZone, left } from "../lib/drag";

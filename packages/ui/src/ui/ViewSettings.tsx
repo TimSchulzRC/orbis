@@ -1,5 +1,5 @@
+import { type Group, groupId } from "@orbis/core/groups";
 import { titleKey, type ViewTab } from "@orbis/core/model";
-import { type Group, groupId } from "@orbis/core/query";
 import { statusProp } from "@orbis/core/traits";
 import {
 	ArrowDown,

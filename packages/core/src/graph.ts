@@ -1,16 +1,16 @@
 // Derived indexes over all items. Devices, server and agents run the same code, so everyone sees
 // the same structure (including how cycles resolve).
 
+import { looksLikeFileName } from "./filetype";
 import { sameTypeName } from "./input";
+import { parseWikiLinks } from "./links";
 import {
 	type ComputedDef,
 	type Item,
 	isContent,
-	looksLikeFileName,
 	META_TYPE,
 	type Progress,
 	type PropDef,
-	parseWikiLinks,
 	SETTINGS_ID,
 	type TypeItem,
 	type TypeSchema,

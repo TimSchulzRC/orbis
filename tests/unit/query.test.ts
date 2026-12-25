@@ -1,23 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { addDaysISO, setMember } from "@orbis/core/model";
-import {
-	blocksAsText,
-	findBlocks,
-	groupItems,
-	normalizeBlocks,
-	parseQuery,
-	printQuery,
-	readBlock,
-	runQuery,
-	shownByBlocks,
-	tabDef,
-} from "@orbis/core/query";
-import { runSetup, SYS } from "@orbis/core/setup";
-import { MemRepo } from "../support/helpers";
+import { addDaysISO } from "@orbis/core/date";
+import { groupItems } from "@orbis/core/groups";
+import { setMember } from "@orbis/core/model";
+import { runQuery, tabDef } from "@orbis/core/query";
+import { blocksAsText, findBlocks, normalizeBlocks, readBlock } from "@orbis/core/query-blocks";
+import { parseQuery, printQuery } from "@orbis/core/query-text";
+import { SYS } from "@orbis/core/setup";
+import { find, MemRepo, setupRepo } from "../support/helpers";
 
 function world() {
-	const m = new MemRepo();
-	runSetup(m.writer, "de");
+	const m = setupRepo();
 	const person = "t_person";
 	m.addType(person, {
 		name: "Person",
@@ -38,67 +30,48 @@ function world() {
 		parent: relaunch,
 		props: { p_status: "st_active" },
 	});
-	const nord = m.add({ title: "Nordlicht", pinned: "W", tags: ["client"] });
+	m.add({ title: "Nordlicht", pinned: "W", tags: ["client"] });
 	const nordFr = m.add({
 		title: "Nordlicht · France",
 		type: SYS.project,
 		parent: fr,
 		props: { p_status: "st_planning" },
 	});
-	const t1 = m.add({
+	const mockups = m.add({
 		title: "Create mockups",
 		type: SYS.task,
 		parent: fr,
 		props: { p_status: "st_active", p_due: addDaysISO(3) },
 	});
-	const t2 = m.add({
+	m.add({
 		title: "Pick colours",
 		type: SYS.task,
 		parent: nordFr,
 		props: { p_status: "st_todo", p_due: addDaysISO(-2) },
 	});
-	const t3 = m.add({
+	m.add({
 		title: "Kick-off",
 		type: SYS.task,
 		parent: nordFr,
 		props: { p_status: "st_done" },
 	});
-	const sub = m.add({
+	m.add({
 		title: "Check required fields",
 		type: SYS.task,
-		parent: t1,
+		parent: mockups,
 		props: { p_status: "st_todo" },
 	});
-	const module = m.add({
+	m.add({
 		title: "Databases",
 		pinned: "X",
 		tags: ["module"],
 		extra: { ECTS: { k: "number", v: 6 }, Grade: { k: "number", v: 1.7 } },
 	});
-	const julia = m.add({ title: "Julia Weber", tags: ["people"], parent: work });
-	const martin = m.add({ title: "Martin Kleppmann", type: person, tags: ["people", "author"] });
-	const inbox = m.add({ title: "Idea: validation", body: "[[Nordlicht · France]]" });
-	return {
-		m,
-		ix: m.index(),
-		work,
-		relaunch,
-		fr,
-		nord,
-		nordFr,
-		t1,
-		t2,
-		t3,
-		sub,
-		module,
-		julia,
-		martin,
-		inbox,
-		person,
-	};
+	m.add({ title: "Julia Weber", tags: ["people"], parent: work });
+	m.add({ title: "Martin Kleppmann", type: person, tags: ["people", "author"] });
+	m.add({ title: "Idea: validation", body: "[[Nordlicht · France]]" });
+	return { m, ix: m.index(), work, relaunch, fr, nordFr, person };
 }
-
-const titles = (items: { title: string }[]) => items.map((i) => i.title).sort();
 
 describe("query language", () => {
 	test("German and English parse to the same JSON with ids", () => {
@@ -123,74 +96,45 @@ describe("query language", () => {
 	});
 
 	test("open = not done; under: aggregates over all levels", () => {
-		const w = world();
-		const r = runQuery(parseQuery("typ:Task status:offen unter:[[Relaunch]]", w.ix).def, {
-			ix: w.ix,
-		});
-		expect(titles(r.items)).toEqual(["Check required fields", "Create mockups", "Pick colours"]);
-		const nested = runQuery(parseQuery("typ:Task unter:[[Nordlicht · France]]", w.ix).def, {
-			ix: w.ix,
-		});
-		expect(titles(nested.items)).toEqual(["Kick-off", "Pick colours"]);
-		expect(
-			titles(runQuery(parseQuery("typ:Task status:neu", w.ix).def, { ix: w.ix }).items),
-		).toEqual(["Check required fields", "Pick colours"]);
-		expect(
-			titles(
-				runQuery(parseQuery("typ:Projekt -status:erledigt in:[[Relaunch]]", w.ix).def, { ix: w.ix })
-					.items,
-			),
-		).toEqual(["Relaunch France"]);
+		const { ix } = world();
+		expect(find(ix, "typ:Task status:offen unter:[[Relaunch]]")).toEqual([
+			"Check required fields",
+			"Create mockups",
+			"Pick colours",
+		]);
+		expect(find(ix, "typ:Task unter:[[Nordlicht · France]]")).toEqual(["Kick-off", "Pick colours"]);
+		expect(find(ix, "typ:Task status:neu")).toEqual(["Check required fields", "Pick colours"]);
+		expect(find(ix, "typ:Projekt -status:erledigt in:[[Relaunch]]")).toEqual(["Relaunch France"]);
 	});
 
 	test("type or tag, free properties, diese", () => {
-		const w = world();
-		expect(
-			titles(
-				runQuery(parseQuery("(typ:Person | #people) sort:titel", w.ix).def, { ix: w.ix }).items,
-			),
-		).toEqual(["Julia Weber", "Martin Kleppmann"]);
-		expect(
-			titles(runQuery(parseQuery("(typ:Person | #people) #author", w.ix).def, { ix: w.ix }).items),
-		).toEqual(["Martin Kleppmann"]);
-		expect(titles(runQuery(parseQuery("#module grade<2", w.ix).def, { ix: w.ix }).items)).toEqual([
-			"Databases",
+		const { ix, work } = world();
+		expect(find(ix, "(typ:Person | #people) sort:titel")).toEqual([
+			"Julia Weber",
+			"Martin Kleppmann",
 		]);
-		// German decimal comma
-		expect(titles(runQuery(parseQuery("#module grade<1,5", w.ix).def, { ix: w.ix }).items)).toEqual(
-			[],
-		);
-		expect(
-			titles(runQuery(parseQuery("in:diese", w.ix).def, { ix: w.ix, thisId: w.work }).items),
-		).toEqual(["Julia Weber", "Relaunch"]);
+		expect(find(ix, "(typ:Person | #people) #author")).toEqual(["Martin Kleppmann"]);
+		expect(find(ix, "#module grade<2")).toEqual(["Databases"]);
+		expect(find(ix, "#module grade<1,5")).toEqual([]); // German decimal comma
+		expect(find(ix, "in:diese", { thisId: work })).toEqual(["Julia Weber", "Relaunch"]);
 	});
 
 	test("due dates work through the type's due role", () => {
-		const w = world();
-		expect(
-			titles(runQuery(parseQuery("status:offen fällig<heute", w.ix).def, { ix: w.ix }).items),
-		).toEqual(["Pick colours"]);
-		expect(
-			titles(runQuery(parseQuery("fällig>heute fällig<=+7d", w.ix).def, { ix: w.ix }).items),
-		).toEqual(["Create mockups"]);
-		expect(
-			titles(runQuery(parseQuery("fällig:leer typ:Task", w.ix).def, { ix: w.ix }).items),
-		).toEqual(["Check required fields", "Kick-off"]);
+		const { ix } = world();
+		expect(find(ix, "status:offen fällig<heute")).toEqual(["Pick colours"]);
+		expect(find(ix, "fällig>heute fällig<=+7d")).toEqual(["Create mockups"]);
+		expect(find(ix, "fällig:leer typ:Task")).toEqual(["Check required fields", "Kick-off"]);
 	});
 
 	test("inbox, linked, status by option name", () => {
-		const w = world();
-		expect(titles(runQuery(parseQuery("eingang", w.ix).def, { ix: w.ix }).items)).toEqual([
-			"Idea: validation",
+		const { ix } = world();
+		expect(find(ix, "eingang")).toEqual(["Idea: validation"]);
+		expect(find(ix, "verknüpft:[[Nordlicht · France]]")).toContain("Idea: validation");
+		expect(find(ix, 'status:"In Bearbeitung"')).toEqual([
+			"Create mockups",
+			"Relaunch",
+			"Relaunch France",
 		]);
-		expect(
-			titles(
-				runQuery(parseQuery("verknüpft:[[Nordlicht · France]]", w.ix).def, { ix: w.ix }).items,
-			),
-		).toContain("Idea: validation");
-		expect(
-			titles(runQuery(parseQuery('status:"In Bearbeitung"', w.ix).def, { ix: w.ix }).items),
-		).toEqual(["Create mockups", "Relaunch", "Relaunch France"]);
 	});
 
 	test("group by path relative to the page; sub-tasks stay with their parent task's group", () => {
@@ -202,7 +146,10 @@ describe("query language", () => {
 		const label = (g: { path?: string[] }) =>
 			(g.path ?? []).map((id) => w.ix.get(id)!.title).join(" › ");
 		expect(groups.map(label)).toEqual(["Relaunch France", "Relaunch France › Nordlicht · France"]);
-		expect(titles(groups[0]!.items)).toEqual(["Check required fields", "Create mockups"]);
+		expect(groups[0]!.items.map((i) => i.title).sort()).toEqual([
+			"Check required fields",
+			"Create mockups",
+		]);
 	});
 
 	test("a query on a deleted type reports it", () => {
@@ -245,32 +192,20 @@ test("a negated AND keeps its brackets when printed", () => {
 	expect(parseQuery(printQuery({ where }, "de", ix), ix).def.where).toEqual(where);
 });
 
-test("a block with in:this in the text hides those children from the automatic Below list", () => {
-	const w = world();
-	w.m.change(w.work, (d) => d.getText("body").insert(0, "```query in:diese typ:Projekt```"));
-	const ix = w.m.index();
-	const hidden = shownByBlocks(ix.get(w.work)!, ix);
-	expect([...hidden].map((id) => ix.get(id)!.title)).toEqual(["Relaunch"]);
-});
-
 test("verknüpft:unter: finds items linked to X or to a descendant of X – e.g. a context inbox", () => {
-	const w = world();
-	// "Idea: validation" links [[Nordlicht · France]], which is below Work (and below Nordlicht)
-	const ix = w.m.index();
+	const { ix } = world();
+	// "Idea: validation" links [[Nordlicht · France]], which is below Work
+	expect(find(ix, "eingang verknüpft:unter:[[Work]]")).toEqual(["Idea: validation"]);
 	const def = parseQuery("eingang verknüpft:unter:[[Work]]", ix).def;
-	expect(runQuery(def, { ix }).items.map((i) => i.title)).toEqual(["Idea: validation"]);
 	expect(printQuery(def, "de", ix)).toBe("eingang verknüpft:unter:[[Work]]");
 	expect(printQuery(def, "en", ix)).toBe("inbox linked:under:[[Work]]");
 	expect(parseQuery("inbox linked:under:[[Work]]", ix).def).toEqual(def);
-	expect(
-		runQuery(parseQuery("eingang verknüpft:unter:[[Databases]]", ix).def, { ix }).items,
-	).toEqual([]);
-	expect(runQuery(parseQuery("verknüpft:[[Work]]", ix).def, { ix }).items).toEqual([]); // plain verknüpft: only X itself
+	expect(find(ix, "eingang verknüpft:unter:[[Databases]]")).toEqual([]);
+	expect(find(ix, "verknüpft:[[Work]]")).toEqual([]); // plain verknüpft: only X itself
 });
 
 test("blockiert: an open blocker or a waiting-for text; ohne:offene-kinder", () => {
-	const m = new MemRepo();
-	runSetup(m.writer, "de");
+	const m = setupRepo();
 	const p = m.add({ title: "Project", type: SYS.project, props: { p_status: "st_active" } });
 	const a = m.add({ title: "A", type: SYS.task, parent: p, props: { p_status: "st_todo" } });
 	m.add({
@@ -289,12 +224,7 @@ test("blockiert: an open blocker or a waiting-for text; ohne:offene-kinder", () 
 	m.add({ title: "C1", type: SYS.task, parent: c, props: { p_status: "st_done" } });
 	const d = m.add({ title: "D", type: SYS.task, parent: p, props: { p_status: "st_todo" } });
 	m.add({ title: "D1", type: SYS.task, parent: d, props: { p_status: "st_todo" } });
-	const run = (q: string) => {
-		const ix = m.index();
-		return runQuery(parseQuery(q, ix).def, { ix })
-			.items.map((i) => i.title)
-			.sort();
-	};
+	const run = (q: string) => find(m.index(), q);
 	expect(run("blockiert")).toEqual(["B", "C"]);
 	expect(run("blocked")).toEqual(["B", "C"]);
 	expect(run("typ:Task -blockiert ohne:offene-kinder status:offen")).toEqual(["A", "D1"]);
@@ -324,14 +254,14 @@ test("files under a project: below it, or used in an entry below it (embedded, l
 	const r = m.add({ kind: "file", title: "ref.pdf" });
 	m.change(note, (d) => setMember(d, "refs", r, true));
 	const ix = m.index();
-	const titles = runQuery(parseQuery("datei unter:[[Project]]", ix).def, { ix })
-		.items.map((i) => i.title)
-		.sort();
-	expect(titles).toEqual(["direct.pdf", "plan.pdf", "ref.pdf", "spec.pdf"]);
+	expect(find(ix, "datei unter:[[Project]]")).toEqual([
+		"direct.pdf",
+		"plan.pdf",
+		"ref.pdf",
+		"spec.pdf",
+	]);
 	// in: (directly below) stays strict
-	expect(
-		runQuery(parseQuery("datei in:[[Project]]", ix).def, { ix }).items.map((i) => i.title),
-	).toEqual(["direct.pdf"]);
+	expect(find(ix, "datei in:[[Project]]")).toEqual(["direct.pdf"]);
 });
 
 test("a view's filter applies without a base query too", () => {

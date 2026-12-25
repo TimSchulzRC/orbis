@@ -1,6 +1,7 @@
 import { sameValue } from "@orbis/core/equal";
 import { MAIN_TAB, shortId, singleTab, type ViewTab } from "@orbis/core/model";
-import { andWhere, type QueryDef, readBlock, tabDef } from "@orbis/core/query";
+import { andWhere, type QueryDef, tabDef } from "@orbis/core/query";
+import { readBlock } from "@orbis/core/query-blocks";
 import { cmpKey } from "@orbis/core/sortkey";
 import { filesAmong } from "@orbis/core/zip";
 import { ArrowUpDown, EyeOff, Funnel, Heading, MoreHorizontal, Rows3, Trash2 } from "lucide-react";

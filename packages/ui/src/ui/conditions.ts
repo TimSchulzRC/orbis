@@ -2,7 +2,8 @@
 
 import type { Index } from "@orbis/core/graph";
 import { fmtDate, type Lang, type T } from "@orbis/core/i18n";
-import { type Cond, type FieldValue, type Op, printQuery } from "@orbis/core/query";
+import type { Cond, FieldValue, Op } from "@orbis/core/query";
+import { printQuery } from "@orbis/core/query-text";
 import { fieldLabel } from "./groups";
 import { sameField, type ViewField } from "./view-fields";
 

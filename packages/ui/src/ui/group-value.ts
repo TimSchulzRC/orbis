@@ -2,8 +2,8 @@
 // into it, and for a new one made there.
 
 import type { Index } from "@orbis/core/graph";
+import type { Group } from "@orbis/core/groups";
 import { type Item, type ItemInit, propByName, type StatusGroup } from "@orbis/core/model";
-import type { Group } from "@orbis/core/query";
 import { firstOfGroup, hasOptions, isAboveProp, statusProp } from "@orbis/core/traits";
 import type { Repo } from "@orbis/sync";
 import { repo as current } from "../repo";

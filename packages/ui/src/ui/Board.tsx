@@ -1,5 +1,6 @@
+import { type Group, groupId, groupItems } from "@orbis/core/groups";
 import type { Item } from "@orbis/core/model";
-import { type EvalCtx, fieldOf, type Group, groupId, groupItems } from "@orbis/core/query";
+import { type EvalCtx, fieldOf } from "@orbis/core/query";
 import { ChevronDown, ChevronRight, EyeOff } from "lucide-react";
 import { useState } from "react";
 import { itemHref, openItem, useRepo } from "../hooks";

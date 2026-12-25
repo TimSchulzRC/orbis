@@ -1,17 +1,8 @@
+import { type Group, groupId, groupItems, orderGroups } from "@orbis/core/groups";
 import type { T } from "@orbis/core/i18n";
 import { type Item, type StatusGroup, titleKey, type ViewTab } from "@orbis/core/model";
 import { sidebarRoots } from "@orbis/core/placement";
-import {
-	type EvalCtx,
-	FIELDS,
-	type Group,
-	groupId,
-	groupItems,
-	orderGroups,
-	pathBase,
-	type QueryDef,
-	viewTypeIds,
-} from "@orbis/core/query";
+import { type EvalCtx, FIELDS, pathBase, type QueryDef, viewTypeIds } from "@orbis/core/query";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Children, useState } from "react";
 import { itemHref, useIndex } from "../hooks";

@@ -1,14 +1,7 @@
-import { todayISO, type ViewKind } from "@orbis/core/model";
-import {
-	type EvalCtx,
-	type Group,
-	groupId,
-	groupItems,
-	orderGroups,
-	pathBase,
-	type QueryDef,
-	runQuery,
-} from "@orbis/core/query";
+import { todayISO } from "@orbis/core/date";
+import { type Group, groupId, groupItems, orderGroups } from "@orbis/core/groups";
+import type { ViewKind } from "@orbis/core/model";
+import { type EvalCtx, pathBase, type QueryDef, runQuery } from "@orbis/core/query";
 import { AlertTriangle } from "lucide-react";
 import { useState } from "react";
 import { useIndex } from "../hooks";

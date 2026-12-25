@@ -2,15 +2,9 @@
 // timeline the start or the end); entries without a date are listed below.
 
 import { addDays, dayOf, diffDays, timeOf, todayISO, withTime } from "@orbis/core/date";
+import { groupItems, orderGroups } from "@orbis/core/groups";
 import { formatRange, type Item, type PropDef, parseRange, propByName } from "@orbis/core/model";
-import {
-	type EvalCtx,
-	fieldOf,
-	groupItems,
-	orderGroups,
-	type QueryDef,
-	viewTypeIds,
-} from "@orbis/core/query";
+import { type EvalCtx, fieldOf, type QueryDef, viewTypeIds } from "@orbis/core/query";
 import { dueProp } from "@orbis/core/traits";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useContext, useEffect, useRef, useState } from "react";

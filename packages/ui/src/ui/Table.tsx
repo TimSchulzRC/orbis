@@ -1,4 +1,5 @@
-import { type EvalCtx, type Group, groupId } from "@orbis/core/query";
+import { type Group, groupId } from "@orbis/core/groups";
+import type { EvalCtx } from "@orbis/core/query";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import {
 	Table as ShadcnTable,

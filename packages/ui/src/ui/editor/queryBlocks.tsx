@@ -15,14 +15,8 @@ import {
 	ViewPlugin,
 	WidgetType,
 } from "@codemirror/view";
-import {
-	blockSource,
-	findBlocks,
-	type QueryDef,
-	queryFence,
-	readBlock,
-	runQuery,
-} from "@orbis/core/query";
+import { type QueryDef, runQuery } from "@orbis/core/query";
+import { blockSource, findBlocks, queryFence, readBlock } from "@orbis/core/query-blocks";
 import { StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { repo } from "../../repo";
