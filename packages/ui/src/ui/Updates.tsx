@@ -46,7 +46,7 @@ import { useT } from "../i18n";
 import { modName } from "../lib/platform";
 import { cn } from "../lib/utils";
 import { repo } from "../repo";
-import { agentLabel, agentName } from "./AgentNotice";
+import { agentLabel, agentName } from "./actor";
 import { DayList, META } from "./changes";
 import { confirmAction, notify } from "./feedback";
 import { useShelf } from "./inbox";
@@ -845,9 +845,8 @@ function Composer({
 					{statusProperty && (
 						<NativeSelect
 							aria-label={t("updates.status")}
-							className="h-8 rounded-lg border-line bg-surface pl-2.5 pr-8 text-xs text-muted-foreground"
+							className="h-8 rounded-lg border-line bg-surface py-1 pl-2.5 pr-8 text-xs text-muted-foreground"
 							onChange={(e) => onDraft({ ...draft, status: e.target.value })}
-							size="sm"
 							value={draft.status}
 						>
 							<option value="">{t("updates.keepStatus")}</option>

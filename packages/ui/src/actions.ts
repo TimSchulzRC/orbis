@@ -4,7 +4,7 @@ import { freshColor } from "@orbis/core/palette";
 import type { Repo } from "@orbis/sync";
 import { openItem } from "./hooks";
 import { repo as current } from "./repo";
-import { KEYS } from "./ui/storage";
+import { KEYS, readJSON, writeJSON } from "./ui/storage";
 
 export function createAndOpen(init: ItemInit, repo: Repo = current, space?: string) {
 	const id = repo.create(init);
@@ -27,19 +27,12 @@ export function isBlank(item: Item, ix: Index): boolean {
 	);
 }
 
-const RECENT = KEYS.recentPlaces;
 const RECENT_SHOWN = 6;
 /** Kept larger than shown because the list is shared by all workspaces. */
 const RECENT_KEPT = 30;
 
-function storedPlaces(): string[] {
-	try {
-		const ids = JSON.parse(localStorage.getItem(RECENT) ?? "[]");
-		return Array.isArray(ids) ? ids.filter((x): x is string => typeof x === "string") : [];
-	} catch {
-		return [];
-	}
-}
+const storedPlaces = () => readJSON<string[]>(KEYS.recentPlaces, []);
+
 /** Newest first. */
 export function recentPlaces(repo: Repo = current): string[] {
 	const ix = repo.index();
@@ -50,7 +43,7 @@ export function recentPlaces(repo: Repo = current): string[] {
 /** One list for all workspaces; each reads only its own ids. */
 export function rememberPlace(id: string) {
 	const ids = [id, ...storedPlaces().filter((x) => x !== id)].slice(0, RECENT_KEPT);
-	localStorage.setItem(RECENT, JSON.stringify(ids));
+	writeJSON(KEYS.recentPlaces, ids);
 }
 
 export function createType(name: string, repo: Repo = current): string {

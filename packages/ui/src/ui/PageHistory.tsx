@@ -18,7 +18,6 @@ type Got = {
 	key: string;
 	events: ActivityEvent[];
 	more: boolean;
-	error: boolean;
 	busy: boolean;
 	failed?: { before?: number };
 };
@@ -35,8 +34,22 @@ function remember(key: string, list: ActivityEvent[]) {
 
 const start = (key: string): Got => {
 	const cached = firstPages.get(key);
-	return { key, events: cached ?? [], more: cached?.length === PAGE, error: false, busy: !cached };
+	return { key, events: cached ?? [], more: cached?.length === PAGE, busy: !cached };
 };
+
+/** The rows with an answer: a page of older ones goes below, one from the top above. */
+function withAnswer(got: Got, list: ActivityEvent[], older: boolean): Pick<Got, "events" | "more"> {
+	const full = list.length === PAGE;
+	if (older) return { events: [...got.events, ...list], more: full };
+	// fetched from the top again (back online): the rows already there stay only when the new ones
+	// reach them; otherwise there could be a gap between, so they start over
+	const newest = got.events[0]?.id;
+	if (full && newest !== undefined && !list.some((e) => e.id === newest))
+		return { events: list, more: true };
+	const ids = new Set(list.map((e) => e.id));
+	const rest = got.events.filter((e) => !ids.has(e.id));
+	return { events: [...list, ...rest], more: rest.length ? got.more : full };
+}
 
 /** `space`: the workspace on the server. */
 export function PageHistory({ item, space }: { item: Item; space: string }) {
@@ -53,7 +66,7 @@ export function PageHistory({ item, space }: { item: Item; space: string }) {
 
 	const load = (before?: number) => {
 		const n = ++asked.current;
-		setGot((g) => ({ ...(g.key === key ? g : start(key)), busy: true, error: false }));
+		setGot((g) => ({ ...(g.key === key ? g : start(key)), busy: true, failed: undefined }));
 		spaceCall<ActivityEvent[]>(
 			space,
 			`/api/activity?doc=${encodeURIComponent(item.id)}&limit=${PAGE}${before ? `&before=${before}` : ""}`,
@@ -61,40 +74,9 @@ export function PageHistory({ item, space }: { item: Item; space: string }) {
 			(list) => {
 				if (n !== asked.current) return;
 				if (!before) remember(key, list);
-				setGot((g) => {
-					const kept = g.key === key ? g.events : [];
-					if (before)
-						return {
-							key,
-							events: [...kept, ...list],
-							more: list.length === PAGE,
-							error: false,
-							busy: false,
-						};
-					// fetched from the top again (back online): the rows already there stay only when the new
-					// ones reach them; otherwise there could be a gap between, so they start over
-					const reach =
-						!kept.length || list.length < PAGE || list.some((e) => e.id === kept[0]!.id);
-					if (!reach) return { key, events: list, more: true, error: false, busy: false };
-					const ids = new Set(list.map((e) => e.id));
-					const older = kept.filter((e) => !ids.has(e.id));
-					return {
-						key,
-						events: [...list, ...older],
-						more: older.length ? g.more : list.length === PAGE,
-						error: false,
-						busy: false,
-					};
-				});
+				setGot((g) => ({ ...withAnswer(g, list, !!before), key, busy: false }));
 			},
-			() =>
-				n === asked.current &&
-				setGot((g) => ({
-					...(g.key === key ? g : start(key)),
-					error: true,
-					busy: false,
-					failed: { before },
-				})),
+			() => n === asked.current && setGot((g) => ({ ...g, busy: false, failed: { before } })),
 		);
 	};
 	// again when the page changes, and when back online (going offline changes nothing there)
@@ -104,18 +86,14 @@ export function PageHistory({ item, space }: { item: Item; space: string }) {
 
 	// the fetched rows and the live ones that came since, of this page only
 	const fetched = got.key === key ? got.events : [];
-	const events = useMemo(
-		() =>
-			mergeEvents(fetched, r.events)
-				.filter((e) => e.doc === item.id)
-				.sort((a, b) => b.ts - a.ts || b.id - a.id),
+	const steps = useMemo(
+		() => groupBySteps(mergeEvents(fetched, r.events).filter((e) => e.doc === item.id)),
 		[fetched, r.events, item.id],
 	);
-	const steps = useMemo(() => groupBySteps(events), [events]);
 
-	// what an error means: offline, or the server did not answer as it should
-	const failed = t(r.status.online ? "updates.failed" : "updates.offline");
-	const retry = () => (
+	// why a request failed: offline, or the server did not answer as it should
+	const reason = t(r.status.online ? "updates.failed" : "updates.offline");
+	const retry = got.failed && (
 		<Button
 			className="tap-y underline hover:text-fg"
 			onClick={() => load(got.failed?.before)}
@@ -125,17 +103,17 @@ export function PageHistory({ item, space }: { item: Item; space: string }) {
 		</Button>
 	);
 
-	if (!events.length)
+	if (!steps.length)
 		return (
 			<div className="pt-1 text-sm text-muted-foreground">
 				<p role="status">
 					{got.busy || got.key !== key
 						? t("history.loading")
-						: got.error
-							? failed
+						: got.failed
+							? reason
 							: t("updates.noChanges")}
 				</p>
-				{got.error && !got.busy && <div className="mt-2">{retry()}</div>}
+				{retry && <div className="mt-2">{retry}</div>}
 			</div>
 		);
 
@@ -152,10 +130,10 @@ export function PageHistory({ item, space }: { item: Item; space: string }) {
 			</ul>
 			<div className="mt-4 flex flex-wrap items-center gap-x-2 text-[13px] text-muted-foreground">
 				<p role="status">
-					{got.error ? `${failed} ${t("updates.partly")}` : got.busy ? t("history.loading") : ""}
+					{got.failed ? `${reason} ${t("updates.partly")}` : got.busy ? t("history.loading") : ""}
 				</p>
-				{got.error && !got.busy && retry()}
-				{got.more && !got.error && !got.busy && oldest !== undefined && (
+				{retry}
+				{got.more && !got.failed && !got.busy && oldest !== undefined && (
 					<Button className="tap-y hover:text-fg" onClick={() => load(oldest)} variant="plain">
 						{t("updates.olderChanges")}
 					</Button>
