@@ -7,20 +7,26 @@ import { SETTINGS_ID, setRules } from "@orbis/core/model";
 import { rulesFor } from "@orbis/core/rules";
 import { Mirror } from "@orbis/server/mirror";
 import type { Ops } from "@orbis/server/ops";
-import { create, update } from "@orbis/server/ops/items";
 import { RULE_CAP } from "@orbis/server/ops/rules";
 import type { Store } from "@orbis/server/store";
 import { undoStep } from "@orbis/server/undo";
 import { removeTempDirs } from "../support/helpers";
-import { setupStore, stepOf, rpc as storeRpc, tool as storeTool } from "../support/store";
+import {
+	AG,
+	type Agent,
+	setupStore,
+	stepOf,
+	rpc as storeRpc,
+	tool as storeTool,
+} from "../support/store";
 
 afterAll(removeTempDirs);
 
 let dir: string;
 let s: Store;
 let ops: Ops;
-const A = "agent:test";
-beforeEach(() => ({ dir, s, ops } = setupStore("orbis-rules-")));
+let agent: Agent;
+beforeEach(() => ({ dir, s, ops, agent } = setupStore("orbis-rules-")));
 
 const tool = (name: string, args: unknown) => storeTool(s, name, args);
 const count = (text: string, part: string) => text.split(part).length - 1;
@@ -31,15 +37,16 @@ const setWorkspaceRules = (text: string) => {
 
 /** Root › Country A › Client › Todo, and Country B beside it, with rules on all but the task. */
 function tree() {
-	const root = create(ops, { title: "Consulting", pin: true, agent_rules: "Rule root" }, A);
-	const a = create(ops, { title: "Country A", parent: root.id, agent_rules: "Rule country A" }, A);
-	const b = create(ops, { title: "Country B", parent: root.id, agent_rules: "Rule country B" }, A);
-	const client = create(
-		ops,
-		{ title: "Client", type: "Projekt", parent: a.id, agent_rules: "Rule client" },
-		A,
-	);
-	const task = create(ops, { title: "Todo", type: "Task", parent: client.id }, A);
+	const root = agent.create({ title: "Consulting", pin: true, agent_rules: "Rule root" });
+	const a = agent.create({ title: "Country A", parent: root.id, agent_rules: "Rule country A" });
+	const b = agent.create({ title: "Country B", parent: root.id, agent_rules: "Rule country B" });
+	const client = agent.create({
+		title: "Client",
+		type: "Projekt",
+		parent: a.id,
+		agent_rules: "Rule client",
+	});
+	const task = agent.create({ title: "Todo", type: "Task", parent: client.id });
 	return { root, a, b, client, task };
 }
 
@@ -62,7 +69,7 @@ test("rules apply from all ancestors, root first; the workspace's first", () => 
 		[client.id, "Rule client"],
 	]);
 	// whitespace is no rule
-	update(ops, client.id, { agent_rules: "  \n " }, A);
+	agent.update(client.id, { agent_rules: "  \n " });
 	expect(s.records.get(client.id)!.rules).toBe("");
 });
 
@@ -82,8 +89,7 @@ test("tool answers end with the rules that apply, each rule once per answer", as
 	expect(parent.text).toContain("Rule client");
 
 	// many results: each distinct rule still once
-	for (let n = 0; n < 5; n++)
-		create(ops, { title: `Todo ${n}`, type: "Task", parent: client.id }, A);
+	for (let n = 0; n < 5; n++) agent.create({ title: `Todo ${n}`, type: "Task", parent: client.id });
 	const q = await tool("query", { query: "under:[[Consulting]]" });
 	expect(count(q.text, "Rules for agents (binding")).toBe(1);
 	expect(count(q.text, "Rule client")).toBe(1);
@@ -112,7 +118,7 @@ test("tool answers end with the rules that apply, each rule once per answer", as
 	const lose = await tool("get", { ref: "New" });
 	expect(lose.text).toContain("Rule root");
 	setWorkspaceRules("");
-	create(ops, { title: "Outside", pin: true }, A);
+	agent.create({ title: "Outside", pin: true });
 	expect((await tool("get", { ref: "Outside" })).text).not.toContain("Rules for agents");
 });
 
@@ -132,7 +138,7 @@ test("activity, history, undo and focus's recent changes bring the rules of the 
 	] as const)
 		expect((await tool(name, args)).text, name).toContain("Rule client");
 	// an activity about an item without changes in the time asked for names its rules too
-	const quiet = create(ops, { title: "Quiet", parent: task.id }, A);
+	const quiet = agent.create({ title: "Quiet", parent: task.id });
 	expect(
 		(
 			await tool("activity", {
@@ -145,7 +151,7 @@ test("activity, history, undo and focus's recent changes bring the rules of the 
 
 test("suggest brings the rules of the places it proposes", async () => {
 	tree();
-	create(ops, { title: "Note in the inbox" }, A);
+	agent.create({ title: "Note in the inbox" });
 	const r = await tool("suggest", { ref: "Note in the inbox", parent: "Country A" });
 	expect(r.text).toContain("Rule country A");
 });
@@ -164,7 +170,7 @@ test("update and create take agent_rules; null clears; activity names the field;
 	const cleared = await tool("update", { ref: id, agent_rules: null });
 	expect(s.records.get(id)!.rules).toBe("");
 	expect(cleared.text).not.toContain("Rules for agents");
-	undoStep(s, stepOf(cleared.text), A);
+	undoStep(s, stepOf(cleared.text), AG);
 	s.flush();
 	expect(s.records.get(id)!.rules).toBe("Ask first, then send.");
 	const ev = s.events({ doc: id, limit: 10 });
@@ -172,24 +178,19 @@ test("update and create take agent_rules; null clears; activity names the field;
 });
 
 test("the workspace's rules: in the instructions of every connection, in schema, in activity", async () => {
-	const before = (
-		await storeRpc(s, "initialize", {
-			protocolVersion: "2025-06-18",
-			capabilities: {},
-			clientInfo: { name: "t", version: "1" },
-		})
-	).result.instructions!;
+	const instructions = async () =>
+		(
+			await storeRpc(s, "initialize", {
+				protocolVersion: "2025-06-18",
+				capabilities: {},
+				clientInfo: { name: "t", version: "1" },
+			})
+		).result.instructions!;
+	const before = await instructions();
 	expect(before).toContain("Rules for agents:");
 	expect(before).not.toContain("Rules for agents of this workspace");
 	setWorkspaceRules("No e-mails without approval.");
-	const after = (
-		await storeRpc(s, "initialize", {
-			protocolVersion: "2025-06-18",
-			capabilities: {},
-			clientInfo: { name: "t", version: "1" },
-		})
-	).result.instructions!;
-	expect(after).toContain(
+	expect(await instructions()).toContain(
 		"Rules for agents of this workspace (binding everywhere, as of now):\nNo e-mails without approval.",
 	);
 	const { client } = tree();
@@ -209,8 +210,8 @@ test("the workspace's rules: in the instructions of every connection, in schema,
 
 test("a very long rule is cut in answers about other items, whole in get of its owner", async () => {
 	const long = "Rules. ".repeat(Math.ceil(RULE_CAP / 7) * 2);
-	const root = create(ops, { title: "Long", pin: true, agent_rules: long }, A);
-	create(ops, { title: "Below", parent: root.id }, A);
+	const root = agent.create({ title: "Long", pin: true, agent_rules: long });
+	agent.create({ title: "Below", parent: root.id });
 	const below = await tool("get", { ref: "Below" });
 	expect(below.text).toContain(`… (shortened – read it in full with get "${root.id}")`);
 	expect(below.text.length).toBeLessThan(long.length);

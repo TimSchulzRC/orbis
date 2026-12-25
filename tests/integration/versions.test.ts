@@ -1,19 +1,17 @@
 // Protection against lost updates: an agent that replaces a body it read earlier must not wipe
 // out what someone else wrote in between (base_version on update).
 import { afterAll, beforeEach, expect, test } from "bun:test";
-import type { Ops } from "@orbis/server/ops";
-import { create } from "@orbis/server/ops/items";
 import { versionOf } from "@orbis/server/ops/version";
 import type { Store } from "@orbis/server/store";
 import { removeTempDirs } from "../support/helpers";
-import { setupStore, tool as storeTool, TIM, write } from "../support/store";
+import { type Agent, setupStore, tool as storeTool, TIM, write } from "../support/store";
 
 afterAll(removeTempDirs);
 
 let s: Store;
-let ops: Ops;
+let agent: Agent;
 // set up in German: "Projekt", "Planung" and "aktiv" are German names and words
-beforeEach(() => ({ s, ops } = setupStore("orbis-versions-")));
+beforeEach(() => ({ s, agent } = setupStore("orbis-versions-")));
 
 const tool = (name: string, args: unknown) => storeTool(s, name, args);
 const body = (title: string) => s.records.get(s.index().resolveTitle(title)!)!.body;
@@ -21,8 +19,7 @@ const versionIn = (text: string) => /version ([0-9a-f]{12})/.exec(text)![1]!;
 const getVersion = async (ref: string) =>
 	JSON.parse((await tool("get", { ref })).text).version as string;
 
-const note = () =>
-	create(ops, { title: "Supplier list", body: "First line.\n\nSecond line." }, "agent:test");
+const note = () => agent.create({ title: "Supplier list", body: "First line.\n\nSecond line." });
 const change = (args: object) => tool("update", { ref: "Supplier list", ...args });
 
 test("lost update: a stale full replace no longer wipes out what another agent appended", async () => {
@@ -132,11 +129,12 @@ test("the version covers the content update can overwrite, not places or progres
 });
 
 test("versions do not depend on the order keys were written in", () => {
-	const a = create(
-		ops,
-		{ title: "X", type: "Projekt", properties: { Status: "Planung" }, tags: ["a"] },
-		"agent:test",
-	);
+	const a = agent.create({
+		title: "X",
+		type: "Projekt",
+		properties: { Status: "Planung" },
+		tags: ["a"],
+	});
 	const v = versionOf(a);
 	const copy = { ...a, props: Object.fromEntries(Object.entries(a.props).reverse()) };
 	expect(versionOf(copy)).toBe(v);

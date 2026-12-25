@@ -3,22 +3,20 @@
 import { afterAll, afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { setMeta } from "@orbis/core/model";
 import { changeSize, FOLD_MAX_TEXT, FOLD_PAUSE_MS } from "@orbis/server/fold";
-import type { Ops } from "@orbis/server/ops";
-import { create, update } from "@orbis/server/ops/items";
 import { Store } from "@orbis/server/store";
 import { undoStep } from "@orbis/server/undo";
 import { removeTempDirs } from "../support/helpers";
-import { AG, ANNA, edit, ok, setupStore, TIM, write } from "../support/store";
+import { AG, type Agent, ANNA, edit, setupStore, TIM, write } from "../support/store";
 
 afterAll(removeTempDirs);
 afterEach(() => void setSystemTime());
 
 let s: Store;
-let ops: Ops;
+let agent: Agent;
 let dir: string;
 let now: number;
 beforeEach(() => {
-	({ s, ops, dir } = setupStore("orbis-fold-"));
+	({ s, agent, dir } = setupStore("orbis-fold-"));
 	now = Date.now();
 });
 
@@ -123,7 +121,7 @@ test("an entry that changed about a page of text is full: writing a lot leaves s
 });
 
 test("different kinds of edits in one sitting are one entry", () => {
-	const id = create(ops, { title: "Website", type: "Projekt" }, AG).id;
+	const id = agent.create({ title: "Website", type: "Projekt" }).id;
 	wait(FOLD_PAUSE_MS);
 	rename(TIM, id, "Website 2");
 	wait(MIN);
@@ -138,11 +136,7 @@ test("different kinds of edits in one sitting are one entry", () => {
 test("agents, other people and undos keep entries of their own", () => {
 	const id = note("Plan", "one\n");
 	rename(TIM, id, "Plan A");
-	for (const title of ["Plan B", "Plan C"])
-		ops.call(
-			AG,
-			ok(() => update(ops, id, { title }, AG)),
-		);
+	for (const title of ["Plan B", "Plan C"]) agent.step(() => agent.update(id, { title }));
 	rename(ANNA, id, "Plan D");
 	rename(TIM, id, "Plan E");
 	const last = rename(TIM, id, "Plan F");

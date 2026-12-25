@@ -1,23 +1,19 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
-import { initItem, setMeta, setTab, setTabs } from "@orbis/core/model";
+import { setMeta, setTab, setTabs } from "@orbis/core/model";
 import { typeTabs } from "@orbis/core/setup";
-import type { Ops } from "@orbis/server/ops";
-import { addUpdate, create, update } from "@orbis/server/ops/items";
 import { storeWriter } from "@orbis/server/setup";
 import type { Store } from "@orbis/server/store";
 import { lastStep, redoStep, UndoError, undoStep } from "@orbis/server/undo";
-import * as Y from "yjs";
-import { addCard, CARD, removeTempDirs } from "../support/helpers";
-import { ok, setupStore, stepOf } from "../support/store";
+import { addCard, CARD, docUpdate, removeTempDirs } from "../support/helpers";
+import { AG, type Agent, deviceUpdate, edit, setupStore, TIM, write } from "../support/store";
 
 afterAll(removeTempDirs);
 
 let s: Store;
-let ops: Ops;
-const AG = "agent:test";
+let agent: Agent;
 // set up in German: type names, status and date words below are German
 beforeEach(() => {
-	({ s, ops } = setupStore("orbis-undo-"));
+	({ s, agent } = setupStore("orbis-undo-"));
 	addCard(storeWriter(s, "system:setup"));
 	s.flush();
 });
@@ -27,46 +23,27 @@ const byTitle = (t: string) =>
 	)!;
 
 test("one agent step with several changes is taken back as a whole, across items", () => {
-	ops.call(
-		AG,
-		ok(() =>
-			create(
-				ops,
-				{ title: "Nordlicht · France", type: "Projekt", properties: { Status: "Planung" } },
-				AG,
-			),
-		),
+	agent.step(() =>
+		agent.create({
+			title: "Nordlicht · France",
+			type: "Projekt",
+			properties: { Status: "Planung" },
+		}),
 	);
-	ops.call(
-		AG,
-		ok(() => create(ops, { title: "Mapping", type: "Task", parent: "Nordlicht · France" }, AG)),
-	);
+	agent.step(() => agent.create({ title: "Mapping", type: "Task", parent: "Nordlicht · France" }));
 	// "Nordlicht: mapping done, review on Friday" (the German workspace takes "erledigt" and "Freitag")
-	const out = ops.call(AG, () => {
-		update(ops, "Mapping", { properties: { Status: "erledigt" } }, AG);
-		addUpdate(
-			ops,
-			"Nordlicht · France",
-			"Mapping done, review on Friday",
-			"In Bearbeitung",
-			AG,
-			AG,
-		);
-		create(
-			ops,
-			{
-				title: "Review",
-				type: "Task",
-				parent: "Nordlicht · France",
-				properties: { Fällig: "Freitag" },
-			},
-			AG,
-		);
-		return "done";
+	const step = agent.step(() => {
+		agent.update("Mapping", { properties: { Status: "erledigt" } });
+		agent.addUpdate("Nordlicht · France", "Mapping done, review on Friday", "In Bearbeitung", AG);
+		agent.create({
+			title: "Review",
+			type: "Task",
+			parent: "Nordlicht · France",
+			properties: { Fällig: "Freitag" },
+		});
 	});
-	const step = stepOf(out);
 	expect(byTitle("Mapping").props.p_status).toBe("st_done");
-	const r = undoStep(s, step, "web:tim@laptop");
+	const r = undoStep(s, step, TIM);
 	expect(s.stepState(r.step)).toMatchObject({ undoes: step }); // an undo …
 	expect(s.stepState(r.step).redo).toBeUndefined(); // … not a redo
 	expect(r.changed.length).toBe(2);
@@ -77,9 +54,9 @@ test("one agent step with several changes is taken back as a whole, across items
 	expect(byTitle("Nordlicht · France").updates).toEqual([]);
 	expect(s.index().resolveTitle("Review")).toBeUndefined();
 	expect(s.activeUndo(step)).toBe(r.step);
-	expect(() => undoStep(s, step, "web:tim@laptop")).toThrow(UndoError);
+	expect(() => undoStep(s, step, TIM)).toThrow(UndoError);
 	// redo: everything is back, and the activity calls it a redo
-	const again = redoStep(s, step, "web:tim@laptop");
+	const again = redoStep(s, step, TIM);
 	expect(s.stepState(again.step)).toMatchObject({ undoes: r.step, redo: true });
 	expect(byTitle("Mapping").props.p_status).toBe("st_done");
 	expect(byTitle("Nordlicht · France").updates.length).toBe(1);
@@ -88,27 +65,15 @@ test("one agent step with several changes is taken back as a whole, across items
 });
 
 test("fields changed again later keep their newer value", () => {
-	ops.call(
-		AG,
-		ok(() => create(ops, { title: "Website", type: "Projekt" }, AG)),
+	agent.step(() => agent.create({ title: "Website", type: "Projekt" }));
+	const step = agent.step(() =>
+		agent.update("Website", {
+			title: "Website new",
+			properties: { Status: "aktiv" },
+			tags_add: ["web"],
+		}),
 	);
-	const step = stepOf(
-		ops.call(
-			AG,
-			ok(() =>
-				update(
-					ops,
-					"Website",
-					{ title: "Website new", properties: { Status: "aktiv" }, tags_add: ["web"] },
-					AG,
-				),
-			),
-		),
-	);
-	ops.call(
-		"web:tim@phone",
-		ok(() => update(ops, "Website new", { title: "Website 2027" }, "web:tim@phone")),
-	);
+	edit(s, TIM, byTitle("Website new").id, (d) => setMeta(d, { title: "Website 2027" }));
 	const r = undoStep(s, step, AG);
 	const w = byTitle("Website 2027");
 	expect(w.title).toBe("Website 2027");
@@ -118,71 +83,40 @@ test("fields changed again later keep their newer value", () => {
 });
 
 test("a step pushed by a device (delete with cascade over two documents) can be undone", () => {
-	ops.call(
-		AG,
-		ok(() => create(ops, { title: "Project", type: "Projekt", pin: true }, AG)),
-	);
-	ops.call(
-		AG,
-		ok(() => create(ops, { title: "Task", type: "Task", parent: "Project" }, AG)),
-	);
+	agent.step(() => agent.create({ title: "Project", type: "Projekt", pin: true }));
+	agent.step(() => agent.create({ title: "Task", type: "Task", parent: "Project" }));
 	const p = byTitle("Project").id;
 	const t = byTitle("Task").id;
-	// the device: its own copy, one user action marks both
-	const device = new Map<string, Y.Doc>();
-	for (const id of [p, t]) {
-		const d = new Y.Doc({ guid: id });
-		Y.applyUpdate(d, Y.encodeStateAsUpdate(s.getDoc(id)));
-		device.set(id, d);
-	}
+	// one user action marks both
 	const step = "sDEVICE1";
 	for (const [id, mark] of [
 		[p, true],
 		[t, `via:${p}`],
 	] as const) {
-		const d = device.get(id)!;
-		const sv = Y.encodeStateVector(d);
-		d.transact(() => setMeta(d, { deleted: mark }));
-		s.applyRemote(id, Y.encodeStateAsUpdate(d, sv), "web:tim@laptop", undefined, step);
+		const sent = deviceUpdate(s, id, (d) => setMeta(d, { deleted: mark }));
+		s.applyRemote(id, sent, TIM, undefined, step);
 	}
 	s.flush();
 	expect(s.index().get(p)).toBeUndefined();
 	expect(s.index().get(t)).toBeUndefined();
 	const ev = s.events({ limit: 5 }).filter((e) => e.step === step);
 	expect(ev.length).toBe(2);
-	undoStep(s, step, "web:tim@laptop");
+	undoStep(s, step, TIM);
 	expect(s.index().get(p)).toBeDefined();
 	expect(s.index().get(t)).toBeDefined();
 	expect(s.events({ limit: 1 })[0]!.undoes).toBe(step);
 });
 
 test("undoing a creation sends the new item to the trash; text typed later stays there", () => {
-	const step = stepOf(
-		ops.call(
-			AG,
-			ok(() => create(ops, { title: "Idea" }, AG)),
-		),
-	);
-	ops.call(
-		"web:x",
-		ok(() => update(ops, "Idea", { body: "More text", body_mode: "append" }, "web:x")),
-	);
-	undoStep(s, step, "web:x");
-	const it = [...s.records.values()].find((r) => r.title === "Idea")!;
-	expect(it.deleted).toBe(true);
-	expect(it.body).toBe("More text");
+	const step = agent.step(() => agent.create({ title: "Idea" }));
+	write(s, TIM, byTitle("Idea").id, "More text");
+	undoStep(s, step, TIM);
+	expect(byTitle("Idea")).toMatchObject({ deleted: true, body: "More text" });
 });
 
 test("the undo tool takes back the agent's own last step", () => {
-	ops.call(
-		AG,
-		ok(() => create(ops, { title: "One" }, AG)),
-	);
-	ops.call(
-		AG,
-		ok(() => create(ops, { title: "Two" }, AG)),
-	);
-	expect(lastStep(s, AG, false)).toBeDefined();
+	agent.step(() => agent.create({ title: "One" }));
+	agent.step(() => agent.create({ title: "Two" }));
 	undoStep(s, lastStep(s, AG, false), AG);
 	expect(s.index().resolveTitle("Two")).toBeUndefined();
 	expect(s.index().resolveTitle("One")).toBeDefined();
@@ -193,10 +127,8 @@ test("the undo tool takes back the agent's own last step", () => {
 	expect(s.index().resolveTitle("One")).toBeDefined();
 });
 
-test("a device's raw update without a step is logged as before", () => {
-	const d = new Y.Doc({ guid: "x" });
-	d.transact(() => initItem(d, { title: "Old" }));
-	s.applyRemote("x", Y.encodeStateAsUpdate(d), "web:old");
+test("an update a device sends without a step is logged without one", () => {
+	s.applyRemote("x", docUpdate({ id: "x", title: "Old" }), TIM);
 	s.flush();
 	expect(s.events({ limit: 1 })[0]!.step).toBeUndefined();
 });
@@ -204,43 +136,25 @@ test("a device's raw update without a step is logged as before", () => {
 test("a saved filter in a type's view shows in the activity and can be undone", () => {
 	const before = typeTabs(s.records.get(CARD)!, "de");
 	// what "Save" writes after trying a filter in the cards' view "Alle" (the defaults go along)
-	const out = ops.call("web:tim@laptop", () => {
-		s.change(CARD, "web:tim@laptop", (d) => {
-			setTabs(d, before);
-			setTab(d, before[0]!.id, { where: { under: { id: "demo-x" } } });
-		});
-		return "ok";
+	const step = edit(s, TIM, CARD, (d) => {
+		setTabs(d, before);
+		setTab(d, before[0]!.id, { where: { under: { id: "demo-x" } } });
 	});
-	const step = stepOf(out);
 	const ev = s.events({ limit: 5 }).find((e) => e.doc === CARD)!;
 	expect(ev.changes.map((c) => c.field)).toEqual(["views"]);
 	expect(ev.step).toBe(step);
-	undoStep(s, step, "web:tim@laptop");
+	undoStep(s, step, TIM);
 	expect(typeTabs(s.records.get(CARD)!, "de")).toEqual(before);
 });
 
 test("after old rows fold, recent steps still undo and older ones are too old", () => {
-	ops.call(AG, () => {
-		create(ops, { title: "Website", type: "Projekt" }, AG);
-		return "ok";
+	agent.step(() => agent.create({ title: "Website", type: "Projekt" }));
+	const old = agent.step(() => agent.update("Website", { properties: { Status: "aktiv" } }));
+	agent.step(() => agent.create({ title: "Shop", type: "Projekt" }));
+	const recent = agent.step(() => {
+		agent.update("Website", { title: "Website 2027" });
+		agent.update("Shop", { title: "Shop 2027" });
 	});
-	const old = stepOf(
-		ops.call(AG, () => {
-			update(ops, "Website", { properties: { Status: "aktiv" } }, AG);
-			return "ok";
-		}),
-	);
-	ops.call(AG, () => {
-		create(ops, { title: "Shop", type: "Projekt" }, AG);
-		return "ok";
-	});
-	const recent = stepOf(
-		ops.call(AG, () => {
-			update(ops, "Website", { title: "Website 2027" }, AG);
-			update(ops, "Shop", { title: "Shop 2027" }, AG);
-			return "ok";
-		}),
-	);
 	const first = (
 		s.db.query("SELECT MIN(seq) AS seq FROM updates WHERE step = ?").get(recent) as { seq: number }
 	).seq;

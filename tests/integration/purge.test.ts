@@ -4,7 +4,6 @@ import { PERSONAL, replaceBody, setFileMeta } from "@orbis/core/model";
 import { type ServerMsg, toB64 } from "@orbis/core/protocol";
 import { deleteItem } from "@orbis/core/trash";
 import { sha256 } from "@orbis/server/blobs";
-
 import { purge } from "@orbis/server/ops/items";
 import { storeWriter } from "@orbis/server/setup";
 import { Store } from "@orbis/server/store";
@@ -43,23 +42,15 @@ function serverSide(w: Workspace) {
 	return { ws: ws as never, got };
 }
 
+/** How many rows each table still has about these documents. */
 const rowsOf = (s: Store, ids: string[]) =>
-	["updates", "events", "versions"]
-		.map(
-			(t) =>
-				(
-					s.db
-						.query(`SELECT count(*) AS n FROM ${t} WHERE doc IN (SELECT value FROM json_each(?))`)
-						.get(JSON.stringify(ids)) as { n: number }
-				).n,
-		)
-		.concat(
-			(
-				s.db
-					.query("SELECT count(*) AS n FROM docstate WHERE id IN (SELECT value FROM json_each(?))")
-					.get(JSON.stringify(ids)) as { n: number }
-			).n,
-		);
+	["updates WHERE doc", "events WHERE doc", "versions WHERE doc", "docstate WHERE id"].map(
+		(rows) =>
+			s.db
+				.query(`SELECT count(*) FROM ${rows} IN (SELECT value FROM json_each(?))`)
+				.values(JSON.stringify(ids))
+				.flat()[0] as number,
+	);
 
 async function setUp() {
 	const dir = tempDir("orbis-purge-");
@@ -119,13 +110,7 @@ test("purging removes every trace on the server and tells connected devices", as
 		area: PERSONAL,
 		ids: expect.arrayContaining([project, task]),
 	});
-	expect(
-		(
-			s.db
-				.query("SELECT count(*) AS n FROM events WHERE title IN ('Secret project', 'Secret task')")
-				.get() as { n: number }
-		).n,
-	).toBe(0);
+	expect(s.db.query("SELECT 1 FROM events WHERE title LIKE 'Secret %'").all()).toEqual([]);
 
 	// empty the trash: the file goes with its own content; content another file uses stays
 	expect(purge(ops).sort()).toEqual([attachment, copy].sort());

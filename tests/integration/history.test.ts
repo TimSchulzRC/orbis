@@ -1,17 +1,24 @@
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { putBackUpdate, removeUpdate, replaceBody } from "@orbis/core/model";
-import type { Ops } from "@orbis/server/ops";
-import { create, update } from "@orbis/server/ops/items";
 import type { Store } from "@orbis/server/store";
 import { undoStep } from "@orbis/server/undo";
 import { removeTempDirs } from "../support/helpers";
-import { AG, ANNA, edit, setupStore, tool as storeTool, TIM, write } from "../support/store";
+import {
+	AG,
+	type Agent,
+	ANNA,
+	edit,
+	setupStore,
+	tool as storeTool,
+	TIM,
+	write,
+} from "../support/store";
 
 afterAll(removeTempDirs);
 
 let s: Store;
-let ops: Ops;
-beforeEach(() => ({ s, ops } = setupStore("orbis-history-")));
+let agent: Agent;
+beforeEach(() => ({ s, agent } = setupStore("orbis-history-")));
 
 const tool = (name: string, args: unknown) => storeTool(s, name, args);
 const idOf = (title: string) => s.index().resolveTitle(title)!;
@@ -27,7 +34,7 @@ function typing(origin: string, id: string, texts: string[]) {
 }
 
 test("every change of the text keeps a version; typing in one step folds into one", () => {
-	const id = create(ops, { title: "Mapping concept", body: "Line one\n" }, AG).id;
+	const id = agent.create({ title: "Mapping concept", body: "Line one\n" }).id;
 	expect(s.versions(id)).toEqual([]); // created: nothing to keep yet, the first change keeps it
 	typing(TIM, id, ["Line one\nL", "Line one\nLine tw", "Line one\nLine two\n"]);
 	const v = s.versions(id);
@@ -39,17 +46,17 @@ test("every change of the text keeps a version; typing in one step folds into on
 	expect(s.versionText(v[1]!.id)).toBe("Line one\nLine two\n");
 	// another step (or another person) is a version of its own
 	write(s, ANNA, id, "Line one\nLine two\nLine three\n");
-	update(ops, id, { body: "Line zero\n", body_mode: "prepend" }, AG);
+	agent.update(id, { body: "Line zero\n", body_mode: "prepend" });
 	expect(s.versions(id).map((x) => x.origin)).toEqual([AG, TIM, ANNA, AG]);
 	expect(s.versionText(s.versions(id).at(-1)!.id)).toBe(s.records.get(id)!.body);
 	// only changes of the text make versions
-	update(ops, id, { tags_add: ["concept"] }, AG);
+	agent.update(id, { tags_add: ["concept"] });
 	expect(s.versions(id).length).toBe(4);
 });
 
 test("versions are stored compressed", () => {
 	const long = "A long paragraph about the integration that repeats a lot. ".repeat(400);
-	const id = create(ops, { title: "Long" }, AG).id;
+	const id = agent.create({ title: "Long" }).id;
 	write(s, TIM, id, long);
 	const row = s.db
 		.query("SELECT length(data) AS size, len FROM versions WHERE doc = ?")
