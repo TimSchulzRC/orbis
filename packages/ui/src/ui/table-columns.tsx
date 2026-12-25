@@ -23,6 +23,7 @@ const WIDTH: Record<string, number> = {
 	multiselect: 170,
 	date: 130,
 	range: 230,
+	person: 170,
 	computed: 160,
 	relation: 190,
 	text: 220,

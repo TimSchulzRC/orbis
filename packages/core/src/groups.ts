@@ -10,6 +10,7 @@ import {
 	STATUS_GROUPS,
 	type StatusGroup,
 } from "./model";
+import { peopleText } from "./people";
 import { asIds, type Cond, conjuncts, type EvalCtx, fieldOf, statusKeyGroups } from "./query";
 import { compareNames } from "./text";
 import { hasOptions, statusOf, statusProp } from "./traits";
@@ -21,6 +22,7 @@ export interface Group {
 	statusGroup?: string;
 	option?: OptionDef; // grouped by a status or select option: its color
 	ref?: string; // grouped by an entry (project, area, relation): its id
+	people?: string[]; // grouped by people: their ids
 	items: Item[];
 }
 
@@ -77,6 +79,8 @@ function slotOf(item: Item, by: string, ix: Index): { slot: Slot; ranked?: PropD
 		const option = ids.length === 1 ? ranked.options!.find((o) => o.id === ids[0]) : undefined;
 		return { slot: { key: label, label, option }, ranked };
 	}
+	if (hit.kind === "person")
+		return { slot: { key: ids.join(","), label: peopleText(ix, ids), people: ids } };
 	if (hit.kind === "item" || hit.kind === "relation") {
 		const label = ids.map((id) => ix.get(id)?.title ?? "").join(", ");
 		return { slot: { key: ids.join(","), label, ref: ids.length === 1 ? ids[0] : undefined } };
@@ -88,8 +92,8 @@ function slotOf(item: Item, by: string, ix: Index): { slot: Slot; ranked?: PropD
 /**
  * Path groups are relative to `base`; sub-items stay with a listed parent. Status groups come
  * active, todo, done (with `flow`, as board columns: todo, active, done), then in option order.
- * Items without a value come last. With `empty`, every option of the grouped property is a group
- * even without items, unless the query's status rules it out.
+ * Items without a value come last. With `empty`, every option of the grouped property and every
+ * member is a group even without items, unless the query's status rules it out.
  */
 export function groupItems(
 	items: Item[],
@@ -136,13 +140,15 @@ export function groupItems(
 		rankOptions(ranked);
 		add(slot, i);
 	}
-	// empty option groups give a drop target and a "+ New" button
+	// empty groups give a drop target and a "+ New" button
 	for (const id of by === "type" ? [] : (empty?.types ?? [])) {
 		const schema = ix.types.get(id)?.schema;
 		if (by === "statusGroup") {
 			if (statusProp(schema)) for (const g of STATUS_GROUPS) add({ key: g, statusGroup: g });
 			continue;
 		}
+		if (propByName(schema, by)?.kind === "person")
+			for (const { id, name } of ix.members()) add({ key: id, label: name, people: [id] });
 		const p = by === "status" ? statusProp(schema) : propByName(schema, by, hasOptions);
 		rankOptions(p);
 		for (const o of p?.options ?? [])

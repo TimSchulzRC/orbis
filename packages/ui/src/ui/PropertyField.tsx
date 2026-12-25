@@ -22,6 +22,7 @@ import { cn } from "../lib/utils";
 import { repo } from "../repo";
 import { DateField, InlineText } from "./fields";
 import { EmptyDash, StatusPill } from "./item-look";
+import { PersonField } from "./People";
 import { Button, EmptyValueButton, MenuItem, Popover } from "./primitives";
 import { RelationField } from "./RelationField";
 import { setStatus } from "./Row";
@@ -110,6 +111,8 @@ export function PropertyField({ item, prop }: { item: Item; prop: PropDef }) {
 				/>
 			);
 		}
+		case "person":
+			return <PersonField item={item} prop={prop} />;
 		case "relation":
 			return <RelationField item={item} prop={prop} />;
 		// a count: a progress has its bar on the page and in the table

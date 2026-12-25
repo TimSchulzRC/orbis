@@ -7,11 +7,11 @@ import {
 	type FileMeta,
 	type Item,
 	META_TYPE,
-	optionNames,
 	type PropDef,
 	type UpdateEntry,
 } from "@orbis/core/model";
 import { findSection, type Heading, outline, page } from "@orbis/core/outline";
+import { valueNames } from "@orbis/core/people";
 import { type QueryDef, relDate, runQuery, tabDef } from "@orbis/core/query";
 import { blocksAsText } from "@orbis/core/query-blocks";
 import { parseQuery, printQuery } from "@orbis/core/query-text";
@@ -27,7 +27,7 @@ import { bareRef, minute, progressText } from "./text";
 import { versionOf } from "./version";
 
 export const QUERY_HELP =
-	"type:Name #tag under:[[X]] in:[[X]] linked:[[X]] linked:under:[[X]] status:open|new|active|done (open = new or active) property:value property<value property:empty without:type|parents|children|usage pinned inbox blocked dormant (it or something above it done) file filetype:image|pdf; space=AND, |=OR, -=NOT, (…); sort:field group:path|status|type limit:n. German keywords work too.";
+	"type:Name #tag under:[[X]] in:[[X]] linked:[[X]] linked:under:[[X]] status:open|new|active|done (open = new or active) property:value property<value property:empty; a property of people also takes me, the user (Editor:me); without:type|parents|children|usage pinned inbox blocked dormant (it or something above it done) file filetype:image|pdf; space=AND, |=OR, -=NOT, (…); sort:field group:path|status|type limit:n. German keywords work too.";
 
 /** Longer bodies and file texts come as their outline unless a part is asked for. */
 export const LONG_TEXT = 12000;
@@ -49,7 +49,7 @@ export function get(
 	opts: GetOptions = {},
 ): Facts & { id: string; children?: { id: string }[] } {
 	const i = ops.resolve(ref);
-	const ix = ops.store.index();
+	const ix = ops.index();
 	const { path: _, ...head } = brief(ix, i);
 	const free = Object.entries(i.extra).map(([k, v]) => [k, v.v]);
 	const progress = ix.progressOf(i);
@@ -108,7 +108,7 @@ function propValues(ix: Index, i: Item): Facts | undefined {
 			return `${done}/${total}`;
 		}
 		const v = i.props[p.id];
-		return v !== undefined && p.options ? optionNames(p, v).join(", ") : v;
+		return v === undefined ? v : (valueNames(ix, p, v)?.join(", ") ?? v);
 	};
 	const values = (ix.schemaOf(i)?.properties ?? [])
 		.map((p) => [p.name, value(p)] as const)
@@ -117,7 +117,7 @@ function propValues(ix: Index, i: Item): Facts | undefined {
 }
 
 function fileInfo(ops: Ops, i: Item, f: FileMeta, opts: GetOptions) {
-	const ix = ops.store.index();
+	const ix = ops.index();
 	const url = `${ops.filesUrl}/${i.id}`;
 	const media = ["image", "audio", "video"].includes(f.filetype);
 	// a text read from another content (replaced, undone) is not shown; it is read anew
@@ -215,7 +215,7 @@ function bodyPart(ops: Ops, i: Item, opts: GetOptions): Facts {
 			throw new OpError(`"${i.title}" has no body.`);
 		return {};
 	}
-	const body = blocksAsText(i.body, ops.store.lang(), ops.store.index());
+	const body = blocksAsText(i.body, ops.store.lang(), ops.index());
 	// the parts of a file are those of its text
 	return i.file ? { body } : textPart("body", body, opts);
 }

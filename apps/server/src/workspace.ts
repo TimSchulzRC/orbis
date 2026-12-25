@@ -1,7 +1,7 @@
 // Everything below a Workspace sees only its own folder, so workspaces cannot reach each other's data.
 import { join } from "node:path";
 import type { EventText, PurgeResult } from "@orbis/core/api";
-import { FORMAT, PERSONAL } from "@orbis/core/model";
+import { FORMAT, PEOPLE_ID, PERSONAL, setPeople } from "@orbis/core/model";
 import { type Person, personOrigin } from "@orbis/core/origin";
 import {
 	type ClientMsg,
@@ -85,7 +85,11 @@ export class Workspace {
 	conns = new Set<ServerWebSocket<Conn>>();
 	private mirror: Mirror;
 
-	constructor(dir: string) {
+	/** `members`: who they are now, by full name. */
+	constructor(
+		dir: string,
+		private members: () => Person[],
+	) {
 		this.store = new Store(dir);
 		this.blobs = new Blobs(join(dir, "blobs"), this.store);
 		this.store.fileText = (f) => this.blobs.text(f);
@@ -100,6 +104,7 @@ export class Workspace {
 				this.broadcast(this.store.areaOf(event.doc) ?? PERSONAL, { t: "event", event }),
 			record: (r) => {
 				if (r.file && this.blobs.needsWork(r)) this.blobs.schedule(r.id);
+				if (r.id === PEOPLE_ID) this.syncPeople(); // a device may have written into it
 			},
 			purge: (ids, area) => this.broadcast(area, { t: "purged", area, ids }),
 		});
@@ -107,7 +112,15 @@ export class Workspace {
 			for (const ws of this.conns) if (ws.data.areas.size) send(ws, { t: "blob", hash });
 		};
 		this.blobs.scan();
+		this.syncPeople();
 		this.mirror.start();
+	}
+
+	/** Brings the list of people the devices have in line with the members. */
+	syncPeople() {
+		this.store.change(PEOPLE_ID, "system:members", (doc) => setPeople(doc, this.members()), {
+			quiet: true,
+		});
 	}
 
 	/** To every connection that said hello for the area, but not back to `from`. */
@@ -210,7 +223,7 @@ export class Workspace {
 	): Promise<Response> {
 		const url = new URL(req.url);
 		const store = this.store;
-		const ops = new Ops(store, this.blobs, ctx.filesUrl);
+		const ops = new Ops(store, this.blobs, ctx.filesUrl, ctx.user.id);
 
 		if (rest === "/api/activity") {
 			const before = Number(url.searchParams.get("before") ?? 0) || undefined;

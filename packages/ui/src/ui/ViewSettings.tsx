@@ -362,7 +362,7 @@ export function ViewSettings({
 		"type",
 		"path",
 		...fields
-			.filter((f) => f.prop && (f.kind === "select" || f.kind === "relation"))
+			.filter((f) => f.prop && ["select", "person", "relation"].includes(f.kind))
 			.map((f) => f.key),
 	];
 	const sortable = [

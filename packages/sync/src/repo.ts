@@ -609,7 +609,10 @@ export class Repo {
 	/** Brought up to date lazily when data changed. */
 	index(): Index {
 		if (this.ix?.v !== this.version)
-			this.ix = { v: this.version, index: new Index(this.records, this.ix?.index) };
+			this.ix = {
+				v: this.version,
+				index: new Index(this.records, this.ix?.index, this.host.person?.id),
+			};
 		return this.ix.index;
 	}
 

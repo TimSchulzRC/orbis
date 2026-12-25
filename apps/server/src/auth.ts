@@ -81,6 +81,7 @@ export function makeAuth(accounts: Accounts, secret: string, baseURL: string) {
 							data.emailVerified === true,
 							(ctx?.body as { email?: unknown } | undefined)?.email,
 						),
+					after: async (user) => accounts.userChanged(user.id),
 				},
 			},
 		},

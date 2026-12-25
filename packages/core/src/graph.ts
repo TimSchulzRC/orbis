@@ -10,15 +10,20 @@ import {
 	type Item,
 	isContent,
 	META_TYPE,
+	PEOPLE_ID,
+	type PersonRecord,
 	type Progress,
 	type PropDef,
 	SETTINGS_ID,
 	type TypeItem,
 	type TypeSchema,
 	titleKey,
+	type Value,
 } from "./model";
+import type { Person } from "./origin";
 import { pluralOf } from "./plural";
 import { cmpKey } from "./sortkey";
+import { compareNames } from "./text";
 import { blockingProps, dueOf, isDone, progressSpec, statusOf } from "./traits";
 
 export interface Backlink {
@@ -26,6 +31,8 @@ export interface Backlink {
 	kind: "link" | "embed" | "ref" | "rel";
 	prop?: string;
 }
+
+export type KnownPerson = Person & Pick<PersonRecord, "left">;
 
 const linkCache = new WeakMap<Item, { target: string; embed: boolean; size?: number }[]>();
 
@@ -65,9 +72,17 @@ export class Index {
 	private _desc = new Map<string, Set<string>>();
 	private _byType?: Map<string, Item[]>;
 	private _tags?: { tag: string; count: number }[];
+	private _as?: Map<string, Index>;
 
-	/** With `prev`, the index before some of the records changed, only what the changes touch is derived anew. */
-	constructor(records: Map<string, Item> | Item[], prev?: Index) {
+	/**
+	 * With `prev`, the index before some of the records changed, only what the changes touch is derived
+	 * anew. `me`: the account that reads, on a device or through an agent.
+	 */
+	constructor(
+		records: Map<string, Item> | Item[],
+		prev?: Index,
+		readonly me?: string,
+	) {
 		this.all = records instanceof Map ? records : new Map(records.map((r) => [r.id, r]));
 		this.live = [];
 		for (const r of this.all.values()) {
@@ -156,6 +171,13 @@ export class Index {
 		);
 	}
 
+	/** The same entries as `me` reads them. */
+	as(me: string): Index {
+		if (this.me === me) return this;
+		this._as ??= new Map();
+		return this._as.get(me) ?? this._as.set(me, new Index(this.all, this, me)).get(me)!;
+	}
+
 	get(id?: string | null): Item | undefined {
 		return id ? this.byId.get(id) : undefined;
 	}
@@ -216,6 +238,29 @@ export class Index {
 		for (const t of this.types.values())
 			if (sameTypeName(t.schema.name, name) || titleKey(this.typePlural(t.id)) === k) return t.id;
 		return undefined;
+	}
+
+	private people(left: boolean): KnownPerson[] {
+		return Object.entries(this.all.get(PEOPLE_ID)?.people ?? {})
+			.filter(([, p]) => !!p.left === left)
+			.map(([id, p]) => ({ id, ...p }))
+			.sort((a, b) => compareNames(a.name, b.name));
+	}
+
+	/** Who is in the workspace, by name. */
+	members(): KnownPerson[] {
+		return this.people(false);
+	}
+
+	/** Who was in it. Values still name them. */
+	former(): KnownPerson[] {
+		return this.people(true);
+	}
+
+	/** The people a stored value names. What is left of another kind of property names nobody. */
+	peopleIn(v: Value | undefined): KnownPerson[] {
+		const known = this.all.get(PEOPLE_ID)?.people ?? {};
+		return Array.isArray(v) ? v.flatMap((id) => (known[id] ? [{ id, ...known[id] }] : [])) : [];
 	}
 
 	/** A filter on a deleted type is ignored. */

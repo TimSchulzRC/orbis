@@ -9,7 +9,8 @@ import { FILE_TYPES, type FileType } from "./filetype";
 import type { Index } from "./graph";
 import { LANGS, type Lang, words } from "./i18n";
 import { statusGroupOf } from "./input";
-import { META_TYPE, titleKey, VIEW_KINDS, type ViewKind } from "./model";
+import { META_TYPE, propByName, titleKey, VIEW_KINDS, type ViewKind } from "./model";
+import { ME, peopleNamed } from "./people";
 import {
 	type Cond,
 	conjuncts,
@@ -47,7 +48,7 @@ const KW_KEYS = {
 		"collapsed",
 	],
 	bare: ["inbox", "file", "pinned", "blocked", "dormant"],
-	value: ["this", "empty", "today", "yes"],
+	value: ["this", "empty", "today", "yes", "me"],
 	field: [...FIELDS],
 	status: STATUS_KEYS,
 	groupBy: [...GROUPS],
@@ -265,6 +266,11 @@ export function parseQuery(src: string, ix: Index): ParseResult {
 		if (valueKw === "empty") return { prop, op: "empty" };
 		if (value.startsWith("[[") || valueKw === "this")
 			return linkCond(value, (r) => ({ prop, op, value: { ref: r } }));
+		if (isPersonField(ix, prop)) {
+			if (valueKw === "me") return { prop, op, value: { person: ME } };
+			const [hit, ...more] = peopleNamed(ix, value);
+			if (hit && !more.length) return { prop, op, value: { person: hit.id } };
+		}
 		return { prop, op, value: valueKw === "today" ? "+0d" : value };
 	};
 
@@ -324,6 +330,11 @@ function isStatusOptionName(ix: Index, word: string): boolean {
 	return false;
 }
 
+function isPersonField(ix: Index, name: string): boolean {
+	for (const t of ix.types.values()) if (propByName(t.schema, name)?.kind === "person") return true;
+	return false;
+}
+
 export function printQuery(def: QueryDef, lang: Lang, ix: Index): string {
 	const parts: string[] = [];
 	if (def.where) parts.push(printCond(def.where, lang, ix, true));
@@ -354,6 +365,13 @@ function printRef(r: Ref, lang: Lang, ix: Index) {
 	if ("this" in r) return say(lang, "value", "this");
 	const t = (ix.get(r.id) ?? ix.all.get(r.id))?.title;
 	return `[[${t ?? r.id}]]`;
+}
+
+/** By name, where that means nobody else. */
+function printPerson(id: string, lang: Lang, ix: Index) {
+	if (id === ME) return say(lang, "value", "me");
+	const name = ix.peopleIn([id])[0]?.name ?? id;
+	return quoteIf(peopleNamed(ix, name).length === 1 ? name : id);
 }
 
 function printCond(c: Cond, lang: Lang, ix: Index, top = false): string {
@@ -392,8 +410,10 @@ function printCond(c: Cond, lang: Lang, ix: Index, top = false): string {
 	const name = printField(c.prop, lang);
 	if (c.op === "empty") return `${name}:${say(lang, "value", "empty")}`;
 	const v = c.value;
-	let vs = typeof v === "object" && v ? printRef(v.ref, lang, ix) : String(v ?? "");
-	if (vs === "+0d") vs = say(lang, "value", "today");
-	else if (typeof v === "string") vs = quoteIf(vs);
-	return `${name}${c.op}${vs}`;
+	const value = () => {
+		if (v === "+0d") return say(lang, "value", "today");
+		if (typeof v !== "object") return quoteIf(v ?? "");
+		return "ref" in v ? printRef(v.ref, lang, ix) : printPerson(v.person, lang, ix);
+	};
+	return `${name}${c.op}${value()}`;
 }

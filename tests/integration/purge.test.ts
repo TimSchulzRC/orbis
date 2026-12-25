@@ -56,7 +56,7 @@ const rowsOf = (s: Store, ids: string[]) =>
 
 async function setUp() {
 	const dir = tempDir("orbis-purge-");
-	const w = new Workspace(dir);
+	const w = new Workspace(dir, () => []);
 	const s = w.store;
 	const shared = new TextEncoder().encode("same content in two files");
 	const own = new TextEncoder().encode("only the purged file has this");

@@ -58,6 +58,7 @@ export class Events {
 
 	/** The entry for an edit; undefined if it is not worth one. */
 	save({ doc, prev, next, origin, step, ts }: Edit): SavedEvent | undefined {
+		if (next.kind === "people") return undefined;
 		// the settings doc shows only with its rules for agents (the workspace's)
 		if (next.kind === "settings" && (!prev || prev.rules === next.rules)) return undefined;
 		const { kind, changes } = diffRecords(prev, next);

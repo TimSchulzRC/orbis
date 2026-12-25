@@ -83,7 +83,7 @@ function linesThatDiffer(ops: Ops, item: Item, body: string): string[] {
 		if (xs.length > 6) first.push(`  … ${xs.length - 6} more line(s)`);
 		return [`${head}:\n${first.join("\n")}`];
 	};
-	const current = lines(blocksAsText(item.body, ops.store.lang(), ops.store.index()));
+	const current = lines(blocksAsText(item.body, ops.store.lang(), ops.index()));
 	const yours = lines(body);
 	return [
 		...excerpt(

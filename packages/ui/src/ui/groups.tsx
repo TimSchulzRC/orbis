@@ -10,6 +10,7 @@ import { titleOf, useT } from "../i18n";
 import { moveOnto, useReorder } from "../lib/drag";
 import { cn } from "../lib/utils";
 import { ItemIcon, pal, StatusPill, tint } from "./item-look";
+import { PeopleNames } from "./People";
 import { Button } from "./primitives";
 import type { Look } from "./view-props";
 
@@ -94,6 +95,12 @@ export function GroupChip({ g, by, byLabel }: { g: Group; by: string; byLabel: s
 			</a>
 		) : null;
 	}
+	if (g.people)
+		return (
+			<span className="text-sm font-medium">
+				<PeopleNames people={ix.peopleIn(g.people)} />
+			</span>
+		);
 	if (by === "path")
 		return (
 			<span className="truncate text-sm font-medium">

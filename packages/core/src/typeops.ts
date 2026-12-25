@@ -23,6 +23,7 @@ import {
 	titleKey,
 	type Value,
 } from "./model";
+import { peopleNamed, valueNames } from "./people";
 import { isInInbox } from "./placement";
 import { typesIn } from "./query";
 import { findBlocks, readBlock } from "./query-blocks";
@@ -85,14 +86,19 @@ export function wouldBeInInbox(
 	const next = new Map(ix.all);
 	for (const id of ids) next.set(id, change(ix.get(id)!));
 	for (const i of also) next.set(i.id, i);
-	const after = new Index(next);
+	const after = new Index(next, undefined, ix.me);
 	return ids.filter((id) => isInInbox(after.get(id)!, after)).length;
 }
 
-/** A typed value as a free property (simple kinds only). */
-export function toFree(p: PropDef, v: Value | undefined): FreeValue | undefined {
+/** A typed value as a free property (simple kinds only); people by name. */
+export function toFree(p: PropDef, v: Value | undefined, ix: Index): FreeValue | undefined {
 	if (v === undefined || isEmpty(v)) return undefined;
 	switch (p.kind) {
+		case "person": {
+			const names = ix.peopleIn(v).map((x) => x.name);
+			if (!names.length) return undefined;
+			return p.multiple ? { k: "list", v: names } : { k: "text", v: names.join(", ") };
+		}
 		case "text":
 		case "number":
 		case "date":
@@ -120,14 +126,22 @@ export function freeDef(name: string, fv: FreeValue): PropDef {
  * Options match by name; a status option falls back to its group; a multi select keeps the options
  * that match. `byId` (moving between workspaces) tries the option id first and is all or nothing:
  * one unmatched option makes the value not fit; several values into a single select keep the first.
+ * Names become people where a member has that name, and people their names; `there` is the index of
+ * the workspace the value moves to.
  */
 export function mapValue(
 	from: PropDef,
 	to: PropDef,
 	v: Value,
-	opts: { byId?: boolean } = {},
+	ix: Index,
+	opts: { byId?: boolean; there?: Index } = {},
 ): Value | undefined {
+	if (to.kind === "person") return toPeople(from, to, v, ix, opts.there);
 	if (from.kind === to.kind && !from.options) return v;
+	if (from.kind === "person") {
+		const names = toFree(from, v, ix);
+		return names && mapValue(freeDef("", names), to, names.v, ix);
+	}
 	const option = (x: string) => {
 		if (opts.byId && to.options?.some((o) => o.id === x)) return x;
 		const name = optionNames(from, x)[0]!;
@@ -159,6 +173,26 @@ export function mapValue(
 	return undefined;
 }
 
+/** As people: those who are members `there`, all of them when they come from another workspace. */
+function toPeople(
+	from: PropDef,
+	to: PropDef,
+	v: Value,
+	ix: Index,
+	there?: Index,
+): string[] | undefined {
+	const members = (there ?? ix).members();
+	const words = valueNames(ix, from, v) ?? (typeof v === "string" ? v.split(",") : []);
+	const ids =
+		from.kind === "person"
+			? ix.peopleIn(v).map((p) => (there ? members.find((m) => m.id === p.id)?.id : p.id))
+			: words.map((x) => peopleNamed(there ?? ix, x)[0]?.id);
+	if (there && !ids.every(Boolean)) return undefined;
+	const found = [...new Set(ids)].filter((id) => id !== undefined);
+	if (!found.length) return undefined;
+	return to.multiple ? found : found.slice(0, 1);
+}
+
 interface Undo {
 	id: string;
 	type: string | null;
@@ -178,9 +212,10 @@ interface OpPayload {
 function convertItem(
 	doc: Y.Doc,
 	item: Item,
-	from: TypeSchema | undefined,
+	ix: Index,
 	to: { type: string | null; schema?: TypeSchema; tag?: string; removeTag?: string },
 ): Undo {
+	const from = ix.schemaOf(item);
 	const undo: Undo = {
 		id: item.id,
 		type: item.type,
@@ -227,11 +262,11 @@ function convertItem(
 		}
 		const v = item.props[p.id];
 		if (v === undefined || p.kind === "computed") continue;
-		const mapped = match ? mapValue(p, match, v) : undefined;
+		const mapped = match ? mapValue(p, match, v, ix) : undefined;
 		if (match && mapped !== undefined) {
 			setTyped(match.id, mapped);
 		} else {
-			const fv = toFree(p, v);
+			const fv = toFree(p, v, ix);
 			if (fv) setFree(p.name, fv);
 		}
 	}
@@ -240,7 +275,7 @@ function convertItem(
 		for (const [name, fv] of Object.entries(item.extra)) {
 			const q = target.properties.find((x) => titleKey(x.name) === titleKey(name));
 			if (!q || q.kind === "computed" || q.kind === "relation") continue;
-			const v = mapValue(freeDef(name, fv), q, fv.v as Value);
+			const v = mapValue(freeDef(name, fv), q, fv.v as Value, ix);
 			if (v === undefined) continue;
 			setTyped(q.id, v);
 			setFree(name, null);
@@ -275,16 +310,14 @@ export function deleteType(
 	label: string,
 	origin?: string,
 ): string {
-	const typeItem = ix.types.get(typeId);
-	if (!typeItem) throw new Error("Unknown type");
-	const from = typeItem.schema;
+	if (!ix.types.has(typeId)) throw new Error("Unknown type");
 	const target = m.mode === "type" ? ix.types.get(m.target)?.schema : undefined;
 	if (m.mode === "type" && (!target || m.target === typeId)) throw new Error("Unknown target type");
 	const items: Undo[] = [];
 	for (const item of ix.itemsOfType(typeId)) {
 		w.change(item.id, (doc) => {
 			items.push(
-				convertItem(doc, item, from, {
+				convertItem(doc, item, ix, {
 					type: m.mode === "type" ? m.target : null,
 					schema: target,
 					tag: m.mode === "tag" ? m.tag : undefined,
@@ -337,7 +370,7 @@ export function tagToType(
 		const item = ix.get(id)!;
 		w.change(id, (doc) => {
 			items.push(
-				convertItem(doc, item, ix.schemaOf(item), {
+				convertItem(doc, item, ix, {
 					type: typeId,
 					schema: item.type === typeId ? undefined : target,
 					removeTag: opts.removeTag ? normalizeTag(tag) : undefined,

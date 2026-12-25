@@ -32,6 +32,8 @@ export function groupSetter(
 			if (g.ref) return void repo.setRelation(item.id, rel, g.ref, true);
 			for (const x of repo.index().relValues(item, rel)) repo.setRelation(item.id, rel, x, false);
 		};
+	const person = propByName(schema, by, (p) => p.kind === "person");
+	if (person) return () => repo.setProp(item.id, person.id, g.people ?? null);
 	const prop = by === "status" ? statusProp(schema) : propByName(schema, by, hasOptions);
 	const opt = prop?.options?.find((o) => o.name === g.label);
 	if (prop && opt && prop.id === statusProp(schema)?.id)
@@ -60,6 +62,9 @@ export function groupInit(init: ItemInit, by: string | undefined, g: Group, ix: 
 	else if (g.option) {
 		const prop = propByName(schema, by);
 		if (prop) out.props![prop.id] = prop.multiple ? [g.option.id] : g.option.id;
+	} else if (g.people) {
+		const prop = propByName(schema, by);
+		if (prop) out.props![prop.id] = g.people;
 	} else if (g.ref && (by === "above" || by === "area")) out.parent = g.ref;
 	else if (g.ref) {
 		// a relation that follows the place is the place; a mirror's value lives on the other side

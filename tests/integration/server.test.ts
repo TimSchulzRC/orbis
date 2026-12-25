@@ -6,8 +6,9 @@ import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DAY_MS } from "@orbis/core/date";
-import { FORMAT, PERSONAL } from "@orbis/core/model";
-import { type ServerMsg, toB64 } from "@orbis/core/protocol";
+import { FORMAT, PEOPLE_ID, PERSONAL, type PersonRecord } from "@orbis/core/model";
+import { fromB64, type ServerMsg, toB64 } from "@orbis/core/protocol";
+import * as Y from "yjs";
 import { docUpdate, removeTempDirs, tempDir } from "../support/helpers";
 import {
 	type Account,
@@ -105,6 +106,8 @@ async function connect(base: string, workspace: string, token: string) {
 	};
 	return {
 		ws,
+		msgs,
+		until,
 		send: (msg: object) => ws.send(JSON.stringify(msg)),
 		got: (pred: (m: ServerMsg) => boolean) => until(() => msgs.find(pred), "no such message"),
 		/** The code the server closed the connection with. */
@@ -413,6 +416,62 @@ test("sync per workspace: members get each other's changes", async () => {
 	a.send({ t: "hello", area: "team-x", since: 0 });
 	expect(await a.got((m) => m.t === "denied")).toEqual({ t: "denied", area: "team-x" });
 	for (const c of [a, b]) c.ws.close();
+});
+
+test("a workspace lists its members by name for every device and agent, and only the server writes that list", async () => {
+	const lena = await signUp(bare, "lena@example.org");
+	const { id: ws } = await newWorkspace(bare, lena.token);
+	const a = await connect(bare, ws, lena.token);
+	a.send({ t: "hello", area: PERSONAL, since: 0 });
+	const list = new Y.Doc();
+	let read = 0;
+	/** The list as this device has it, once `ready`. */
+	const people = (ready: (p: Record<string, PersonRecord>) => boolean) =>
+		a.until(() => {
+			for (; read < a.msgs.length; read++) {
+				const m = a.msgs[read]!;
+				if (m.t !== "updates") continue;
+				for (const i of m.items) if (i.d === PEOPLE_ID) Y.applyUpdate(list, fromB64(i.u));
+			}
+			const now = list.getMap<PersonRecord>("people").toJSON();
+			return ready(now) ? now : undefined;
+		}, "the list is not as expected");
+	await people((p) => p[lena.user.id]?.name === "lena");
+	const jo = await signUp(bare, "jo.winter@example.org", await invite(bare, ws, lena.token));
+	await people((p) => p[jo.user.id]?.name === "jo.winter");
+	await post(bare, "/api/auth/update-user", { name: "Jo Winter" }, jo.token);
+	await people((p) => p[jo.user.id]?.name === "Jo Winter");
+
+	// an agent assigns by name, and "me" is the member whose token it uses
+	const token = await mcpToken(bare, ws, jo.token);
+	const tool = (name: string, args: unknown) => mcpTool(bare, token, name, args, `/w/${ws}/mcp`);
+	await tool("define_type", {
+		name: "Video",
+		properties: [{ name: "Editor", kind: "person" }],
+	});
+	expect(JSON.parse(await tool("schema", {})).members).toEqual(["Jo Winter (me)", "lena"]);
+	const video = (title: string, Editor: string) => ({
+		title,
+		type: "Video",
+		properties: { Editor },
+	});
+	await tool("create", { items: [video("Intro", "me"), video("Review", "Lena")] });
+	const mine = await tool("query", { query: "type:Video Editor:me" });
+	expect(mine).toContain("Intro");
+	expect(mine).not.toContain("Review");
+	expect(await tool("create", { items: [video("Outro", "Kim")] })).toContain("not a member");
+
+	// a device that writes into the list is put right
+	const u = Y.encodeStateVector(list);
+	list.getMap<PersonRecord>("people").set(jo.user.id, { name: "Somebody else" });
+	const forged = toB64(Y.encodeStateAsUpdate(list, u));
+	a.send({ t: "push", area: PERSONAL, items: [{ k: "k1", d: PEOPLE_ID, u: forged }] });
+	await people((p) => p[jo.user.id]?.name === "Jo Winter");
+	// who leaves keeps their name
+	await del(bare, `/api/workspaces/${ws}/members/${jo.user.id}`, jo.token);
+	const after = await people((p) => !!p[jo.user.id]?.left);
+	expect(after[jo.user.id]).toEqual({ name: "Jo Winter", left: true });
+	a.ws.close();
 });
 
 test("an owner deletes a workspace for everyone, with its folder; a member cannot", async () => {

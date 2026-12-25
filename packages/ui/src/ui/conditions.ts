@@ -2,6 +2,7 @@
 
 import type { Index } from "@orbis/core/graph";
 import { fmtDate, type Lang, type T } from "@orbis/core/i18n";
+import { ME } from "@orbis/core/people";
 import type { Cond, FieldValue, Op } from "@orbis/core/query";
 import { printQuery } from "@orbis/core/query-text";
 import { fieldLabel } from "./groups";
@@ -18,10 +19,11 @@ export interface FieldCond {
 	values: FieldValue[];
 }
 /** What a field holds decides how it can be compared and how its value is chosen. */
-type Shape = "options" | "date" | "number" | "check" | "ref" | "text";
+type Shape = "options" | "person" | "date" | "number" | "check" | "ref" | "text";
 
 export const MODES: Record<Shape, Mode[]> = {
 	options: [":", "!=", "empty", "filled"],
+	person: [":", "!=", "empty", "filled"],
 	text: [":", "!=", "empty", "filled"],
 	ref: [":", "!=", "empty", "filled"],
 	number: [":", "!=", "<", ">", "<=", ">=", "empty", "filled"],
@@ -55,6 +57,7 @@ export function shapeOf(f: ViewField): Shape {
 	if (f.kind === "number" || f.kind === "computed") return "number";
 	if (f.kind === "checkbox") return "check";
 	if (f.kind === "relation" || f.kind === "item") return "ref";
+	if (f.kind === "person") return "person";
 	return "text";
 }
 
@@ -81,7 +84,8 @@ export function modeLabel(shape: Shape, mode: Mode, t: T): string {
 				mode as string
 			] ?? "filter.from",
 		);
-	if (shape === "options") return t(mode === ":" ? "filter.is" : "filter.isNot");
+	if (shape === "options" || shape === "person")
+		return t(mode === ":" ? "filter.is" : "filter.isNot");
 	return t(mode === ":" ? "filter.contains" : "filter.containsNot");
 }
 
@@ -129,6 +133,8 @@ export function writeField({ prop, mode, values }: FieldCond): Cond {
 }
 
 export function valueText(v: FieldValue, shape: Shape, { ix, t, lang }: Ctx): string {
+	if (typeof v === "object" && "person" in v)
+		return v.person === ME ? t("person.me") : (ix.peopleIn([v.person])[0]?.name ?? "?");
 	if (typeof v === "object")
 		return "this" in v.ref ? t("filter.thisPage") : (ix.get(v.ref.id)?.title ?? "?");
 	if (shape === "date") {

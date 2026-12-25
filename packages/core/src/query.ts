@@ -21,6 +21,7 @@ import {
 	type ViewKind,
 	type ViewTab,
 } from "./model";
+import { ME, peopleNamed, peopleText } from "./people";
 import { compareNames } from "./text";
 import { dateEnd, dateStart, doneAt, dueOf, isDone, statusOf, statusProp } from "./traits";
 
@@ -28,7 +29,8 @@ export type Ref = { id: string } | { this: true };
 export type Op = ":" | "!=" | "<" | ">" | "<=" | ">=" | "empty";
 export type StatusKey = "open" | "new" | "active" | "done";
 export type Without = "type" | "parents" | "children" | "usage" | "openChildren";
-export type FieldValue = string | { ref: Ref };
+/** `person`: an account id or ME. */
+export type FieldValue = string | { ref: Ref } | { person: string };
 
 export type Cond =
 	| { and: Cond[] }
@@ -153,6 +155,8 @@ export function fieldOf(item: Item, name: string, ix: Index): FieldHit | undefin
 	const p = propByName(schema, name);
 	if (p) {
 		if (p.kind === "relation") return { kind: "relation", value: ix.relValues(item, p), prop: p };
+		if (p.kind === "person")
+			return { kind: "person", value: ix.peopleIn(item.props[p.id]).map((x) => x.id), prop: p };
 		if (p.kind === "computed")
 			return { kind: "number", value: computedValue(item, p.computed, ix), prop: p };
 		if (p.kind === "status")
@@ -256,7 +260,11 @@ function matchField(
 		const has = !!target && asIds(hit.value).includes(target);
 		return membership(has, c.op);
 	}
-	const want = String(v ?? "");
+	if (typeof v === "object") {
+		const id = v.person === ME ? ctx.ix.me : v.person;
+		return membership(!!id && asIds(hit.value).includes(id), c.op);
+	}
+	const want = v;
 	switch (hit.kind) {
 		case "number": {
 			const a = num(hit.value);
@@ -289,6 +297,13 @@ function matchField(
 			if (c.op === ":") return has;
 			if (c.op === "!=") return !has;
 			return names.some((n) => cmp(titleKey(n), titleKey(want), c.op));
+		}
+		case "person": {
+			const ids = asIds(hit.value);
+			return membership(
+				peopleNamed(ctx.ix, want).some((p) => ids.includes(p.id)),
+				c.op,
+			);
 		}
 		case "list":
 		case "relation":
@@ -533,6 +548,7 @@ function sortKey(item: Item, name: string, ix: Index): SortKey {
 				.map((id) => ix.get(id)?.title.toLowerCase() ?? "")
 				.join(",") || undefined
 		);
+	if (hit.kind === "person") return peopleText(ix, asIds(v)).toLowerCase();
 	if (Array.isArray(v)) return v.join(",");
 	if (typeof v === "number") return v;
 	if (typeof v === "boolean") return v ? 1 : 0;

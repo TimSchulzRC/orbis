@@ -233,7 +233,7 @@ test("a file not read yet (e.g. the server stopped) is read when the workspace o
 	});
 	s.flush();
 	s.db.close();
-	const w = new Workspace(dir);
+	const w = new Workspace(dir, () => []);
 	try {
 		const file = () => w.store.records.get("f1")!.file!;
 		for (let i = 0; i < 100 && !file().text; i++) await Bun.sleep(50);
@@ -249,7 +249,7 @@ test("a file not read yet (e.g. the server stopped) is read when the workspace o
 
 test("a content over the limit is refused while it streams and leaves nothing behind", async () => {
 	const dir = tempDir("orbis-limit-");
-	const w = new Workspace(dir);
+	const w = new Workspace(dir, () => []);
 	try {
 		const body = new ReadableStream<Uint8Array>({
 			start(c) {
