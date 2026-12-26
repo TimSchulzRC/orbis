@@ -8,6 +8,7 @@ import {
 	HardDrive,
 	History as HistoryIcon,
 	Info,
+	Keyboard,
 	Layers,
 	type LucideIcon,
 	Mic,
@@ -19,6 +20,7 @@ import {
 } from "lucide-react";
 import { isLocal, type Space, spaceById, useAccounts } from "../accounts";
 import { useT } from "../i18n";
+import { isCoarse } from "../lib/platform";
 import { desktop } from "../platform";
 import { IconButton } from "../ui/primitives";
 import { SectionsDialog, SectionTab } from "../ui/SectionsDialog";
@@ -44,11 +46,13 @@ import { DictationHistory, DictationSettings } from "./settings/Dictation";
 import { DictionarySettings } from "./settings/Dictionary";
 import { General } from "./settings/General";
 import { Members } from "./settings/Members";
+import { Shortcuts } from "./settings/Shortcuts";
 import { Sync } from "./settings/Sync";
 import { Workspaces } from "./settings/Workspaces";
 
 const APP_ICONS: Record<AppSection, LucideIcon> = {
 	appearance: Palette,
+	shortcuts: Keyboard,
 	files: HardDrive,
 	account: UserRound,
 	workspaces: Layers,
@@ -67,14 +71,19 @@ const SPACE_ICONS: Record<SpaceSection, LucideIcon> = {
 /** Sections under the name of their group; without one when it is the only group. */
 type Group = { name?: AppGroup; sections: readonly Section[] };
 
-/** The app's groups this device has: dictation only in the desktop app on a Mac that can. */
-const appGroups = (): Group[] =>
-	desktop?.dictation
+/**
+ * The app's groups this device has: dictation only in the desktop app on a Mac that can, the
+ * keyboard's shortcuts not on a phone.
+ */
+const appGroups = (): Group[] => {
+	const general = APP_GROUPS.general.filter((s) => s !== "shortcuts" || !isCoarse());
+	return desktop?.dictation
 		? [
-				{ name: "general", sections: APP_GROUPS.general },
+				{ name: "general", sections: general },
 				{ name: "dictation", sections: APP_GROUPS.dictation },
 			]
-		: [{ sections: APP_GROUPS.general }];
+		: [{ sections: general }];
+};
 
 /** A workspace on this device alone has no members and no invites. */
 const spaceGroups = (space: Space): Group[] => [
@@ -193,6 +202,8 @@ function AppSettings({ section, account }: { section: AppSection; account?: stri
 	switch (section) {
 		case "appearance":
 			return <Appearance />;
+		case "shortcuts":
+			return <Shortcuts />;
 		case "files":
 			return <DeviceFiles />;
 		case "account":
