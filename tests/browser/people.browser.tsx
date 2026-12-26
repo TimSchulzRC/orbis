@@ -1,9 +1,11 @@
 // A property of people: chosen from the members on a page or by dragging a card on a board, and
-// "me" in a view's filter stands for whoever looks.
+// "me" in a view's filter stands for whoever looks. The inbox is one's own.
 
 import type { ViewTab } from "@orbis/core/model";
-import { initType } from "@orbis/core/model";
+import { initItem, initType } from "@orbis/core/model";
+import { personOrigin } from "@orbis/core/origin";
 import { type Cond, tabDef } from "@orbis/core/query";
+import { writeProp } from "@orbis/core/traits";
 import { useState } from "react";
 import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -11,6 +13,7 @@ import { cleanup } from "vitest-browser-react";
 import { FilterMenu } from "../../packages/ui/src/ui/FilterMenu";
 import { Results } from "../../packages/ui/src/ui/Results";
 import { useViewFields } from "../../packages/ui/src/ui/view-fields";
+import { InboxPanel } from "../../packages/ui/src/views/Review";
 import { Properties } from "./properties";
 import { renderIn, workspace } from "./workspace";
 
@@ -108,4 +111,20 @@ test("a page's property offers the members, oneself first", async () => {
 	await badge.click();
 	await page.getByRole("button", { name: "Wert entfernen" }).click();
 	await expect.poll(editor).toBeUndefined();
+});
+
+test("what somebody assigns to me is in my inbox and says who it was; their own notes are not", async () => {
+	const { repo, id } = await setup();
+	const schema = repo.index().schemaOf(repo.get(id));
+	repo.change(id, (d) => writeProp(d, schema, "p_editor", [MIA.id], NOAH.id));
+	repo.change("n-noah", (d) =>
+		initItem(d, { title: "Noah's thought", createdBy: personOrigin(NOAH, "Mac") }),
+	);
+	repo.create({ title: "My thought", type: null });
+	await renderIn(repo, <InboxPanel desktop />);
+	const list = page.getByRole("list").first();
+	await expect.element(list.getByText("Intro")).toBeVisible();
+	await expect.element(list.getByText("Von Noah Keller zugewiesen")).toBeVisible();
+	await expect.element(list.getByText("My thought")).toBeVisible();
+	expect(document.body.textContent).not.toContain("Noah's thought");
 });

@@ -5,6 +5,7 @@
 
 import { dateOf } from "@orbis/core/date";
 import type { Index } from "@orbis/core/graph";
+import { assignedBy } from "@orbis/core/inbox";
 import { type Item, isContentKind, META_TYPE, type TypeItem, titleKey } from "@orbis/core/model";
 import { isInInbox, isSorted } from "@orbis/core/placement";
 import { searchIds } from "@orbis/core/search";
@@ -140,7 +141,10 @@ export class Ops {
 		);
 		if (i.pinned) parts.push("pinned");
 		// an entry kept in the inbox with a type or a place: still there
-		if (i.inbox && (tn || ix.parentOf(i.id)) && isInInbox(i, ix)) parts.push("in inbox");
+		if ((tn || ix.parentOf(i.id)) && isInInbox(i, ix)) {
+			const by = assignedBy(i, ix);
+			parts.push(by ? `in inbox, assigned by ${by.name}` : "in inbox");
+		}
 		const st = statusOf(i, schema);
 		if (st) parts.push(`${st.option.name} (${st.group})`);
 		const due = dueOf(i, schema);
