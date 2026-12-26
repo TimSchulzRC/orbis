@@ -62,9 +62,11 @@ export function keepInInbox(doc: Y.Doc, item: Item | undefined, ix: Index) {
 
 /**
  * Pins at `key`, or unpins with null. Pinning puts an entry at the top of the sidebar on purpose, so
- * it leaves the inbox of who pins it, also one kept there.
+ * it leaves the inbox of who pins it, also one kept there. It stays in that of another who made it.
  */
 export function setPinned(doc: Y.Doc, item: Item, key: string | null, ix: Index) {
+	const maker = makerOf(item, ix);
+	if (key && maker && maker !== ix.me) keepInInbox(doc, item, ix);
 	setMeta(doc, { pinned: key });
 	if (key) checkOff(doc, { ...item, pinned: key }, ix);
 }

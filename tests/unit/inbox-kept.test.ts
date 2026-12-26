@@ -5,7 +5,14 @@ import { Index } from "@orbis/core/graph";
 import { assignedBy, inboxSince } from "@orbis/core/inbox";
 import { PEOPLE_ID, setInboxMark, setMeta, setPeople, setPlace, setProp } from "@orbis/core/model";
 import { personOrigin } from "@orbis/core/origin";
-import { checkOff, inbox, isInInbox, keepInInbox, laterItems } from "@orbis/core/placement";
+import {
+	checkOff,
+	inbox,
+	isInInbox,
+	keepInInbox,
+	laterItems,
+	setPinned,
+} from "@orbis/core/placement";
 import { runQuery } from "@orbis/core/query";
 import { NOTES_WHERE, runSetup, SYS } from "@orbis/core/setup";
 import { writeProp } from "@orbis/core/traits";
@@ -134,9 +141,22 @@ test("in a team everyone has their own inbox, and being assigned puts an entry i
 	expect(mine(noah.id)).toEqual([]);
 	expect(mine(mia.id)).toEqual(["From before", "Intro"]);
 
-	// not hers any more
+	// not hers any more, also when a device that knew nothing of her took her out
+	const raw = m.add({ title: "Outro", type });
+	assign(raw, [mia.id], noah.id);
+	expect(mine(mia.id)).toContain("Outro");
+	m.change(raw, (d) => setProp(d, "p_editor", null));
 	assign(video, [noah.id], noah.id);
 	expect(mine(mia.id)).toEqual(["From before"]);
+
+	// Noah pins her note: hers all the same. When she leaves, what is loose is everybody's
+	const idea = m.add({ title: "Idea", createdBy: personOrigin(mia) });
+	m.add({ title: "Loose", createdBy: personOrigin(mia) });
+	m.change(idea, (d) => setPinned(d, as().get(idea)!, "a0", as(noah.id)));
+	expect(mine(mia.id)).toEqual(["From before", "Idea", "Loose"]);
+	expect(mine(noah.id)).toEqual([]);
+	m.change(PEOPLE_ID, (d) => setPeople(d, [noah]));
+	expect(mine(noah.id)).toEqual(["Loose"]);
 });
 
 async function device() {
