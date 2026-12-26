@@ -30,16 +30,16 @@ import { Dialog, DialogContent, DialogTitle } from "../components/ui/dialog";
 import { Input } from "../components/ui/input";
 import { itemPath, openItem, spaceHref, useOnChange, useWindowKeys } from "../hooks";
 import { setLang, titleOf, useT } from "../i18n";
-import { modName } from "../lib/platform";
+import { modName, shortcut } from "../lib/platform";
 import { cn } from "../lib/utils";
 import { setTheme } from "../theme";
 import { moveOnArrow } from "./arrow-keys";
-import { captureSpace, openShelf } from "./inbox";
+import { captureSpace, newNote, openShelf } from "./inbox";
 import { InTray, ItemIcon, RelTime, StatusPill, TypeGlyph } from "./item-look";
 import { Button, Kbd } from "./primitives";
 import { shortPath } from "./Row";
 import { useReplicas } from "./Spaces";
-import { openSettings } from "./settings-open";
+import { openSettings, openSettingsAt } from "./settings-open";
 import { openNewType } from "./type-edit";
 
 /** Search hits shown for a query. The palette is the only search, so it lists more than fit at once. */
@@ -48,7 +48,7 @@ const MAX_HITS = 30;
 const RECENT_COUNT = 8;
 
 type NavEntry = { kind: "nav"; label: string; path: string; icon: ReactNode };
-type CommandEntry = { kind: "cmd"; label: string; run: () => void };
+type CommandEntry = { kind: "cmd"; label: string; run: () => void; keys?: string };
 type Entry =
 	| { kind: "item"; id: string; space: string; excerpt: string }
 	| { kind: "create"; type: string | null; title: string }
@@ -61,7 +61,12 @@ const nav = (label: string, path: string, icon: ReactNode): NavEntry => ({
 	path,
 	icon,
 });
-const command = (label: string, run: () => void): CommandEntry => ({ kind: "cmd", label, run });
+const command = (label: string, run: () => void, keys?: string): CommandEntry => ({
+	kind: "cmd",
+	label,
+	run,
+	keys,
+});
 
 const icon = (Icon: LucideIcon) => <Icon className="text-muted-foreground" size={16} />;
 
@@ -189,7 +194,9 @@ function PaletteBody({
 	const ix = repo.index();
 	const commands = [
 		command(t("palette.cmd.sortInbox"), () => openShelf()),
-		command(t("nav.settings"), openSettings),
+		command(t("quick.title"), () => newNote(), "N"),
+		command(t("nav.settings"), openSettings, shortcut(",", lang)),
+		command(t("settings.section.shortcuts"), () => openSettingsAt("shortcuts"), "?"),
 		command(t("palette.cmd.newType"), () => openNewType(captureIn)),
 		command(t("palette.cmd.language"), () => setLang(lang === "de" ? "en" : "de")),
 		...(["system", "light", "dark"] as const).map((v) =>
@@ -337,6 +344,7 @@ function PaletteBody({
 				<Button variant="plain" {...common}>
 					<ChevronRight className="text-muted-foreground" size={16} />
 					<span className="flex-1">{it.label}</span>
+					{it.keys && <Kbd>{it.keys}</Kbd>}
 				</Button>
 			);
 		return (

@@ -118,7 +118,7 @@ export function Tray({ desktop }: { desktop: boolean }) {
 						<span className="min-w-3 flex-[1_1_0px]" />
 						<ButtonGroup className="pointer-events-auto shrink-0 rounded-xl shadow-[0_6px_24px_-12px_rgb(0_0_0/0.35)]">
 							{tray}
-							<Tip label={t("quick.title")}>
+							<Tip label={`${t("quick.title")} (N)`}>
 								<Button
 									aria-label={t("quick.title")}
 									className={cn(
