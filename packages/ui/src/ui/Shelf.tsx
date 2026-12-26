@@ -3,11 +3,9 @@
 // tomorrow ("Back tomorrow").
 
 import { fmtBytes, type Lang, type T } from "@orbis/core/i18n";
-import { inboxSince } from "@orbis/core/inbox";
-import { setMeta } from "@orbis/core/model";
+import { assignedBy, inboxSince } from "@orbis/core/inbox";
 import { belowOf } from "@orbis/core/placement";
 import { plainText } from "@orbis/core/search";
-import type { Repo } from "@orbis/sync";
 import {
 	Check,
 	ChevronDown,
@@ -26,12 +24,9 @@ import { titleOf, useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { type InboxEntry, newNote, setInboxSpaces, useInboxSpaces } from "./inbox";
 import { ItemIcon, RelTime } from "./item-look";
+import { AssignedBy } from "./People";
 import { Button, IconButton } from "./primitives";
 import { SpaceFilter } from "./Spaces";
-
-/** A waiting entry ("Back tomorrow") comes back into the inbox now. */
-export const backNow = (repo: Repo, id: string) =>
-	repo.change(id, (d) => setMeta(d, { later: null }));
 
 /** Sorted entries shown before "Show all". */
 const SORTED_SHOWN = 5;
@@ -231,6 +226,7 @@ function Row({
 	const ix = repo.index();
 	const item = repo.get(entry.item.id) ?? entry.item;
 	const line = preview({ ...entry, item }, t, lang, belowOf(item.id, ix).length);
+	const by = assignedBy(item, ix);
 	return (
 		<li
 			className={cn(
@@ -250,11 +246,17 @@ function Row({
 					<ItemIcon item={item} ix={ix} size={14} />
 					<span className="min-w-0 flex-1 truncate">{spaceById(entry.space)?.name}</span>
 					<span className="shrink-0 text-xs group-hover/row:invisible pointer-coarse:invisible">
-						<RelTime ts={inboxSince(item)} />
+						<RelTime ts={inboxSince(item, ix.me)} />
 					</span>
 				</span>
 				<span className="mt-0.5 block truncate text-[15px] font-medium">{titleOf(item, t)}</span>
-				{line && <span className="block truncate text-[13px] text-muted-foreground">{line}</span>}
+				{by ? (
+					<span className="mt-0.5 flex min-w-0 text-[13px] text-muted-foreground">
+						<AssignedBy person={by} />
+					</span>
+				) : (
+					line && <span className="block truncate text-[13px] text-muted-foreground">{line}</span>
+				)}
 			</Button>
 			<span className="absolute right-2 top-2 flex items-center gap-0.5 opacity-0 focus-within:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100">
 				{waiting && (
@@ -262,7 +264,7 @@ function Row({
 						<Button
 							aria-label={t("tray.backNow")}
 							className={iconTap}
-							onClick={() => backNow(repo, entry.item.id)}
+							onClick={() => repo.setLater(entry.item.id, null)}
 							variant="plain"
 						>
 							<Undo2 size={15} />

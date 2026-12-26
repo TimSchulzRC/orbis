@@ -4,9 +4,8 @@
 // settings doc), "people" (the one list of members, kept by the server).
 //
 // Top-level Yjs types of a document:
-//   meta     Y.Map   scalars: kind, title, type, pinned, created, updated, deleted, later,
-//                    inbox (kept in the inbox since; 0: checked off though it has no type and no place;
-//                    without it: in it while it belongs nowhere) …
+//   meta     Y.Map   scalars: kind, title, type, pinned, created, updated, deleted,
+//                    inbox, later (what counts for everybody without a mark in "inboxes") …
 //   parents  Y.Map   parentId -> { sort, at }  (the one place, at = when placed; moved on two devices at
 //                    once it holds both, and the newest counts; entries that had several places before
 //                    keep the one in meta.home until they are moved)
@@ -24,12 +23,13 @@
 //   notesTabs  Y.Map  settings doc only: the tabs of the "Notes" page, like a type's `tabs`
 //   file     Y.Map   files only: hash, name, mime, filetype, size, width, height, pages, duration,
 //                    display, thumb, text, extracted, history
+//   inboxes  Y.Map   account id -> what the entry is to this person's inbox (InboxMark)
 //   op, settings, people  Y.Map  only in documents of that kind
 //   drawings Y.Map   notes only: drawingId -> the scene of a drawing block (see drawing.ts)
 import * as Y from "yjs";
 import { type DrawingInfo, drawingsInfo } from "./drawing";
 import type { FileType } from "./filetype";
-import type { Person } from "./origin";
+import { type Person, parseOrigin } from "./origin";
 import type { Cond } from "./query";
 import { cmpKey, keyBetween } from "./sortkey";
 
@@ -267,6 +267,20 @@ export interface PersonRecord {
 	left?: true;
 }
 
+/** What an entry is to a person's inbox (see inbox.ts). */
+export interface InboxMark {
+	/**
+	 * Kept there since then, with whatever type and place it has, until checked off ("Done") or its
+	 * status is done. 0: checked off while it still belongs nowhere, a note without a type and a
+	 * place; it counts until the entry is sorted. Unset: in it by the rule.
+	 */
+	since?: number;
+	/** Out of it until then ("Back tomorrow"). */
+	later?: number;
+	/** The account that assigned it to them; the mark goes once no property names them any more. */
+	by?: string;
+}
+
 /**
  * One view shown as a tab. `where` is ANDed with the base query; grouping, sorting and columns are
  * its own. An empty name shows the kind's name.
@@ -330,14 +344,14 @@ export interface Item {
 	/** By account id. */
 	people?: Record<string, PersonRecord>;
 	suggestion?: Suggestion;
-	/** Out of the inbox until then ("Back tomorrow"). */
-	later?: number;
 	/**
-	 * Kept in the inbox since then, with whatever type and place it has, until checked off ("Done")
-	 * or its status is done. 0: checked off while it still belongs nowhere, a note without a type
-	 * and a place; it counts until the entry is sorted. Unset: in it while it belongs nowhere (see inbox.ts).
+	 * `since` and `later` of InboxMark for everybody without a mark of their own: in a workspace on
+	 * this device alone, and 0 for a note made elsewhere than in the inbox.
 	 */
 	inbox?: number;
+	later?: number;
+	/** What each person's inbox holds of it, by account id. */
+	inboxes?: Record<string, InboxMark>;
 	created: number;
 	updated: number;
 	createdBy?: string;
@@ -382,6 +396,7 @@ export const DOC_MAPS = [
 	"op",
 	"settings",
 	"people",
+	"inboxes",
 ] as const;
 
 /** Narrow on reading: the data comes from other devices. */
@@ -455,7 +470,7 @@ function readSchema(doc: Y.Doc): TypeSchema {
  * Bump when readItem returns something else for the same document. Server and devices store
  * readItem's result next to each document's state, and read every document again once this changes.
  */
-export const RECORD_VERSION = 7;
+export const RECORD_VERSION = 8;
 
 function placeOf(doc: Y.Doc): Place | undefined {
 	const places = doc.getMap<StoredPlace>("parents");
@@ -514,6 +529,8 @@ export function readItem(id: string, doc: Y.Doc): Item | null {
 	if (later !== undefined) item.later = later;
 	const inbox = num("inbox");
 	if (inbox !== undefined) item.inbox = inbox;
+	const inboxes = doc.getMap<InboxMark>("inboxes");
+	if (inboxes.size) item.inboxes = inboxes.toJSON();
 	const sug = meta.get("suggestion");
 	if (sug && typeof sug === "object") item.suggestion = sug;
 	if (item.type === META_TYPE) {
@@ -579,7 +596,7 @@ export interface ItemInit {
 	extra?: Record<string, FreeValue>;
 	rels?: Record<string, string[]>;
 	pinned?: string;
-	inbox?: number; // kept in the inbox since; 0: not in it though it belongs nowhere
+	inbox?: number; // kept in its maker's inbox since; 0: in nobody's though it belongs nowhere
 	created?: number;
 	updated?: number;
 	createdBy?: string;
@@ -593,7 +610,6 @@ export function initItem(doc: Y.Doc, init: ItemInit, now = Date.now()) {
 	meta.set("title", init.title ?? "");
 	if (init.type) meta.set("type", init.type);
 	if (init.pinned) meta.set("pinned", init.pinned);
-	if (init.inbox !== undefined) meta.set("inbox", init.inbox);
 	if (init.source) meta.set("source", init.source);
 	if (init.createdBy) meta.set("createdBy", init.createdBy);
 	meta.set("created", init.created ?? now);
@@ -603,6 +619,9 @@ export function initItem(doc: Y.Doc, init: ItemInit, now = Date.now()) {
 	for (const t of init.tags ?? []) setMember(doc, "tags", t, true);
 	for (const r of init.refs ?? []) setMember(doc, "refs", r, true);
 	if (init.parent) setPlace(doc, init.parent, undefined, init.created ?? now);
+	if (init.inbox)
+		setInboxMark(doc, parseOrigin(init.createdBy ?? "").person?.id, { since: init.inbox });
+	else if (init.inbox === 0) meta.set("inbox", 0);
 	for (const [k, v] of Object.entries(init.props ?? {})) setProp(doc, k, v);
 	for (const [k, v] of Object.entries(init.extra ?? {})) setExtra(doc, k, v);
 	for (const [p, ids] of Object.entries(init.rels ?? {}))
@@ -637,6 +656,15 @@ export function setMeta(
 
 export function touch(doc: Y.Doc, now = Date.now()) {
 	metaMap(doc).set("updated", now);
+}
+
+/** What the entry is to `person`'s inbox from now on (null: by the rule); without one, to everybody's. */
+export function setInboxMark(doc: Y.Doc, person: string | undefined, mark: InboxMark | null) {
+	if (!person) return setMeta(doc, { inbox: mark?.since ?? null, later: mark?.later ?? null });
+	const inboxes = doc.getMap<InboxMark>("inboxes");
+	const kept = Object.entries(mark ?? {}).filter(([, v]) => v !== undefined);
+	if (kept.length) inboxes.set(person, Object.fromEntries(kept));
+	else inboxes.delete(person);
 }
 
 const TOUCH_ORIGIN = "touch";

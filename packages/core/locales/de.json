@@ -491,6 +491,7 @@
 	"history.restored": "Text wiederhergestellt",
 	"history.title": "Verlauf von „{title}“",
 	"inbox.all": "Alle",
+	"inbox.assignedBy": "Von {name} zugewiesen",
 	"inbox.empty": "Alles erledigt.",
 	"inbox.emptyShort": "Eingang leer – alles erledigt.",
 	"inbox.sortNow": "Jetzt einsortieren",

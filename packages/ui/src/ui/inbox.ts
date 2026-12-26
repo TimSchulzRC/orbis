@@ -1,6 +1,7 @@
 // Ids are unique within a workspace only, so an inbox entry is keyed "<workspace>/<id>".
 
 import type { Index } from "@orbis/core/graph";
+import { inboxSince } from "@orbis/core/inbox";
 import { type Item, SETTINGS_ID } from "@orbis/core/model";
 import { laterItems } from "@orbis/core/placement";
 import { replica, type Space, shownSpaces, useAccounts } from "../accounts";
@@ -15,6 +16,8 @@ export interface InboxEntry {
 	key: string;
 	space: string;
 	item: Item;
+	/** Since when it lies there. */
+	since: number;
 }
 
 export const entryKey = (space: string, id: string) => `${space}/${id}`;
@@ -108,13 +111,15 @@ function useEntries(pick: (ix: Index) => Item[], spaces?: Space[]): InboxEntry[]
 		.flatMap((s, n) => {
 			const spaceRepo = repos[n]!;
 			if (!spaceRepo.get(SETTINGS_ID)) return [];
-			return pick(spaceRepo.index()).map((item) => ({
+			const ix = spaceRepo.index();
+			return pick(ix).map((item) => ({
 				key: entryKey(s.id, item.id),
 				space: s.id,
 				item,
+				since: inboxSince(item, ix.me),
 			}));
 		})
-		.sort((a, b) => b.item.created - a.item.created);
+		.sort((a, b) => b.since - a.since || b.item.created - a.item.created);
 }
 
 /**

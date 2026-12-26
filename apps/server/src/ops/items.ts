@@ -179,8 +179,8 @@ export function place(ops: Ops, ref: string, input: PlaceInput, origin: string) 
 		// sorting never takes an entry out of the inbox, as in the app; pinning does
 		if (parent) keepInInbox(doc, item, ix);
 		if (input.parent !== undefined) setPlace(doc, parent?.id ?? null);
-		if (input.pin === true && !item.pinned) setPinned(doc, nextPinKey(ops.store.live()));
-		if (input.pin === false) setPinned(doc, null);
+		if (input.pin === true && !item.pinned) setPinned(doc, item, nextPinKey(ops.store.live()), ix);
+		if (input.pin === false) setPinned(doc, item, null, ix);
 		touch(doc);
 	});
 	const after = ops.index();
@@ -214,7 +214,7 @@ export function addUpdate(
 	const at = Date.now();
 	return ops.change(item.id, origin, (doc) => {
 		appendUpdate(doc, { at, text: text.trim(), by, status: option });
-		if (sp && option) writeProp(doc, schema, sp.id, option, at);
+		if (sp && option) writeProp(doc, schema, sp.id, option, ops.me, at);
 		touch(doc);
 	});
 }
@@ -247,7 +247,7 @@ export function setStatusGroup(ops: Ops, refs: string[], group: string, origin: 
 	if (errors.length) throw new OpError(errors.join(" "));
 	return plan.map(({ item, schema, prop, option }) =>
 		ops.change(item.id, origin, (doc) => {
-			writeProp(doc, schema, prop, option);
+			writeProp(doc, schema, prop, option, ops.me);
 			touch(doc);
 		}),
 	);

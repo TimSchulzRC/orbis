@@ -5,6 +5,7 @@
 
 import { dateOf } from "@orbis/core/date";
 import type { Index } from "@orbis/core/graph";
+import { assignedBy } from "@orbis/core/inbox";
 import { type Item, isContentKind, META_TYPE, type TypeItem, titleKey } from "@orbis/core/model";
 import { isInInbox, isSorted } from "@orbis/core/placement";
 import { searchIds } from "@orbis/core/search";
@@ -113,10 +114,11 @@ export class Ops {
 
 	/**
 	 * Product decision: in the inbox agents only suggest, the user accepts with one click. An entry
-	 * already sorted (with a type, a place or a pin) is theirs to change like any other.
+	 * already sorted (with a type, a place or a pin) is theirs to change like any other. It counts for
+	 * everybody's inbox, not only the user's.
 	 */
 	guardInbox(item: Item, what: string) {
-		const ix = this.index();
+		const ix = this.store.index();
 		if (isInInbox(item, ix) && !isSorted(item, ix))
 			throw new OpError(
 				`"${item.title}" is in the inbox. Agents don't sort the inbox themselves (${what}); use suggest to propose a type and place – the user accepts with one click.`,
@@ -140,7 +142,10 @@ export class Ops {
 		);
 		if (i.pinned) parts.push("pinned");
 		// an entry kept in the inbox with a type or a place: still there
-		if (i.inbox && (tn || ix.parentOf(i.id)) && isInInbox(i, ix)) parts.push("in inbox");
+		if ((tn || ix.parentOf(i.id)) && isInInbox(i, ix)) {
+			const by = assignedBy(i, ix);
+			parts.push(by ? `in inbox, assigned by ${by.name}` : "in inbox");
+		}
 		const st = statusOf(i, schema);
 		if (st) parts.push(`${st.option.name} (${st.group})`);
 		const due = dueOf(i, schema);
