@@ -1,6 +1,7 @@
 // "Typ bearbeiten" is laid out like the app's settings: Eigenschaften lists the properties, each
 // opens a page of its own with a way back; a status option moves to another group from its colour.
 
+import { todayISO } from "@orbis/core/date";
 import { removeProp, upsertProp } from "@orbis/core/model";
 import { BLOCKED_BY, SYS } from "@orbis/core/setup";
 import { afterEach, expect, test } from "vitest";
@@ -8,6 +9,8 @@ import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import { useRepo } from "../../packages/ui/src/hooks";
 import { ScopeContext } from "../../packages/ui/src/scope";
+import { setStatus } from "../../packages/ui/src/ui/Row";
+import { AppToaster } from "../../packages/ui/src/ui/toasts";
 import { TypeEditor } from "../../packages/ui/src/views/TypeEditor";
 import { noFiles, noop, workspace } from "./workspace";
 
@@ -23,6 +26,7 @@ async function setup() {
 	await render(
 		<ScopeContext.Provider value={{ id: "w1", repo, files: noFiles }}>
 			<Host />
+			<AppToaster />
 		</ScopeContext.Provider>,
 	);
 	const dialog = page.getByRole("dialog");
@@ -184,5 +188,29 @@ test("a relation gets an other side on request, and a mirror names the relation 
 	await expect.element(dialog.getByText("Task › Projekt")).toBeVisible();
 	await expect
 		.element(dialog.getByRole("combobox", { name: "Gegenseite" }))
+		.not.toBeInTheDocument();
+});
+
+test("a status sets a date along with it, and ticking off is taken back with it", async () => {
+	const { repo, dialog, openProp } = await setupProps();
+	await openProp("Status");
+	await dialog.getByRole("button", { name: "„Erledigt“ setzt auch …" }).click();
+	const menu = page.elementLocator(document.body);
+	await menu.getByRole("button", { name: "Zeitraum" }).click();
+	await menu.getByRole("button", { name: "Heute" }).click();
+	await expect.element(dialog.getByRole("button", { name: "Zeitraum Heute" })).toBeVisible();
+
+	const id = repo.create({ title: "Relaunch", type: SYS.project });
+	await expect.poll(() => repo.get(id)?.props.p_status).toBe("st_backlog");
+	const { props } = repo.get(id)!;
+	await setStatus(repo.get(id)!, "st_done", repo);
+	await expect.poll(() => repo.get(id)!.props.p_period).toBe(todayISO());
+	await page.getByRole("button", { name: "Rückgängig" }).click();
+	await expect.poll(() => repo.get(id)!.props).toEqual(props);
+
+	await dialog.getByRole("button", { name: "Zeitraum Heute" }).click();
+	await menu.getByRole("button", { name: "Nicht mehr setzen" }).click();
+	await expect
+		.element(dialog.getByRole("button", { name: "Zeitraum Heute" }))
 		.not.toBeInTheDocument();
 });

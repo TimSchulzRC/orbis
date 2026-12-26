@@ -116,7 +116,7 @@ test("a page's property offers the members, oneself first", async () => {
 test("what somebody assigns to me is in my inbox and says who it was; their own notes are not", async () => {
 	const { repo, id } = await setup();
 	const schema = repo.index().schemaOf(repo.get(id));
-	repo.change(id, (d) => writeProp(d, schema, "p_editor", [MIA.id], NOAH.id));
+	repo.change(id, (d) => writeProp(d, schema, "p_editor", [MIA.id], repo.index().as(NOAH.id)));
 	repo.change("n-noah", (d) =>
 		initItem(d, { title: "Noah's thought", createdBy: personOrigin(NOAH, "Mac") }),
 	);

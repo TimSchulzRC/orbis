@@ -14,7 +14,6 @@ import {
 } from "@orbis/core/model";
 import { matchPerson } from "@orbis/core/people";
 import { applyRelWrite, planRelation, type RelError, type RelWrite } from "@orbis/core/placement";
-import { writeProp } from "@orbis/core/traits";
 import type * as Y from "yjs";
 import { OpError, type Ops } from "../ops";
 
@@ -112,28 +111,36 @@ export interface LaterRelation {
 	ids: string[];
 }
 
-/**
- * Writes the values into the entry's document. Relations that follow the place and mirrors write
- * elsewhere: they come back, for setRelation once the entry's own change is done.
- */
-export function applyProps(
+/** What a call gives for an entry's properties, read before anything is written. */
+interface GivenProps {
+	values: Record<string, Value | null>;
+	/** Links kept in the entry itself, for writeLinks. */
+	links: LaterRelation[];
+	/** Relations that follow the place and mirrors write elsewhere: for setRelation, once the entry's own change is done. */
+	later: LaterRelation[];
+}
+
+export function readProps(
 	ops: Ops,
-	doc: Y.Doc,
 	item: Item | undefined,
 	schema: TypeSchema | undefined,
 	props: Record<string, unknown> = {},
-): LaterRelation[] {
-	const later: LaterRelation[] = [];
+): GivenProps {
+	const given: GivenProps = { values: {}, links: [], later: [] };
 	for (const [name, raw] of Object.entries(props)) {
 		const p = propNamed(schema, name);
 		const { value, rels } = toValue(ops, p, raw, item);
-		if (rels && (p.above || p.mirror)) later.push({ p, ids: rels });
-		else if (rels) {
-			if (!p.multiple) for (const old of item?.rels[p.id] ?? []) setRel(doc, p.id, old, false);
-			for (const r of rels) setRel(doc, p.id, r, true);
-		} else if (value !== undefined) writeProp(doc, schema, p.id, value, ops.me);
+		if (rels) (p.above || p.mirror ? given.later : given.links).push({ p, ids: rels });
+		else if (value !== undefined) given.values[p.id] = value;
 	}
-	return later;
+	return given;
+}
+
+export function writeLinks(doc: Y.Doc, item: Item | undefined, links: LaterRelation[]) {
+	for (const { p, ids } of links) {
+		if (!p.multiple) for (const old of item?.rels[p.id] ?? []) setRel(doc, p.id, old, false);
+		for (const r of ids) setRel(doc, p.id, r, true);
+	}
 }
 
 /**
