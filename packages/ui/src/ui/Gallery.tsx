@@ -47,6 +47,7 @@ function GalleryTile({ item, ctx }: { item: Item; ctx: EvalCtx }) {
 		return (
 			<a
 				className="group flex min-w-0 flex-col gap-1.5 self-start rounded-xl border border-line bg-surface p-3 hover:bg-hover"
+				data-id={item.id}
 				href={itemHref(item.id)}
 			>
 				<span className="flex min-w-0 items-start gap-1.5 text-sm font-medium">
@@ -80,7 +81,7 @@ function GalleryTile({ item, ctx }: { item: Item; ctx: EvalCtx }) {
 				.join(" · ")
 		: "";
 	return (
-		<a className="group min-w-0" href={itemHref(item.id)}>
+		<a className="group min-w-0" data-id={item.id} href={itemHref(item.id)}>
 			<div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-xl border border-line bg-surface-2">
 				{url ? (
 					<img
