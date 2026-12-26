@@ -79,3 +79,21 @@ test("beside the open panel a commented passage can be written in, and an undo b
 	await panel.getByRole("button", { name: "Schließen" }).click();
 	await page.viewport(1280, 900);
 });
+
+test("typed faster than the page draws, a comment keeps every letter", async () => {
+	const repo = await workspace(false, []);
+	const id = repo.create({ title: "Drehbuch" });
+	await renderIn(repo, <ItemPage id={id} isNew={false} />);
+	await page.getByRole("button", { name: "Kommentare" }).click();
+	const field = page.getByRole("textbox", { name: "Kommentar zu Drehbuch schreiben" });
+	await userEvent.click(field);
+	const text = "0123456789".repeat(10);
+	for (const [i, c] of [...text].entries()) {
+		document.execCommand("insertText", false, c);
+		await new Promise((r) => setTimeout(r, i % 4));
+	}
+	await userEvent.keyboard("{Control>}{Enter}{/Control}");
+	const said = () => Object.values(repo.get(id)?.comments ?? {}).map((c) => c.text);
+	await expect.poll(said).toEqual([text]);
+	await expect.element(field).toHaveTextContent("Kommentar schreiben, @ für Personen …");
+});

@@ -3,7 +3,7 @@
 
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { EditorState, Prec } from "@codemirror/state";
+import { Annotation, EditorState, Prec } from "@codemirror/state";
 import { EditorView, keymap, placeholder as placeholderExt } from "@codemirror/view";
 import type { Passage } from "@orbis/core/model";
 import { plainText } from "@orbis/core/search";
@@ -26,6 +26,9 @@ export interface CommentDraft {
 	passage?: Passage;
 }
 
+/** The field emptied itself. */
+const posted = Annotation.define<true>();
+
 /** Enter breaks the line, ⌘/Strg+Enter posts. One line until it is used. */
 export function CommentField({
 	entry,
@@ -35,20 +38,20 @@ export function CommentField({
 	onCancel,
 	label,
 	placeholder,
-	post,
+	action,
 	autoFocus,
 }: {
 	/** The entry it is about, which it does not link. */
 	entry: string;
 	draft: CommentDraft;
 	onDraft: (d: CommentDraft) => void;
-	onPost: () => void;
+	onPost: (text: string) => void;
 	/** Escape in a field that holds nothing. */
 	onCancel?: () => void;
 	label: string;
 	placeholder: string;
 	/** What the button says. */
-	post: string;
+	action: string;
 	autoFocus: boolean;
 }) {
 	const { t, lang } = useT();
@@ -59,22 +62,27 @@ export function CommentField({
 	const [used, setUsed] = useState(autoFocus);
 	const now = useRef({ draft, onDraft, onPost, onCancel });
 	now.current = { draft, onDraft, onPost, onCancel };
-	const setup = useRef({ entry, space, label, placeholder, autoFocus });
+	// what the field holds is ahead of the draft while somebody types
+	const post = (view: EditorView) => {
+		const text = view.state.doc.toString().trim();
+		if (!text) return true;
+		now.current.onPost(text);
+		const all = { from: 0, to: view.state.doc.length };
+		view.dispatch({ changes: all, annotations: posted.of(true) });
+		return true;
+	};
+	const setup = useRef({ entry, space, label, placeholder, autoFocus, post });
 	useEffect(() => {
-		const { entry, space, label, placeholder, autoFocus } = setup.current;
-		const submit = () => {
-			if (now.current.draft.text.trim()) now.current.onPost();
-			return true;
-		};
+		const { entry, space, label, placeholder, autoFocus, post } = setup.current;
 		const view = new EditorView({
 			parent: host.current!,
 			state: EditorState.create({
 				doc: now.current.draft.text,
 				extensions: [
-					Prec.highest(keymap.of([{ key: "Mod-Enter", run: submit }])),
+					Prec.highest(keymap.of([{ key: "Mod-Enter", run: post }])),
 					offer([linkCompletion(entry), mentionCompletion(entry)]),
-					onEscape(() => {
-						if (now.current.draft.text || !now.current.onCancel) return false;
+					onEscape((view) => {
+						if (view.state.doc.length || !now.current.onCancel) return false;
 						now.current.onCancel();
 						return true;
 					}),
@@ -93,7 +101,7 @@ export function CommentField({
 					}),
 					EditorView.updateListener.of((u) => {
 						if (u.focusChanged && u.view.hasFocus) setUsed(true);
-						if (u.docChanged)
+						if (u.docChanged && !u.transactions.some((tr) => tr.annotation(posted)))
 							now.current.onDraft({ ...now.current.draft, text: u.state.doc.toString() });
 					}),
 				],
@@ -106,12 +114,6 @@ export function CommentField({
 			view.destroy();
 		};
 	}, []);
-	// posted: the field is empty again
-	useEffect(() => {
-		const view = editor.current;
-		if (view && view.state.doc.toString() !== draft.text)
-			view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: draft.text } });
-	}, [draft.text]);
 	// a passage chosen in the text: on to writing about it
 	useEffect(() => {
 		if (draft.passage) editor.current?.focus();
@@ -152,10 +154,10 @@ export function CommentField({
 					<Button
 						className="disabled:border disabled:border-line disabled:bg-transparent disabled:text-muted-foreground disabled:opacity-100"
 						disabled={!draft.text.trim()}
-						onClick={onPost}
+						onClick={() => post(editor.current!)}
 						variant="primary"
 					>
-						<Send aria-hidden size={14} /> {post}
+						<Send aria-hidden size={14} /> {action}
 					</Button>
 				</div>
 			)}
