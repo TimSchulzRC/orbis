@@ -115,7 +115,7 @@ test("in a team everyone has their own inbox, and being assigned puts an entry i
 			.map((i) => i.title)
 			.sort();
 	const assign = (id: string, to: string[], by: string) =>
-		m.change(id, (d) => writeProp(d, as().schemaOf(as().get(id)), "p_editor", to, by));
+		m.change(id, (d) => writeProp(d, as().schemaOf(as().get(id)), "p_editor", to, as(by)));
 
 	const thought = m.add({ title: "Thought", createdBy: personOrigin(mia, "Mac") });
 	m.add({ title: "From before", inbox: 1000 });

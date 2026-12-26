@@ -371,7 +371,7 @@ function Detail({ item, onPlaced }: { item: Item; onPlaced: (p: string) => void 
 	const applySuggestion = () => {
 		if (!sug) return;
 		if (sug.type && ix.types.has(sug.type)) repo.setType(item.id, sug.type);
-		for (const [prop, value] of Object.entries(sug.props ?? {})) repo.setProp(item.id, prop, value);
+		if (sug.props) repo.setProps(item.id, sug.props);
 		if (sug.parent && ix.get(sug.parent)) onPlaced(sug.parent);
 		dismissSuggestion();
 	};

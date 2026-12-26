@@ -134,7 +134,7 @@ export function PropertyPage({ item, prop }: { item: Item; prop: PropDef }) {
 				)}
 			</SettingsGroup>
 			{isRelation && <RelationGroup item={item} prop={prop} set={set} />}
-			{hasOptions && <OptionGroups prop={prop} set={set} />}
+			{hasOptions && <OptionGroups prop={prop} schema={item.schema!} set={set} />}
 			<SettingsGroup title={t("type.removeSection")}>
 				<ActionRow
 					action={t("type.removeProp")}

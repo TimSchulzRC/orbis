@@ -1,7 +1,7 @@
 import type { Index } from "@orbis/core/graph";
 import { fmtBytes } from "@orbis/core/i18n";
 import { type Item, STATUS_GROUPS } from "@orbis/core/model";
-import { dueOf, isDone, statusOf, statusProp } from "@orbis/core/traits";
+import { dueOf, isDone, setBy, statusOf, statusProp } from "@orbis/core/traits";
 import type { Repo } from "@orbis/sync";
 import { useItemHref, useRepo } from "../hooks";
 import { titleOf, tr, useT } from "../i18n";
@@ -73,7 +73,6 @@ export async function setStatus(item: Item, optionId: string, repo: Repo = curre
 	const statusProperty = statusProp(schema);
 	const option = statusProperty?.options?.find((o) => o.id === optionId);
 	if (!statusProperty || !option) return;
-	const before = item.props[statusProperty.id];
 	const closing = (option.group ?? "todo") === "done" && !isDone(item, schema);
 	if (closing) {
 		const open = openBelow(item, repo);
@@ -93,10 +92,12 @@ export async function setStatus(item: Item, optionId: string, repo: Repo = curre
 		}
 	}
 	repo.setProp(item.id, statusProperty.id, optionId);
-	if (closing)
-		notify.undo(tr("tick.done", { title: titleOf(item), name: option.name }), () =>
-			repo.setProp(item.id, statusProperty.id, (before as string) ?? null),
-		);
+	if (!closing) return;
+	const changed = [statusProperty.id, ...Object.keys(setBy(schema, optionId, ix))];
+	const before = Object.fromEntries(changed.map((id) => [id, item.props[id] ?? null]));
+	notify.undo(tr("tick.done", { title: titleOf(item), name: option.name }), () =>
+		repo.setProps(item.id, before, true),
+	);
 }
 
 /** Where an entry lives, short: the last two places of its path ("… › Frankreich › Nordlicht"). */

@@ -31,7 +31,6 @@ import {
 	setMember,
 	setMeta,
 	setPlace,
-	setProp,
 	setRel,
 	setRules,
 	touch,
@@ -55,7 +54,15 @@ import {
 import { createIndex, indexRecord, searchIds } from "@orbis/core/search";
 import type { Writer } from "@orbis/core/setup";
 import { nextPinKey } from "@orbis/core/sortkey";
-import { assignNew, initialProps, template, writeProp } from "@orbis/core/traits";
+import {
+	assignNew,
+	putProp,
+	startProps,
+	startWith,
+	template,
+	writeProp,
+	writeProps,
+} from "@orbis/core/traits";
 import { deleteItem, resolveCascade, restoreItem } from "@orbis/core/trash";
 import * as Y from "yjs";
 import type { Cursor, RepoHost, StoredRow, SyncSocket, TabMsg } from "./host";
@@ -177,6 +184,11 @@ export class Repo {
 	/** The account that works here; none in a workspace on this device alone. */
 	private get me(): string | undefined {
 		return this.host.person?.id;
+	}
+
+	/** Who writes and who can be assigned. The members are read only when a status sets somebody. */
+	private get team(): Pick<Index, "me" | "members"> {
+		return { me: this.me, members: () => this.index().members() };
 	}
 
 	/** e.g. "web:Tim;u=…;d=Mac-x3f9" */
@@ -658,7 +670,7 @@ export class Repo {
 
 	create(init: ItemInit, id = newId()): string {
 		const schema = init.type ? this.records.get(init.type)?.schema : undefined;
-		const props = { ...initialProps(schema), ...(init.props ?? {}) };
+		const props = startProps(schema, init.props ?? {}, this.team);
 		const tpl = template(schema)?.body;
 		this.change(id, (doc) => {
 			initItem(doc, {
@@ -667,7 +679,7 @@ export class Repo {
 				props,
 				body: init.body ?? (tpl || undefined),
 			});
-			assignNew(doc, schema, props, this.me);
+			assignNew(doc, schema, props, this.team);
 		});
 		return id;
 	}
@@ -688,8 +700,7 @@ export class Repo {
 		this.change(id, (doc) => {
 			keepInInbox(doc, item, ix);
 			setMeta(doc, { type });
-			for (const [k, v] of Object.entries(initialProps(schema)))
-				if (item.props[k] === undefined) setProp(doc, k, v);
+			startWith(doc, schema, item, this.team);
 		});
 	}
 
@@ -759,7 +770,15 @@ export class Repo {
 
 	setProp(id: string, propId: string, value: Value | null) {
 		const schema = this.index().schemaOf(this.records.get(id));
-		this.changeAndTouch(id, (doc) => writeProp(doc, schema, propId, value, this.me));
+		this.changeAndTouch(id, (doc) => writeProp(doc, schema, propId, value, this.team));
+	}
+	/** Several at once; `exactly`: these and nothing a status sets besides (undo). */
+	setProps(id: string, values: Record<string, Value | null>, exactly = false) {
+		const schema = this.index().schemaOf(this.records.get(id));
+		this.changeAndTouch(id, (doc) => {
+			if (!exactly) return writeProps(doc, schema, values, this.team);
+			for (const [prop, v] of Object.entries(values)) putProp(doc, schema, prop, v, this.team);
+		});
 	}
 	setExtra(id: string, name: string, value: FreeValue | null) {
 		this.changeAndTouch(id, (doc) => setExtra(doc, name, value));
@@ -791,7 +810,7 @@ export class Repo {
 		const at = Date.now();
 		this.changeAndTouch(id, (doc) => {
 			appendUpdate(doc, { at, text, by: "you", status: status?.option });
-			if (status) writeProp(doc, schema, status.prop, status.option, this.me, at);
+			if (status) writeProp(doc, schema, status.prop, status.option, this.team, at);
 		});
 	}
 

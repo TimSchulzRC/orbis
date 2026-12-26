@@ -76,8 +76,10 @@ type FreeKind = "text" | "number" | "date" | "checkbox" | "url" | "select" | "li
 export interface OptionDef {
 	id: string;
 	name: string;
-	group?: StatusGroup; // status options only
 	color?: string;
+	// status options only:
+	group?: StatusGroup;
+	sets?: Record<string, Value>; // property id -> what an entry gets with this status (read only through traits.ts)
 }
 
 export interface ComputedDef {
