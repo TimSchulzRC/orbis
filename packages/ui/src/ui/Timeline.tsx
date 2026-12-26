@@ -115,6 +115,7 @@ export function TimelineView({ items, def, ctx, look }: ViewProps) {
 		let span = span0;
 		let moved = false;
 		startPointerDrag(
+			e,
 			(ev) => {
 				const days = Math.round((ev.clientX - x0) / px);
 				if (days) moved = true;

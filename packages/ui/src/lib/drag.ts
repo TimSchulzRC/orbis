@@ -83,15 +83,24 @@ export function useReorder(ids: string[], onMove: (id: string, onto: string) => 
 	};
 }
 
-/** Calls `move` for a pressed pointer until it is let go (or the system takes it away), then `up`. */
-export function startPointerDrag(move: (e: PointerEvent) => void, up: (e: PointerEvent) => void) {
+/** Calls `move` for the pressed pointer until it is let go (or the system takes it away), then `up`. */
+export function startPointerDrag(
+	{ pointerId }: { pointerId: number },
+	move: (e: PointerEvent) => void,
+	up: (e: PointerEvent) => void,
+) {
+	// another finger is none of its business
+	const go = (e: PointerEvent) => {
+		if (e.pointerId === pointerId) move(e);
+	};
 	const end = (e: PointerEvent) => {
-		removeEventListener("pointermove", move);
+		if (e.pointerId !== pointerId) return;
+		removeEventListener("pointermove", go);
 		removeEventListener("pointerup", end);
 		removeEventListener("pointercancel", end);
 		up(e);
 	};
-	addEventListener("pointermove", move);
+	addEventListener("pointermove", go);
 	addEventListener("pointerup", end);
 	addEventListener("pointercancel", end);
 }
@@ -140,8 +149,8 @@ export function startHoldDrag(
 	// a long press would open the link's menu
 	addEventListener("contextmenu", swallow, true);
 	startPointerDrag(
+		{ pointerId },
 		(e) => {
-			if (e.pointerId !== pointerId) return;
 			const [dx, dy] = [e.clientX - clientX, e.clientY - clientY];
 			if (!copy) {
 				if (Math.hypot(dx, dy) > SLIP_PX) clearTimeout(hold);
