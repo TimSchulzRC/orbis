@@ -5,6 +5,7 @@
 // without a matching property become free properties. A note's drawings go with it.
 
 import type * as Y from "yjs";
+import { putBackComments } from "./comments";
 import {
 	addDrawing,
 	drawingImages,
@@ -175,6 +176,9 @@ function copyValues(
 			was && status && statusThere && mapValue(status, statusThere, was, src, { byId: true });
 		appendUpdate(doc, { ...u, ...(typeof option === "string" ? { status: option } : {}) });
 	}
+	// a passage is found by its words there: the text is a new one
+	for (const [id, { passage, ...c }] of Object.entries(r.comments ?? {}))
+		putBackComments(doc, { [id]: passage ? { ...c, passage: { words: passage.words } } : c });
 }
 
 function copyDrawings(doc: Y.Doc, r: Item, from: Y.Doc) {

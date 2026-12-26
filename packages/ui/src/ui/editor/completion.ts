@@ -1,15 +1,22 @@
-// The pages offered to link while writing, after "[[" and after "@", and how entries of the
-// editor's completion lists look (those of "/" as well, slash.ts).
+// What is offered while writing: pages to link after "[[", members to name and pages after "@". And how
+// entries of the editor's completion lists look (those of "/" as well, slash.ts).
 
 import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import { EditorSelection } from "@codemirror/state";
+import type { EditorView } from "@codemirror/view";
 import type { Index } from "@orbis/core/graph";
+import { mentionOf } from "@orbis/core/mentions";
 import { type Item, titleKey } from "@orbis/core/model";
+import type { Person } from "@orbis/core/origin";
+import { foldUmlauts } from "@orbis/core/text";
 import { FilePlus, FileText } from "lucide-react";
 import type { ComponentType } from "react";
 import { tr } from "../../i18n";
 import { repo } from "../../repo";
+import { pal } from "../item-look";
+import { initials, personColor } from "../PersonAvatar";
 import { kindHint, linkInner, placeHint } from "../text";
+import { repoOf } from "./context";
 import { el, svgIcon } from "./dom";
 
 export type Option = Completion & {
@@ -18,12 +25,14 @@ export type Option = Completion & {
 	page?: boolean;
 	/** A page's path, on a line below. */
 	place?: string;
+	person?: Person;
 };
 
 export const renderOption = {
 	position: 20,
 	render(c: Completion): Node | null {
-		const { icon, label, hint, page, place }: Option = c;
+		const { icon, label, hint, page, place, person }: Option = c;
+		if (person) return personRow(person);
 		if (!icon) return null;
 		const text = el(
 			"span",
@@ -40,6 +49,18 @@ export const renderOption = {
 		);
 	},
 };
+
+function personRow(person: Person): Node {
+	const mark = el("span", "cm-avatar", initials(person.name));
+	mark.ariaHidden = "true";
+	mark.style.setProperty("--person", pal(personColor(person.id)));
+	return el(
+		"div",
+		"cm-slash page",
+		el("span", "cm-slash-icon", mark),
+		el("span", "cm-slash-text", el("span", "cm-slash-name", person.name)),
+	);
+}
 
 const LINK_HITS = 40;
 const MENTION_HITS = 20;
@@ -88,8 +109,15 @@ export const linkCompletion =
 		return { from: match.from + 2, options, filter: false };
 	};
 
+/** The other members with a name that starts like this. */
+function membersNamed(query: string, ix: Index): Person[] {
+	const q = foldUmlauts(query.trim());
+	return ix.members().filter((p) => p.id !== ix.me && ` ${foldUmlauts(p.name)}`.includes(` ${q}`));
+}
+
+/** `told`: a member was named, in the text of `view`. */
 export const mentionCompletion =
-	(selfId?: string) =>
+	(selfId?: string, told?: (view: EditorView, person: string) => void) =>
 	(ctx: CompletionContext): CompletionResult | null => {
 		if (ctx.state.readOnly) return null;
 		const match = ctx.matchBefore(/(?:^|[\s(])@[^@\n[\]]{0,40}$/);
@@ -97,21 +125,33 @@ export const mentionCompletion =
 		const from = match.from + match.text.indexOf("@");
 		const query = ctx.state.sliceDoc(from + 1, ctx.pos);
 		if (!query && !ctx.explicit && ctx.state.sliceDoc(from - 1, from).trim()) return null;
+		const people = membersNamed(query, repoOf(ctx.state).index());
 		const hits = pageHits(query, MENTION_HITS, RECENT_MENTIONS, selfId).filter((hit) => hit.title);
 		// a space after a word that finds nothing: it was no mention
-		if (!hits.length && /\s/.test(query)) return null;
+		if (!people.length && !hits.length && /\s/.test(query)) return null;
 		const ix = repo.index();
-		const options = hits.map((hit, i): Option => {
-			const insert = `[[${linkInner(hit, ix)}]]`;
-			return {
-				...pageOption(hit, ix),
-				boost: -i,
-				apply: (view, _c, a, b) =>
-					view.dispatch({
-						changes: { from: a, to: b, insert },
-						selection: EditorSelection.cursor(a + insert.length),
-					}),
-			};
-		});
+		const insert = (view: EditorView, text: string, from: number, to: number) =>
+			view.dispatch({
+				changes: { from, to, insert: text },
+				selection: EditorSelection.cursor(from + text.length),
+			});
+		const options = [
+			...people.map(
+				(person): Option => ({
+					label: person.name,
+					person,
+					apply: (view, _c, a, b) => {
+						insert(view, mentionOf(person), a, b);
+						told?.(view, person.id);
+					},
+				}),
+			),
+			...hits.map(
+				(hit): Option => ({
+					...pageOption(hit, ix),
+					apply: (view, _c, a, b) => insert(view, `[[${linkInner(hit, ix)}]]`, a, b),
+				}),
+			),
+		].map((option, i) => ({ ...option, boost: -i }));
 		return { from, options, filter: false };
 	};

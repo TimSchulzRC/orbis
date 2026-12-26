@@ -74,7 +74,10 @@ export interface FieldChange {
 	to?: unknown;
 	/** a body change whose text versions are kept: GET /api/history?event=<id> shows the diff */
 	diff?: boolean;
-	/** "update": the update's id; `to` its text when written, `from` when deleted */
+	/**
+	 * "update", "comment": its id; `to` its text when written, `from` when deleted.
+	 * "thread": the first comment's id; `to`: closed
+	 */
 	id?: string;
 }
 

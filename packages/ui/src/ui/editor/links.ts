@@ -11,11 +11,13 @@ import {
 	WidgetType,
 } from "@codemirror/view";
 import { wikiLinkRe } from "@orbis/core/links";
+import { PERSON } from "@orbis/core/mentions";
 import { ExternalLink, Link2, Pencil, Unlink } from "lucide-react";
 import { navigate, openItem } from "../../hooks";
 import { tr } from "../../i18n";
 import { repo } from "../../repo";
 import { webHref } from "../text";
+import { repoOf } from "./context";
 import { el } from "./dom";
 import { refreshEmbeds } from "./embeds";
 import { askText, showMenu } from "./menu";
@@ -29,6 +31,8 @@ interface Link {
 	/** A page title, optionally with "#Section", or a web address. */
 	target: string;
 	web: boolean;
+	/** The account id of a member it names. */
+	person?: string;
 	/** Embedded files show below the line, nothing of them in the line. */
 	embed?: boolean;
 }
@@ -69,12 +73,14 @@ function linksIn(state: EditorState, from: number, to: number): Link[] {
 			const marks = n.node.getChildren("LinkMark");
 			const url = n.node.getChild("URL");
 			if (marks.length < 2 || !url) return false;
+			const target = state.sliceDoc(url.from, url.to);
 			out.push({
 				from: n.from,
 				to: n.to,
 				text: state.sliceDoc(marks[0]!.to, marks[1]!.from),
-				target: state.sliceDoc(url.from, url.to),
+				target,
 				web: true,
+				person: target.startsWith(PERSON) ? target.slice(PERSON.length) : undefined,
 			});
 			return false;
 		},
@@ -217,6 +223,18 @@ class LinkWidget extends WidgetType {
 	}
 }
 
+class MentionWidget extends WidgetType {
+	constructor(readonly text: string) {
+		super();
+	}
+	override eq(o: MentionWidget) {
+		return o.text === this.text;
+	}
+	toDOM() {
+		return el("span", "mention", this.text);
+	}
+}
+
 /** The pieces a link is drawn in, one for each of its lines: a decoration must not span a line break. */
 function piecesOf({ doc }: EditorState, link: Link): { from: number; to: number; text: string }[] {
 	const first = doc.lineAt(link.from);
@@ -250,8 +268,18 @@ function build(view: EditorView): DecorationSet {
 				deco.push(Decoration.replace({}).range(link.from, link.to));
 				continue;
 			}
+			const pieces = piecesOf(view.state, link);
+			if (link.person) {
+				const [known] = repoOf(view.state).index().peopleIn([link.person]);
+				const name = new MentionWidget(known ? `@${known.name}` : link.text);
+				for (const { from, to } of pieces) {
+					const widget = from === link.from ? name : undefined;
+					deco.push(Decoration.replace({ widget }).range(from, to));
+				}
+				continue;
+			}
 			const exists = link.web || !!repo.resolveTitle(pageTitle(link.target));
-			for (const { from, to, text } of piecesOf(view.state, link)) {
+			for (const { from, to, text } of pieces) {
 				const widget = text ? new LinkWidget(text, link.target, link.web, exists) : undefined;
 				deco.push(Decoration.replace({ widget }).range(from, to));
 			}

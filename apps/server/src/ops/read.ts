@@ -10,6 +10,7 @@ import {
 	type PropDef,
 	type UpdateEntry,
 } from "@orbis/core/model";
+import { originText } from "@orbis/core/origin";
 import { findSection, type Heading, outline, page } from "@orbis/core/outline";
 import { valueNames } from "@orbis/core/people";
 import { type QueryDef, relDate, runQuery, tabDef } from "@orbis/core/query";
@@ -22,6 +23,7 @@ import { doneAt, dueOf, isDone, statusOf } from "@orbis/core/traits";
 import { OpError, type Ops, placeKind } from "../ops";
 import type { GetOptions } from "../schemas";
 import { activityFeed, changeTexts, entryHead } from "./activity";
+import { commentInfo } from "./comments";
 import { shq } from "./files";
 import { bareRef, minute, progressText } from "./text";
 import { versionOf } from "./version";
@@ -70,6 +72,7 @@ export function get(
 		...linkInfo(ix, i),
 		...childInfo(ix, i, opts.children_offset),
 		...updateInfo(i.updates, opts.updates_offset),
+		...commentInfo(i, opts.comments_offset),
 		...bodyInfo(ops, i, opts),
 		suggestion: i.suggestion,
 		created: dateOf(i.created),
@@ -190,7 +193,9 @@ function updateInfo(updates: UpdateEntry[], offset = 0) {
 	const start = Math.max(0, all - skip - UPDATES);
 	return {
 		updates: all
-			? updates.slice(start, all - skip).map((u) => ({ at: minute(u.at), by: u.by, text: u.text }))
+			? updates
+					.slice(start, all - skip)
+					.map((u) => ({ at: minute(u.at), by: originText(u.by), text: u.text }))
 			: undefined,
 		updates_range:
 			skip > 0 || start > 0

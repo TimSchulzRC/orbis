@@ -1,13 +1,16 @@
 // People as values: how they read, and the menu that chooses them.
 
 import type { KnownPerson } from "@orbis/core/graph";
+import type { InboxReason } from "@orbis/core/inbox";
 import type { Item, PropDef } from "@orbis/core/model";
-import { X } from "lucide-react";
+import { plainText } from "@orbis/core/search";
+import { Bot, X } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { useIndex } from "../hooks";
 import { useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { repo } from "../repo";
+import { agentLabel } from "./actor";
 import { PersonAvatar } from "./PersonAvatar";
 import { Button, EmptyValueButton, MenuItem, Popover } from "./primitives";
 
@@ -26,13 +29,22 @@ export function PersonName({ person, size = 18 }: { person: KnownPerson; size?: 
 	);
 }
 
-/** Why an entry is in one's inbox: this person put it there. */
-export function AssignedBy({ person }: { person: KnownPerson }) {
+/** Why an entry is in one's inbox: who put it there, and what they said. */
+export function InboxWhy({ reason }: { reason: InboxReason }) {
 	const { t } = useT();
+	const { why, person, agent, comment } = reason;
+	const name = agent === undefined ? (person?.name ?? "") : agentLabel(agent, t);
 	return (
 		<span className="inline-flex min-w-0 items-center gap-1.5">
-			<PersonAvatar aria-hidden person={person} size={16} />
-			<span className="truncate">{t("inbox.assignedBy", { name: person.name })}</span>
+			{agent !== undefined ? (
+				<Bot aria-hidden className="shrink-0" size={14} />
+			) : (
+				person && <PersonAvatar aria-hidden person={person} size={16} />
+			)}
+			<span className="truncate">
+				{t(`inbox.${why}`, { name })}
+				{comment && `: ${plainText(comment.text)}`}
+			</span>
 		</span>
 	);
 }

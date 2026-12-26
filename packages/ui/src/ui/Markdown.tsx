@@ -1,6 +1,7 @@
 import { DRAWING_INFO } from "@orbis/core/drawing";
 import { fmtBytes } from "@orbis/core/i18n";
 import { wikiLinkRe } from "@orbis/core/links";
+import { PERSON } from "@orbis/core/mentions";
 import type { Item } from "@orbis/core/model";
 import type { Repo } from "@orbis/sync";
 import { Marked, type Tokens } from "marked";
@@ -42,6 +43,10 @@ md.use({
 		},
 		link(t) {
 			const text = this.parser.parseInline(t.tokens);
+			if (t.href.startsWith(PERSON)) {
+				const [person] = context.repo.index().peopleIn([t.href.slice(PERSON.length)]);
+				return `<span class="mention">${person ? escapeHtml(`@${person.name}`) : text}</span>`;
+			}
 			const internal = t.href.startsWith("#");
 			if (!internal) {
 				let proto = "";

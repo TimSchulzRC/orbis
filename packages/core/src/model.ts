@@ -179,8 +179,32 @@ export interface UpdateEntry {
 	id: string;
 	at: number;
 	text: string;
+	/** Who wrote it (see origin.ts); "you": in a workspace without accounts. */
 	by: string;
 	status?: string; // option id set with this update
+}
+
+/** A passage of an entry's text (see comments.ts). */
+export interface Passage {
+	/** As they were when it was commented. */
+	words: string;
+	/** Its ends (see text-place.ts); unset in a copy of the entry. */
+	from?: string;
+	to?: string;
+}
+
+/** One comment about an entry (see comments.ts). */
+export interface CommentRecord {
+	at: number;
+	/** As in UpdateEntry. */
+	by: string;
+	/** Markdown. */
+	text: string;
+	/** It answers this comment, the first of its conversation. */
+	to?: string;
+	/** On the first one: what it is about, and since when the conversation is closed. */
+	passage?: Passage;
+	closed?: number;
 }
 
 export const VIEW_KINDS = [
@@ -281,6 +305,11 @@ export interface InboxMark {
 	later?: number;
 	/** The account that assigned it to them; the mark goes once no property names them any more. */
 	by?: string;
+	/**
+	 * Somebody (see origin.ts) named them, or answered what they said: in this comment, or without one
+	 * in the text. In the inbox for it until checked off, as long as it is still there to read.
+	 */
+	said?: { at: number; by: string; comment?: string };
 }
 
 /**
@@ -337,6 +366,8 @@ export interface Item {
 	/** "Rules for agents" (see rules.ts); "" when there are none. */
 	rules: string;
 	updates: UpdateEntry[];
+	/** By id. */
+	comments?: Record<string, CommentRecord>;
 	schema?: TypeSchema;
 	file?: FileMeta;
 	/** The drawings kept in a note's document, by id (see drawing.ts). */
@@ -399,6 +430,7 @@ export const DOC_MAPS = [
 	"settings",
 	"people",
 	"inboxes",
+	"comments",
 ] as const;
 
 /** Narrow on reading: the data comes from other devices. */
@@ -472,7 +504,7 @@ function readSchema(doc: Y.Doc): TypeSchema {
  * Bump when readItem returns something else for the same document. Server and devices store
  * readItem's result next to each document's state, and read every document again once this changes.
  */
-export const RECORD_VERSION = 8;
+export const RECORD_VERSION = 9;
 
 function placeOf(doc: Y.Doc): Place | undefined {
 	const places = doc.getMap<StoredPlace>("parents");
@@ -533,6 +565,8 @@ export function readItem(id: string, doc: Y.Doc): Item | null {
 	if (inbox !== undefined) item.inbox = inbox;
 	const inboxes = doc.getMap<InboxMark>("inboxes");
 	if (inboxes.size) item.inboxes = inboxes.toJSON();
+	const comments = doc.getMap<CommentRecord>("comments");
+	if (comments.size) item.comments = comments.toJSON();
 	const sug = meta.get("suggestion");
 	if (sug && typeof sug === "object") item.suggestion = sug;
 	if (item.type === META_TYPE) {

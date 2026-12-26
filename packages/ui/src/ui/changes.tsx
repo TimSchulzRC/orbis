@@ -7,6 +7,7 @@ import type { T } from "@orbis/core/i18n";
 import type { Item, Value } from "@orbis/core/model";
 import { valueNames } from "@orbis/core/people";
 import type { ActivityEvent, FieldChange } from "@orbis/core/protocol";
+import { plainText } from "@orbis/core/search";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { spaceCall } from "../accounts";
@@ -58,6 +59,12 @@ export function describe(c: FieldChange, item: Item | undefined, ix: Index, t: T
 			return c.to === undefined
 				? t("activity.updateDeleted", { text: String(c.from).slice(0, 140) })
 				: t("activity.update", { text: String(c.to).slice(0, 140) });
+		case "comment":
+			return c.to === undefined
+				? t("activity.commentDeleted", { text: plainText(String(c.from)).slice(0, 140) })
+				: t("activity.comment", { text: plainText(String(c.to)).slice(0, 140) });
+		case "thread":
+			return t(c.to ? "activity.threadClosed" : "activity.threadOpened");
 		case "tags":
 			return addedRemoved(
 				t("activity.tagged", { tags: added.map((x) => `#${x}`).join(" ") }),

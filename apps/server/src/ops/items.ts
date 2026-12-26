@@ -1,8 +1,10 @@
 // Writing items: create, change, place, updates and status, suggestions for the inbox, the trash.
 
+import { tellNamed } from "@orbis/core/comments";
 import type { Index } from "@orbis/core/graph";
 import { statusGroupOf } from "@orbis/core/input";
 import { parseWikiLinks, renameLinksIn } from "@orbis/core/links";
+import { withMentions } from "@orbis/core/mentions";
 import {
 	appendUpdate,
 	type Item,
@@ -35,6 +37,7 @@ import {
 import { deleteItem, purgeSet, restoreItem, trashRoots } from "@orbis/core/trash";
 import { OpError, type Ops } from "../ops";
 import type { CreateInput, PlaceInput, SuggestInput, UpdateInput } from "../schemas";
+import { onlyPlace } from "./text";
 import { optionNamed, propNamed, readProps, setRelation, toValue, writeLinks } from "./values";
 import { checkVersion } from "./version";
 
@@ -47,7 +50,7 @@ export function create(ops: Ops, input: CreateInput, origin: string): Item {
 	const parent = input.parent ? ops.resolve(input.parent).id : undefined;
 	const refs = (input.refs ?? []).map((r) => ops.resolve(r).id);
 	const id = newId();
-	const body = input.body ? normalizeBlocks(input.body, ix) : (template(schema)?.body ?? "");
+	const body = input.body ? readBody(input.body, ix) : (template(schema)?.body ?? "");
 	noSelfLink(ix, body, id, title);
 	const { values, links, later } = readProps(ops, undefined, schema, input.properties);
 	const init = {
@@ -65,6 +68,7 @@ export function create(ops: Ops, input: CreateInput, origin: string): Item {
 	};
 	ops.change(id, origin, (doc) => {
 		initEntry(doc, schema, init, ops.index());
+		if (input.body) tellNamed(doc, "", body, origin);
 		writeLinks(doc, undefined, links);
 	});
 	for (const rel of later) setRelation(ops, id, rel, origin, id);
@@ -89,7 +93,7 @@ export function update(ops: Ops, ref: string, input: UpdateInput, origin: string
 	if (title === "") throw new OpError("Title cannot be empty.");
 	checkVersion(ops, item, input);
 	const text = bodyAfter(item, input);
-	const body = text === undefined ? undefined : normalizeBlocks(text, ix);
+	const body = text === undefined ? undefined : readBody(text, ix);
 	if (body !== undefined || title) noSelfLink(ix, body ?? item.body, item.id, title ?? item.title);
 	const refsAdd = (input.refs_add ?? []).map((r) => ops.resolve(r).id);
 	if (refsAdd.includes(item.id)) throw new OpError(`"${item.title}" cannot refer to itself.`);
@@ -112,7 +116,10 @@ export function update(ops: Ops, ref: string, input: UpdateInput, origin: string
 		for (const t of input.tags_remove ?? []) setMember(doc, "tags", t, false);
 		for (const r of refsAdd) setMember(doc, "refs", r, true);
 		for (const r of refsRemove) setMember(doc, "refs", r, false);
-		if (body !== undefined) replaceBody(doc, body);
+		if (body !== undefined) {
+			replaceBody(doc, body);
+			tellNamed(doc, item.body, body, origin);
+		}
 		if (input.agent_rules !== undefined) setRules(doc, input.agent_rules);
 		touch(doc);
 	});
@@ -122,15 +129,16 @@ export function update(ops: Ops, ref: string, input: UpdateInput, origin: string
 	return ops.store.records.get(item.id)!;
 }
 
+/** A body as an agent writes it: query blocks, and members named with "@". */
+const readBody = (text: string, ix: Index) => withMentions(normalizeBlocks(text, ix), ix.members());
+
 /** The body as old_text/new_text or body with body_mode make it; undefined when it stays. */
 function bodyAfter(item: Item, input: UpdateInput): string | undefined {
 	const { old_text: old, body } = input;
 	if (old !== undefined) {
 		if (body !== undefined) throw new OpError("Use either old_text/new_text or body.");
 		if (!old) throw new OpError("old_text must not be empty.");
-		const count = item.body.split(old).length - 1;
-		if (count === 0) throw new OpError("old_text was not found in the body.");
-		if (count > 1) throw new OpError(`old_text occurs ${count} times; include more context.`);
+		onlyPlace(item.body, old, "old_text");
 		return item.body.replace(old, () => input.new_text ?? "");
 	}
 	if (body === undefined) return undefined;
@@ -189,7 +197,6 @@ export function addUpdate(
 	ref: string,
 	text: string,
 	status: string | undefined,
-	by: string,
 	origin: string,
 ): Item {
 	if (!text.trim()) throw new OpError("The update text is empty.");
@@ -206,7 +213,7 @@ export function addUpdate(
 	const option = sp && (toValue(ops, sp, status, item).value as string);
 	const at = Date.now();
 	return ops.change(item.id, origin, (doc) => {
-		appendUpdate(doc, { at, text: text.trim(), by, status: option });
+		appendUpdate(doc, { at, text: text.trim(), by: origin, status: option });
 		if (sp && option) writeProp(doc, schema, sp.id, option, ix, at);
 		touch(doc);
 	});

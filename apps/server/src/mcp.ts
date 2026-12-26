@@ -12,6 +12,7 @@ import type { Blobs } from "./blobs";
 import { MAX_ATTACH } from "./config";
 import { OpError, Ops } from "./ops";
 import { activity } from "./ops/activity";
+import { comment } from "./ops/comments";
 import { attach } from "./ops/files";
 import { history } from "./ops/history";
 import {
@@ -32,6 +33,7 @@ import { undo } from "./ops/undo";
 import { written } from "./ops/version";
 import {
 	attachInput,
+	commentInput,
 	convertInput,
 	createInput,
 	defineTypeInput,
@@ -50,7 +52,8 @@ The model:
 - Everything is a note (title, Markdown body, tags, refs) or a file. A note has at most one type. Types are data: call \`schema\` first – it lists every type with its description, properties (with options) and capabilities. Follow the descriptions. Never assume a type exists because of its name.
 - "Part of" (place) builds the tree: an item has one parent at most, as in a folder. Links ([[Title]]) and refs are mentions; they connect without sorting – use them where an item also belongs elsewhere. Relations are typed properties.
 - Pinned items form the top of the sidebar (place with pin:true); pinning counts as a place.
-- A note without a type, without a parent and not pinned lands in the inbox, and so does a file without a parent that no note uses. The inbox is where the user works: what they make there or sort while it lies there stays in it, with its type and place, until they mark it done there; a done status or pinning takes it out too. A note done there without a type and a place is an ordinary note, listed on the page Notes. Answers mark such entries "in inbox". In a workspace of several people everyone has their own inbox, and you see the one of the user you work for: what they make and sort nowhere lands there, and so does an entry somebody else assigns to them (a property of people); answers then say "assigned by". What you assign counts as assigned by your user: it lands in the inbox of the others, not in theirs.
+- A note without a type, without a parent and not pinned lands in the inbox, and so does a file without a parent that no note uses. The inbox is where the user works: what they make there or sort while it lies there stays in it, with its type and place, until they mark it done there; a done status or pinning takes it out too. A note done there without a type and a place is an ordinary note, listed on the page Notes. Answers mark such entries "in inbox". In a workspace of several people everyone has their own inbox, and you see the one of the user you work for: what they make and sort nowhere lands there, and so does an entry somebody else assigns to them (a property of people); what you assign counts as assigned by your user, so it lands in the inbox of the others, not in theirs. Being named with @Name in a comment or a text, or answered in a conversation, puts an entry there too. Answers then say "assigned by", "mentioned by" or "answered by".
+- Every item can have comments (\`comment\`): what people and agents say about it beside its text, about the whole or a passage, in conversations that can be closed. Ask or remark in a comment instead of writing it into the text of others. "@Name" in a comment or a body names a member; it is stored as [@Name](person:<id>), leave such links as they are.
 - A type can have one property of kind "status": its options sit in the groups todo, active and done. Done counts as finished in progress, is never overdue and no longer blocks; active entries show on Today. Capabilities say what else a type can do: a due date (\`due_date\`), dated updates (\`updates\`), a template for new entries (\`template\`). Progress is a computed property ("progress" or "progress:Type" counts done entries below; "progress:Value/Total" is the share of two number properties of the entry itself, like pages read of pages): the first one is the bar on the page. A relation can follow the place ("above": a type): its value is the nearest entry of that type above (a task's project), and setting it moves the entry below the new value. A relation can have an other side, a property on the other type (a project's "Tasks"): both sides always agree, and setting either one writes the link. The app gives no type a special role: what a project or a task is comes from the types the user made.
 - Every type has a page: the list of its entries with views as tabs (\`update_type\` views). Mixed lists are pages with query blocks. Query syntax: ${QUERY_HELP} In bodies, \`\`\`query <text>\`\`\` blocks are live lists.
 
@@ -210,7 +213,7 @@ function buildMcpServer(ops: Ops, origin: string, lang: Lang) {
 		"get",
 		{
 			title: "Get",
-			description: `One item with its version (a hash of its content, for base_version – not the numbered text versions of \`history\`), properties, place, children, links, backlinks, updates and body. Files include facts (name, mime, size, hash, download URL and curl command) and their extracted text. Pass version as base_version to update when you replace the body. A body (or file text) longer than ${LONG_TEXT} characters with headings comes as its outline (each heading with level, character offset and size) instead: then read the part you need with section (a heading or a path like "Status > Offene Punkte") or offset (+ max_chars), or everything with full: true. Long texts without headings come in pages; the answer says where the next page starts (… _more). outline: true adds the headings to any answer. Children come 60, updates 15 at a time (children_offset, updates_offset).`,
+			description: `One item with its version (a hash of its content, for base_version – not the numbered text versions of \`history\`), properties, place, children, links, backlinks, updates, comments and body. Files include facts (name, mime, size, hash, download URL and curl command) and their extracted text. Pass version as base_version to update when you replace the body. A body (or file text) longer than ${LONG_TEXT} characters with headings comes as its outline (each heading with level, character offset and size) instead: then read the part you need with section (a heading or a path like "Status > Offene Punkte") or offset (+ max_chars), or everything with full: true. Long texts without headings come in pages; the answer says where the next page starts (… _more). outline: true adds the headings to any answer. Children come 60, updates and conversations (comments) 15 at a time (children_offset, updates_offset, comments_offset).`,
 			inputSchema: getInput.shape,
 			annotations: ro,
 		},
@@ -329,8 +332,21 @@ function buildMcpServer(ops: Ops, origin: string, lang: Lang) {
 		},
 		write(
 			(a, touched) =>
-				`Update posted:\n${written(ops, mark(touched, [addUpdate(ops, a.ref, a.text, a.status, agent, origin)]))}`,
+				`Update posted:\n${written(ops, mark(touched, [addUpdate(ops, a.ref, a.text, a.status, origin)]))}`,
 		),
+	);
+	server.registerTool(
+		"comment",
+		{
+			title: "Comment",
+			description:
+				"Say something about an item beside its text: a question, a remark on a passage, an answer. `get` lists the conversations with their ids. Whoever took part finds the item in their inbox, and so does everybody named with @Name. The item's text and its version stay as they are.",
+			inputSchema: commentInput.shape,
+		},
+		write((a, touched) => {
+			const { item, said } = comment(ops, a, origin);
+			return `${said}:\n${written(ops, mark(touched, [item]))}`;
+		}),
 	);
 	server.registerTool(
 		"suggest",

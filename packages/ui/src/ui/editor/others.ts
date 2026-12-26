@@ -14,10 +14,10 @@ import {
 } from "@codemirror/view";
 import { sameValue } from "@orbis/core/equal";
 import type { Person } from "@orbis/core/origin";
-import { fromB64, type TextSelection, toB64 } from "@orbis/core/protocol";
+import type { TextSelection } from "@orbis/core/protocol";
+import { findPlace, placeIn } from "@orbis/core/text-place";
 import type { Peer, Peers } from "@orbis/sync";
 import { ySyncAnnotation, ySyncFacet } from "y-codemirror.next";
-import * as Y from "yjs";
 import { pal } from "../item-look";
 import { personColor } from "../PersonAvatar";
 
@@ -105,9 +105,7 @@ export function othersInText(peers: Peers, id: string): Extension {
 				peers.write(id, () => {
 					const { ytext } = this.view.state.facet(ySyncFacet);
 					const { anchor, head } = this.view.state.selection.main;
-					const place = (at: number) =>
-						toB64(Y.encodeRelativePosition(Y.createRelativePositionFromTypeIndex(ytext, at)));
-					return { anchor: place(anchor), head: place(head) };
+					return { anchor: placeIn(ytext, anchor), head: placeIn(ytext, head) };
 				});
 			}
 
@@ -179,17 +177,8 @@ function along({ anchor, head }: Other, u?: ViewUpdate) {
 function placesOf(view: EditorView, sel: TextSelection) {
 	const { ytext } = view.state.facet(ySyncFacet);
 	const place = (at: string) => {
-		try {
-			const found = Y.createAbsolutePositionFromRelativePosition(
-				Y.decodeRelativePosition(fromB64(at)),
-				ytext.doc!,
-			);
-			return found && found.type === ytext
-				? Math.min(found.index, view.state.doc.length)
-				: undefined;
-		} catch {
-			return; // not a position
-		}
+		const found = findPlace(ytext, at);
+		return found === undefined ? undefined : Math.min(found, view.state.doc.length);
 	};
 	const anchor = place(sel.anchor);
 	const head = place(sel.head);

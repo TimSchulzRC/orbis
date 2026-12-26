@@ -9,6 +9,7 @@ import { useT } from "../i18n";
 import { ScopeContext } from "../scope";
 import { Editor } from "./Editor";
 import { othersInText } from "./editor/others";
+import { onTopic, passages, type Topic } from "./editor/passages";
 import { queryBlocks } from "./editor/queryBlocks";
 import { toolbarExtract } from "./editor/toolbar";
 
@@ -17,11 +18,14 @@ export function NoteEditor({
 	autoFocus,
 	minHeight,
 	onView,
+	onTalk,
 }: {
 	item: Item;
 	autoFocus?: boolean;
 	minHeight?: string;
 	onView?: (v: EditorView | null) => void;
+	/** Shows the comments: marks their passages, and offers to comment the selected text. */
+	onTalk?: (topic: Topic) => void;
 }) {
 	const { t } = useT();
 	// the workspace of this part of the page (the inbox shows entries of several)
@@ -33,7 +37,12 @@ export function NoteEditor({
 		<Editor
 			autoFocus={autoFocus}
 			doc={doc}
-			extra={[queryBlocks(item.id), toolbarExtract.of(true), othersInText(repo.peers, item.id)]}
+			extra={[
+				queryBlocks(item.id),
+				toolbarExtract.of(true),
+				othersInText(repo.peers, item.id),
+				onTalk ? [passages(repo, item.id), onTopic.of(onTalk)] : [],
+			]}
 			minHeight={minHeight}
 			nodeId={item.id}
 			onView={onView}

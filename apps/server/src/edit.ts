@@ -52,6 +52,22 @@ export function diffRecords(
 		if (e && !had.has(e.id)) changes.push({ field: "update", to: e.text, id: e.id });
 	for (const e of prev.updates)
 		if (e && !has.has(e.id)) changes.push({ field: "update", from: e.text, id: e.id });
+	for (const id of new Set([
+		...Object.keys(prev.comments ?? {}),
+		...Object.keys(next.comments ?? {}),
+	])) {
+		const was = prev.comments?.[id];
+		const now = next.comments?.[id];
+		if (was?.text !== now?.text)
+			changes.push({
+				field: "comment",
+				from: was?.text || undefined,
+				to: now?.text || undefined,
+				id,
+			});
+		if (now && !!was?.closed !== !!now.closed)
+			changes.push({ field: "thread", to: !!now.closed, id });
+	}
 	// views count separately from the schema so their changes show in the activity and can be undone
 	if (prev.schema || next.schema) {
 		const { views: va, ...sa } = prev.schema ?? ({} as NonNullable<Item["schema"]>);
