@@ -3,8 +3,9 @@ import { type Item, isEmpty } from "@orbis/core/model";
 import { type EvalCtx, fieldOf } from "@orbis/core/query";
 import { itemHref } from "../hooks";
 import { useT } from "../i18n";
+import { cn } from "../lib/utils";
 import { AreaChip } from "./groups";
-import { EmptyDash, StatusPill, Tag } from "./item-look";
+import { dueToneOf, EmptyDash, StatusPill, Tag } from "./item-look";
 import { PercentBar } from "./progress";
 
 /** The properties a view shows while none are chosen. */
@@ -78,7 +79,12 @@ export function CellValue({ item, name, ctx }: { item: Item; name: string; ctx: 
 		);
 	if (hit.kind === "date")
 		return (
-			<span className="whitespace-nowrap">
+			<span
+				className={cn(
+					"whitespace-nowrap",
+					hit.prop && dueToneOf(item, hit.prop, ctx.ix.schemaOf(item)),
+				)}
+			>
 				{String(v)
 					.split("/")
 					.map((d) => fmtDate(lang, d))

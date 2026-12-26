@@ -67,10 +67,13 @@ export function DateField({
 	label,
 	autoFocus,
 	placeholder = "–",
+	tone,
 }: {
 	value?: string;
 	onChange: (v: string) => void;
 	label: string;
+	/** A colour for the date, e.g. of one that has passed. */
+	tone?: string;
 	autoFocus?: boolean;
 	/** Shown while empty and not being edited. */
 	placeholder?: string;
@@ -112,6 +115,7 @@ export function DateField({
 				className={cn(
 					text.length > 10 ? "w-[9.2rem]" : "w-[6.6rem]",
 					"bg-transparent px-1 py-0.5 tabular-nums placeholder:text-muted-foreground",
+					tone,
 					bad && "text-danger",
 				)}
 				onBlur={commit}
