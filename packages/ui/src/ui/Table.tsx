@@ -135,11 +135,12 @@ export function GroupedTable(props: ViewProps) {
 						)}
 						{!isFolded && (
 							<ShadcnTable
-								className="table-fixed border-collapse"
+								className="table-fixed border-collapse [&_:is(a,button,input)]:scroll-mt-12"
+								head={head(true)}
 								// up to the right edge of the content: the wrapper reaches 0.5rem past it on both sides
 								style={{ width: "calc(100% - 0.5rem)", minWidth }}
 							>
-								{head}
+								{head(false)}
 								<TableBody>
 									{shownRows(treeOrder(g.items, ctx.ix), opened).map((row) => (
 										<Row
