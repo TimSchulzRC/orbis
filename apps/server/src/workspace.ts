@@ -106,7 +106,6 @@ export class Workspace {
 				this.broadcast(this.store.areaOf(event.doc) ?? PERSONAL, { t: "event", event }),
 			record: (r) => {
 				if (r.file && this.blobs.needsWork(r)) this.blobs.schedule(r.id);
-				if (r.id === PEOPLE_ID) this.syncPeople(); // a device may have written into it
 			},
 			purge: (ids, area) => this.broadcast(area, { t: "purged", area, ids }),
 		});
@@ -206,7 +205,9 @@ export class Workspace {
 			for (const it of msg.items) {
 				try {
 					const step = it.s && /^[\w-]{1,40}$/.test(it.s) ? it.s : undefined;
-					this.store.applyRemote(it.d, fromB64(it.u), ws.data.origin, ws, step, area);
+					// the server alone says who is a member
+					if (it.d !== PEOPLE_ID)
+						this.store.applyRemote(it.d, fromB64(it.u), ws.data.origin, ws, step, area);
 				} catch (e) {
 					if (e instanceof SQLiteError) {
 						console.error("[sync] not stored", it.d, e);

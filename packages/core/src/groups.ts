@@ -71,7 +71,11 @@ function slotOf(item: Item, by: string, ix: Index): { slot: Slot; ranked?: PropD
 		};
 	}
 	const hit = fieldOf(item, by, ix);
-	const ranked = hit?.prop?.options && hit.prop;
+	if (hit?.kind === "person" && !isEmpty(hit.value)) {
+		const people = [...asIds(hit.value)].sort();
+		return { slot: { key: people.join(","), label: peopleText(ix, people), people } };
+	}
+	const ranked = hit?.prop && hasOptions(hit.prop) ? hit.prop : undefined;
 	if (!hit || isEmpty(hit.value)) return { slot: { key: "" }, ranked };
 	const ids = asIds(hit.value);
 	if (ranked) {
@@ -79,8 +83,6 @@ function slotOf(item: Item, by: string, ix: Index): { slot: Slot; ranked?: PropD
 		const option = ids.length === 1 ? ranked.options!.find((o) => o.id === ids[0]) : undefined;
 		return { slot: { key: label, label, option }, ranked };
 	}
-	if (hit.kind === "person")
-		return { slot: { key: ids.join(","), label: peopleText(ix, ids), people: ids } };
 	if (hit.kind === "item" || hit.kind === "relation") {
 		const label = ids.map((id) => ix.get(id)?.title ?? "").join(", ");
 		return { slot: { key: ids.join(","), label, ref: ids.length === 1 ? ids[0] : undefined } };
