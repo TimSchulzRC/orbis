@@ -1,11 +1,14 @@
 // The inbox as a workspace: an entry kept there stays with its type and place until it is checked
 // off, pinned or done; sorting one that lies there by the rule alone keeps it too.
 import { describe, expect, test } from "bun:test";
-import { inboxSince } from "@orbis/core/inbox";
-import { setMeta, setPlace, setProp } from "@orbis/core/model";
+import { Index } from "@orbis/core/graph";
+import { assignedBy, inboxSince } from "@orbis/core/inbox";
+import { PEOPLE_ID, setInboxMark, setMeta, setPeople, setPlace, setProp } from "@orbis/core/model";
+import { personOrigin } from "@orbis/core/origin";
 import { checkOff, inbox, isInInbox, keepInInbox, laterItems } from "@orbis/core/placement";
 import { runQuery } from "@orbis/core/query";
 import { NOTES_WHERE, runSetup, SYS } from "@orbis/core/setup";
+import { writeProp } from "@orbis/core/traits";
 import { find, type MemRepo, setupRepo } from "../support/helpers";
 import { startDevice } from "../support/replica";
 
@@ -24,7 +27,7 @@ describe("kept in the inbox", () => {
 		expect(titles(m)).toEqual(["Call Lena", "Thought"]);
 		const ix = m.index();
 		expect(find(ix, "eingang typ:Task")).toEqual(["Call Lena"]);
-		expect(inboxSince(ix.get(todo)!)).toBe(1000);
+		expect(inboxSince(ix.get(todo)!, undefined)).toBe(1000);
 		m.change(todo, (d) => setMeta(d, { inbox: null }));
 		expect(titles(m)).toEqual(["Thought"]);
 	});
@@ -88,6 +91,52 @@ describe("kept in the inbox", () => {
 		expect(isInInbox(ix.get(idea)!, ix)).toBe(true);
 		expect(ix.get(task)!.inbox).toBeUndefined();
 	});
+});
+
+test("in a team everyone has their own inbox, and being assigned puts an entry into it", () => {
+	const m = setupRepo();
+	const mia = { id: "u-mia", name: "Mia Bergmann" };
+	const noah = { id: "u-noah", name: "Noah Keller" };
+	m.change(PEOPLE_ID, (d) => setPeople(d, [mia, noah]));
+	const type = m.addType("t-video", {
+		name: "Video",
+		properties: [{ id: "p_editor", name: "Editor", kind: "person", multiple: true }],
+	});
+	const as = (me?: string) => new Index(m.records(), undefined, me);
+	const mine = (me?: string) =>
+		inbox(as(me))
+			.map((i) => i.title)
+			.sort();
+	const assign = (id: string, to: string[], by: string) =>
+		m.change(id, (d) => writeProp(d, as().schemaOf(as().get(id)), "p_editor", to, by));
+
+	const thought = m.add({ title: "Thought", createdBy: personOrigin(mia, "Mac") });
+	m.add({ title: "From before", inbox: 1000 });
+	const video = m.add({ title: "Intro", type });
+	assign(video, [mia.id, noah.id], noah.id); // his own share is no news to him
+	expect(mine(mia.id)).toEqual(["From before", "Intro", "Thought"]);
+	expect(mine(noah.id)).toEqual(["From before"]);
+	expect(mine()).toEqual(["From before", "Intro", "Thought"]); // the server's own index
+	expect(assignedBy(as(mia.id).get(video)!, as(mia.id))?.name).toBe("Noah Keller");
+
+	// Noah sorts Mia's note: it stays in her inbox, and does not come into his
+	m.change(thought, (d) => {
+		keepInInbox(d, as(noah.id).get(thought), as(noah.id));
+		setMeta(d, { type });
+	});
+	expect(mine(mia.id)).toContain("Thought");
+	expect(mine(noah.id)).not.toContain("Thought");
+
+	// done and set aside count for oneself only
+	const old = as(noah.id).live.find((i) => i.title === "From before")!;
+	m.change(old.id, (d) => checkOff(d, old, as(noah.id)));
+	m.change(thought, (d) => setInboxMark(d, mia.id, { since: 1, later: Date.now() + 60_000 }));
+	expect(mine(noah.id)).toEqual([]);
+	expect(mine(mia.id)).toEqual(["From before", "Intro"]);
+
+	// not hers any more
+	assign(video, [noah.id], noah.id);
+	expect(mine(mia.id)).toEqual(["From before"]);
 });
 
 async function device() {

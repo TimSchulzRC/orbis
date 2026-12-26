@@ -73,6 +73,7 @@ export class Index {
 	private _byType?: Map<string, Item[]>;
 	private _tags?: { tag: string; count: number }[];
 	private _as?: Map<string, Index>;
+	private _readers?: (string | undefined)[];
 
 	/**
 	 * With `prev`, the index before some of the records changed, only what the changes touch is derived
@@ -253,6 +254,18 @@ export class Index {
 	/** Who is in the workspace, by name. */
 	members(): KnownPerson[] {
 		return this.people(false);
+	}
+
+	/**
+	 * Whose inbox "the inbox" is: one's own. The server's own index reads for nobody, so everybody's.
+	 * `undefined`: the only one, in a workspace on this device alone.
+	 */
+	readers(): (string | undefined)[] {
+		if (!this._readers) {
+			const members = this.me ? [] : this.members().map((p) => p.id);
+			this._readers = members.length ? members : [this.me];
+		}
+		return this._readers;
 	}
 
 	/** Who was in it. Values still name them. */

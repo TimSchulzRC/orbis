@@ -14,6 +14,7 @@ import {
 	writeElements,
 } from "./drawing";
 import type { Index } from "./graph";
+import { inboxMark, inboxSince } from "./inbox";
 import { mapWikiLinks } from "./links";
 import {
 	appendUpdate,
@@ -25,6 +26,7 @@ import {
 	type PropDef,
 	setExtra,
 	setFileMeta,
+	setInboxMark,
 	setMeta,
 	setPlace,
 	setProp,
@@ -229,7 +231,10 @@ export function copyToWorkspace(
 				if (place.pinned) setMeta(doc, { pinned: place.pinned }, now);
 				// waiting in the inbox here, it waits there too, also with a type or set aside until tomorrow
 				if (!place.parent && !place.pinned && liesInInbox(r, src))
-					setMeta(doc, { inbox: r.inbox || r.created, later: r.later }, now);
+					setInboxMark(doc, dst.ix.me, {
+						since: inboxSince(r, src.me),
+						later: inboxMark(r, src.me).later,
+					});
 			} else if (r.place) setPlace(doc, ids.get(r.place.parent) ?? null, r.place.sort, r.place.at);
 			if (r.file) {
 				const { history: _h, ...file } = r.file;

@@ -3,6 +3,7 @@
 
 import type { PurgeRequest, PurgeResult, UndoRequest } from "@orbis/core/api";
 import { Index } from "@orbis/core/graph";
+import { inboxMark } from "@orbis/core/inbox";
 import { renameLinksIn } from "@orbis/core/links";
 import {
 	addRef,
@@ -10,11 +11,11 @@ import {
 	areaOf,
 	FORMAT,
 	type FreeValue,
+	type InboxMark,
 	type Item,
 	type ItemInit,
 	initItem,
 	isContent,
-	metaMap,
 	moveRef,
 	newId,
 	PERSONAL,
@@ -26,6 +27,7 @@ import {
 	replaceBody,
 	SETTINGS_ID,
 	setExtra,
+	setInboxMark,
 	setMember,
 	setMeta,
 	setPlace,
@@ -53,7 +55,7 @@ import {
 import { createIndex, indexRecord, searchIds } from "@orbis/core/search";
 import type { Writer } from "@orbis/core/setup";
 import { nextPinKey } from "@orbis/core/sortkey";
-import { initialProps, template, writeProp } from "@orbis/core/traits";
+import { assignNew, initialProps, template, writeProp } from "@orbis/core/traits";
 import { deleteItem, resolveCascade, restoreItem } from "@orbis/core/trash";
 import * as Y from "yjs";
 import type { Cursor, RepoHost, StoredRow, SyncSocket, TabMsg } from "./host";
@@ -170,6 +172,11 @@ export class Repo {
 				return outbox.size;
 			},
 		};
+	}
+
+	/** The account that works here; none in a workspace on this device alone. */
+	private get me(): string | undefined {
+		return this.host.person?.id;
 	}
 
 	/** e.g. "web:Tim;u=…;d=Mac-x3f9" */
@@ -611,7 +618,7 @@ export class Repo {
 		if (this.ix?.v !== this.version)
 			this.ix = {
 				v: this.version,
-				index: new Index(this.records, this.ix?.index, this.host.person?.id),
+				index: new Index(this.records, this.ix?.index, this.me),
 			};
 		return this.ix.index;
 	}
@@ -653,14 +660,15 @@ export class Repo {
 		const schema = init.type ? this.records.get(init.type)?.schema : undefined;
 		const props = { ...initialProps(schema), ...(init.props ?? {}) };
 		const tpl = template(schema)?.body;
-		this.change(id, (doc) =>
+		this.change(id, (doc) => {
 			initItem(doc, {
 				createdBy: this.origin,
 				...init,
 				props,
 				body: init.body ?? (tpl || undefined),
-			}),
-		);
+			});
+			assignNew(doc, schema, props, this.me);
+		});
 		return id;
 	}
 
@@ -711,16 +719,20 @@ export class Repo {
 	}
 	/** parent null: the position among pinned items (pinning one dragged there leaves the inbox). */
 	setSort(id: string, parent: string | null, sort: string) {
+		const item = this.records.get(id);
 		this.change(id, (doc) => {
 			if (parent) setPlace(doc, parent, sort);
-			else if (metaMap(doc).get("pinned")) setMeta(doc, { pinned: sort });
-			else setPinned(doc, sort);
+			else if (item?.pinned) setMeta(doc, { pinned: sort });
+			else if (item) setPinned(doc, item, sort, this.index());
 		});
 	}
 
 	/** Pins after everything pinned so far, out of the inbox. */
 	pin(id: string, on: boolean) {
-		this.change(id, (doc) => setPinned(doc, on ? nextPinKey(this.live()) : null));
+		const item = this.records.get(id);
+		if (!item) return;
+		const key = on ? nextPinKey(this.live()) : null;
+		this.change(id, (doc) => setPinned(doc, item, key, this.index()));
 	}
 
 	/** Into the inbox now (kept there until checked off; also one back tomorrow), or out of it ("Done"). */
@@ -728,13 +740,24 @@ export class Repo {
 		const item = this.records.get(id);
 		if (!item) return;
 		this.change(id, (doc) =>
-			on ? setMeta(doc, { inbox: Date.now(), later: null }) : checkOff(doc, item, this.index()),
+			on ? setInboxMark(doc, this.me, { since: Date.now() }) : checkOff(doc, item, this.index()),
 		);
+	}
+	/** Out of the inbox until then ("Back tomorrow"); null: back now. */
+	setLater(id: string, later: number | null) {
+		const item = this.records.get(id);
+		if (!item) return;
+		const mark = { ...inboxMark(item, this.me), later: later ?? undefined };
+		this.change(id, (doc) => setInboxMark(doc, this.me, mark));
+	}
+	/** What the entry is to one's own inbox, as it was before (undo). */
+	setInboxMark(id: string, mark: InboxMark | null) {
+		this.change(id, (doc) => setInboxMark(doc, this.me, mark));
 	}
 
 	setProp(id: string, propId: string, value: Value | null) {
 		const schema = this.index().schemaOf(this.records.get(id));
-		this.changeAndTouch(id, (doc) => writeProp(doc, schema, propId, value));
+		this.changeAndTouch(id, (doc) => writeProp(doc, schema, propId, value, this.me));
 	}
 	setExtra(id: string, name: string, value: FreeValue | null) {
 		this.changeAndTouch(id, (doc) => setExtra(doc, name, value));
@@ -766,7 +789,7 @@ export class Repo {
 		const at = Date.now();
 		this.changeAndTouch(id, (doc) => {
 			appendUpdate(doc, { at, text, by: "you", status: status?.option });
-			if (status) writeProp(doc, schema, status.prop, status.option, at);
+			if (status) writeProp(doc, schema, status.prop, status.option, this.me, at);
 		});
 	}
 

@@ -26,6 +26,17 @@ export function PersonName({ person, size = 18 }: { person: KnownPerson; size?: 
 	);
 }
 
+/** Why an entry is in one's inbox: this person put it there. */
+export function AssignedBy({ person }: { person: KnownPerson }) {
+	const { t } = useT();
+	return (
+		<span className="inline-flex min-w-0 items-center gap-1.5">
+			<PersonAvatar aria-hidden person={person} size={16} />
+			<span className="truncate">{t("inbox.assignedBy", { name: person.name })}</span>
+		</span>
+	);
+}
+
 export function PeopleNames({ people }: { people: KnownPerson[] }) {
 	return (
 		<span className="flex min-w-0 flex-wrap gap-x-2.5 gap-y-1">

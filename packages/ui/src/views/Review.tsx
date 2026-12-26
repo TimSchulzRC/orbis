@@ -28,7 +28,7 @@ import {
 } from "../ui/inbox";
 import { NoteCard } from "../ui/NoteCard";
 import { Button, Empty, IconButton, MenuItem, Popover } from "../ui/primitives";
-import { backNow, HEAD_LINE, InboxHead, InboxList, InboxSpaces } from "../ui/Shelf";
+import { HEAD_LINE, InboxHead, InboxList, InboxSpaces } from "../ui/Shelf";
 import { SortChoices } from "../ui/SortChoices";
 import { SpaceScope } from "../ui/Spaces";
 import { useSpaceName } from "../ui/space-choice";
@@ -203,7 +203,7 @@ function Inbox({
 	const onPin = () => entry && record(entry, t("review.done.pinned"), pin(space, entry.item));
 	const onLater = () => {
 		if (!entry) return;
-		if (waiting) backNow(replica(space).repo, entry.item.id);
+		if (waiting) replica(space).repo.setLater(entry.item.id, null);
 		else record(entry, t("review.done.later"), putOff(space, entry.item));
 	};
 	const onTrash = async () => {

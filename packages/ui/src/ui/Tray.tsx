@@ -2,7 +2,6 @@
 // beside the middle where a wide sidebar or side panel would lie over it. The tray opens its panel,
 // the list and an entry to sort; the pen beside it the panel at a new note.
 
-import { inboxSince } from "@orbis/core/inbox";
 import { Check, ChevronDown, ChevronUp, Inbox, SquarePen } from "lucide-react";
 import { useRef } from "react";
 import { ButtonGroup } from "../components/ui/button-group";
@@ -27,7 +26,7 @@ export function Tray({ desktop }: { desktop: boolean }) {
 	const count = entries.length;
 	const { open, at } = useShelf();
 	const touch = useRef<number | null>(null);
-	const ages = entries.map((e) => age(inboxSince(e.item))).sort((a, b) => b - a);
+	const ages = entries.map((e) => age(e.since)).sort((a, b) => b - a);
 	// the legend of the marks, while the panel above is shut
 	const tray = (
 		<Tip card={<Legend ages={ages} />} label={t("tray.open", { count })} off={open}>

@@ -7,6 +7,7 @@ import type { T } from "./i18n";
 import {
 	type Capabilities,
 	type ComputedDef,
+	type InboxMark,
 	type Item,
 	isEmpty,
 	metaMap,
@@ -15,6 +16,7 @@ import {
 	type PropDef,
 	type PropKind,
 	type StatusGroup,
+	setInboxMark,
 	setProp,
 	shortId,
 	statusParts,
@@ -125,15 +127,22 @@ export function doneAt(item: Item, schema?: TypeSchema): number | undefined {
 
 /**
  * For the status this keeps meta.done in step: set to `at` when entering the done group, removed
- * when leaving it. Moving between two done options keeps the first date.
+ * when leaving it. Moving between two done options keeps the first date. People it is assigned to
+ * find it in their inbox (assign); `by`: the account that writes.
  */
 export function writeProp(
 	doc: Y.Doc,
 	schema: TypeSchema | undefined,
 	propId: string,
 	value: Value | null | undefined,
+	by?: string,
 	at = Date.now(),
 ) {
+	if (propById(schema, propId)?.kind === "person") {
+		const was = optionIds(doc.getMap<Value>("props").get(propId));
+		setProp(doc, propId, value);
+		return assign(doc, schema, was, optionIds(value), by, at);
+	}
 	const sp = statusProp(schema);
 	if (!sp || sp.id !== propId) return setProp(doc, propId, value);
 	const groupOf = (v: unknown) =>
@@ -144,6 +153,42 @@ export function writeProp(
 	if (groupOf(value) === "done") {
 		if (was !== "done" || !meta.has("done")) meta.set("done", at);
 	} else if (meta.has("done")) meta.delete("done");
+}
+
+/**
+ * Into the inbox of everybody newly in `now`, unless they did it themselves or have it there
+ * already. Whoever no property names any more has it there no longer.
+ */
+function assign(
+	doc: Y.Doc,
+	schema: TypeSchema | undefined,
+	was: string[],
+	now: string[],
+	by: string | undefined,
+	at: number,
+) {
+	const marks = doc.getMap<InboxMark>("inboxes");
+	const props = doc.getMap<Value>("props");
+	const named = (schema?.properties ?? []).flatMap((p) =>
+		p.kind === "person" ? optionIds(props.get(p.id)) : [],
+	);
+	for (const id of was) if (!named.includes(id) && marks.get(id)?.by) setInboxMark(doc, id, null);
+	for (const id of now)
+		if (by && id !== by && !was.includes(id)) {
+			const mark = marks.get(id);
+			if (!mark?.since || mark.by) setInboxMark(doc, id, { since: at, by });
+		}
+}
+
+/** The same for the people a new entry starts with. */
+export function assignNew(
+	doc: Y.Doc,
+	schema: TypeSchema | undefined,
+	props: Record<string, Value>,
+	by?: string,
+) {
+	for (const p of schema?.properties ?? [])
+		if (p.kind === "person") assign(doc, schema, [], optionIds(props[p.id]), by, Date.now());
 }
 
 /** Properties that block the item while set ("Blocked by", "Waiting for"). */

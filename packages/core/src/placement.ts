@@ -4,19 +4,20 @@
 
 import type * as Y from "yjs";
 import { type Index, perIndex } from "./graph";
-import { setAside } from "./inbox";
+import { inboxMark, setAside } from "./inbox";
 import {
 	type Item,
 	isContent,
 	META_TYPE,
 	type PropDef,
 	SETTINGS_ID,
+	setInboxMark,
 	setMeta,
 	setPlace,
 	setRel,
 	type TreeMode,
 } from "./model";
-import { liesInInbox, matches } from "./query";
+import { isLoose, liesInInbox, makerOf, matches } from "./query";
 import { cmpKey } from "./sortkey";
 import { isDone } from "./traits";
 
@@ -39,27 +40,33 @@ export function inbox(ix: Index): Item[] {
 
 /** Inbox items set aside with "Back tomorrow" that are not back yet. */
 export function laterItems(ix: Index): Item[] {
-	return ix.live.filter((i) => inboxable(i) && setAside(i) && liesInInbox(i, ix));
+	return ix.live.filter((i) => inboxable(i) && setAside(i, ix.me) && liesInInbox(i, ix));
 }
 
 /**
- * Sorting never takes an entry out of the inbox: one there only because it is loose (also one back
- * tomorrow) is kept from now on, since it was made. Call in the change that gives it a type or a
- * place, with the item as it was before. Pinning is no sorting: it takes the entry out (setPinned).
- * One checked off while loose is sorted now: losing its place later, it is back in the inbox.
+ * Sorting never takes an entry out of an inbox: one there only because it is loose (also one back
+ * tomorrow) is kept from now on, since it was made, whoever sorts it. Call in the change that gives it
+ * a type or a place, with the item as it was before. Pinning is no sorting: it takes the entry out
+ * (setPinned). One checked off while loose is sorted now: losing its place later, it is back.
  */
 export function keepInInbox(doc: Y.Doc, item: Item | undefined, ix: Index) {
-	if (item && !item.inbox && inboxable(item) && liesInInbox(item, ix))
-		setMeta(doc, { inbox: item.created });
-	else if (item?.inbox === 0) setMeta(doc, { inbox: null });
+	if (!item || !inboxable(item) || !isLoose(item, ix)) return;
+	const maker = makerOf(item, ix);
+	const mark = inboxMark(item, maker);
+	if (mark.since === undefined) setInboxMark(doc, maker, { ...mark, since: item.created });
+	else if (mark.since === 0) {
+		setInboxMark(doc, maker, null);
+		if (item.inbox === 0) setInboxMark(doc, undefined, null);
+	}
 }
 
 /**
  * Pins at `key`, or unpins with null. Pinning puts an entry at the top of the sidebar on purpose, so
- * it leaves the inbox, also one kept there.
+ * it leaves the inbox of who pins it, also one kept there.
  */
-export function setPinned(doc: Y.Doc, key: string | null) {
-	setMeta(doc, key ? { pinned: key, inbox: null } : { pinned: null });
+export function setPinned(doc: Y.Doc, item: Item, key: string | null, ix: Index) {
+	setMeta(doc, { pinned: key });
+	if (key) checkOff(doc, { ...item, pinned: key }, ix);
 }
 
 /** Has a type, a place or a pin: it can be found outside the inbox. */
@@ -67,9 +74,12 @@ export function isSorted(item: Item, ix: Index): boolean {
 	return ix.typeOf(item) !== null || hasPlace(item, ix);
 }
 
-/** "Done": out of the inbox, also an entry that is still loose and would come straight back. */
+/** "Done": out of one's own inbox, also an entry that is still loose and would come straight back. */
 export function checkOff(doc: Y.Doc, item: Item, ix: Index) {
-	setMeta(doc, { inbox: liesInInbox({ ...item, inbox: undefined }, ix) ? 0 : null });
+	const { me } = ix;
+	const { [me ?? ""]: _mine, ...others } = item.inboxes ?? {};
+	const unmarked = me ? { ...item, inboxes: others } : { ...item, inbox: undefined };
+	setInboxMark(doc, me, liesInInbox(unmarked, ix) ? { since: 0 } : null);
 }
 
 export function canPlaceIn(item: Item, target: Item, ix: Index): boolean {

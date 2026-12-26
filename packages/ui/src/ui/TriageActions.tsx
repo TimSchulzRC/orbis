@@ -1,8 +1,8 @@
 // Sorting actions shared by the sort list and the review, each with one undo.
 
 import type { T } from "@orbis/core/i18n";
-import { tomorrow } from "@orbis/core/inbox";
-import { type Item, type Place, setMeta, titleKey } from "@orbis/core/model";
+import { inboxMark, tomorrow } from "@orbis/core/inbox";
+import { type InboxMark, type Item, type Place, titleKey } from "@orbis/core/model";
 import { Check, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import { replica } from "../accounts";
@@ -29,8 +29,7 @@ export interface Undo {
 		place?: Place | null; // where it lay before (null: nowhere)
 		deleted?: boolean;
 		pinned?: boolean;
-		later?: number | null;
-		inbox?: number | null; // checked off or pinned: kept in the inbox since then (null: there by its rule)
+		mark?: InboxMark | null; // what it was to one's inbox (null: there by the rule)
 	}[];
 }
 
@@ -41,30 +40,33 @@ export function revert(u: Undo) {
 		if (step.type !== undefined) repo.setType(step.id, step.type);
 		if (step.place !== undefined) repo.place(step.id, step.place?.parent ?? null, step.place?.sort);
 		if (step.pinned) repo.pin(step.id, false);
-		if (step.later !== undefined)
-			repo.change(step.id, (doc) => setMeta(doc, { later: step.later }));
-		if (step.inbox !== undefined)
-			repo.change(step.id, (doc) => setMeta(doc, { inbox: step.inbox }));
+		if (step.mark !== undefined) repo.setInboxMark(step.id, step.mark);
 	}
+}
+
+/** The mark to put back. */
+function markOf(space: string, item: Item): InboxMark | null {
+	const { me } = replica(space).repo.index();
+	return (me ? item.inboxes?.[me] : inboxMark(item, me)) ?? null;
 }
 
 /** Out of the inbox: done with it; it stays where it was sorted to. */
 export function checkOff(space: string, item: Item): Undo {
 	replica(space).repo.setInbox(item.id, false);
-	return { steps: [{ space, id: item.id, inbox: item.inbox ?? null }] };
+	return { steps: [{ space, id: item.id, mark: markOf(space, item) }] };
 }
 
 /** A place of its own at the top of the sidebar, out of the inbox. */
 export function pin(space: string, item: Item): Undo | undefined {
 	if (item.pinned) return;
 	replica(space).repo.pin(item.id, true);
-	return { steps: [{ space, id: item.id, pinned: true, inbox: item.inbox }] };
+	return { steps: [{ space, id: item.id, pinned: true, mark: markOf(space, item) }] };
 }
 
 /** Out of the inbox until tomorrow. */
 export function putOff(space: string, item: Item): Undo {
-	replica(space).repo.change(item.id, (doc) => setMeta(doc, { later: tomorrow() }));
-	return { steps: [{ space, id: item.id, later: item.later ?? null }] };
+	replica(space).repo.setLater(item.id, tomorrow());
+	return { steps: [{ space, id: item.id, mark: markOf(space, item) }] };
 }
 
 /**

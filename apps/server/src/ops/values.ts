@@ -131,7 +131,7 @@ export function applyProps(
 		else if (rels) {
 			if (!p.multiple) for (const old of item?.rels[p.id] ?? []) setRel(doc, p.id, old, false);
 			for (const r of rels) setRel(doc, p.id, r, true);
-		} else if (value !== undefined) writeProp(doc, schema, p.id, value);
+		} else if (value !== undefined) writeProp(doc, schema, p.id, value, ops.me);
 	}
 	return later;
 }

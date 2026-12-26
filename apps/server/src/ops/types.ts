@@ -79,7 +79,7 @@ export function schema(ops: Ops) {
 			note: "Binding. They apply to the owner and everything below it. Answers that touch items end with the ones that apply; get an owner for its full text.",
 		},
 		notes: [
-			"Items without a type, without a parent and not pinned land in the inbox, and so do files without a parent that no note uses. Entries made in the inbox or sorted there stay in it with their type and place until the user marks them done; a done status or pinning takes them out too. A note done there without a type and a place stays out and is listed on the page Notes.",
+			"Items without a type, without a parent and not pinned land in the inbox, and so do files without a parent that no note uses. Entries made in the inbox or sorted there stay in it with their type and place until the user marks them done; a done status or pinning takes them out too. A note done there without a type and a place stays out and is listed on the page Notes. Everyone has their own inbox; assigning an entry to somebody else puts it into theirs.",
 			"Every type has its page: a list of its entries with views as tabs (see views; change them with update_type).",
 			"Belonging comes from children (part of); [[links]] are only mentions.",
 			"Pinned items form the top of the sidebar and count as a place.",

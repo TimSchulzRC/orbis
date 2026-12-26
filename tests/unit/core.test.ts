@@ -289,7 +289,7 @@ describe("set aside", () => {
 		const ix = m.index();
 		expect(inbox(ix).map((i) => i.title)).toEqual(["Back again"]);
 		expect(find(ix, "eingang")).toEqual(["Back again"]);
-		expect(setAside(ix.get(later)!, Date.now() + 120_000)).toBe(false);
+		expect(setAside(ix.get(later)!, undefined, Date.now() + 120_000)).toBe(false);
 		// the "later" list in the panel: what waits, not the pinned one
 		expect(laterItems(ix).map((i) => i.title)).toEqual(["Tomorrow"]);
 		// unpinned: back in the inbox

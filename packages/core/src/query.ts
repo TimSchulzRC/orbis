@@ -6,7 +6,7 @@
 import { dateOf, todayISO } from "./date";
 import type { FileType } from "./filetype";
 import type { Index } from "./graph";
-import { setAside } from "./inbox";
+import { inboxMark, setAside } from "./inbox";
 import { optionMatches, parseDate, parseNumber } from "./input";
 import {
 	type ComputedDef,
@@ -21,6 +21,7 @@ import {
 	type ViewKind,
 	type ViewTab,
 } from "./model";
+import { parseOrigin } from "./origin";
 import { ME, peopleNamed, peopleText } from "./people";
 import { compareNames } from "./text";
 import { dateEnd, dateStart, doneAt, dueOf, isDone, statusOf, statusProp } from "./traits";
@@ -348,19 +349,27 @@ const isUntyped = (item: Item, ix: Index) =>
 	item.kind === "note" && item.type !== META_TYPE && ix.typeOf(item) === null;
 
 /** Belongs nowhere yet: a note without a type, or a file no note uses, with no place and no pin. */
-function isLoose(item: Item, ix: Index): boolean {
+export function isLoose(item: Item, ix: Index): boolean {
 	if (item.pinned || ix.parentOf(item.id)) return false;
 	if (item.kind === "file") return ix.usedIn(item.id).length === 0;
 	return isUntyped(item, ix);
 }
 
+/** Whose inbox a loose entry lies in by itself: its maker's. Undefined, everybody's: made by nobody known here. */
+export function makerOf(item: Item, ix: Index): string | undefined {
+	const maker = item.createdBy && parseOrigin(item.createdBy).person?.id;
+	return maker && ix.peopleIn([maker]).length ? maker : undefined;
+}
+
 /**
- * In the inbox, "Back tomorrow" aside: kept there or checked off (meta.inbox), else while it is
- * loose. A done status takes it out either way.
+ * In the inbox of `me`, "Back tomorrow" aside: kept there or checked off (InboxMark), else while it
+ * is loose and theirs. A done status takes it out either way.
  */
-export function liesInInbox(item: Item, ix: Index): boolean {
+export function liesInInbox(item: Item, ix: Index, me = ix.me): boolean {
 	if (isDone(item, ix.schemaOf(item))) return false;
-	return item.inbox !== undefined ? item.inbox > 0 : isLoose(item, ix);
+	const { since } = inboxMark(item, me);
+	if (since !== undefined) return since > 0;
+	return isLoose(item, ix) && [undefined, me].includes(makerOf(item, ix));
 }
 
 export function matches(item: Item, c: Cond, ctx: EvalCtx): boolean {
@@ -400,7 +409,8 @@ export function matches(item: Item, c: Cond, ctx: EvalCtx): boolean {
 		const s = statusOf(item, ix.schemaOf(item));
 		return !!s && statusKeyGroups(c.status).includes(s.group);
 	}
-	if ("inbox" in c) return !setAside(item) && liesInInbox(item, ix);
+	if ("inbox" in c)
+		return ix.readers().some((me) => !setAside(item, me) && liesInInbox(item, ix, me));
 	if ("without" in c) {
 		switch (c.without) {
 			case "type":
