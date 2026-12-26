@@ -107,10 +107,20 @@ export function planWeeks(
 	const first = startOfWeek(earliest, lang);
 	const count = Math.ceil((diffDays(first, LAST_DAY) + 1) / 7);
 	const plans = new Map<number, WeekPlan>();
-	for (const x of dated) {
-		const start = diffDays(first, x.span.start);
-		const end = Math.min(diffDays(first, x.span.end), count * 7 - 1);
-		for (let n = Math.floor(start / 7); n * 7 <= end; n++) {
+	const placed = dated.map((x) => ({
+		x,
+		start: diffDays(first, x.span.start),
+		end: Math.min(diffDays(first, x.span.end), count * 7 - 1),
+	}));
+	// bars can go on for centuries: a week in which nothing begins or ends looks like the one before
+	const own = new Set<number>();
+	for (const { start, end } of placed)
+		for (const day of [start, start + 7, end, end + 7]) own.add(Math.floor(day / 7));
+	const drawn = [...own].filter((n) => n < count).sort((a, b) => a - b);
+	const at = new Map(drawn.map((n, i) => [n, i]));
+	for (const { x, start, end } of placed) {
+		for (let i = at.get(Math.floor(start / 7))!; drawn[i]! * 7 <= end; i++) {
+			const n = drawn[i]!;
 			if (!plans.has(n)) plans.set(n, { segments: [], lanes: [], height: 0 });
 			const { segments } = plans.get(n)!;
 			const from = Math.max(0, start - n * 7);
@@ -135,6 +145,10 @@ export function planWeeks(
 		for (const h of heights.slice(0, shown)) plan.lanes.push(plan.lanes.at(-1)! + h);
 		const more = heights.length > shown ? MORE : 0;
 		plan.height = Math.max(EMPTY_WEEK, plan.lanes.at(-1)! + more + FOOT);
+	}
+	for (const [i, n] of drawn.entries()) {
+		const plan = plans.get(n);
+		for (let same = n + 1; plan && same < (drawn[i + 1] ?? count); same++) plans.set(same, plan);
 	}
 	return { first, count, plans };
 }

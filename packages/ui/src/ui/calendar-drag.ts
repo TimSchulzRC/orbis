@@ -124,10 +124,13 @@ export function useDayDrag(
 			onDragStart: (e: React.DragEvent) => {
 				e.dataTransfer.setData("orbis/item", item.id);
 				take(item, from(e.clientX, e.clientY));
+				// not onDragEnd: dropped, the entry may be gone from here, and React no longer hears it
+				e.currentTarget.addEventListener("dragend", end, { once: true });
 			},
-			onDragEnd: end,
 			onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
 				const { clientX, clientY } = e;
+				// a finger on a screen with a mouse: one of the two ways, not both
+				if (!isCoarse()) e.currentTarget.draggable = e.pointerType === "mouse";
 				startHoldDrag(e, {
 					take: () => take(item, from(clientX, clientY)),
 					move: aim,

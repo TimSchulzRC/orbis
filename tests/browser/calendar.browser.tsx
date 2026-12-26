@@ -78,3 +78,33 @@ test("an entry is made on a day, and dragged to another it keeps its time", asyn
 	await userEvent.dragAndDrop(page.elementLocator(bar), page.elementLocator(field(to)));
 	await expect.poll(() => due("Aufnahme")).toBe(`${to}T14:30`);
 });
+
+test("a drag ends also when its entry leaves the calendar at the drop", async () => {
+	const from = addDays(today, 7);
+	const { field, due } = await setup([
+		["Aufnahme", from],
+		["Schnitt", from],
+	]);
+	const bar = (title: string) =>
+		[...document.querySelectorAll<HTMLElement>("[data-id]")].find((x) => x.textContent === title);
+	const { repo } = await import("../../packages/ui/src/repo");
+	const away = document.createElement("div");
+	away.style.cssText = "position:fixed;inset:0 0 auto auto;width:80px;height:80px;z-index:200";
+	document.body.append(away);
+	away.addEventListener("dragover", (e) => e.preventDefault());
+	away.addEventListener("drop", () => {
+		const { id } = repo.live().find((i) => i.title === "Aufnahme")!;
+		repo.setProp(id, "p_due", null);
+	});
+	await userEvent.dragAndDrop(page.elementLocator(bar("Aufnahme")!), page.elementLocator(away));
+	await expect.poll(() => bar("Aufnahme")).toBeUndefined();
+	away.remove();
+	// what comes from elsewhere is not taken for it
+	const drop = { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() };
+	const to = field(addDays(today, -7));
+	const { x, y } = to.getBoundingClientRect();
+	for (const type of ["dragenter", "dragover", "drop"])
+		to.dispatchEvent(new DragEvent(type, { ...drop, clientX: x + 20, clientY: y + 40 }));
+	await new Promise((r) => setTimeout(r, 100));
+	expect(due("Aufnahme")).toBeUndefined();
+});
