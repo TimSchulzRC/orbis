@@ -37,18 +37,18 @@ export function CommentComposer({
 	const { t } = useT();
 	return (
 		<CommentField
+			action={t("comments.post")}
 			autoFocus={autoFocus}
 			draft={draft}
 			entry={item.id}
 			label={t("comments.writeOn", { title: item.title || t("untitled") })}
 			onDraft={onDraft}
-			onPost={() => {
-				repo.addComment(item.id, { ...draft, text: draft.text.trim() });
+			onPost={(text) => {
+				repo.addComment(item.id, { ...draft, text });
 				onDraft(NO_COMMENT);
 				onPosted();
 			}}
 			placeholder={t("comments.placeholder")}
-			post={t("comments.post")}
 		/>
 	);
 }
@@ -174,19 +174,19 @@ function Talk({
 			{answering ? (
 				<div className="mt-2.5">
 					<CommentField
+						action={t("comments.answer")}
 						autoFocus
 						draft={draft}
 						entry={item.id}
 						label={t("comments.answer")}
 						onCancel={() => setAnswering(false)}
 						onDraft={setDraft}
-						onPost={() => {
-							repo.addComment(item.id, { text: draft.text.trim(), to: id });
+						onPost={(text) => {
+							repo.addComment(item.id, { text, to: id });
 							setDraft(NO_COMMENT);
 							setAnswering(false);
 						}}
 						placeholder={t("comments.answerPlaceholder")}
-						post={t("comments.answer")}
 					/>
 				</div>
 			) : (
