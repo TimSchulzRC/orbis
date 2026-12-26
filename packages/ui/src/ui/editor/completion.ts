@@ -1,7 +1,13 @@
 // What is offered while writing: pages to link after "[[", members to name and pages after "@". And how
 // entries of the editor's completion lists look (those of "/" as well, slash.ts).
 
-import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
+import {
+	autocompletion,
+	type Completion,
+	type CompletionContext,
+	type CompletionResult,
+	type CompletionSource,
+} from "@codemirror/autocomplete";
 import { EditorSelection } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type { Index } from "@orbis/core/graph";
@@ -28,7 +34,7 @@ export type Option = Completion & {
 	person?: Person;
 };
 
-export const renderOption = {
+const renderOption = {
 	position: 20,
 	render(c: Completion): Node | null {
 		const { icon, label, hint, page, place, person }: Option = c;
@@ -61,6 +67,18 @@ function personRow(person: Person): Node {
 		el("span", "cm-slash-text", el("span", "cm-slash-name", person.name)),
 	);
 }
+
+/** The list below the cursor, with what the sources find. */
+export const offer = (sources: CompletionSource[]) =>
+	autocompletion({
+		override: sources,
+		icons: false,
+		addToOptions: [renderOption],
+		maxRenderedOptions: 40,
+		// until it has caught up with the typing the list takes no Enter, which then breaks the line:
+		// "@noa" would stay plain text and nobody be told
+		activateOnTypingDelay: 20,
+	});
 
 const LINK_HITS = 40;
 const MENTION_HITS = 20;

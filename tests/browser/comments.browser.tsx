@@ -18,9 +18,12 @@ test("a selected passage gets a comment that names a member; answered, it can be
 	await page.getByRole("button", { name: "Kommentieren" }).click();
 	const field = page.getByRole("textbox", { name: "Kommentar zu Drehbuch schreiben" });
 	await expect.element(field).toHaveFocus();
-	await userEvent.keyboard("@noa");
-	await page.getByRole("option", { name: "Noah Keller" }).click();
-	await userEvent.keyboard(" kürzen?{Control>}{Enter}{/Control}");
+	await userEvent.keyboard("@no");
+	await expect.element(page.getByRole("option", { name: "Noah Keller" })).toBeVisible();
+	// typed on and chosen as fast as people type
+	await userEvent.keyboard("a");
+	await new Promise((r) => setTimeout(r, 40));
+	await userEvent.keyboard("{Enter} kürzen?{Control>}{Enter}{/Control}");
 
 	const first = () => Object.entries(repo.get(id)!.comments ?? {})[0];
 	await expect

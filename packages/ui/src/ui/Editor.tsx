@@ -1,7 +1,6 @@
 // Markdown editor bound directly to the node's Y.Text, so edits merge with
 // other devices and agents character by character.
 
-import { autocompletion } from "@codemirror/autocomplete";
 import { defaultKeymap, indentWithTab } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
@@ -15,7 +14,7 @@ import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 import * as Y from "yjs";
 import { tr } from "../i18n";
 import { moveBy } from "./editor/blocks";
-import { linkCompletion, mentionCompletion, renderOption } from "./editor/completion";
+import { linkCompletion, mentionCompletion, offer } from "./editor/completion";
 import { editorNode, editorSpace, repoOf } from "./editor/context";
 import { embeds } from "./editor/embeds";
 import { blockHandles } from "./editor/handles";
@@ -137,19 +136,14 @@ export function Editor({
 			livePreview,
 			tables,
 			embeds,
-			autocompletion({
-				override: [
-					linkCompletion(nodeId),
-					slashCompletion,
-					mentionCompletion(
-						nodeId,
-						(view, person) => nodeId && repoOf(view.state).mention(nodeId, person),
-					),
-				],
-				icons: false,
-				addToOptions: [renderOption],
-				maxRenderedOptions: 40,
-			}),
+			offer([
+				linkCompletion(nodeId),
+				slashCompletion,
+				mentionCompletion(
+					nodeId,
+					(view, person) => nodeId && repoOf(view.state).mention(nodeId, person),
+				),
+			]),
 			editorNode.of(nodeId),
 			editorSpace.of(space),
 			blockHandles,

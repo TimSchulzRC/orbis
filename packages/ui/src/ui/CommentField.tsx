@@ -1,7 +1,6 @@
 // The field to write a comment in: Markdown in a few lines, "@" names a member or links a page, "[["
 // links a page, as in the text of a page.
 
-import { autocompletion } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { EditorState, Prec } from "@codemirror/state";
@@ -15,7 +14,7 @@ import { useT } from "../i18n";
 import { modName } from "../lib/platform";
 import { cn } from "../lib/utils";
 import { ScopeContext } from "../scope";
-import { linkCompletion, mentionCompletion, renderOption } from "./editor/completion";
+import { linkCompletion, mentionCompletion, offer } from "./editor/completion";
 import { editorSpace } from "./editor/context";
 import { links } from "./editor/links";
 import { Button, IconButton, Kbd } from "./primitives";
@@ -72,12 +71,7 @@ export function CommentField({
 				doc: now.current.draft.text,
 				extensions: [
 					Prec.highest(keymap.of([{ key: "Mod-Enter", run: submit }])),
-					autocompletion({
-						override: [linkCompletion(entry), mentionCompletion(entry)],
-						icons: false,
-						addToOptions: [renderOption],
-						maxRenderedOptions: 40,
-					}),
+					offer([linkCompletion(entry), mentionCompletion(entry)]),
 					keymap.of([
 						{
 							key: "Escape",
