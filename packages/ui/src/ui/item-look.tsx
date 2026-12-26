@@ -35,6 +35,10 @@ const GROUP_COLOR: Record<StatusGroup, string> = {
 export const statusColor = (option: OptionDef, done = option.group === "done") =>
 	done ? "var(--ok)" : option.color && option.color !== "gray" ? pal(option.color) : undefined;
 
+/** The colour an option is shown in, in a pill as elsewhere. */
+export const optionColor = (option: OptionDef, group = option.group ?? "todo") =>
+	option.color ? pal(option.color) : GROUP_COLOR[group];
+
 export interface Look {
 	icon: typeof INBOX_ICON;
 	color: string;
@@ -161,7 +165,7 @@ export function StatusPill({
 }) {
 	if (!option) return null;
 	const statusGroup = group ?? option.group;
-	const color = option.color ? pal(option.color) : GROUP_COLOR[statusGroup ?? "todo"];
+	const color = optionColor(option, statusGroup);
 	return (
 		<Badge className={cn("gap-1.5", small && "px-1.5 py-0")} style={tint(color)}>
 			{statusGroup ? (

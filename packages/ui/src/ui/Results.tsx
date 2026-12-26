@@ -8,6 +8,7 @@ import { useIndex } from "../hooks";
 import { titleOf, useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { BoardView } from "./Board";
+import { CalendarView } from "./Calendar";
 import { GalleryView } from "./Gallery";
 import { fieldLabel, HiddenGroups, LANDING_LINE, useGroups } from "./groups";
 import { openShelf } from "./inbox";
@@ -15,7 +16,7 @@ import { Button } from "./primitives";
 import { useQuery } from "./queries";
 import { ItemRow, treeOrder } from "./Row";
 import { GroupedTable } from "./Table";
-import { CalendarView, TimelineView } from "./TimeViews";
+import { TimelineView } from "./Timeline";
 import { Triage } from "./Triage";
 import type { Look, ViewProps } from "./view-props";
 
@@ -86,7 +87,7 @@ export function Results({
 			<MissingTypes ids={missingTypes} />
 			{!items.length &&
 			!missingTypes.length &&
-			!(look?.add && (view === "table" || view === "board")) ? (
+			!(look?.add && (view === "table" || view === "board" || view === "calendar")) ? (
 				(empty ?? <p className="px-2 py-1.5 text-sm text-muted-foreground">{t("query.empty")}</p>)
 			) : view === "table" ? (
 				<GroupedTable {...props} />
