@@ -1,7 +1,8 @@
-// The side panel itself: the updates with the field to write one, or every change to the page.
+// The side panel itself: the updates or the comments, with the field to write one, or every change to
+// the page.
 
 import type { Item } from "@orbis/core/model";
-import { byAgent, type FeedEntry } from "@orbis/core/updates";
+import type { FeedEntry } from "@orbis/core/updates";
 import { X } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Checkbox } from "../components/ui/checkbox";
@@ -9,6 +10,9 @@ import { Dialog, DialogTitle, SheetContent } from "../components/ui/dialog";
 import { useLocalStorage, useOnChange, useSpaceId } from "../hooks";
 import { useT } from "../i18n";
 import { repo } from "../repo";
+import type { CommentDraft } from "./CommentField";
+import { CommentComposer, CommentList } from "./Comments";
+import { showPassage } from "./editor/passages";
 import { confirmAction, notify } from "./feedback";
 import { ItemIcon } from "./item-look";
 import { PageHistory } from "./PageHistory";
@@ -21,8 +25,15 @@ import { UpdateList } from "./UpdateList";
 /** Entries shown at first, and added with "Show older". */
 const PAGE = 30;
 
-/** The updates (with those of the pages below or without), or every change to this page. */
-export type View = "updates" | "history";
+/** The updates (with those of the pages below or without), the comments, or every change to this page. */
+export type View = "updates" | "comments" | "history";
+
+/** Not every page has updates, and without a server there is no history. */
+export function shownView(chosen: View, updates: boolean, space: string | undefined): View {
+	if (chosen === "comments") return chosen;
+	if (!updates) return "history";
+	return space ? chosen : "updates";
+}
 
 /**
  * One opening of the panel: what was new then, what has been on screen since. `quiet`: opened
@@ -33,6 +44,12 @@ export type Session = {
 	fresh: Set<string>;
 	onScreen: Set<string>;
 	quiet: boolean;
+};
+
+const TITLES = {
+	updates: "updates.titleOf",
+	comments: "comments.titleOf",
+	history: "history.title",
 };
 
 /** How narrow dragging can make the panel, in px. */
@@ -106,6 +123,9 @@ export function UpdatesSheet({
 	write,
 	draft,
 	onDraft,
+	comment,
+	onComment,
+	focus,
 	onClose,
 	onClosed,
 }: {
@@ -120,14 +140,17 @@ export function UpdatesSheet({
 	write: boolean;
 	draft: Draft;
 	onDraft: (d: Draft) => void;
+	comment: CommentDraft;
+	onComment: (d: CommentDraft) => void;
+	/** A comment whose conversation to show. */
+	focus?: { id: string };
 	onClose: () => void;
 	onClosed: () => void;
 }) {
 	const { t } = useT();
 	const [withBelow, setWithBelow] = useLocalStorage(KEYS.updatesWithBelow, true);
 	const space = useSpaceId();
-	// without updates only the history; without a server no history
-	const view: View = !hasUpdates ? "history" : space ? chosen : "updates";
+	const view = shownView(chosen, hasUpdates, space);
 	const [shown, setShown] = useState(PAGE);
 	const [said, setSaid] = useState(false);
 	const panel = useRef<HTMLDivElement>(null);
@@ -136,7 +159,7 @@ export function UpdatesSheet({
 	// the marks of this opening, kept while the panel slides out; what arrives while it is open is new too
 	const [opening] = useState(session);
 	const isNew = (e: FeedEntry) =>
-		!!opening && (opening.fresh.has(e.u.id) || (byAgent(e.u.by) && e.u.at > opening.openedAt));
+		!!opening && (opening.fresh.has(e.u.id) || (e.news && e.u.at > opening.openedAt));
 	const quiet = !!opening?.quiet;
 	// "with the pages below" only where there are updates below
 	const below = feed.some((e) => e.from.id !== item.id);
@@ -157,8 +180,10 @@ export function UpdatesSheet({
 				</>
 			),
 		},
+		{ value: "comments", label: t("comments.title") },
 		{ value: "history", label: t("item.history") },
 	];
+	const offered = views.filter((v) => shownView(v.value, hasUpdates, space) === v.value);
 
 	// another view, also chosen from the page's buttons: from its top
 	useOnChange(view, () => {
@@ -217,9 +242,7 @@ export function UpdatesSheet({
 				<div className="flex items-center gap-2 border-b border-line px-4 py-3">
 					{/* the page it is about: what it holds, the bar below says */}
 					<DialogTitle className="sr-only">
-						{t(hasUpdates ? "updates.titleOf" : "history.title", {
-							title: item.title || t("untitled"),
-						})}
+						{t(TITLES[view], { title: item.title || t("untitled") })}
 					</DialogTitle>
 					<p className="flex min-w-0 flex-1 items-center gap-1.5 text-base font-semibold">
 						<ItemIcon item={item} size={15} />
@@ -228,19 +251,11 @@ export function UpdatesSheet({
 					<IconButton icon={X} label={t("close")} onClick={onClose} />
 				</div>
 				<p aria-live="polite" className="sr-only">
-					{said && t("updates.posted")}
+					{said && t(view === "comments" ? "comments.posted" : "updates.posted")}
 				</p>
 				{/* outside the list, so it stays in reach however far that is scrolled */}
 				<div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-3 pb-1">
-					{hasUpdates && space ? (
-						<Seg label={t("updates.view.label")} onChange={onView} options={views} value={view} />
-					) : (
-						// one view only: named, as the bar would
-						<span className="text-xs font-medium">
-							{hasUpdates ? t("updates.title") : t("item.history")}
-							{hasUpdates && count}
-						</span>
-					)}
+					<Seg label={t("updates.view.label")} onChange={onView} options={offered} value={view} />
 					{view === "updates" && below && (
 						<label className="tap-y ml-auto inline-flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground hover:text-fg">
 							<Checkbox
@@ -255,16 +270,26 @@ export function UpdatesSheet({
 						</label>
 					)}
 				</div>
-				{/* writing belongs to the updates, not above the history */}
-				{view === "updates" && (
+				{/* writing belongs to the updates and the comments, not above the history */}
+				{view !== "history" && (
 					<div className="border-b border-line px-4 pb-4 pt-2">
-						<UpdateComposer
-							autoFocus={write}
-							draft={draft}
-							item={item}
-							onDraft={onDraft}
-							onPosted={posted}
-						/>
+						{view === "updates" ? (
+							<UpdateComposer
+								autoFocus={write}
+								draft={draft}
+								item={item}
+								onDraft={onDraft}
+								onPosted={posted}
+							/>
+						) : (
+							<CommentComposer
+								autoFocus={write}
+								draft={comment}
+								item={item}
+								onDraft={onComment}
+								onPosted={posted}
+							/>
+						)}
 					</div>
 				)}
 				<div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 pt-2" ref={setListBox}>
@@ -293,6 +318,15 @@ export function UpdatesSheet({
 								</Button>
 							)}
 						</>
+					) : view === "comments" ? (
+						<CommentList
+							focus={focus}
+							item={item}
+							onPassage={(passage) => {
+								if (!docked) onClose(); // it covers the text
+								showPassage(passage);
+							}}
+						/>
 					) : space ? (
 						<PageHistory item={item} space={space} />
 					) : (

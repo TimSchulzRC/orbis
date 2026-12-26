@@ -3,7 +3,7 @@
 // tomorrow ("Back tomorrow").
 
 import { fmtBytes, type Lang, type T } from "@orbis/core/i18n";
-import { assignedBy, inboxSince } from "@orbis/core/inbox";
+import { inboxReason, inboxSince } from "@orbis/core/inbox";
 import { belowOf } from "@orbis/core/placement";
 import { plainText } from "@orbis/core/search";
 import {
@@ -24,7 +24,7 @@ import { titleOf, useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { type InboxEntry, newNote, setInboxSpaces, useInboxSpaces } from "./inbox";
 import { ItemIcon, RelTime } from "./item-look";
-import { AssignedBy } from "./People";
+import { InboxWhy } from "./People";
 import { Button, IconButton } from "./primitives";
 import { SpaceFilter } from "./Spaces";
 
@@ -226,7 +226,7 @@ function Row({
 	const ix = repo.index();
 	const item = repo.get(entry.item.id) ?? entry.item;
 	const line = preview({ ...entry, item }, t, lang, belowOf(item.id, ix).length);
-	const by = assignedBy(item, ix);
+	const reason = inboxReason(item, ix);
 	return (
 		<li
 			className={cn(
@@ -250,9 +250,9 @@ function Row({
 					</span>
 				</span>
 				<span className="mt-0.5 block truncate text-[15px] font-medium">{titleOf(item, t)}</span>
-				{by ? (
+				{reason ? (
 					<span className="mt-0.5 flex min-w-0 text-[13px] text-muted-foreground">
-						<AssignedBy person={by} />
+						<InboxWhy reason={reason} />
 					</span>
 				) : (
 					line && <span className="block truncate text-[13px] text-muted-foreground">{line}</span>

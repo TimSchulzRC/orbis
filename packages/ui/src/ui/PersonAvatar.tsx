@@ -18,7 +18,7 @@ export function personColor(id: string): (typeof COLORS)[number] {
 }
 
 /** "Mia Bergmann" → "MB", "Mia" → "M". */
-function initials(name: string): string {
+export function initials(name: string): string {
 	const words = name.trim().split(/\s+/);
 	const ends = words.length > 1 ? [words[0]!, words.at(-1)!] : words;
 	return ends.map((word) => [...word][0]?.toUpperCase() ?? "").join("");

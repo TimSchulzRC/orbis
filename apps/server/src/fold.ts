@@ -59,11 +59,14 @@ export function folds(
 	return parseOrigin(last.origin).kind === "web" && !last.origin.includes(",");
 }
 
+/** Fields of which each change stays: they are about several things, each with its id. */
+const EACH = ["update", "comment", "thread"];
+
 /** Combine two change lists: keep the first "from" and the last "to" per field. */
 export function mergeChanges(a: FieldChange[], b: FieldChange[]): FieldChange[] {
 	const out = a.map((c) => ({ ...c }));
 	for (const c of b) {
-		if (c.field === "update") {
+		if (EACH.includes(c.field)) {
 			out.push(c);
 			continue;
 		}
@@ -86,7 +89,7 @@ export function mergeChanges(a: FieldChange[], b: FieldChange[]): FieldChange[] 
 	}
 	// Drop fields that ended where they started. The body only has lengths here, and equal lengths can be another text.
 	return out.filter(
-		(c) => c.field === "update" || c.field === "schema" || c.field === "body" || moved(c),
+		(c) => EACH.includes(c.field) || c.field === "schema" || c.field === "body" || moved(c),
 	);
 }
 

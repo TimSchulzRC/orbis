@@ -180,8 +180,32 @@ export interface UpdateEntry {
 	id: string;
 	at: number;
 	text: string;
+	/** Who wrote it (see origin.ts); "you": in a workspace without accounts. */
 	by: string;
 	status?: string; // option id set with this update
+}
+
+/** A passage of an entry's text (see comments.ts). */
+export interface Passage {
+	/** As they were when it was commented. */
+	words: string;
+	/** Its ends (see text-place.ts); unset in a copy of the entry. */
+	from?: string;
+	to?: string;
+}
+
+/** One comment about an entry (see comments.ts). */
+export interface CommentRecord {
+	at: number;
+	/** As in UpdateEntry. */
+	by: string;
+	/** Markdown. */
+	text: string;
+	/** It answers this comment, the first of its conversation. */
+	to?: string;
+	/** On the first one: what it is about, and since when the conversation is closed. */
+	passage?: Passage;
+	closed?: number;
 }
 
 export const VIEW_KINDS = [
@@ -282,6 +306,11 @@ export interface InboxMark {
 	later?: number;
 	/** The account that assigned it to them; the mark goes once no property names them any more. */
 	by?: string;
+	/**
+	 * Somebody (see origin.ts) named them, or answered what they said: in this comment, or without one
+	 * in the text. In the inbox for it until checked off, as long as it is still there to read.
+	 */
+	said?: { at: number; by: string; comment?: string };
 }
 
 /**
@@ -338,6 +367,8 @@ export interface Item {
 	/** "Rules for agents" (see rules.ts); "" when there are none. */
 	rules: string;
 	updates: UpdateEntry[];
+	/** By id. */
+	comments?: Record<string, CommentRecord>;
 	schema?: TypeSchema;
 	file?: FileMeta;
 	/** The drawings kept in a note's document, by id (see drawing.ts). */
@@ -392,6 +423,7 @@ export const DOC_MAPS = [
 	"settings",
 	"people",
 	"inboxes",
+	"comments",
 ] as const;
 
 /** Narrow on reading: the data comes from other devices. */
@@ -527,7 +559,30 @@ const personRecord = needs(
 	"name",
 );
 const peopleRecord = record(personRecord);
-const inboxMark = shape<InboxMark>({ since: time, later: time, by: text });
+const inboxMark = shape<InboxMark>({
+	since: time,
+	later: time,
+	by: text,
+	said: needs(
+		shape<NonNullable<InboxMark["said"]>>({ at: time, by: text, comment: text }),
+		"at",
+		"by",
+	),
+});
+const commentRecord = needs(
+	shape<CommentRecord>({
+		at: time,
+		by: text,
+		text,
+		to: text,
+		passage: needs(shape<Passage>({ words: text, from: text, to: text }), "words"),
+		closed: time,
+	}),
+	"at",
+	"by",
+	"text",
+);
+const commentRecords = record(commentRecord);
 const inboxMarks = record(inboxMark);
 const settingsRecord = shape<Omit<SettingsRecord, "notesViews">>({
 	setupLang: text,
@@ -582,7 +637,7 @@ function readSchema(doc: Y.Doc): TypeSchema {
  * Bump when readItem returns something else for the same document. Server and devices store
  * readItem's result next to each document's state, and read every document again once this changes.
  */
-export const RECORD_VERSION = 10;
+export const RECORD_VERSION = 11;
 
 function placeOf(doc: Y.Doc): Place | undefined {
 	const home = text(metaMap(doc).get("home"));
@@ -643,6 +698,8 @@ export function readItem(id: string, doc: Y.Doc): Item | null {
 	if (inbox !== undefined) item.inbox = inbox;
 	const inboxes = inboxMarks(doc.getMap("inboxes"));
 	if (inboxes && Object.keys(inboxes).length) item.inboxes = inboxes;
+	const comments = commentRecords(doc.getMap("comments"));
+	if (comments && Object.keys(comments).length) item.comments = comments;
 	const sug = suggestion(meta.get("suggestion"));
 	if (sug) item.suggestion = sug;
 	if (item.type === META_TYPE) {

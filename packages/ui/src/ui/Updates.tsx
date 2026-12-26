@@ -1,8 +1,9 @@
 // The side panel of a page: its updates (for types that have them; the newest also as one line in
-// the page's head) and its history, every change to it. On wide screens the panel sits beside the
-// page (the page moves aside, both stay usable); on narrower ones it opens over the page, on phones
-// from the bottom.
+// the page's head), the comments, and its history, every change to it. On wide screens the panel sits
+// beside the page (the page moves aside, both stay usable); on narrower ones it opens over the page,
+// on phones from the bottom.
 
+import { threadsOf } from "@orbis/core/comments";
 import { fmtRelative } from "@orbis/core/i18n";
 import type { Item } from "@orbis/core/model";
 import {
@@ -13,19 +14,36 @@ import {
 	unread,
 	updateFeed,
 } from "@orbis/core/updates";
-import { ChevronRight, History, type LucideIcon, MessageSquareText, Plus } from "lucide-react";
+import {
+	ChevronRight,
+	History,
+	type LucideIcon,
+	MessageCircle,
+	MessageSquareText,
+	Plus,
+} from "lucide-react";
 import { type Ref, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useIndex, useMediaQuery, useOnChange } from "../hooks";
+import {
+	setParams,
+	useDraft,
+	useIndex,
+	useMediaQuery,
+	useOnChange,
+	useRoute,
+	useSpaceId,
+} from "../hooks";
 import { useT } from "../i18n";
 import { cn } from "../lib/utils";
+import { NO_COMMENT } from "./Comments";
+import type { Topic } from "./editor/passages";
 import { useShelf } from "./inbox";
 import { statusColor } from "./item-look";
 import { Button, IconButton } from "./primitives";
 import { KEYS, readJSON, writeJSON } from "./storage";
-import { type Draft, NO_DRAFT } from "./UpdateComposer";
+import { NO_DRAFT } from "./UpdateComposer";
 import { authorLabel, META, Origin, useStatusOption } from "./UpdateList";
-import { type Session, UpdatesSheet, type View } from "./UpdatesSheet";
+import { type Session, shownView, UpdatesSheet, type View } from "./UpdatesSheet";
 
 /** From this width the panel docks beside the page instead of covering it. */
 const DOCKED = "(min-width: 1440px)";
@@ -63,6 +81,7 @@ function LatestUpdate({
 	ref: Ref<HTMLButtonElement>;
 }) {
 	const { t, lang } = useT();
+	const ix = useIndex();
 	const statusOf = useStatusOption();
 	const textId = useId();
 	const latest = fresh[0] ?? feed[0];
@@ -92,7 +111,7 @@ function LatestUpdate({
 			aria-expanded={open}
 			aria-haspopup="dialog"
 			aria-label={[
-				`${fresh.length ? t("updates.newOne") : t("updates.latest")}, ${fmtRelative(lang, latest.u.at)}, ${authorLabel(latest.u.by, t)}${where ? `, ${where}` : ""}`,
+				`${fresh.length ? t("updates.newOne") : t("updates.latest")}, ${fmtRelative(lang, latest.u.at)}, ${authorLabel(latest.u.by, t, ix)}${where ? `, ${where}` : ""}`,
 				fresh.length ? t("updates.newCount", { count: fresh.length }) : "",
 				t("updates.openAll", { count: feed.length }),
 			]
@@ -123,7 +142,7 @@ function LatestUpdate({
 					<time dateTime={new Date(latest.u.at).toISOString()}>
 						{fmtRelative(lang, latest.u.at)}
 					</time>
-					<span>{authorLabel(latest.u.by, t)}</span>
+					<span>{authorLabel(latest.u.by, t, ix)}</span>
 					<Origin className="max-md:hidden" e={latest} item={item} />
 				</span>
 				{/* on phones the origin gets a row of its own, so no "·" starts a wrapped line */}
@@ -146,19 +165,23 @@ function LatestUpdate({
 
 /**
  * The side panel of every page, and zone 1 of a page whose type has updates (`updates`): the newest
- * one. `bar`: the page's top bar, which stays in view; its buttons open the panel.
+ * one. `bar`: the page's top bar, which stays in view; its buttons open the panel. `topic`: what
+ * somebody chose in the text to talk about.
  */
 export function PagePanel({
 	item,
 	bar,
 	updates,
+	topic,
 }: {
 	item: Item;
 	bar?: HTMLElement | null;
 	updates: boolean;
+	topic?: Topic | null;
 }) {
 	const { t } = useT();
 	const ix = useIndex();
+	const space = useSpaceId();
 	const docked = useMediaQuery(DOCKED);
 	const feed = useMemo(() => updateFeed(ix, item.id), [ix, item.id]);
 	// what has been read of each page of the feed (on this device): read once per change
@@ -173,14 +196,10 @@ export function PagePanel({
 	const [open, setOpen] = useState<false | "read" | "write">(false);
 	const [round, setRound] = useState(0);
 	// kept per page on this device: closing the panel, leaving the page or reloading loses nothing
-	const [draft, setDraftState] = useState<Draft>(() =>
-		readJSON<Draft>(KEYS.updatesDraft(item.id), NO_DRAFT),
-	);
-	const setDraft = (d: Draft) => {
-		setDraftState(d);
-		if (d.text || d.status) writeJSON(KEYS.updatesDraft(item.id), d);
-		else localStorage.removeItem(KEYS.updatesDraft(item.id));
-	};
+	const [draft, setDraft] = useDraft(KEYS.updatesDraft(item.id), NO_DRAFT);
+	const [comment, setComment] = useDraft(KEYS.commentDraft(item.id), NO_COMMENT);
+	/** The comment whose conversation to show. */
+	const [focus, setFocus] = useState<{ id: string }>();
 	const session = useRef<Session | null>(null);
 	const feedNow = useRef(feed);
 	feedNow.current = feed;
@@ -194,7 +213,7 @@ export function PagePanel({
 		lastView = v;
 		setChosen(v);
 	};
-	const current: View = updates ? chosen : "history";
+	const current = shownView(chosen, updates, space);
 	// already open: only the view changes. Without `view` it opens again by itself, on arriving here
 	// with the panel docked: in the view it had
 	const show = (mode: "read" | "write", view?: View) => {
@@ -225,7 +244,22 @@ export function PagePanel({
 		dockedOpen = false;
 		setLooked((n) => n + 1);
 		setOpen(false);
+		setFocus(undefined);
 	};
+	useOnChange(topic, () => {
+		if (!topic) return;
+		if ("thread" in topic) setFocus({ id: topic.thread });
+		else setComment({ ...comment, passage: topic.passage });
+		show("thread" in topic ? "read" : "write", "comments");
+	});
+	// "?comment=<id>", from the inbox: once, so going back does not open the panel again
+	const linked = useRoute().query.get("comment");
+	useOnChange(linked, () => {
+		if (!linked) return;
+		setParams({ comment: null });
+		setFocus({ id: linked });
+		show("read", "comments");
+	});
 	// leaving the page with the panel open: what was read counts; docked, the next page opens it again
 	// biome-ignore lint/correctness/useExhaustiveDependencies: once per page, on arriving and on leaving; both work from refs
 	useEffect(() => {
@@ -261,6 +295,7 @@ export function PagePanel({
 	// while the panel is open, the panel shows what is new
 	const fresh = open ? [] : news;
 	const newCount = fresh.length ? t("updates.newCount", { count: fresh.length }) : "";
+	const talks = threadsOf(item).filter((x) => !x.first.closed).length;
 	const barButton = (view: View, icon: LucideIcon, label: string, mode: "read" | "write") => {
 		const here = !!open && current === view;
 		return (
@@ -288,9 +323,11 @@ export function PagePanel({
 			)}
 			{round > 0 && (
 				<UpdatesSheet
+					comment={comment}
 					docked={docked}
 					draft={draft}
 					feed={feed}
+					focus={focus}
 					item={item}
 					key={round}
 					onClose={close}
@@ -301,6 +338,7 @@ export function PagePanel({
 							});
 						handBack.current = true;
 					}}
+					onComment={setComment}
 					onDraft={setDraft}
 					onView={pick}
 					open={!!open}
@@ -329,6 +367,21 @@ export function PagePanel({
 								)}
 							</span>
 						)}
+						<span className="inline-flex items-center">
+							{barButton(
+								"comments",
+								MessageCircle,
+								[t("comments.title"), talks && t("comments.open", { count: talks })]
+									.filter(Boolean)
+									.join(", "),
+								talks ? "read" : "write",
+							)}
+							{talks > 0 && (
+								<span aria-hidden className="mr-1 text-xs tabular-nums text-muted-foreground">
+									{talks}
+								</span>
+							)}
+						</span>
 						{barButton("history", History, t("item.history"), "read")}
 					</>,
 					bar,

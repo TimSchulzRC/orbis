@@ -16,7 +16,7 @@ import * as Y from "yjs";
 import { tr } from "../i18n";
 import { moveBy } from "./editor/blocks";
 import { linkCompletion, mentionCompletion, renderOption } from "./editor/completion";
-import { editorNode, editorSpace } from "./editor/context";
+import { editorNode, editorSpace, repoOf } from "./editor/context";
 import { embeds } from "./editor/embeds";
 import { blockHandles } from "./editor/handles";
 import { fileHandlers } from "./editor/insertFiles";
@@ -138,7 +138,14 @@ export function Editor({
 			tables,
 			embeds,
 			autocompletion({
-				override: [linkCompletion(nodeId), slashCompletion, mentionCompletion(nodeId)],
+				override: [
+					linkCompletion(nodeId),
+					slashCompletion,
+					mentionCompletion(
+						nodeId,
+						(view, person) => nodeId && repoOf(view.state).mention(nodeId, person),
+					),
+				],
 				icons: false,
 				addToOptions: [renderOption],
 				maxRenderedOptions: 40,
