@@ -11,7 +11,7 @@ import {
 } from "@codemirror/view";
 import { findPassage, passageOf, threadsOf } from "@orbis/core/comments";
 import { sameValue } from "@orbis/core/equal";
-import type { CommentRecord, Passage } from "@orbis/core/model";
+import type { Item, Passage } from "@orbis/core/model";
 import type { Repo } from "@orbis/sync";
 import { ySyncAnnotation, ySyncFacet } from "y-codemirror.next";
 
@@ -39,14 +39,15 @@ export const passages = (repo: Repo, id: string) =>
 	ViewPlugin.fromClass(
 		class {
 			decorations: DecorationSet;
-			private comments?: Record<string, CommentRecord>;
-			/** Commented by somebody whose text is not all here yet. */
+			private shown?: Pick<Item, "comments" | "closed">;
+			/** Passages that are not in the text, or not yet: what others write or an undo may bring them. */
 			private missing = false;
 			private stop: () => void;
 			constructor(view: EditorView) {
 				this.decorations = this.find(view);
 				this.stop = repo.subscribe(() => {
-					if (!sameValue(this.comments, repo.get(id)?.comments))
+					const { comments, closed } = repo.get(id) ?? {};
+					if (!sameValue(this.shown, { comments, closed }))
 						view.dispatch({ effects: commentsChanged.of(null) });
 				});
 			}
@@ -57,19 +58,20 @@ export const passages = (repo: Repo, id: string) =>
 						tr.effects.some((e) => e.is(commentsChanged)) ||
 						(this.missing && tr.annotation(ySyncAnnotation)),
 				);
-				if (news) this.decorations = this.find(u.view);
-				else this.decorations = this.decorations.map(u.changes);
+				const before = this.decorations;
+				this.decorations = news ? this.find(u.view) : before.map(u.changes);
+				if (!news) this.missing ||= this.decorations.size < before.size;
 			}
 			destroy() {
 				this.stop();
 			}
 			private find(view: EditorView): DecorationSet {
 				const { ytext } = view.state.facet(ySyncFacet);
-				const { comments } = repo.get(id) ?? {};
-				this.comments = comments;
+				const { comments, closed } = repo.get(id) ?? {};
+				this.shown = { comments, closed };
 				this.missing = false;
-				const marks = threadsOf({ comments }).flatMap(({ id, first }) => {
-					if (!first.passage || first.closed) return [];
+				const marks = threadsOf(this.shown).flatMap(({ id, first, closed }) => {
+					if (!first.passage || closed) return [];
 					const at = findPassage(ytext, first.passage);
 					this.missing ||= !at;
 					if (!at || at.to > view.state.doc.length) return [];

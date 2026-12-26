@@ -203,7 +203,7 @@ test("a loose note moved to a team is in the inbox of who moved it, nobody else'
 	const noah = { id: "u-noah", name: "Noah" };
 	to.change(PEOPLE_ID, (d) => setPeople(d, [mia, noah]));
 	const as = (me: string) => new Index(to.records(), undefined, me);
-	const there = { w: to.writer, ix: as(mia.id) };
+	const there = { w: to.writer, ix: as(mia.id), author: personOrigin(mia) };
 	copyToWorkspace(from.index(), note, there, {}, personOrigin(mia));
 	expect(inbox(as(mia.id)).map((i) => i.title)).toEqual(["Moved"]);
 	expect(inbox(as(noah.id))).toEqual([]);

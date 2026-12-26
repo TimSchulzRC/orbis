@@ -56,7 +56,7 @@ test("a move takes what lies below; the parent, refs and relations outside stay 
 	const moved = copyToWorkspace(
 		a.index(),
 		relaunch,
-		{ w: b.writer, ix: b.index() },
+		{ w: b.writer, ix: b.index(), author: "web:test" },
 		{ parent: target },
 		"web:test",
 	);
@@ -104,7 +104,13 @@ test("types: same name maps property by property and option by name; a missing t
 		copiedTypes: [],
 		freeProps: ["Author"],
 	});
-	const m1 = copyToWorkspace(a.index(), item, { w: b.writer, ix: b.index() }, {}, "web:test");
+	const m1 = copyToWorkspace(
+		a.index(),
+		item,
+		{ w: b.writer, ix: b.index(), author: "web:test" },
+		{},
+		"web:test",
+	);
 	const got = b.index().get(m1.ids.get(item)!)!;
 	expect(got.type).toBe(bBook);
 	expect(got.props).toEqual({ x_state: "x1" });
@@ -120,7 +126,7 @@ test("types: same name maps property by property and option by name; a missing t
 	const m2 = copyToWorkspace(
 		a.index(),
 		item,
-		{ w: c.writer, ix: c.index() },
+		{ w: c.writer, ix: c.index(), author: "web:test" },
 		{ pinned: "a" },
 		"web:test",
 	);
@@ -156,7 +162,13 @@ test("files bring their contents' hashes; status updates keep their status where
 		}))
 			m.set(k, v);
 	});
-	const moved = copyToWorkspace(a.index(), p, { w: b.writer, ix: b.index() }, {}, "web:test");
+	const moved = copyToWorkspace(
+		a.index(),
+		p,
+		{ w: b.writer, ix: b.index(), author: "web:test" },
+		{},
+		"web:test",
+	);
 	expect(moved.hashes.sort()).toEqual(["a".repeat(64), "b".repeat(64)]);
 	const nf = b.index().get(moved.ids.get(f)!)!;
 	expect(nf.file).toMatchObject({ hash: "a".repeat(64), name: "sketch.png" });
@@ -170,7 +182,13 @@ test("a move keeps the rules for agents", () => {
 	const b = setupRepo();
 	const room = a.add({ title: "Project room", pinned: "a", rules: "Ask first." });
 	a.add({ title: "Below", parent: room, rules: "Read only." });
-	const moved = copyToWorkspace(a.index(), room, { w: b.writer, ix: b.index() }, {}, "web:test");
+	const moved = copyToWorkspace(
+		a.index(),
+		room,
+		{ w: b.writer, ix: b.index(), author: "web:test" },
+		{},
+		"web:test",
+	);
 	const bix = b.index();
 	expect(bix.get(moved.ids.get(room)!)!.rules).toBe("Ask first.");
 	expect([...moved.ids.values()].map((id) => bix.get(id)!.rules).sort()).toEqual([
@@ -194,7 +212,7 @@ test("a note's drawings move with it, images included", () => {
 	const moved = copyToWorkspace(
 		a.index(),
 		note,
-		{ w: b.writer, ix: b.index() },
+		{ w: b.writer, ix: b.index(), author: "web:test" },
 		{},
 		"web:test",
 		(id) => a.doc(id),
@@ -212,7 +230,7 @@ test("what waits in the inbox waits there after a move too, with a type or set a
 	const a = setupRepo();
 	const b = setupRepo();
 	const move = (id: string) => {
-		const place = { w: b.writer, ix: b.index() };
+		const place = { w: b.writer, ix: b.index(), author: "web:test" };
 		const moved = copyToWorkspace(a.index(), id, place, {}, "web:test");
 		return b.get(moved.ids.get(id)!)!;
 	};

@@ -3,15 +3,14 @@
 // be about a passage of the text; others answer it, and the conversation can be closed.
 
 import type * as Y from "yjs";
-import { mentionedIn } from "./mentions";
+import { mentionedIn, mentionsIn } from "./mentions";
 import {
 	type CommentRecord,
-	type InboxMark,
 	type Item,
-	metaMap,
 	newId,
 	type Passage,
-	setInboxMark,
+	readComments,
+	type Said,
 } from "./model";
 import { parseOrigin } from "./origin";
 import { findPlace, placeIn } from "./text-place";
@@ -27,14 +26,18 @@ export interface Thread {
 	/** Without a text once deleted. */
 	first: CommentRecord;
 	answers: Comment[];
+	/** Since when, unless somebody answered after that. */
+	closed?: number;
 }
 
 const commentsOf = (doc: Y.Doc) => doc.getMap<CommentRecord>("comments");
+const closedIn = (doc: Y.Doc) => doc.getMap<number>("closed");
 
 /** The conversations about an entry, the newest first. */
-export function threadsOf(item: Pick<Item, "comments">): Thread[] {
+export function threadsOf(item: Pick<Item, "comments" | "closed">): Thread[] {
+	const comments = new Map(Object.entries(item.comments ?? {}));
 	const threads = new Map<string, Comment[]>();
-	for (const [id, c] of Object.entries(item.comments ?? {})) {
+	for (const [id, c] of comments) {
 		const list = threads.get(c.to ?? id) ?? [];
 		threads.set(c.to ?? id, [...list, { ...c, id }]);
 	}
@@ -43,7 +46,9 @@ export function threadsOf(item: Pick<Item, "comments">): Thread[] {
 			const answers = list.filter((c) => c.to).sort((a, b) => a.at - b.at);
 			// deleted on another device while it was answered here
 			const gone = { at: answers[0]?.at ?? 0, by: "", text: "" };
-			return { id, first: item.comments?.[id] ?? gone, answers };
+			const at = item.closed?.[id];
+			const closed = at && at >= (answers.at(-1)?.at ?? 0) ? at : undefined;
+			return { id, first: comments.get(id) ?? gone, answers, closed };
 		})
 		.sort((a, b) => b.first.at - a.first.at);
 }
@@ -62,22 +67,22 @@ export interface NewComment {
  * in the conversation finds the entry in their inbox. Returns its id.
  */
 export function addComment(doc: Y.Doc, { by, text, to, passage }: NewComment, at = Date.now()) {
-	const comments = commentsOf(doc);
 	const id = newId();
-	const part = to ? [...comments.entries()].filter(([x, c]) => x === to || c.to === to) : [];
-	comments.set(id, { at, by, text, ...(to && { to }), ...(passage && { passage }) });
-	if (to) closeThread(doc, to, false);
+	const all = Object.entries(readComments(doc));
+	const part = to ? all.filter(([x, c]) => x === to || c.to === to) : [];
+	commentsOf(doc).set(id, { at, by, text, ...(to && { to }), ...(passage && { passage }) });
+	if (to) closedIn(doc).delete(to);
 	const heard = part.flatMap(([, c]) => parseOrigin(c.by).person?.id || []);
 	for (const person of new Set([...mentionedIn(text), ...heard])) tell(doc, person, by, at, id);
 	return id;
 }
 
-export function closeThread(doc: Y.Doc, id: string, closed: boolean, at = Date.now()) {
-	const comments = commentsOf(doc);
-	const first = comments.get(id);
-	if (!first || !!first.closed === closed) return;
-	const { closed: _was, ...open } = first;
-	comments.set(id, closed ? { ...open, closed: at } : open);
+/** `id`: the first comment. */
+export function closeThread(doc: Y.Doc, id: string, closed: boolean, now = Date.now()) {
+	if (!closed) return closedIn(doc).delete(id);
+	// not before an answer that is here already, whatever the clock where it was written
+	const answers = Object.values(readComments(doc)).filter((c) => c.to === id);
+	closedIn(doc).set(id, Math.max(now, ...answers.map((c) => c.at)));
 }
 
 /**
@@ -86,14 +91,15 @@ export function closeThread(doc: Y.Doc, id: string, closed: boolean, at = Date.n
  */
 export function deleteComment(doc: Y.Doc, id: string): Record<string, CommentRecord> {
 	const comments = commentsOf(doc);
-	const comment = comments.get(id);
+	const all = new Map(Object.entries(readComments(doc)));
+	const comment = all.get(id);
 	if (!comment) return {};
-	const answered = (first: string) => [...comments.values()].some((c) => c.to === first);
+	const answers = [...all].filter(([x]) => x !== id).map(([, c]) => c.to);
 	const was = { [id]: comment };
-	if (answered(id)) comments.set(id, { ...comment, text: "" });
+	if (answers.includes(id)) comments.set(id, { ...comment, text: "" });
 	else comments.delete(id);
-	const first = comment.to && comments.get(comment.to);
-	if (comment.to && first && !first.text && !answered(comment.to)) {
+	const first = comment.to && all.get(comment.to);
+	if (comment.to && first && !first.text && !answers.includes(comment.to)) {
 		was[comment.to] = first;
 		comments.delete(comment.to);
 	}
@@ -111,17 +117,17 @@ export function putBackComments(doc: Y.Doc, was: Record<string, CommentRecord>) 
 export function tell(doc: Y.Doc, person: string, by: string, at = Date.now(), comment?: string) {
 	const writer = parseOrigin(by);
 	if (writer.kind !== "agent" && writer.person?.id === person) return;
-	const everybodys = metaMap(doc).get("inbox") as number | undefined;
-	const mark = doc.getMap<InboxMark>("inboxes").get(person) ?? { since: everybodys };
-	const said = { at, by, ...(comment && { comment }) };
-	// one put off comes back with it
-	setInboxMark(doc, person, { ...mark, later: undefined, said });
+	const said: Said = { at, by, to: person, ...(comment && { comment }) };
+	doc.getMap<Said>("said").set(`${person} ${comment ?? ""}`, said);
 }
 
-/** Tells whom the entry's text names `now` and did not before. */
+/** Tells whom the entry's text names more often `now` than before. */
 export function tellNamed(doc: Y.Doc, before: string, now: string, by: string) {
-	const was = mentionedIn(before);
-	for (const person of mentionedIn(now)) if (!was.includes(person)) tell(doc, person, by);
+	const was = mentionsIn(before);
+	const is = mentionsIn(now);
+	const times = (list: string[], person: string) => list.filter((x) => x === person).length;
+	for (const person of new Set(is))
+		if (times(is, person) > times(was, person)) tell(doc, person, by);
 }
 
 /** The passage from `from` to `to`. What is typed at its edges is not part of it. */
@@ -135,12 +141,12 @@ export function passageOf(text: Y.Text, from: number, to: number): Passage {
 
 /** Where a passage is now: undefined once its words are gone. */
 export function findPassage(text: Y.Text, p: Passage): { from: number; to: number } | undefined {
-	if (!p.from || !p.to) {
-		// copied to another document: its words
-		const from = p.words ? text.toString().indexOf(p.words) : -1;
-		return from < 0 ? undefined : { from, to: from + p.words.length };
-	}
-	const from = findPlace(text, p.from);
-	const to = findPlace(text, p.to);
-	return from !== undefined && to !== undefined && from < to ? { from, to } : undefined;
+	const from = p.from && findPlace(text, p.from);
+	const to = p.to && findPlace(text, p.to);
+	if (typeof from === "number" && typeof to === "number" && from < to) return { from, to };
+	// moved, written anew with the text around it, or copied to another document: its words
+	const all = text.toString();
+	const at = p.words ? all.indexOf(p.words) : -1;
+	if (at < 0 || all.includes(p.words, at + 1)) return undefined;
+	return { from: at, to: at + p.words.length };
 }

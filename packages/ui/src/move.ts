@@ -80,7 +80,7 @@ async function moveToSpace(id: string, from: string, to: string, parent?: string
 	const moved = copyToWorkspace(
 		src.repo.index(),
 		id,
-		{ w: dst.repo.writer, ix },
+		{ w: dst.repo.writer, ix, author: dst.repo.author },
 		{ parent, pinned },
 		src.repo.origin,
 		(id) => src.repo.getDoc(id),

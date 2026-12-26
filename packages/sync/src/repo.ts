@@ -12,7 +12,6 @@ import {
 } from "@orbis/core/comments";
 import { MINUTE_MS, quarterHour } from "@orbis/core/date";
 import { Index } from "@orbis/core/graph";
-import { inboxMark } from "@orbis/core/inbox";
 import { renameLinksIn } from "@orbis/core/links";
 import {
 	addRef,
@@ -20,7 +19,6 @@ import {
 	areaOf,
 	FORMAT,
 	type FreeValue,
-	type InboxMark,
 	type Item,
 	type ItemInit,
 	isContent,
@@ -50,6 +48,8 @@ import {
 	checkOff,
 	keepInInbox,
 	planRelation,
+	putBackInInbox,
+	putOff,
 	setPinned,
 } from "@orbis/core/placement";
 import {
@@ -199,7 +199,7 @@ export class Repo {
 	}
 
 	/** Whom updates and comments name as their writer. */
-	private get author(): string {
+	get author(): string {
 		return this.host.person ? this.origin : "you";
 	}
 
@@ -777,15 +777,11 @@ export class Repo {
 	/** Out of the inbox until then ("Back tomorrow"); null: back now. */
 	setLater(id: string, later: number | null) {
 		const item = this.records.get(id);
-		if (!item) return;
-		// back now also where it was set aside for everybody
-		const back = this.me && item.later ? 0 : undefined;
-		const mark = { ...inboxMark(item, this.me), later: later ?? back };
-		this.change(id, (doc) => setInboxMark(doc, this.me, mark));
+		if (item) this.change(id, (doc) => putOff(doc, item, later, this.index()));
 	}
-	/** What the entry is to one's own inbox, as it was before (undo). */
-	setInboxMark(id: string, mark: InboxMark | null) {
-		this.change(id, (doc) => setInboxMark(doc, this.me, mark));
+	/** Undo: one's own inbox holds of it what it did in `was`. */
+	putBackInInbox(was: Item) {
+		this.change(was.id, (doc) => putBackInInbox(doc, was, this.index()));
 	}
 
 	setProp(id: string, propId: string, value: Value | null) {

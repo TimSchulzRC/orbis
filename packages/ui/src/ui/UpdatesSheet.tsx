@@ -11,7 +11,7 @@ import { useLocalStorage, useOnChange, useSpaceId } from "../hooks";
 import { useT } from "../i18n";
 import { repo } from "../repo";
 import type { CommentDraft } from "./CommentField";
-import { CommentComposer, CommentList } from "./Comments";
+import { CommentComposer, CommentList, type Focus } from "./Comments";
 import { showPassage } from "./editor/passages";
 import { confirmAction, notify } from "./feedback";
 import { ItemIcon } from "./item-look";
@@ -37,13 +37,14 @@ export function shownView(chosen: View, updates: boolean, space: string | undefi
 
 /**
  * One opening of the panel: what was new then, what has been on screen since. `quiet`: opened
- * again by moving to another page with the panel docked, so no slide and the focus stays put.
+ * again by moving to another page with the panel docked, so no slide. `beside`: the focus stays put.
  */
 export type Session = {
 	openedAt: number;
 	fresh: Set<string>;
 	onScreen: Set<string>;
 	quiet: boolean;
+	beside: boolean;
 };
 
 const TITLES = {
@@ -143,7 +144,7 @@ export function UpdatesSheet({
 	comment: CommentDraft;
 	onComment: (d: CommentDraft) => void;
 	/** A comment whose conversation to show. */
-	focus?: { id: string };
+	focus?: Focus;
 	onClose: () => void;
 	onClosed: () => void;
 }) {
@@ -152,7 +153,8 @@ export function UpdatesSheet({
 	const space = useSpaceId();
 	const view = shownView(chosen, hasUpdates, space);
 	const [shown, setShown] = useState(PAGE);
-	const [said, setSaid] = useState(false);
+	/** For screen readers. */
+	const [said, setSaid] = useState("");
 	const panel = useRef<HTMLDivElement>(null);
 	// state, not a ref: the portal mounts it a moment after the panel opens
 	const [listBox, setListBox] = useState<HTMLDivElement | null>(null);
@@ -209,8 +211,9 @@ export function UpdatesSheet({
 		// the new update is the user's: show it, at the top
 		listBox?.scrollTo({ top: 0 });
 		// a live region only speaks when its text changes
-		setSaid(false);
-		setTimeout(() => setSaid(true), 50);
+		setSaid("");
+		const text = t(view === "comments" ? "comments.posted" : "updates.posted");
+		setTimeout(() => setSaid(text), 50);
 	};
 
 	return (
@@ -234,7 +237,7 @@ export function UpdatesSheet({
 					// again on another page: the focus stays where the user is
 					if (write && !quiet) return;
 					e.preventDefault();
-					if (!quiet) (e.currentTarget as HTMLElement).focus();
+					if (!opening?.beside) (e.currentTarget as HTMLElement).focus();
 				}}
 				ref={panel}
 				tabIndex={-1}
@@ -251,7 +254,7 @@ export function UpdatesSheet({
 					<IconButton icon={X} label={t("close")} onClick={onClose} />
 				</div>
 				<p aria-live="polite" className="sr-only">
-					{said && t(view === "comments" ? "comments.posted" : "updates.posted")}
+					{said}
 				</p>
 				{/* outside the list, so it stays in reach however far that is scrolled */}
 				<div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-3 pb-1">

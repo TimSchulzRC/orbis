@@ -1,17 +1,25 @@
 // Comments: whom they reach and for how long, that they are no change of the entry, and that a
 // passage stays found while the text around it changes.
 import { afterAll, beforeEach, expect, test } from "bun:test";
-import { addComment, deleteComment, findPassage, threadsOf } from "@orbis/core/comments";
+import {
+	addComment,
+	closeThread,
+	deleteComment,
+	findPassage,
+	threadsOf,
+} from "@orbis/core/comments";
 import { inboxReason } from "@orbis/core/inbox";
 import { withMentions } from "@orbis/core/mentions";
-import { PEOPLE_ID, setPeople } from "@orbis/core/model";
-import { checkOff, isInInbox } from "@orbis/core/placement";
+import { PEOPLE_ID, replaceBody, setPeople } from "@orbis/core/model";
+import { checkOff, isInInbox, putOff } from "@orbis/core/placement";
 import { writeProp } from "@orbis/core/traits";
 import type { Ops } from "@orbis/server/ops";
+import { activity } from "@orbis/server/ops/activity";
 import { get } from "@orbis/server/ops/read";
 import type { Store } from "@orbis/server/store";
+import * as Y from "yjs";
 import { removeTempDirs } from "../support/helpers";
-import { type Agent, ANNA, setupStore } from "../support/store";
+import { type Agent, ANNA, setupStore, TIM } from "../support/store";
 
 afterAll(removeTempDirs);
 
@@ -37,6 +45,7 @@ const doc = (fn: Parameters<Store["change"]>[2]) => {
 	s.change(id, ANNA, fn);
 	s.flush();
 };
+const now = () => s.records.get(id)!;
 const lies = (me: string) => {
 	const ix = s.index().as(me);
 	return isInInbox(ix.get(id)!, ix);
@@ -92,6 +101,87 @@ test("a done entry comes back into the inbox only for what is said after that", 
 	expect(lies(TIM_ID)).toBe(true);
 });
 
+test("what happens on two devices at the same time loses nothing that was said", () => {
+	const first = agent.comment({ ref: id, text: "@Anna one" }) && Object.keys(now().comments!)[0]!;
+	/** Each on their own copy, then both arrive. */
+	const both = (...changes: ((d: Y.Doc) => void)[]) => {
+		const was = Y.encodeStateAsUpdate(s.getDoc(id));
+		const copies = changes.map((change) => {
+			const copy = new Y.Doc();
+			Y.applyUpdate(copy, was);
+			change(copy);
+			return Y.encodeStateAsUpdate(copy);
+		});
+		doc((d) => {
+			for (const copy of copies) Y.applyUpdate(d, copy);
+		});
+	};
+	let second = "";
+	const says = (d: Y.Doc) => {
+		second = addComment(d, { by: TIM, text: "[@Anna Roth](person:u2) two" });
+	};
+	const anna = s.index().as(ANNA_ID);
+	both((d) => checkOff(d, now(), anna), says);
+	expect(reason(ANNA_ID)?.comment?.id).toBe(second);
+	both((d) => putOff(d, now(), Date.now() + 60_000, anna), says);
+	expect(reason(ANNA_ID)?.comment?.id).toBe(second);
+	expect(lies(ANNA_ID)).toBe(true);
+	// the last one gone, the one before still waits
+	doc((d) => deleteComment(d, second));
+	expect(lies(ANNA_ID)).toBe(false); // put off
+	expect(reason(ANNA_ID)?.comment?.id).not.toBe(second);
+
+	const talk = () => threadsOf(now()).find((t) => t.id === first);
+	both(
+		(d) => closeThread(d, first, true),
+		(d) => deleteComment(d, first),
+	);
+	expect(talk()).toBeUndefined();
+});
+
+test("a conversation can be closed when its first comment is gone, and its end can be told", () => {
+	agent.comment({ ref: id, text: "One" });
+	const [first] = Object.keys(now().comments!);
+	let answer = "";
+	doc((d) => {
+		answer = addComment(d, { by: ANNA, text: "Two", to: first });
+		d.getMap("comments").delete(first!);
+	});
+	agent.comment({ ref: id, answer_to: first, closed: true });
+	expect(threadsOf(now())[0]!.closed).toBeDefined();
+	doc((d) => addComment(d, { by: ANNA, text: "Three", to: first }));
+	expect(threadsOf(now())[0]!.closed).toBeUndefined();
+
+	const { id: other } = agent.create({ title: "Other", type: "Task" });
+	agent.comment({ ref: other, text: "Asked" });
+	const [asked] = Object.keys(s.records.get(other)!.comments!);
+	s.change(other, ANNA, (d) => {
+		answer = addComment(d, { by: ANNA, text: "Answered", to: asked });
+	});
+	s.flush();
+	agent.comment({ ref: other, delete: asked });
+	s.change(other, ANNA, (d) => deleteComment(d, answer));
+	s.flush();
+	expect(s.records.get(other)!.comments).toBeUndefined();
+	expect(activity(ops, { since: "2020-01-01" })).toContain('comment deleted: "Answered"');
+});
+
+test("an agent names whom it writes about, not what the text had already", () => {
+	const plain =
+		"Ask @Anna first.\n\n```\nnpm i @anna/ui\n@Anna\n```\n\n[to @Anna](https://example.org)";
+	doc((d) => replaceBody(d, `${plain}\n\nEnd.`));
+	agent.update(id, { old_text: "End.", new_text: "The end." });
+	expect(now().body).toBe(`${plain}\n\nThe end.`);
+	expect(lies(ANNA_ID)).toBe(false);
+	agent.update(id, { old_text: "The end.", new_text: "@Anna, read it. `@Anna`" });
+	expect(now().body).toBe(`${plain}\n\n[@Anna Roth](person:u2), read it. \`@Anna\``);
+	expect(lies(ANNA_ID)).toBe(true);
+	// named again, after she checked it off
+	doc((d) => checkOff(d, now(), s.index().as(ANNA_ID)));
+	agent.update(id, { body: "@Anna, the second thing.", body_mode: "append" });
+	expect(reason(ANNA_ID)).toMatchObject({ why: "mentioned" });
+});
+
 test("a passage moves with the text and is gone with its words; an agent names it by them", () => {
 	const about = "far too long";
 	expect(() => agent.comment({ ref: id, text: "Hm", about: "The" })).toThrow("3 times");
@@ -108,6 +198,9 @@ test("a passage moves with the text and is gone with its words; an agent names i
 	expect(at()).toBe(about);
 	doc((d) => d.getText("body").insert(24, "much "));
 	expect(at()).toBe("far much too long");
-	doc((d) => d.getText("body").delete(20, 17));
+	// written anew around it by somebody else, it is found by its words
+	doc((d) => replaceBody(d, "All new: far too long, still."));
+	expect(at()).toBe(about);
+	doc((d) => replaceBody(d, "Nothing of it."));
 	expect(at()).toBeUndefined();
 });

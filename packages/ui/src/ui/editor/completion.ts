@@ -7,6 +7,8 @@ import {
 	type CompletionContext,
 	type CompletionResult,
 	type CompletionSource,
+	closeCompletion,
+	completionStatus,
 } from "@codemirror/autocomplete";
 import { EditorSelection } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
@@ -24,6 +26,7 @@ import { initials, personColor } from "../PersonAvatar";
 import { kindHint, linkInner, placeHint } from "../text";
 import { repoOf } from "./context";
 import { el, svgIcon } from "./dom";
+import { onEscape } from "./keys";
 
 export type Option = Completion & {
 	icon?: ComponentType<{ size?: number }>;
@@ -69,7 +72,7 @@ function personRow(person: Person): Node {
 }
 
 /** The list below the cursor, with what the sources find. */
-export const offer = (sources: CompletionSource[]) =>
+export const offer = (sources: CompletionSource[]) => [
 	autocompletion({
 		override: sources,
 		icons: false,
@@ -78,7 +81,9 @@ export const offer = (sources: CompletionSource[]) =>
 		// until it has caught up with the typing the list takes no Enter, which then breaks the line:
 		// "@noa" would stay plain text and nobody be told
 		activateOnTypingDelay: 20,
-	});
+	}),
+	onEscape((view) => completionStatus(view.state) === "active" && closeCompletion(view)),
+];
 
 const LINK_HITS = 40;
 const MENTION_HITS = 20;

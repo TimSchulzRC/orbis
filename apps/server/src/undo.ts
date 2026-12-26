@@ -24,6 +24,9 @@ type Fields = Map<string, unknown>;
 // flattened key by key further down
 const NESTED = new Set<string>(["meta", "rels", "schema"]);
 
+/** What is said about the entry, and what it is to an inbox: no change of the entry itself. */
+const BESIDE = /^(comments|closed|said|inboxes):/;
+
 /** Keys are "area:key", values JSON-comparable. */
 function fields(doc: Y.Doc): Fields {
 	const out: Fields = new Map();
@@ -131,7 +134,7 @@ function undoInDoc(store: Store, id: string, stepId: string, actor: string, res:
 	if (!back.length) return;
 	store.change(id, actor, (doc) => {
 		for (const [k, v] of back) writeField(doc, k, v);
-		touch(doc);
+		if (back.some(([k]) => !BESIDE.test(k))) touch(doc);
 	});
 	res.changed.push(id);
 }

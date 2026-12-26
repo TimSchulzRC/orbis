@@ -1,5 +1,5 @@
 // Comments on a page: about a passage chosen in the text, naming a member, answered and closed.
-import { addComment } from "@orbis/core/comments";
+import { addComment, passageOf } from "@orbis/core/comments";
 import { inboxReason } from "@orbis/core/inbox";
 import { personOrigin } from "@orbis/core/origin";
 import { expect, test } from "vitest";
@@ -10,6 +10,8 @@ import { renderIn, workspace } from "./workspace";
 const MIA = { id: "u-mia", name: "Mia Bergmann" };
 const NOAH = { id: "u-noah", name: "Noah Keller" };
 
+const marked = () => document.querySelector(".cm-commented")?.textContent;
+
 test("a selected passage gets a comment that names a member; answered, it can be closed", async () => {
 	const repo = await workspace(false, [MIA, NOAH]);
 	const id = repo.create({ title: "Drehbuch", body: "Das Intro.\n\nDann das Angebot." });
@@ -18,8 +20,14 @@ test("a selected passage gets a comment that names a member; answered, it can be
 	await page.getByRole("button", { name: "Kommentieren" }).click();
 	const field = page.getByRole("textbox", { name: "Kommentar zu Drehbuch schreiben" });
 	await expect.element(field).toHaveFocus();
-	await userEvent.keyboard("@no");
-	await expect.element(page.getByRole("option", { name: "Noah Keller" })).toBeVisible();
+	const noah = page.getByRole("option", { name: "Noah Keller" });
+	await userEvent.keyboard("@n");
+	await expect.element(noah).toBeVisible();
+	// closes the list, not the panel
+	await userEvent.keyboard("{Escape}");
+	await expect.element(noah).not.toBeInTheDocument();
+	await userEvent.keyboard("o");
+	await expect.element(noah).toBeVisible();
 	// typed on and chosen as fast as people type
 	await userEvent.keyboard("a");
 	await new Promise((r) => setTimeout(r, 40));
@@ -36,7 +44,6 @@ test("a selected passage gets a comment that names a member; answered, it can be
 	expect(inboxReason(his.get(id)!, his)).toMatchObject({ why: "mentioned", person: MIA });
 	const panel = page.getByRole("dialog");
 	await expect.element(panel.getByText("@Noah Keller kürzen?")).toBeVisible();
-	const marked = () => document.querySelector(".cm-commented")?.textContent;
 	expect(marked()).toBe("Das Intro.");
 
 	const answer = { by: personOrigin(NOAH), text: "Mach ich", to: first()![0] };
@@ -47,4 +54,28 @@ test("a selected passage gets a comment that names a member; answered, it can be
 	expect(marked()).toBeUndefined();
 	await panel.getByRole("button", { name: "Abgeschlossene zeigen (1)" }).click();
 	await expect.element(panel.getByText("Mach ich")).toBeVisible();
+});
+
+test("beside the open panel a commented passage can be written in, and an undo brings its mark back", async () => {
+	await page.viewport(1440, 900);
+	const repo = await workspace(false, [MIA, NOAH]);
+	const id = repo.create({ title: "Drehbuch", body: "Das Intro.\n\nDann das Angebot." });
+	repo.change(id, (d) => {
+		const passage = passageOf(d.getText("body"), 0, 10);
+		addComment(d, { by: personOrigin(NOAH), text: "Kürzen?", passage });
+	});
+	await renderIn(repo, <ItemPage id={id} isNew={false} />);
+	await expect.poll(marked).toBe("Das Intro.");
+	await userEvent.click(page.getByText("Das Intro."));
+	const panel = page.getByRole("dialog");
+	await expect.element(panel.getByText("Kürzen?")).toBeVisible();
+	await userEvent.keyboard("{Home}{ArrowRight}{ArrowRight}{ArrowRight} neue");
+	await expect.poll(marked).toBe("Das neue Intro.");
+
+	await userEvent.keyboard("{Home}{Shift>}{End}{/Shift}{Delete}");
+	await expect.poll(marked).toBeUndefined();
+	await userEvent.keyboard("{Control>}z{/Control}");
+	await expect.poll(() => marked() ?? "").toMatch(/^Das .*Intro\.$/);
+	await panel.getByRole("button", { name: "Schließen" }).click();
+	await page.viewport(1280, 900);
 });

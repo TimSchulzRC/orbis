@@ -35,7 +35,7 @@ import {
 } from "../hooks";
 import { useT } from "../i18n";
 import { cn } from "../lib/utils";
-import { NO_COMMENT } from "./Comments";
+import { type Focus, NO_COMMENT } from "./Comments";
 import type { Topic } from "./editor/passages";
 import { useShelf } from "./inbox";
 import { statusColor } from "./item-look";
@@ -199,7 +199,7 @@ export function PagePanel({
 	const [draft, setDraft] = useDraft(KEYS.updatesDraft(item.id), NO_DRAFT);
 	const [comment, setComment] = useDraft(KEYS.commentDraft(item.id), NO_COMMENT);
 	/** The comment whose conversation to show. */
-	const [focus, setFocus] = useState<{ id: string }>();
+	const [focus, setFocus] = useState<Focus>();
 	const session = useRef<Session | null>(null);
 	const feedNow = useRef(feed);
 	feedNow.current = feed;
@@ -216,7 +216,7 @@ export function PagePanel({
 	const current = shownView(chosen, updates, space);
 	// already open: only the view changes. Without `view` it opens again by itself, on arriving here
 	// with the panel docked: in the view it had
-	const show = (mode: "read" | "write", view?: View) => {
+	const show = (mode: "read" | "write", view?: View, beside = false) => {
 		if (view) pick(view);
 		if (session.current) return;
 		const quiet = !view;
@@ -226,6 +226,7 @@ export function PagePanel({
 			fresh: new Set(news.map((e) => e.u.id)),
 			onScreen: new Set(),
 			quiet,
+			beside: quiet || beside,
 		};
 		setRound((n) => n + 1);
 		setOpen(mode);
@@ -248,9 +249,13 @@ export function PagePanel({
 	};
 	useOnChange(topic, () => {
 		if (!topic) return;
-		if ("thread" in topic) setFocus({ id: topic.thread });
-		else setComment({ ...comment, passage: topic.passage });
-		show("thread" in topic ? "read" : "write", "comments");
+		if ("passage" in topic) {
+			setComment({ ...comment, passage: topic.passage });
+			return show("write", "comments");
+		}
+		// a click into the text, maybe to write there
+		setFocus({ id: topic.thread, beside: docked });
+		show("read", "comments", docked);
 	});
 	// "?comment=<id>", from the inbox: once, so going back does not open the panel again
 	const linked = useRoute().query.get("comment");
@@ -295,7 +300,7 @@ export function PagePanel({
 	// while the panel is open, the panel shows what is new
 	const fresh = open ? [] : news;
 	const newCount = fresh.length ? t("updates.newCount", { count: fresh.length }) : "";
-	const talks = threadsOf(item).filter((x) => !x.first.closed).length;
+	const talks = threadsOf(item).filter((x) => !x.closed).length;
 	const barButton = (view: View, icon: LucideIcon, label: string, mode: "read" | "write") => {
 		const here = !!open && current === view;
 		return (

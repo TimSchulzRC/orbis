@@ -16,6 +16,7 @@ import { cn } from "../lib/utils";
 import { ScopeContext } from "../scope";
 import { linkCompletion, mentionCompletion, offer } from "./editor/completion";
 import { editorSpace } from "./editor/context";
+import { onEscape } from "./editor/keys";
 import { links } from "./editor/links";
 import { Button, IconButton, Kbd } from "./primitives";
 
@@ -72,18 +73,12 @@ export function CommentField({
 				extensions: [
 					Prec.highest(keymap.of([{ key: "Mod-Enter", run: submit }])),
 					offer([linkCompletion(entry), mentionCompletion(entry)]),
-					keymap.of([
-						{
-							key: "Escape",
-							run: () => {
-								if (now.current.draft.text || !now.current.onCancel) return false;
-								now.current.onCancel();
-								return true;
-							},
-						},
-						...historyKeymap,
-						...defaultKeymap,
-					]),
+					onEscape(() => {
+						if (now.current.draft.text || !now.current.onCancel) return false;
+						now.current.onCancel();
+						return true;
+					}),
+					keymap.of([...historyKeymap, ...defaultKeymap]),
 					history(),
 					markdown({ base: markdownLanguage }),
 					EditorView.lineWrapping,
