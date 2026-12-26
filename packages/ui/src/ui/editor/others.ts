@@ -2,7 +2,7 @@
 // selected. Drawn on layers above and below the text, like CodeMirror's own selection, so the text
 // itself (and what the live preview made of it) stays untouched.
 
-import { EditorSelection, type Extension, StateEffect } from "@codemirror/state";
+import { EditorSelection, type Extension, StateEffect, type Transaction } from "@codemirror/state";
 import {
 	BlockType,
 	type EditorView,
@@ -16,7 +16,7 @@ import { sameValue } from "@orbis/core/equal";
 import type { Person } from "@orbis/core/origin";
 import { fromB64, type TextSelection, toB64 } from "@orbis/core/protocol";
 import type { Peer, Peers } from "@orbis/sync";
-import { ySyncFacet } from "y-codemirror.next";
+import { ySyncAnnotation, ySyncFacet } from "y-codemirror.next";
 import * as Y from "yjs";
 import { pal } from "../item-look";
 import { personColor } from "../PersonAvatar";
@@ -87,8 +87,13 @@ export function othersInText(peers: Peers, id: string): Extension {
 			}
 			update(u: ViewUpdate) {
 				if (u.focusChanged || u.selectionSet || u.docChanged) this.tell();
-				if (movesOthers(u) && (this.others.length || peers.on(id).length))
-					this.others = this.find(u);
+				if (!movesOthers(u) || !(this.others.length || peers.on(id).length)) return;
+				// what is typed here only moves them along; to look their places up takes long in a long
+				// text, and one where the typing is would run ahead with it
+				const news = u.transactions.some((tr) => tr.annotation(ySyncAnnotation) || told(tr));
+				this.others = news
+					? this.find(u)
+					: this.others.map((other) => ({ ...other, ...along(other, u) }));
 			}
 			destroy() {
 				this.stop();
@@ -112,8 +117,7 @@ export function othersInText(peers: Peers, id: string): Extension {
 				return this.seen.flatMap(({ who, at }) => {
 					if (!at.sel) return [];
 					const last = this.others.find((other) => other.who.id === who.id);
-					const shift = (pos: number) => u?.changes.mapPos(pos) ?? pos;
-					const before = last && { anchor: shift(last.anchor), head: shift(last.head) };
+					const before = last && along(last, u);
 					// a caret can be ahead of the text typed with it: until that comes it stays where it was
 					const now = placesOf(this.view, at.sel) ?? before;
 					if (!now) return [];
@@ -162,8 +166,14 @@ function caretOf(view: EditorView, { anchor, head }: Other) {
 	return EditorSelection.cursor(head, head > anchor ? -1 : 1);
 }
 
-const movesOthers = (u: ViewUpdate) =>
-	u.docChanged || u.transactions.some((tr) => tr.effects.some((e) => e.is(othersMoved)));
+const told = (tr: Transaction) => tr.effects.some((e) => e.is(othersMoved));
+const movesOthers = (u: ViewUpdate) => u.docChanged || u.transactions.some(told);
+
+/** Where they are after `u` when they did not move themselves. */
+function along({ anchor, head }: Other, u?: ViewUpdate) {
+	const shift = (pos: number) => u?.changes.mapPos(pos) ?? pos;
+	return { anchor: shift(anchor), head: shift(head) };
+}
 
 /** Undefined while the text here lacks what the selection refers to. */
 function placesOf(view: EditorView, sel: TextSelection) {

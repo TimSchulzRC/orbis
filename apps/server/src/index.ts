@@ -173,6 +173,7 @@ function tokenOf(req: Request): string | undefined {
 		?.slice(5);
 }
 
+const MAX_NAME = 100;
 const personOf = (user: User): Person => ({ id: user.id, name: firstName(user) });
 
 const accountError = (e: unknown) => {
@@ -492,7 +493,8 @@ async function workspaceRoute(
 				origin: personOrigin(person),
 				user: person,
 				userId: user.id,
-				name: user.name.trim() || person.name,
+				// goes along with each move of their caret
+				name: (user.name.trim() || person.name).slice(0, MAX_NAME),
 				session: token,
 			},
 			headers: { "sec-websocket-protocol": "orbis" },
