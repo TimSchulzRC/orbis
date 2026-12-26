@@ -3,7 +3,7 @@
 
 import type { EditorView } from "@codemirror/view";
 import type { Index } from "@orbis/core/graph";
-import { type Item, META_TYPE, type PropDef } from "@orbis/core/model";
+import { type Item, isContentKind, META_TYPE, type PropDef } from "@orbis/core/model";
 import { isInInbox } from "@orbis/core/placement";
 import { pluralOf } from "@orbis/core/plural";
 import { hasUpdates, isDone, numbersInBar, progressSpec } from "@orbis/core/traits";
@@ -57,7 +57,7 @@ export function ItemPage({ id, isNew }: { id: string; isNew: boolean }) {
 	const item = scoped.get(id);
 	// the title after the id: at once when the page opens, while typing a moment later
 	// (browsers limit how often an address may change)
-	const hasPage = item && item.kind !== "settings" && item.kind !== "op";
+	const hasPage = item && isContentKind(item.kind);
 	const title = !hasPage
 		? undefined
 		: item.type === META_TYPE
@@ -74,9 +74,9 @@ export function ItemPage({ id, isNew }: { id: string; isNew: boolean }) {
 		const wait = setTimeout(() => showTitle(title), 400);
 		return () => clearTimeout(wait);
 	}, [id, title]);
-	if (!item || item.kind === "settings")
+	if (item?.kind === "op") return <PagePlaceholder>{item.title}</PagePlaceholder>;
+	if (!hasPage)
 		return <PagePlaceholder>{synced ? t("item.missing") : t("item.loading")}</PagePlaceholder>;
-	if (item.kind === "op") return <PagePlaceholder>{item.title}</PagePlaceholder>;
 	if (item.kind === "file") return <FilePage item={item} key={id} />;
 	if (item.type === META_TYPE) return <TypePage item={item} key={id} />;
 	return <InfoView isNew={isNew} item={item} key={id} />;

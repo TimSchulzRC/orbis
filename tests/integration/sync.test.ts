@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
 import { join } from "node:path";
-import { initItem, PERSONAL as P } from "@orbis/core/model";
+import { initItem, metaMap, PERSONAL as P } from "@orbis/core/model";
 import { AreaError, COMPACT_AFTER_ROWS, Store } from "@orbis/server/store";
 import * as Y from "yjs";
 import { docUpdate, removeTempDirs, tempDir } from "../support/helpers";
@@ -40,6 +40,21 @@ test("a server restored from an older backup is detected even after another devi
 	// A cursor beyond the log is a reset as before; a fresh replica (0) never is.
 	expect(restored.log.knowsCursor(P, 5, "x")).toBe(false);
 	expect(restored.log.knowsCursor(P, 0)).toBe(true);
+});
+
+test("a change that changes nothing is not logged, also in a document where values were replaced", () => {
+	const s = new Store(tmp());
+	const id = s.create({ title: "A" }, "web:x");
+	const title = (to: string) =>
+		s.change(id, "web:x", (d) => {
+			if (metaMap(d).get("title") !== to) metaMap(d).set("title", to);
+		});
+	title("B");
+	const { seq } = s.log;
+	title("B");
+	expect(s.log.seq).toBe(seq);
+	title("C");
+	expect(s.log.seq).toBe(seq + 1);
 });
 
 test("log rows keep their ids across restarts", () => {

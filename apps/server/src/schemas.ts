@@ -36,14 +36,17 @@ const propInput = z.object({
 		.enum(PROP_KINDS)
 		.optional()
 		.describe(
-			'"status": a single choice whose options sit in the groups todo, active, done; a type has at most one',
+			'"status": a single choice whose options sit in the groups todo, active, done; a type has at most one. "person": members of the workspace',
 		),
 	description: z.string().optional(),
 	options: z
 		.array(z.string())
 		.optional()
 		.describe('for select: names; for status: "Name (todo|active|done)"'),
-	multiple: z.boolean().optional().describe("relation: several targets; select: several options"),
+	multiple: z
+		.boolean()
+		.optional()
+		.describe("relation: several targets; select: several options; person: several people"),
 	default: z
 		.string()
 		.nullable()

@@ -74,6 +74,8 @@ export class Accounts {
 			login?: LoginConfig;
 			/** Someone else proved the user's address: close what is open. */
 			onRevoke?: (user: string) => void;
+			/** Someone joined the workspace, left it or has a new name. */
+			onMembers?: (workspace: string) => void;
 		},
 	) {
 		mkdirSync(join(dataDir, "workspaces"), { recursive: true });
@@ -338,8 +340,9 @@ export class Accounts {
 		if (password !== undefined) await this.verifyPassword(user, password);
 		else if (Date.now() - signedInAt > FRESH_SECONDS * 1000)
 			throw new AccountError("sign in again", 403);
+		const workspaces = this.workspacesOf(user);
 		this.db.transaction(() => {
-			for (const w of this.workspacesOf(user))
+			for (const w of workspaces)
 				if (this.isLastOwner(w.id, user)) throw new AccountError("last owner", 409);
 			for (const table of ["members", "tokens", "admins"])
 				this.db.query(`DELETE FROM ${table} WHERE user = ?`).run(user);
@@ -349,6 +352,7 @@ export class Accounts {
 				this.db.query(`DELETE FROM "${table}" WHERE userId = ?`).run(user);
 			this.db.query('DELETE FROM "user" WHERE id = ?').run(user);
 		})();
+		for (const w of workspaces) this.opts.onMembers?.(w.id);
 	}
 
 	workspacesOf(user: string): WorkspaceInfo[] {
@@ -417,6 +421,12 @@ export class Accounts {
 				"INSERT OR IGNORE INTO members (workspace, user, role, joined, pos) VALUES (?, ?, ?, ?, (SELECT COALESCE(MIN(pos), 1) - 1 FROM members WHERE user = ?))",
 			)
 			.run(workspace, user, role, Date.now(), user);
+		this.opts.onMembers?.(workspace);
+	}
+
+	/** Better Auth hook after it updated a user. */
+	userChanged(user: string) {
+		for (const { id } of this.workspacesOf(user)) this.opts.onMembers?.(id);
 	}
 
 	members(workspace: string): Member[] {
@@ -443,6 +453,7 @@ export class Accounts {
 			this.db.query("DELETE FROM tokens WHERE workspace = ? AND user = ?").run(workspace, user);
 			this.db.query('DELETE FROM invites WHERE workspace = ? AND "by" = ?').run(workspace, user);
 		})();
+		this.opts.onMembers?.(workspace);
 	}
 
 	private requireOwner(workspace: string, user: string, message: string) {

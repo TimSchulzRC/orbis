@@ -91,6 +91,13 @@ export function PropertyPage({ item, prop }: { item: Item; prop: PropDef }) {
 						title={t("type.values")}
 					/>
 				)}
+				{prop.kind === "person" && (
+					<ManyRow
+						many={prop.multiple}
+						onChange={(many) => setKind({ multiple: many || null })}
+						title={t("type.values")}
+					/>
+				)}
 				{hasOptions && !prop.multiple && (
 					<SelectRow
 						hint={

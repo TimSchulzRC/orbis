@@ -257,7 +257,7 @@ export function followKindChange(
 		if (item.type !== typeId) continue;
 		const v = item.props[from.id];
 		if (v === undefined) continue;
-		const next = mapValue(from, to, v);
+		const next = mapValue(from, to, v, ix);
 		if (next !== undefined && !sameValue(next, v))
 			w.change(item.id, (doc) => setProp(doc, from.id, next));
 	}

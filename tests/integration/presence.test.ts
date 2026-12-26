@@ -3,6 +3,7 @@
 import { Database } from "bun:sqlite";
 import { afterAll, expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
+import { PEOPLE_ID } from "@orbis/core/model";
 import type { Repo, SyncSocket } from "@orbis/sync";
 import { removeTempDirs, tempDir } from "../support/helpers";
 import { memoryStorage, startDevice } from "../support/replica";
@@ -92,5 +93,5 @@ test("members see each other come, move and leave; nothing of it is stored", asy
 
 	expect(rows()).toEqual(before);
 	expect(adas.repo.status.pending).toBe(0);
-	expect(adas.memory.rows).toEqual([]);
+	expect(adas.memory.rows.filter((r) => r.d !== PEOPLE_ID)).toEqual([]);
 });

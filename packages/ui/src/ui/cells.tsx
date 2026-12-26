@@ -5,6 +5,7 @@ import { itemHref } from "../hooks";
 import { useT } from "../i18n";
 import { AreaChip } from "./groups";
 import { EmptyDash, StatusPill, Tag } from "./item-look";
+import { PeopleNames } from "./People";
 import { PercentBar } from "./progress";
 
 /** The properties a view shows while none are chosen. */
@@ -63,6 +64,7 @@ export function CellValue({ item, name, ctx }: { item: Item; name: string; ctx: 
 			</span>
 		);
 	}
+	if (hit.kind === "person") return <PeopleNames people={ctx.ix.peopleIn(v as string[])} />;
 	if (hit.kind === "relation")
 		return (
 			<span className="flex flex-wrap gap-x-2">

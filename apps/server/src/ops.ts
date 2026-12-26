@@ -29,11 +29,18 @@ export class Ops {
 		readonly blobs: Blobs,
 		/** The workspace's file API (…/w/<id>/api/files), for download and upload commands in answers. */
 		readonly filesUrl: string,
+		/** The account whose access is used. */
+		readonly me: string,
 	) {}
 
 	get ix(): Index {
 		this.store.flush(); // tools always see edits that arrived moments ago
-		return this.store.index();
+		return this.index();
+	}
+
+	/** Without the edits that arrived moments ago. */
+	index(): Index {
+		return this.store.index().as(this.me);
 	}
 
 	/** Changes an item; returns it as it is afterwards. */
@@ -109,7 +116,7 @@ export class Ops {
 	 * already sorted (with a type, a place or a pin) is theirs to change like any other.
 	 */
 	guardInbox(item: Item, what: string) {
-		const ix = this.store.index();
+		const ix = this.index();
 		if (isInInbox(item, ix) && !isSorted(item, ix))
 			throw new OpError(
 				`"${item.title}" is in the inbox. Agents don't sort the inbox themselves (${what}); use suggest to propose a type and place – the user accepts with one click.`,
@@ -117,14 +124,14 @@ export class Ops {
 	}
 
 	label(i: Item) {
-		const ix = this.store.index();
+		const ix = this.index();
 		const kind = i.kind === "file" ? "file" : (ix.typeName(i.type) ?? placeKind(i, ix));
 		return `${titleOf(i)} [${kind}]`;
 	}
 
 	/** Tool answer format: Title [id] · Type · Status (group) · due … · Path › Home · ⚠ blocked by "X" */
 	line(i: Item, base?: string): string {
-		const ix = this.store.index();
+		const ix = this.index();
 		const schema = ix.schemaOf(i);
 		const parts = [`${titleOf(i)} [${i.id}]`];
 		const tn = ix.typeName(i.type);

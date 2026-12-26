@@ -15,7 +15,8 @@ import { dirname, join } from "node:path";
 import { excalidrawFile, findDrawings, readScene, replaceDrawings } from "@orbis/core/drawing";
 import type { Index } from "@orbis/core/graph";
 import { type Lang, translate } from "@orbis/core/i18n";
-import { type Item, META_TYPE, optionNames } from "@orbis/core/model";
+import { type Item, META_TYPE } from "@orbis/core/model";
+import { valueNames } from "@orbis/core/people";
 import { isInInbox } from "@orbis/core/placement";
 import { blocksAsText } from "@orbis/core/query-blocks";
 import { workspaceRules } from "@orbis/core/rules";
@@ -207,7 +208,7 @@ function facts(i: Item, ix: Index): Record<string, unknown> {
 			const pr = ix.progressFor(i, p.computed);
 			if (p.computed?.fn === "count") fm[p.name] = ix.countDescendants(i.id, p.computed.of);
 			else if (pr.total) fm[p.name] = `${pr.done}/${pr.total}`;
-		} else if (v !== undefined) fm[p.name] = p.options ? optionNames(p, v) : v;
+		} else if (v !== undefined) fm[p.name] = valueNames(ix, p, v) ?? v;
 	}
 	for (const [k, v] of Object.entries(i.extra)) fm[k] = v.v;
 	if (i.tags.length) fm.tags = i.tags;

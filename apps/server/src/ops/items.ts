@@ -79,7 +79,7 @@ export function create(ops: Ops, input: CreateInput, origin: string): Item {
 
 export function update(ops: Ops, ref: string, input: UpdateInput, origin: string): Item {
 	const item = ops.target(ref, "update");
-	const ix = ops.store.index();
+	const ix = ops.index();
 	if (input.type !== undefined) {
 		if (input.type && item.kind !== "note")
 			throw new OpError(
@@ -168,7 +168,7 @@ function renameLinks(ops: Ops, oldTitle: string, newTitle: string, origin: strin
 
 export function place(ops: Ops, ref: string, input: PlaceInput, origin: string) {
 	const item = ops.target(ref, "place");
-	const ix = ops.store.index();
+	const ix = ops.index();
 	if (input.parent || input.pin) ops.guardInbox(item, input.pin ? "pinning it" : "placing it");
 	const parent = input.parent ? ops.resolve(input.parent) : undefined;
 	if (parent && ix.wouldCycle(item.id, parent.id))
@@ -183,7 +183,7 @@ export function place(ops: Ops, ref: string, input: PlaceInput, origin: string) 
 		if (input.pin === false) setPinned(doc, null);
 		touch(doc);
 	});
-	const after = ops.store.index();
+	const after = ops.index();
 	return {
 		now,
 		// in the inbox with no type and no place, not one kept there sorted
@@ -201,7 +201,7 @@ export function addUpdate(
 ): Item {
 	if (!text.trim()) throw new OpError("The update text is empty.");
 	const item = ops.target(ref, "add_update");
-	const ix = ops.store.index();
+	const ix = ops.index();
 	const schema = ix.schemaOf(item);
 	if (!hasUpdates(schema)) {
 		const capable = [...ix.types.values()].map((t) => t.schema).filter(hasUpdates);
@@ -233,7 +233,7 @@ export function setStatusGroup(ops: Ops, refs: string[], group: string, origin: 
 	for (const r of refs) {
 		try {
 			const item = ops.target(r, "set_status");
-			const schema = ops.store.index().schemaOf(item);
+			const schema = ops.index().schemaOf(item);
 			const sp = statusOrThrow(item, schema);
 			const option =
 				optionNamed(sp, group)?.id ??
@@ -269,7 +269,7 @@ export function suggest(
 		);
 	const type = input.type ? ops.resolveType(input.type) : undefined;
 	let parent = input.parent ? ops.resolve(input.parent).id : undefined;
-	const ix = ops.store.index();
+	const ix = ops.index();
 	const schema = type?.schema ?? ix.schemaOf(item);
 	const props: Record<string, Value> = {};
 	for (const [name, raw] of Object.entries(input.properties ?? {})) {

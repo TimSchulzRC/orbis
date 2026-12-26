@@ -6,6 +6,7 @@ import { displayTitle, type PropDef } from "@orbis/core/model";
 import { keyBetween, nextPinKey } from "@orbis/core/sortkey";
 import { foldUmlauts, plainVowels } from "@orbis/core/text";
 import { mapValue } from "@orbis/core/typeops";
+import { MemRepo } from "../support/helpers";
 
 test("umlauts fold to two letters or to plain vowels, in lower case", () => {
 	expect(foldUmlauts("Größe Übermaß")).toBe("groesse uebermass");
@@ -74,6 +75,7 @@ test("an entry without a title goes by its file's name", () => {
 });
 
 test("mapValue: by name with a status group fallback, or (moving) by id and only whole", () => {
+	const ix = new MemRepo().index();
 	const from: PropDef = {
 		id: "s",
 		name: "Status",
@@ -95,9 +97,9 @@ test("mapValue: by name with a status group fallback, or (moving) by id and only
 			{ id: "y", name: "review", group: "todo" },
 		],
 	};
-	expect(mapValue(from, to, "a")).toBe("y"); // by name
-	expect(mapValue(from, to, "d")).toBe("d"); // no name: the group
-	expect(mapValue(from, to, "d", { byId: true })).toBe("d"); // the same id
+	expect(mapValue(from, to, "a", ix)).toBe("y"); // by name
+	expect(mapValue(from, to, "d", ix)).toBe("d"); // no name: the group
+	expect(mapValue(from, to, "d", ix, { byId: true })).toBe("d"); // the same id
 	const multi = (options: PropDef["options"]): PropDef => ({
 		id: "m",
 		name: "M",
@@ -111,6 +113,6 @@ test("mapValue: by name with a status group fallback, or (moving) by id and only
 		{ id: "2", name: "Two" },
 	]);
 	const mt = multi([{ id: "9", name: "one" }]);
-	expect(mapValue(mf, mt, ["1", "2"])).toEqual(["9"]);
-	expect(mapValue(mf, mt, ["1", "2"], { byId: true })).toBeUndefined();
+	expect(mapValue(mf, mt, ["1", "2"], ix)).toEqual(["9"]);
+	expect(mapValue(mf, mt, ["1", "2"], ix, { byId: true })).toBeUndefined();
 });

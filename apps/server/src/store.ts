@@ -310,11 +310,18 @@ export class Store {
 	) {
 		if (this.log.purged.has(id)) return;
 		const doc = this.getDoc(id);
-		const before = Y.encodeStateVector(doc);
-		doc.transact(() => fn(doc));
+		// Yjs calls this only if something changed
+		const updates: Uint8Array[] = [];
+		const take = (update: Uint8Array) => void updates.push(update);
+		doc.on("update", take);
+		try {
+			doc.transact(() => fn(doc));
+		} finally {
+			doc.off("update", take);
+		}
 		this.noteArea(id, doc);
-		const data = Y.encodeStateAsUpdate(doc, before);
-		if (data.length <= 2) return; // an empty Yjs update is 2 bytes
+		const [data] = updates;
+		if (!data) return;
 		const change = { doc: id, data, origin, step: this.stepCtx?.id, quiet };
 		if (this.held) this.hold(change);
 		else this.write(change);

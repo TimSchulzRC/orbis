@@ -9,6 +9,7 @@ import { SYS } from "@orbis/core/setup";
 import * as Y from "yjs";
 import format4 from "../support/format-4.json";
 import format5 from "../support/format-5.json";
+import format6 from "../support/format-6.json";
 
 function read(fixture: { format: number; docs: Record<string, string> }) {
 	expect(FORMAT).toBeGreaterThanOrEqual(fixture.format);
@@ -49,4 +50,20 @@ test("data of format 5 (8.12.2026) are read by this version", () => {
 	expect(ix.relValues(ix.get("ex-build")!, tasks)).toContain("ex-t-pages-home");
 	const all = ix.types.get(SYS.task)!.schema.views!.find((v) => v.columns?.includes("above"));
 	expect(all).toBeDefined();
+});
+
+test("data of format 6 (26.12.2026) are read by this version", () => {
+	expect(format6.format).toBe(6);
+	const ix = read(format6);
+	const { properties } = ix.types.get("ex-type-video")!.schema;
+	expect(properties.map((p) => [p.name, p.kind])).toEqual([
+		["Editor", "person"],
+		["Crew", "person"],
+	]);
+	const { props } = ix.get("ex-video")!;
+	expect(ix.peopleIn(props.p_editor)).toEqual([{ id: "u-mia", name: "Mia Bergmann" }]);
+	expect(ix.peopleIn(props.p_crew).map((p) => [p.name, !!p.left])).toEqual([
+		["Mia Bergmann", false],
+		["Noah Keller", true],
+	]);
 });

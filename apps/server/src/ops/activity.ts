@@ -2,8 +2,9 @@
 
 import { DAY_MS } from "@orbis/core/date";
 import { textDiff, unifiedDiff } from "@orbis/core/diff";
-import { type Item, META_TYPE, optionNames, SETTINGS_ID, type Value } from "@orbis/core/model";
+import { type Item, META_TYPE, SETTINGS_ID, type Value } from "@orbis/core/model";
 import { originText, parseOrigin } from "@orbis/core/origin";
+import { valueNames } from "@orbis/core/people";
 import type { ActivityEvent, FieldChange } from "@orbis/core/protocol";
 import { OpError, type Ops, placeKind } from "../ops";
 import { cut, minuteText, titleOf } from "./text";
@@ -207,7 +208,7 @@ export function entryHead(ops: Ops, e: ActivityEvent): string {
 }
 
 function kindOf(ops: Ops, i: Item): string {
-	const ix = ops.store.index();
+	const ix = ops.index();
 	if (i.type === META_TYPE) return "type";
 	if (i.kind === "file") return "file";
 	return ix.typeName(i.type) ?? placeKind(i, ix);
@@ -220,7 +221,7 @@ export function changeTexts(ops: Ops, e: ActivityEvent): string[] {
 
 function changeText(ops: Ops, doc: string, c: FieldChange): string {
 	const { records } = ops.store;
-	const ix = ops.store.index();
+	const ix = ops.index();
 	const [, area, key] = /^([pxr]):(.*)$/s.exec(c.field) ?? [];
 	if (area === "x") return `${key}: ${fromTo(c, short)}`;
 	if (area) {
@@ -232,7 +233,8 @@ function changeText(ops: Ops, doc: string, c: FieldChange): string {
 		if (area === "r") return addedRemoved(name, c, (ids) => titles(ops, ids));
 		const value = (v: unknown) => {
 			if (v === null || v === "") return "–";
-			return p?.options ? optionNames(p, v as Value).join(", ") || "–" : short(v);
+			const names = p && v !== undefined && valueNames(ix, p, v as Value);
+			return names ? names.join(", ") || "–" : short(v);
 		};
 		return `${name}: ${fromTo(c, value)}`;
 	}

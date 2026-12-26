@@ -4,7 +4,8 @@ import type { EventText } from "@orbis/core/api";
 import { textDiff } from "@orbis/core/diff";
 import type { Index } from "@orbis/core/graph";
 import type { T } from "@orbis/core/i18n";
-import { type Item, optionNames, type Value } from "@orbis/core/model";
+import type { Item, Value } from "@orbis/core/model";
+import { valueNames } from "@orbis/core/people";
 import type { ActivityEvent, FieldChange } from "@orbis/core/protocol";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
@@ -35,8 +36,7 @@ export function describe(c: FieldChange, item: Item | undefined, ix: Index, t: T
 		const prop = propDef(ix, item, c.field.slice(2));
 		const show = (x: unknown) => {
 			if (x === undefined || x === null || x === "") return "–";
-			if (prop?.options) return optionNames(prop, x as Value).join(", ");
-			return String(x);
+			return (prop && valueNames(ix, prop, x as Value)?.join(", ")) ?? String(x);
 		};
 		return `${prop?.name ?? c.field.slice(2)}: ${show(c.from)} → ${show(c.to)}`;
 	}
