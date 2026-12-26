@@ -33,7 +33,12 @@ export function groupSetter(
 			for (const x of repo.index().relValues(item, rel)) repo.setRelation(item.id, rel, x, false);
 		};
 	const person = propByName(schema, by, (p) => p.kind === "person");
-	if (person) return () => repo.setProp(item.id, person.id, g.people ?? null);
+	if (person) {
+		// nothing new for somebody who left
+		const members = repo.index().members();
+		if (!(g.people ?? []).every((id) => members.some((p) => p.id === id))) return undefined;
+		return () => repo.setProp(item.id, person.id, g.people ?? null);
+	}
 	const prop = by === "status" ? statusProp(schema) : propByName(schema, by, hasOptions);
 	const opt = prop?.options?.find((o) => o.name === g.label);
 	if (prop && opt && prop.id === statusProp(schema)?.id)

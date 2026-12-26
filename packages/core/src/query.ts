@@ -242,6 +242,13 @@ function membership(has: boolean, op: Op): boolean {
 	return op === "!=" ? !has : op === ":" && has;
 }
 
+/** The names a field's value holds: of options or entries, else as they are written. */
+function namesIn({ kind, prop, value }: FieldHit, ix: Index): string[] {
+	const ids = asIds(value);
+	if (kind === "item" || kind === "relation") return ids.map((id) => ix.get(id)?.title ?? "");
+	return prop?.options ? optionNames(prop, ids) : ids.flatMap((x) => x.split(","));
+}
+
 const TRUE_WORDS = ["ja", "yes", "true", "1", "wahr", "x"];
 
 function matchField(
@@ -262,7 +269,12 @@ function matchField(
 	}
 	if (typeof v === "object") {
 		const id = v.person === ME ? ctx.ix.me : v.person;
-		return membership(!!id && asIds(hit.value).includes(id), c.op);
+		// the same field of another type may hold names: an option, a title, a text
+		const ids =
+			hit.kind === "person"
+				? asIds(hit.value)
+				: namesIn(hit, ctx.ix).flatMap((n) => peopleNamed(ctx.ix, n).map((p) => p.id));
+		return membership(!!id && ids.includes(id), c.op);
 	}
 	const want = v;
 	switch (hit.kind) {
@@ -308,11 +320,8 @@ function matchField(
 		case "list":
 		case "relation":
 		case "item": {
-			const ids = asIds(hit.value);
-			// a free list holds texts, the others ids of entries
-			const names = hit.kind === "list" ? ids : ids.map((id) => ctx.ix.get(id)?.title ?? "");
 			return membership(
-				names.some((n) => titleKey(n) === titleKey(want)),
+				namesIn(hit, ctx.ix).some((n) => titleKey(n) === titleKey(want)),
 				c.op,
 			);
 		}

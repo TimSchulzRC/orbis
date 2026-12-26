@@ -174,6 +174,9 @@ export class Index {
 	/** The same entries as `me` reads them. */
 	as(me: string): Index {
 		if (this.me === me) return this;
+		// worked out here, where the next index takes them over
+		this.structure();
+		this.backlinkIndex();
 		this._as ??= new Map();
 		return this._as.get(me) ?? this._as.set(me, new Index(this.all, this, me)).get(me)!;
 	}

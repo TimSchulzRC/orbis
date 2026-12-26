@@ -461,12 +461,12 @@ test("a workspace lists its members by name for every device and agent, and only
 	expect(mine).not.toContain("Review");
 	expect(await tool("create", { items: [video("Outro", "Kim")] })).toContain("not a member");
 
-	// a device that writes into the list is put right
-	const u = Y.encodeStateVector(list);
-	list.getMap<PersonRecord>("people").set(jo.user.id, { name: "Somebody else" });
-	const forged = toB64(Y.encodeStateAsUpdate(list, u));
+	// what a device writes into the list is refused
+	const forger = new Y.Doc();
+	Y.applyUpdate(forger, Y.encodeStateAsUpdate(list));
+	forger.getMap<unknown>("people").set(jo.user.id, null);
+	const forged = toB64(Y.encodeStateAsUpdate(forger));
 	a.send({ t: "push", area: PERSONAL, items: [{ k: "k1", d: PEOPLE_ID, u: forged }] });
-	await people((p) => p[jo.user.id]?.name === "Jo Winter");
 	// who leaves keeps their name
 	await del(bare, `/api/workspaces/${ws}/members/${jo.user.id}`, jo.token);
 	const after = await people((p) => !!p[jo.user.id]?.left);

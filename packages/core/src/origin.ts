@@ -22,9 +22,11 @@ interface Actor {
 	device?: string;
 }
 
+/** Goes along with each move of a caret. */
+const MAX_NAME = 100;
 /** A user's name, or else the start of their address. */
 export const fullName = (user: { name: string; email: string }) =>
-	user.name.trim() || user.email.split("@")[0]!;
+	(user.name.trim() || user.email.split("@")[0]!).slice(0, MAX_NAME);
 export const firstName = (user: { name: string; email: string }) => firstWord(fullName(user));
 
 const MAX_DEVICE_LEN = 40;

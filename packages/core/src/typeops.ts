@@ -126,8 +126,8 @@ export function freeDef(name: string, fv: FreeValue): PropDef {
  * Options match by name; a status option falls back to its group; a multi select keeps the options
  * that match. `byId` (moving between workspaces) tries the option id first and is all or nothing:
  * one unmatched option makes the value not fit; several values into a single select keep the first.
- * Names become people where a member has that name, and people their names; `there` is the index of
- * the workspace the value moves to.
+ * Names become people (see toPeople), and people their names; `there` is the index of the workspace
+ * the value moves to.
  */
 export function mapValue(
 	from: PropDef,
@@ -173,7 +173,7 @@ export function mapValue(
 	return undefined;
 }
 
-/** As people: those who are members `there`, all of them when they come from another workspace. */
+/** As people, when each name is one member's and the property takes them all. */
 function toPeople(
 	from: PropDef,
 	to: PropDef,
@@ -186,11 +186,13 @@ function toPeople(
 	const ids =
 		from.kind === "person"
 			? ix.peopleIn(v).map((p) => (there ? members.find((m) => m.id === p.id)?.id : p.id))
-			: words.map((x) => peopleNamed(there ?? ix, x)[0]?.id);
-	if (there && !ids.every(Boolean)) return undefined;
+			: words.map((x) => {
+					const [hit, ...more] = peopleNamed(there ?? ix, x);
+					return more.length ? undefined : hit?.id;
+				});
 	const found = [...new Set(ids)].filter((id) => id !== undefined);
-	if (!found.length) return undefined;
-	return to.multiple ? found : found.slice(0, 1);
+	if (!found.length || !ids.every(Boolean) || (!to.multiple && found.length > 1)) return undefined;
+	return found;
 }
 
 interface Undo {

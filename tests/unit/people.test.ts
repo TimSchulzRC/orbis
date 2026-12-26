@@ -4,7 +4,7 @@ import { groupItems } from "@orbis/core/groups";
 import { PEOPLE_ID, setPeople } from "@orbis/core/model";
 import { matchPerson, peopleText } from "@orbis/core/people";
 import { parseQuery, printQuery } from "@orbis/core/query-text";
-import { deleteType } from "@orbis/core/typeops";
+import { deleteType, mapValue } from "@orbis/core/typeops";
 import { find, MemRepo } from "../support/helpers";
 
 const MIA = { id: "u-mia", name: "Mia Bergmann" };
@@ -83,6 +83,42 @@ test("a name means one member or is refused; who left keeps their name on what t
 	expect(now.members().map((p) => p.name)).toEqual(["Anna Roth", "Mia Bergmann", "Mia Lang"]);
 	expect(peopleText(now, [NOAH.id])).toBe("Noah Keller");
 	expect(find(now, "Editor:Noah")).toEqual(["Review"]);
+});
+
+test("the same field may hold people in one type and names in another", () => {
+	const { m, as } = world();
+	const options = [
+		{ id: "o_mia", name: "Mia Bergmann" },
+		{ id: "o_kim", name: "Kim" },
+	];
+	const post = m.addType("t-post", {
+		name: "Post",
+		properties: [{ id: "p_who", name: "Editor", kind: "select", options }],
+	});
+	m.add({ title: "Launch", type: post, props: { p_who: "o_mia" } });
+	m.add({ title: "Recap", type: post, props: { p_who: "o_kim" } });
+	const ix = as(MIA.id);
+	expect(find(ix, "Editor:me")).toEqual(["Intro", "Launch"]);
+	expect(find(ix, '-Editor:"Mia Bergmann" type:Post')).toEqual(["Recap"]);
+	// a property that was a select keeps its options; they say nothing about the order of people
+	const talk = m.addType("t-talk", {
+		name: "Talk",
+		properties: [{ id: "p_by", name: "Editor", kind: "person", options }],
+	});
+	m.add({ title: "Keynote", type: talk, props: { p_by: [MIA.id] } });
+	const now = as();
+	const talks = now.live.filter((i) => i.type === talk);
+	expect(groupItems(talks, "Editor", { ix: now }).map((g) => g.people)).toEqual([[MIA.id]]);
+});
+
+test("names become people only when all of them are members and fit", () => {
+	const { as } = world();
+	const text = { id: "a", name: "Team", kind: "text" as const, sort: "" };
+	const to = (v: string, multiple = true) =>
+		mapValue(text, { ...text, kind: "person", multiple }, v, as());
+	expect(to("Mia, Noah")).toEqual([MIA.id, NOAH.id]);
+	expect(to("Mia, Kim")).toBeUndefined();
+	expect(to("Mia, Noah", false)).toBeUndefined();
 });
 
 test("another type keeps the people, by account or by name", () => {
