@@ -2,6 +2,7 @@ import { Check, MoreHorizontal, Plus, X } from "lucide-react";
 import {
 	type ComponentProps,
 	type ComponentType,
+	type CSSProperties,
 	createContext,
 	type MouseEvent,
 	type ReactNode,
@@ -231,10 +232,12 @@ export function DraftBar({
 	onDiscard,
 	onSave,
 	className,
+	style,
 }: {
 	onDiscard: () => void;
 	onSave: () => void;
 	className?: string;
+	style?: CSSProperties;
 }) {
 	const { t } = useT();
 	return (
@@ -244,8 +247,9 @@ export function DraftBar({
 				className,
 			)}
 			role="status"
+			style={style}
 		>
-			<span className="mr-auto text-muted-foreground">{t("view.draft")}</span>
+			<span className="mr-auto min-w-0 truncate text-muted-foreground">{t("view.draft")}</span>
 			<Button onClick={onDiscard} variant="outline">
 				{t("view.discard")}
 			</Button>

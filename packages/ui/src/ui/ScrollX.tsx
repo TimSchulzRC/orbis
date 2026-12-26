@@ -1,6 +1,16 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+	createContext,
+	type ReactNode,
+	type RefObject,
+	useContext,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { startPointerDrag } from "../lib/drag";
 import { cn } from "../lib/utils";
+import { InCard } from "./primitives";
 
 /**
  * Scrolls its content sideways with a bar of its own instead of the system's: overlay scrollbars
@@ -9,9 +19,24 @@ import { cn } from "../lib/utils";
  * it scrolls sideways and while the bar is dragged, so a page of tables stays calm, and it sticks to
  * the bottom of the scrolling page while the content reaches below it, so a long table needs no
  * scrolling down to find it. Wheel, trackpad and touch still scroll the content itself.
+ *
+ * `head` is a copy of the content's first line, for the top of the scrolling page while the content
+ * goes on below it: inside the box a line cannot stick to the page. It shows once the first line
+ * scrolls away and moves sideways with the box.
  */
-export function ScrollX({ children, className }: { children: ReactNode; className?: string }) {
+export function ScrollX({
+	children,
+	className,
+	head,
+}: {
+	children: ReactNode;
+	className?: string;
+	head?: ReactNode;
+}) {
 	const box = useRef<HTMLDivElement>(null);
+	const below = useContext(StuckBelow);
+	const { top, height } = useStuck(box, !!head, below);
+	const inCard = useContext(InCard);
 	const [m, setM] = useState({ client: 0, scroll: 0, left: 0, pad: 0 });
 	/** Scrolled sideways a moment ago, or the bar is being dragged: the bar shows without hover. */
 	const [scrolling, setScrolling] = useState(false);
@@ -91,6 +116,20 @@ export function ScrollX({ children, className }: { children: ReactNode; classNam
 
 	return (
 		<div className={cn("group/scroll-x relative", className)}>
+			{height > 0 && (
+				<div
+					aria-hidden
+					className={cn(
+						"sticky z-[4] overflow-x-auto overflow-y-hidden shadow-[0_1px_0_0_var(--border)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+						inCard ? "bg-surface" : "bg-bg",
+					)}
+					data-slot="scroll-x-head"
+					ref={top}
+					style={{ top: below, height, marginBottom: -height }}
+				>
+					{head}
+				</div>
+			)}
 			<div
 				className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 				data-sideways
@@ -118,6 +157,50 @@ export function ScrollX({ children, className }: { children: ReactNode; classNam
 			)}
 		</div>
 	);
+}
+
+/** How far below the top of the page the copy of the first line stops: what else sticks there is that high. */
+export const StuckBelow = createContext(0);
+
+/**
+ * How high the copy of the first line is, 0 while none is needed: only for what reaches across the
+ * top of the page. The copy and the box scroll sideways together.
+ */
+function useStuck(box: RefObject<HTMLDivElement | null>, on: boolean, below: number) {
+	const [height, setHeight] = useState(0);
+	const top = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		const el = box.current;
+		const page = el && on && scrollParent(el);
+		if (!page) return;
+		// only the strip above the copy counts; in percent, so it follows the page's height
+		const rest = 100 * (1 - below / page.clientHeight);
+		const seen = new IntersectionObserver(
+			(entries) => {
+				const line = entries.at(-1)!.isIntersecting && el.querySelector("thead");
+				setHeight(line ? line.offsetHeight : 0);
+			},
+			{ root: page, rootMargin: `0px 0px ${-rest}% 0px` },
+		);
+		seen.observe(el);
+		return () => seen.disconnect();
+	}, [box, on, below]);
+	useLayoutEffect(() => {
+		const [a, b] = [top.current, box.current];
+		if (!a || !b || !height) return;
+		a.scrollLeft = b.scrollLeft;
+		const follow = (e: Event) => {
+			const [from, to] = e.target === a ? [a, b] : [b, a];
+			to.scrollLeft = from.scrollLeft;
+		};
+		a.addEventListener("scroll", follow, { passive: true });
+		b.addEventListener("scroll", follow, { passive: true });
+		return () => {
+			a.removeEventListener("scroll", follow);
+			b.removeEventListener("scroll", follow);
+		};
+	}, [box, height]);
+	return { top, height };
 }
 
 /** The nearest ancestor that scrolls vertically: where the bar sticks. */
