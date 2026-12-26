@@ -6,7 +6,6 @@ import { parseWikiLinks, renameLinksIn } from "@orbis/core/links";
 import {
 	appendUpdate,
 	type Item,
-	initItem,
 	newId,
 	replaceBody,
 	setExtra,
@@ -23,11 +22,10 @@ import { isInInbox, isSorted, keepInInbox, setPinned } from "@orbis/core/placeme
 import { normalizeBlocks } from "@orbis/core/query-blocks";
 import { nextPinKey } from "@orbis/core/sortkey";
 import {
-	assignNew,
 	firstOfGroup,
 	hasUpdates,
+	initEntry,
 	isAboveProp,
-	startProps,
 	startWith,
 	statusProp,
 	template,
@@ -52,23 +50,21 @@ export function create(ops: Ops, input: CreateInput, origin: string): Item {
 	const body = input.body ? normalizeBlocks(input.body, ix) : (template(schema)?.body ?? "");
 	noSelfLink(ix, body, id, title);
 	const { values, links, later } = readProps(ops, undefined, schema, input.properties);
-	const team = ops.index();
-	const props = startProps(schema, values, team);
+	const init = {
+		title,
+		type: type?.id ?? null,
+		body,
+		rules: input.agent_rules,
+		tags: input.tags,
+		refs,
+		parent,
+		pinned: input.pin ? nextPinKey(ops.store.live()) : undefined,
+		inbox: input.inbox ? Date.now() : undefined,
+		props: values,
+		createdBy: origin,
+	};
 	ops.change(id, origin, (doc) => {
-		initItem(doc, {
-			title,
-			type: type?.id ?? null,
-			body,
-			rules: input.agent_rules,
-			tags: input.tags,
-			refs,
-			parent,
-			pinned: input.pin ? nextPinKey(ops.store.live()) : undefined,
-			inbox: input.inbox ? Date.now() : undefined,
-			props,
-			createdBy: origin,
-		});
-		assignNew(doc, schema, props, team);
+		initEntry(doc, schema, init, ops.index());
 		writeLinks(doc, undefined, links);
 	});
 	for (const rel of later) setRelation(ops, id, rel, origin, id);
@@ -106,8 +102,7 @@ export function update(ops: Ops, ref: string, input: UpdateInput, origin: string
 			keepInInbox(doc, item, ix);
 			setMeta(doc, { type: newType?.id ?? null });
 			startWith(doc, schema, item, ix, values);
-		}
-		writeProps(doc, schema, values, ix);
+		} else writeProps(doc, schema, values, ix);
 		writeLinks(doc, item, links);
 		for (const k of input.free_properties_remove ?? []) {
 			const name = Object.keys(item.extra).find((n) => titleKey(n) === titleKey(k));
@@ -226,12 +221,13 @@ function statusOrThrow(item: Item, schema: TypeSchema | undefined) {
 /** `group` is a status group or an option name. All or nothing. */
 export function setStatusGroup(ops: Ops, refs: string[], group: string, origin: string): Item[] {
 	const g = statusGroupOf(group);
+	const ix = ops.index();
 	const plan: { item: Item; schema: TypeSchema | undefined; prop: string; option: string }[] = [];
 	const errors: string[] = [];
 	for (const r of refs) {
 		try {
 			const item = ops.target(r, "set_status");
-			const schema = ops.index().schemaOf(item);
+			const schema = ix.schemaOf(item);
 			const sp = statusOrThrow(item, schema);
 			const option =
 				optionNamed(sp, group)?.id ??
@@ -245,7 +241,7 @@ export function setStatusGroup(ops: Ops, refs: string[], group: string, origin: 
 	if (errors.length) throw new OpError(errors.join(" "));
 	return plan.map(({ item, schema, prop, option }) =>
 		ops.change(item.id, origin, (doc) => {
-			writeProp(doc, schema, prop, option, ops.index());
+			writeProp(doc, schema, prop, option, ix);
 			touch(doc);
 		}),
 	);

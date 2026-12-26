@@ -14,7 +14,6 @@ import {
 	type InboxMark,
 	type Item,
 	type ItemInit,
-	initItem,
 	isContent,
 	moveRef,
 	newId,
@@ -54,15 +53,7 @@ import {
 import { createIndex, indexRecord, searchIds } from "@orbis/core/search";
 import type { Writer } from "@orbis/core/setup";
 import { nextPinKey } from "@orbis/core/sortkey";
-import {
-	assignNew,
-	putProp,
-	startProps,
-	startWith,
-	template,
-	writeProp,
-	writeProps,
-} from "@orbis/core/traits";
+import { initEntry, putBack, startWith, template, writeProp, writeProps } from "@orbis/core/traits";
 import { deleteItem, resolveCascade, restoreItem } from "@orbis/core/trash";
 import * as Y from "yjs";
 import type { Cursor, RepoHost, StoredRow, SyncSocket, TabMsg } from "./host";
@@ -670,17 +661,9 @@ export class Repo {
 
 	create(init: ItemInit, id = newId()): string {
 		const schema = init.type ? this.records.get(init.type)?.schema : undefined;
-		const props = startProps(schema, init.props ?? {}, this.team);
 		const tpl = template(schema)?.body;
-		this.change(id, (doc) => {
-			initItem(doc, {
-				createdBy: this.origin,
-				...init,
-				props,
-				body: init.body ?? (tpl || undefined),
-			});
-			assignNew(doc, schema, props, this.team);
-		});
+		const all = { createdBy: this.origin, ...init, body: init.body ?? (tpl || undefined) };
+		this.change(id, (doc) => initEntry(doc, schema, all, this.team));
 		return id;
 	}
 
@@ -691,8 +674,11 @@ export class Repo {
 		if (ownsTitle && prev!.title !== title) this.renameLinks(prev!.title, title);
 	}
 
-	/** Applies the new type's initial values. Files have no type. An entry in the inbox stays there. */
-	setType(id: string, type: string | null) {
+	/**
+	 * Applies the new type's initial values, and `given` ones. Files have no type. An entry in the
+	 * inbox stays there.
+	 */
+	setType(id: string, type: string | null, given: Record<string, Value> = {}) {
 		const item = this.records.get(id);
 		if (item?.kind !== "note" || item.type === type) return;
 		const schema = type ? this.records.get(type)?.schema : undefined;
@@ -700,7 +686,7 @@ export class Repo {
 		this.change(id, (doc) => {
 			keepInInbox(doc, item, ix);
 			setMeta(doc, { type });
-			startWith(doc, schema, item, this.team);
+			startWith(doc, schema, item, this.team, given);
 		});
 	}
 
@@ -773,12 +759,14 @@ export class Repo {
 		this.changeAndTouch(id, (doc) => writeProp(doc, schema, propId, value, this.team));
 	}
 	/** Several at once; `exactly`: these and nothing a status sets besides (undo). */
-	setProps(id: string, values: Record<string, Value | null>, exactly = false) {
+	setProps(id: string, values: Record<string, Value | null>) {
 		const schema = this.index().schemaOf(this.records.get(id));
-		this.changeAndTouch(id, (doc) => {
-			if (!exactly) return writeProps(doc, schema, values, this.team);
-			for (const [prop, v] of Object.entries(values)) putProp(doc, schema, prop, v, this.team);
-		});
+		this.changeAndTouch(id, (doc) => writeProps(doc, schema, values, this.team));
+	}
+	/** Undo: what `props` were in `was` (see putBack in traits.ts). */
+	putBack(was: Item, props: string[]) {
+		const schema = this.index().schemaOf(this.records.get(was.id));
+		this.changeAndTouch(was.id, (doc) => putBack(doc, schema, was, props, this.team));
 	}
 	setExtra(id: string, name: string, value: FreeValue | null) {
 		this.changeAndTouch(id, (doc) => setExtra(doc, name, value));

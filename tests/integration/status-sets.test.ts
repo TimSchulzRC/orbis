@@ -23,7 +23,7 @@ test("a status sets people, dates and options; what a call gives itself wins, un
 			{
 				name: "Status",
 				kind: "status",
-				options: ["Idea (todo)", "Filming (active)", "Editing (active)"],
+				options: ["Idea (todo)", "Filming (active)", "Editing (active)", "Published (done)"],
 			},
 			{ name: "Owner", kind: "person" },
 			{ name: "Editor", kind: "person" },
@@ -80,6 +80,8 @@ test("a status sets people, dates and options; what a call gives itself wins, un
 		properties: { Status: "Editing", Editor: null },
 	});
 	expect(values(late.id)).toEqual({ Status: "Editing", "Recorded on": todayISO(), Stage: "Raw" });
+	const out = { title: "Desks", type: "Video", properties: { Status: "Published" } };
+	expect(agent.create(out).doneAt).toBeGreaterThan(0);
 
 	// options keep what they set when they are given anew; a number cannot be set, and null clears
 	agent.updateType("Video", {

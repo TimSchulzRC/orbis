@@ -9,6 +9,8 @@ import {
 	type ComputedDef,
 	type InboxMark,
 	type Item,
+	type ItemInit,
+	initItem,
 	isEmpty,
 	metaMap,
 	type OptionDef,
@@ -267,17 +269,6 @@ function assign(
 		}
 }
 
-/** The same for the people a new entry starts with. */
-export function assignNew(
-	doc: Y.Doc,
-	schema: TypeSchema | undefined,
-	props: Record<string, Value>,
-	{ me }: Pick<Team, "me">,
-) {
-	for (const p of schema?.properties ?? [])
-		if (p.kind === "person") assign(doc, schema, [], optionIds(props[p.id]), me, Date.now());
-}
-
 /** Properties that block the item while set ("Blocked by", "Waiting for"). */
 export function blockingProps(schema?: TypeSchema): PropDef[] {
 	return (
@@ -380,7 +371,7 @@ export function initialProps(schema?: TypeSchema): Record<string, Value> {
  * What a new entry starts with: the values `given` (null: explicitly none), else what its status
  * sets, else the type's initial ones.
  */
-export function startProps(
+function startProps(
 	schema: TypeSchema | undefined,
 	given: Record<string, Value | null>,
 	team: Team,
@@ -391,7 +382,22 @@ export function startProps(
 	return Object.fromEntries(Object.entries(all).filter((e): e is [string, Value] => e[1] !== null));
 }
 
-/** An entry gets a type: it starts with these values where it has none yet. `given`: written afterwards. */
+/** Writes a new entry, whose values are the `given` ones and what it starts with besides. */
+export function initEntry(
+	doc: Y.Doc,
+	schema: TypeSchema | undefined,
+	{
+		props: given = {},
+		...init
+	}: Omit<ItemInit, "props"> & { props?: Record<string, Value | null> },
+	team: Team,
+) {
+	initItem(doc, init);
+	for (const [id, v] of Object.entries(startProps(schema, given, team)))
+		putProp(doc, schema, id, v, team);
+}
+
+/** An entry gets a type: it starts with these values where it has none yet, and with the `given` ones. */
 export function startWith(
 	doc: Y.Doc,
 	schema: TypeSchema | undefined,
@@ -404,6 +410,26 @@ export function startWith(
 	const start = isNew ? startProps(schema, {}, team) : initialProps(schema);
 	for (const [id, v] of Object.entries(start))
 		if (has[id] === undefined) putProp(doc, schema, id, v, team);
+	writeProps(doc, schema, given, team);
+}
+
+/**
+ * Undo: `props` get the values they had in `was`, and the inboxes of the people they named or name
+ * hold what they did.
+ */
+export function putBack(
+	doc: Y.Doc,
+	schema: TypeSchema | undefined,
+	was: Item,
+	props: string[],
+	team: Team,
+) {
+	const now = doc.getMap<Value>("props");
+	const people = props
+		.filter((id) => propById(schema, id)?.kind === "person")
+		.flatMap((id) => [...optionIds(was.props[id]), ...optionIds(now.get(id))]);
+	for (const id of props) putProp(doc, schema, id, was.props[id], team);
+	for (const id of new Set(people)) setInboxMark(doc, id, was.inboxes?.[id] ?? null);
 }
 
 /** Whether there is something to show. A select's default is not counted (see `defaultOption`). */

@@ -15,7 +15,7 @@ import {
 } from "@orbis/core/placement";
 import { runQuery } from "@orbis/core/query";
 import { NOTES_WHERE, runSetup, SYS } from "@orbis/core/setup";
-import { writeProp } from "@orbis/core/traits";
+import { putBack, writeProp } from "@orbis/core/traits";
 import { find, type MemRepo, setupRepo } from "../support/helpers";
 import { startDevice } from "../support/replica";
 
@@ -157,6 +157,30 @@ test("in a team everyone has their own inbox, and being assigned puts an entry i
 	expect(mine(noah.id)).toEqual([]);
 	m.change(PEOPLE_ID, (d) => setPeople(d, [noah]));
 	expect(mine(noah.id)).toEqual(["Loose"]);
+});
+
+test("undo gives everybody back what the entry was to their inbox", () => {
+	const m = setupRepo();
+	const [mia, noah] = [
+		{ id: "u-mia", name: "Mia Bergmann" },
+		{ id: "u-noah", name: "Noah Keller" },
+	];
+	m.change(PEOPLE_ID, (d) => setPeople(d, [mia, noah]));
+	const type = m.addType("t-video", {
+		name: "Video",
+		properties: [{ id: "p_editor", name: "Editor", kind: "person" }],
+	});
+	const as = (me: string) => new Index(m.records(), undefined, me);
+	const lies = (me: string) => isInInbox(as(me).get(id)!, as(me));
+	const id = m.add({ title: "Intro", type });
+	const { schema } = m.get(type)!;
+	m.change(id, (d) => writeProp(d, schema, "p_editor", [mia.id], as(noah.id)));
+	const was = m.get(id)!;
+	m.change(id, (d) => writeProp(d, schema, "p_editor", [noah.id], as(mia.id)));
+	expect([lies(mia.id), lies(noah.id)]).toEqual([false, true]);
+	m.change(id, (d) => putBack(d, schema, was, ["p_editor"], as(mia.id)));
+	expect([lies(mia.id), lies(noah.id)]).toEqual([true, false]);
+	expect(m.get(id)!.inboxes).toEqual(was.inboxes);
 });
 
 async function device() {
