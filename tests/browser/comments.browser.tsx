@@ -17,7 +17,13 @@ test("a selected passage gets a comment that names a member; answered, it can be
 	const id = repo.create({ title: "Drehbuch", body: "Das Intro.\n\nDann das Angebot." });
 	await renderIn(repo, <ItemPage id={id} isNew={false} />);
 	await userEvent.tripleClick(page.getByText("Das Intro."));
-	await page.getByRole("button", { name: "Kommentieren" }).click();
+	const start = page.getByRole("button", { name: "Kommentieren" });
+	await expect.element(start).toBeVisible();
+	(start.element() as HTMLElement).click();
+	// typed before the field is there, it must not replace the passage
+	const early = new KeyboardEvent("keydown", { key: "x", bubbles: true, cancelable: true });
+	document.activeElement!.dispatchEvent(early);
+	expect(early.defaultPrevented).toBe(true);
 	const field = page.getByRole("textbox", { name: "Kommentar zu Drehbuch schreiben" });
 	await expect.element(field).toHaveFocus();
 	const noah = page.getByRole("option", { name: "Noah Keller" });
