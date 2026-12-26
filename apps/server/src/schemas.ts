@@ -150,8 +150,33 @@ export const getInput = z.object({
 		.min(0)
 		.optional()
 		.describe("the 15 newest updates come first: skip this many newest ones"),
+	comments_offset: z
+		.number()
+		.int()
+		.min(0)
+		.optional()
+		.describe("conversations come 15 at a time, open ones first: skip this many"),
 });
 export type GetOptions = Omit<z.infer<typeof getInput>, "ref">;
+
+export const commentInput = z.object({
+	ref: z.string(),
+	text: z
+		.string()
+		.optional()
+		.describe("Markdown; @Name of a member puts the item into their inbox"),
+	about: z
+		.string()
+		.optional()
+		.describe("the passage of the body it is about, exactly as it stands there and only once"),
+	answer_to: z.string().optional().describe("the id of a comment: answers in its conversation"),
+	closed: z
+		.boolean()
+		.optional()
+		.describe("with answer_to: close that conversation as settled, or open it again"),
+	delete: z.string().optional().describe("the id of a comment of the user's or your own to delete"),
+});
+export type CommentInput = z.infer<typeof commentInput>;
 
 export const createInput = z.object({
 	title: z.string(),

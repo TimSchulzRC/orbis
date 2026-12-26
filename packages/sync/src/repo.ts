@@ -2,8 +2,15 @@
 // connection and questions to the user come from the RepoHost.
 
 import type { PurgeRequest, PurgeResult, UndoRequest } from "@orbis/core/api";
+import {
+	addComment,
+	closeThread,
+	deleteComment,
+	type NewComment,
+	putBackComments,
+	tell,
+} from "@orbis/core/comments";
 import { Index } from "@orbis/core/graph";
-import { inboxMark } from "@orbis/core/inbox";
 import { renameLinksIn } from "@orbis/core/links";
 import {
 	addRef,
@@ -11,7 +18,6 @@ import {
 	areaOf,
 	FORMAT,
 	type FreeValue,
-	type InboxMark,
 	type Item,
 	type ItemInit,
 	isContent,
@@ -41,6 +47,8 @@ import {
 	checkOff,
 	keepInInbox,
 	planRelation,
+	putBackInInbox,
+	putOff,
 	setPinned,
 } from "@orbis/core/placement";
 import {
@@ -185,6 +193,11 @@ export class Repo {
 	/** e.g. "web:Tim;u=…;d=Mac-x3f9" */
 	get origin(): string {
 		return this.host.person ? personOrigin(this.host.person, this.device) : `web:${this.device}`;
+	}
+
+	/** Whom updates and comments name as their writer. */
+	get author(): string {
+		return this.host.person ? this.origin : "you";
 	}
 
 	async init() {
@@ -743,15 +756,11 @@ export class Repo {
 	/** Out of the inbox until then ("Back tomorrow"); null: back now. */
 	setLater(id: string, later: number | null) {
 		const item = this.records.get(id);
-		if (!item) return;
-		// back now also where it was set aside for everybody
-		const back = this.me && item.later ? 0 : undefined;
-		const mark = { ...inboxMark(item, this.me), later: later ?? back };
-		this.change(id, (doc) => setInboxMark(doc, this.me, mark));
+		if (item) this.change(id, (doc) => putOff(doc, item, later, this.index()));
 	}
-	/** What the entry is to one's own inbox, as it was before (undo). */
-	setInboxMark(id: string, mark: InboxMark | null) {
-		this.change(id, (doc) => setInboxMark(doc, this.me, mark));
+	/** Undo: one's own inbox holds of it what it did in `was`. */
+	putBackInInbox(was: Item) {
+		this.change(was.id, (doc) => putBackInInbox(doc, was, this.index()));
 	}
 
 	setProp(id: string, propId: string, value: Value | null) {
@@ -797,7 +806,7 @@ export class Repo {
 		const schema = this.index().schemaOf(this.records.get(id));
 		const at = Date.now();
 		this.changeAndTouch(id, (doc) => {
-			appendUpdate(doc, { at, text, by: "you", status: status?.option });
+			appendUpdate(doc, { at, text, by: this.author, status: status?.option });
 			if (status) writeProp(doc, schema, status.prop, status.option, this.team, at);
 		});
 	}
@@ -811,6 +820,26 @@ export class Repo {
 		if (!gone) return undefined;
 		const { entry, at } = gone;
 		return () => this.change(id, (doc) => putBackUpdate(doc, entry, at));
+	}
+
+	/** Says something about an entry; no change of the entry itself. */
+	addComment(id: string, comment: Omit<NewComment, "by">) {
+		this.change(id, (doc) => addComment(doc, { ...comment, by: this.author }));
+	}
+	closeThread(id: string, thread: string, closed: boolean) {
+		this.change(id, (doc) => closeThread(doc, thread, closed));
+	}
+	/** Returns a way to put it back. */
+	deleteComment(id: string, comment: string): () => void {
+		let was: ReturnType<typeof deleteComment> = {};
+		this.change(id, (doc) => {
+			was = deleteComment(doc, comment);
+		});
+		return () => this.change(id, (doc) => putBackComments(doc, was));
+	}
+	/** `person` was named in the entry's text: it goes into their inbox. */
+	mention(id: string, person: string) {
+		this.change(id, (doc) => tell(doc, person, this.author));
 	}
 
 	/** What lies below goes along, or with "inbox" stay, out of its place until it is restored. */

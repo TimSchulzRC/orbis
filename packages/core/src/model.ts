@@ -24,6 +24,10 @@
 //   file     Y.Map   files only: hash, name, mime, filetype, size, width, height, pages, duration,
 //                    display, thumb, text, extracted, history
 //   inboxes  Y.Map   account id -> what the entry is to this person's inbox (InboxMark)
+//   comments Y.Map   comment id -> CommentRecord
+//   closed   Y.Map   id of a conversation's first comment -> when it was closed
+//   said     Y.Map   what was said to somebody in it and they did not check off yet (Said), each
+//                    under its own key, so that none is lost to what happens at the same time
 //   op, settings, people  Y.Map  only in documents of that kind
 //   drawings Y.Map   notes only: drawingId -> the scene of a drawing block (see drawing.ts)
 import * as Y from "yjs";
@@ -179,8 +183,46 @@ export interface UpdateEntry {
 	id: string;
 	at: number;
 	text: string;
+	/** Who wrote it (see origin.ts); "you": in a workspace without accounts. */
 	by: string;
 	status?: string; // option id set with this update
+}
+
+/** A passage of an entry's text (see comments.ts). */
+export interface Passage {
+	/** As they were when it was commented. */
+	words: string;
+	/** Its ends (see text-place.ts); unset in a copy of the entry. */
+	from?: string;
+	to?: string;
+}
+
+/** One comment about an entry (see comments.ts). */
+export interface CommentRecord {
+	at: number;
+	/** As in UpdateEntry. */
+	by: string;
+	/** Markdown. */
+	text: string;
+	/** It answers this comment, the first of its conversation. */
+	to?: string;
+	/** On the first one: what it is about. */
+	passage?: Passage;
+}
+
+/**
+ * Somebody named a person, or answered what they said: in a comment, or without one in the text. It
+ * puts the entry into that person's inbox until checked off, as long as it is still there to read.
+ */
+export interface Said {
+	at: number;
+	/** See origin.ts. */
+	by: string;
+	/** Their account. */
+	to: string;
+	comment?: string;
+	/** They put the entry off after it ("Back tomorrow"). */
+	seen?: true;
 }
 
 export const VIEW_KINDS = [
@@ -337,6 +379,10 @@ export interface Item {
 	/** "Rules for agents" (see rules.ts); "" when there are none. */
 	rules: string;
 	updates: UpdateEntry[];
+	/** By id. */
+	comments?: Record<string, CommentRecord>;
+	/** When a conversation was closed, by the id of its first comment (see threadsOf). */
+	closed?: Record<string, number>;
 	schema?: TypeSchema;
 	file?: FileMeta;
 	/** The drawings kept in a note's document, by id (see drawing.ts). */
@@ -354,6 +400,7 @@ export interface Item {
 	later?: number;
 	/** What each person's inbox holds of it, by account id. */
 	inboxes?: Record<string, InboxMark>;
+	said?: Record<string, Said>;
 	created: number;
 	updated: number;
 	createdBy?: string;
@@ -399,6 +446,9 @@ export const DOC_MAPS = [
 	"settings",
 	"people",
 	"inboxes",
+	"comments",
+	"closed",
+	"said",
 ] as const;
 
 /** Narrow on reading: the data comes from other devices. */
@@ -472,7 +522,7 @@ function readSchema(doc: Y.Doc): TypeSchema {
  * Bump when readItem returns something else for the same document. Server and devices store
  * readItem's result next to each document's state, and read every document again once this changes.
  */
-export const RECORD_VERSION = 8;
+export const RECORD_VERSION = 9;
 
 function placeOf(doc: Y.Doc): Place | undefined {
 	const places = doc.getMap<StoredPlace>("parents");
@@ -533,6 +583,12 @@ export function readItem(id: string, doc: Y.Doc): Item | null {
 	if (inbox !== undefined) item.inbox = inbox;
 	const inboxes = doc.getMap<InboxMark>("inboxes");
 	if (inboxes.size) item.inboxes = inboxes.toJSON();
+	const comments = doc.getMap<CommentRecord>("comments");
+	if (comments.size) item.comments = comments.toJSON();
+	const closed = doc.getMap<number>("closed");
+	if (closed.size) item.closed = closed.toJSON();
+	const said = doc.getMap<Said>("said");
+	if (said.size) item.said = said.toJSON();
 	const sug = meta.get("suggestion");
 	if (sug && typeof sug === "object") item.suggestion = sug;
 	if (item.type === META_TYPE) {

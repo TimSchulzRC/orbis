@@ -514,6 +514,18 @@ time,
 	background: none;
 	border: none;
 }
+.cm-avatar {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	height: 18px;
+	font-size: 8px;
+	font-weight: 600;
+	color: color-mix(in srgb, var(--person) 62%, var(--text));
+	background: color-mix(in srgb, var(--person) 22%, var(--card));
+	border-radius: 50%;
+}
 .cm-slash-text {
 	display: flex;
 	flex-direction: column;
@@ -891,6 +903,27 @@ textarea.page-title.field:focus {
 	text-decoration-color: color-mix(in srgb, var(--link) 40%, transparent);
 	text-underline-offset: 2px;
 	cursor: pointer;
+}
+/* a member named in a text or a comment */
+.mention {
+	font-weight: 500;
+	color: var(--link);
+}
+/* a passage with an open conversation (editor/passages.ts) */
+.cm-commented {
+	cursor: pointer;
+	background: color-mix(in srgb, var(--marker) 14%, transparent);
+	border-bottom: 2px solid color-mix(in srgb, var(--marker) 55%, transparent);
+}
+.cm-commented:hover {
+	background: color-mix(in srgb, var(--marker) 26%, transparent);
+}
+/* the field to write a comment in: no wider lines than the panel, less room between them */
+.comment-field .cm-line {
+	max-width: none;
+}
+.comment-text > :not(:first-child) {
+	margin-top: 0.4em;
 }
 .cm-line-hint {
 	color: var(--faint);

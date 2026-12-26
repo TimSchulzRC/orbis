@@ -5,7 +5,7 @@
 
 import { dateOf } from "@orbis/core/date";
 import type { Index } from "@orbis/core/graph";
-import { assignedBy } from "@orbis/core/inbox";
+import { inboxReason } from "@orbis/core/inbox";
 import { type Item, isContentKind, META_TYPE, type TypeItem, titleKey } from "@orbis/core/model";
 import { isInInbox, isSorted } from "@orbis/core/placement";
 import { searchIds } from "@orbis/core/search";
@@ -141,10 +141,11 @@ export class Ops {
 			i.kind === "file" ? `file ${i.file?.filetype ?? ""}`.trim() : (tn ?? placeKind(i, ix)),
 		);
 		if (i.pinned) parts.push("pinned");
-		// an entry kept in the inbox with a type or a place: still there
-		if ((tn || ix.parentOf(i.id)) && isInInbox(i, ix)) {
-			const by = assignedBy(i, ix);
-			parts.push(by ? `in inbox, assigned by ${by.name}` : "in inbox");
+		// an entry kept in the inbox with a type or a place, or put there by somebody
+		const reason = inboxReason(i, ix);
+		if ((reason || tn || ix.parentOf(i.id)) && isInInbox(i, ix)) {
+			const by = reason && (reason.agent ?? reason.person?.name);
+			parts.push(by ? `in inbox, ${reason.why} by ${by}` : "in inbox");
 		}
 		const st = statusOf(i, schema);
 		if (st) parts.push(`${st.option.name} (${st.group})`);

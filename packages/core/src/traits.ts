@@ -261,7 +261,10 @@ function assign(
 	const named = (schema?.properties ?? []).flatMap((p) =>
 		p.kind === "person" ? optionIds(props.get(p.id)) : [],
 	);
-	for (const id of was) if (!named.includes(id) && marks.get(id)?.by) setInboxMark(doc, id, null);
+	for (const id of was) {
+		const mark = marks.get(id);
+		if (!named.includes(id) && mark?.by) setInboxMark(doc, id, null);
+	}
 	for (const id of now)
 		if (by && id !== by && !was.includes(id)) {
 			const mark = marks.get(id);

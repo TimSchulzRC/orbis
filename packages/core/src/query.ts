@@ -6,7 +6,7 @@
 import { dateOf, todayISO } from "./date";
 import type { FileType } from "./filetype";
 import type { Index } from "./graph";
-import { assignerOf, inboxMark, setAside } from "./inbox";
+import { assignerOf, inboxMark, saidTo, setAside } from "./inbox";
 import { optionMatches, parseDate, parseNumber } from "./input";
 import {
 	type ComputedDef,
@@ -362,11 +362,14 @@ export function makerOf(item: Item, ix: Index): string | undefined {
 }
 
 /**
- * In the inbox of `me`, "Back tomorrow" aside: kept there or checked off (InboxMark), else while it
- * is loose and theirs. A done status takes it out either way.
+ * In the inbox of `me`, "Back tomorrow" aside: spoken to in it, kept there or checked off (InboxMark),
+ * else while it is loose and theirs. A done status takes it out either way, until somebody says more.
  */
 export function liesInInbox(item: Item, ix: Index, me = ix.me): boolean {
-	if (isDone(item, ix.schemaOf(item))) return false;
+	const said = saidTo(item, me);
+	const schema = ix.schemaOf(item);
+	if (isDone(item, schema)) return !!said && said.at > (doneAt(item, schema) ?? 0);
+	if (said) return true;
 	const { since, by } = inboxMark(item, me);
 	if (since !== undefined && (!by || assignerOf(item, ix, me))) return since > 0;
 	return isLoose(item, ix) && [undefined, me].includes(makerOf(item, ix));

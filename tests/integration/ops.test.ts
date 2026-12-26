@@ -7,7 +7,7 @@ import { replaceBody, setExtra } from "@orbis/core/model";
 import { SYS } from "@orbis/core/setup";
 import { deleteItem } from "@orbis/core/trash";
 import { Mirror } from "@orbis/server/mirror";
-import { OpError, type Ops } from "@orbis/server/ops";
+import type { Ops } from "@orbis/server/ops";
 import { get, query, search } from "@orbis/server/ops/read";
 import { convertPreview, deletePreview, schema } from "@orbis/server/ops/types";
 import { capInput } from "@orbis/server/schemas";
@@ -41,7 +41,7 @@ test("progress report: status, update and follow-up task, all through names", ()
 	const t = agent.create({ title: "Mapping", type: "Task", parent: "Northern Lights · France" });
 	// "Northern Lights: mapping done, review on Friday"
 	agent.update("Mapping", { properties: { Status: "erledigt" } });
-	agent.addUpdate("Northern Lights", "Mapping done, review on Friday", "In Bearbeitung", "test");
+	agent.addUpdate("Northern Lights", "Mapping done, review on Friday", "In Bearbeitung");
 	agent.create({
 		title: "Review",
 		type: "Task",
@@ -379,7 +379,7 @@ test("agent edits see text typed moments ago", () => {
 	s.applyRemote(n.id, typed, TIM);
 	agent.update(n.id, { old_text: "hello", new_text: "HELLO" });
 	expect(s.records.get(n.id)!.body).toBe("HELLO world and more typing");
-	expect(() => agent.update(n.id, { old_text: "nope", new_text: "x" })).toThrow(OpError);
+	expect(() => agent.update(n.id, { old_text: "nope", new_text: "x" })).toThrow("was not found");
 });
 
 test("delete asks what happens to what lies below; restore brings them back", () => {
@@ -434,7 +434,7 @@ test("done date: set when the status enters done, kept between done options, cle
 
 test("an update with a status change dates the done date with the update", () => {
 	const p = agent.create({ title: "Website", type: "Projekt" });
-	agent.addUpdate("Website", "Finished", "Erledigt", "test");
+	agent.addUpdate("Website", "Finished", "Erledigt");
 	const it = s.records.get(p.id)!;
 	expect(it.doneAt).toBe(it.updates.at(-1)!.at);
 });

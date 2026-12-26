@@ -23,6 +23,7 @@ export function isBlank(repo: Repo, id: string): boolean {
 		!item.tags.length &&
 		!item.refs.length &&
 		!item.updates.length &&
+		!item.comments &&
 		!ix.childrenOf(id).length &&
 		!ix.backlinks(id).length &&
 		!Object.keys(item.extra).length

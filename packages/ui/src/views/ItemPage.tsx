@@ -34,6 +34,7 @@ import { useShownToOthers } from "../peers";
 import { AgentRulesDialog } from "../ui/AgentRules";
 import { DeleteDialog, deleteOrAsk } from "../ui/DeleteDialog";
 import { acceptFileDrops } from "../ui/editor/insertFiles";
+import type { Topic } from "../ui/editor/passages";
 import { INBOX_ICON, NOTE_ICON } from "../ui/icons";
 import { TypeChip, TypeGlyph } from "../ui/item-look";
 import { NoteEditor } from "../ui/NoteEditor";
@@ -123,6 +124,7 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 
 	// the top bar's place for the side panel's buttons, left of "…"
 	const [panelSlot, setPanelSlot] = useState<HTMLElement | null>(null);
+	const [topic, setTopic] = useState<Topic | null>(null);
 	const updatable = hasUpdates(schema) && !item.deleted;
 	// with an update the card follows the properties and needs no line above it
 	const updateCard = updatable && updateFeed(ix, item.id).length > 0;
@@ -196,7 +198,7 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 				schema={schema}
 			/>
 			{/* the newest update, and the side panel with all of them and the page's history */}
-			<PagePanel bar={panelSlot} item={item} updates={updatable} />
+			<PagePanel bar={panelSlot} item={item} topic={topic} updates={updatable} />
 
 			{/* 2 · text */}
 			<div className="mt-6">
@@ -205,6 +207,7 @@ function InfoView({ item, isNew: created }: { item: Item; isNew: boolean }) {
 					item={item}
 					// room to start writing only while the text is empty and nothing else follows
 					minHeight={item.body.trim() || ix.childrenOf(item.id).length ? "min-h-6" : "min-h-[30vh]"}
+					onTalk={setTopic}
 					onView={setView}
 				/>
 			</div>

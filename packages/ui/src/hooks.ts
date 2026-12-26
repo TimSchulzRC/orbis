@@ -293,6 +293,19 @@ export function useLocalStorage<T>(key: string, init: T): [T, (v: T) => void] {
 	return [value, store];
 }
 
+/** Something being written, kept on this device until it is `empty` again. */
+export function useDraft<T extends { text: string }>(key: string, empty: T): [T, (v: T) => void] {
+	const [value, setValue] = useState<T>(() => readJSON(key, empty));
+	return [
+		value,
+		(next) => {
+			setValue(next);
+			if (sameValue(next, empty)) localStorage.removeItem(key);
+			else writeJSON(key, next);
+		},
+	];
+}
+
 export function useStoredSet(
 	key: string,
 ): [Set<string>, (id: string, on: boolean) => void, (ids: string[]) => void] {

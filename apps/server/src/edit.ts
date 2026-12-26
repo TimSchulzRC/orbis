@@ -1,5 +1,6 @@
 // What an edit changed in a document, field by field, as the activity shows it.
 
+import { threadsOf } from "@orbis/core/comments";
 import { sameValue } from "@orbis/core/equal";
 import type { Item } from "@orbis/core/model";
 import type { ActivityEvent, FieldChange } from "@orbis/core/protocol";
@@ -52,6 +53,18 @@ export function diffRecords(
 		if (e && !had.has(e.id)) changes.push({ field: "update", to: e.text, id: e.id });
 	for (const e of prev.updates)
 		if (e && !has.has(e.id)) changes.push({ field: "update", from: e.text, id: e.id });
+	for (const id of new Set([
+		...Object.keys(prev.comments ?? {}),
+		...Object.keys(next.comments ?? {}),
+	])) {
+		// a deleted one that was answered stays there without a text
+		const from = prev.comments?.[id]?.text || undefined;
+		const to = next.comments?.[id]?.text || undefined;
+		if (from !== to) changes.push({ field: "comment", from, to, id });
+	}
+	const wasClosed = new Set(threadsOf(prev).flatMap((t) => (t.closed ? [t.id] : [])));
+	for (const { id, closed } of threadsOf(next))
+		if (wasClosed.has(id) !== !!closed) changes.push({ field: "thread", to: !!closed, id });
 	// views count separately from the schema so their changes show in the activity and can be undone
 	if (prev.schema || next.schema) {
 		const { views: va, ...sa } = prev.schema ?? ({} as NonNullable<Item["schema"]>);

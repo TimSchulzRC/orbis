@@ -259,6 +259,12 @@ function changeText(ops: Ops, doc: string, c: FieldChange): string {
 			return c.to === undefined
 				? `update deleted: ${short(c.from, 400)}`
 				: `update posted: ${short(c.to, 400)}`;
+		case "comment":
+			return c.to === undefined
+				? `comment deleted: ${short(c.from, 400)}`
+				: `commented: ${short(c.to, 400)}`;
+		case "thread":
+			return c.to ? "conversation closed" : "conversation opened again";
 		case "schema":
 			return "type definition changed (properties or capabilities)";
 		case "views":

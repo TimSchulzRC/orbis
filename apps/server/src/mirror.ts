@@ -12,10 +12,12 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { threadsOf } from "@orbis/core/comments";
 import { excalidrawFile, findDrawings, readScene, replaceDrawings } from "@orbis/core/drawing";
 import type { Index } from "@orbis/core/graph";
 import { type Lang, translate } from "@orbis/core/i18n";
-import { type Item, META_TYPE } from "@orbis/core/model";
+import { type CommentRecord, type Item, META_TYPE } from "@orbis/core/model";
+import { originText } from "@orbis/core/origin";
 import { valueNames } from "@orbis/core/people";
 import { isInInbox } from "@orbis/core/placement";
 import { blocksAsText } from "@orbis/core/query-blocks";
@@ -180,13 +182,23 @@ function render(i: Item, ix: Index, lang: Lang, drawings: Map<string, string>): 
 		const type = ix.typeName(kid.type);
 		return `- [[${kid.title}]]${type ? ` (${type})` : ""}`;
 	});
-	const updates = i.updates.map((u) => `- ${minuteText(u.at)} (${u.by}): ${u.text}`);
+	const updates = i.updates.map((u) => `- ${minuteText(u.at)} (${originText(u.by)}): ${u.text}`);
+	const line = (text: string) => text.replace(/\s+/g, " ");
+	const said = (c: CommentRecord) =>
+		c.text
+			? `${minuteText(c.at)} (${originText(c.by)}): ${line(c.text)}`
+			: `(${translate(lang, "comments.deleted")})`;
+	const comments = threadsOf(i).flatMap(({ first, answers, closed }) => [
+		`- ${closed ? "✓ " : ""}${first.passage ? `„${line(first.passage.words)}“ ` : ""}${said(first)}`,
+		...answers.map((a) => `  - ${said(a)}`),
+	]);
 	const section = (title: string, text: string) => (text ? `\n## ${title}\n\n${text}\n` : "");
 	return (
 		`${out}${body.trimEnd()}\n` +
 		section(translate(lang, "rules.title"), i.rules.trim() && i.rules.trimEnd()) +
 		section(translate(lang, "below.title"), kids.join("\n")) +
-		section("Updates", updates.join("\n"))
+		section("Updates", updates.join("\n")) +
+		section(translate(lang, "comments.title"), comments.join("\n"))
 	);
 }
 

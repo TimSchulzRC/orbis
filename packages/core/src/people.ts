@@ -4,6 +4,7 @@
 import type { Index, KnownPerson } from "./graph";
 import { InputError } from "./input";
 import { optionNames, type PropDef, type Value } from "./model";
+import { parseOrigin } from "./origin";
 import { firstWord, foldUmlauts } from "./text";
 
 /** Stands for whoever reads, in the filters of a view: one view shows each their own. */
@@ -33,6 +34,18 @@ export function matchPerson(ix: People, name: string): string {
 			? `Several members are called "${name}". Use an id: ${list([hit, ...more])}.`
 			: `"${name}" is not a member of this workspace. Members: ${list(ix.members()) || "none"}.`,
 	);
+}
+
+/** Who wrote something (an origin): the person as they are called now, or their agent. */
+export function authorOf(
+	ix: Pick<Index, "peopleIn">,
+	by: string,
+): { person?: KnownPerson; agent?: string } {
+	const { kind, name, person } = parseOrigin(by);
+	return {
+		person: person?.id ? (ix.peopleIn([person.id])[0] ?? person) : undefined,
+		agent: kind === "agent" ? name : undefined,
+	};
 }
 
 /** The people of a value as text. */
