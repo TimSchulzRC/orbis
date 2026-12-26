@@ -345,6 +345,7 @@ export function Popover({
 	align = "left",
 	triggerClass,
 	point,
+	aside,
 }: {
 	trigger: (p: { onClick: () => void; "aria-expanded": boolean }) => ReactNode;
 	children: ReactNode | ((close: () => void) => ReactNode);
@@ -354,6 +355,8 @@ export function Popover({
 	triggerClass?: string;
 	/** e.g. a right click, opens there instead of below the trigger */
 	point?: { x: number; y: number } | null;
+	/** Out of sight for a moment, while something from it is dragged to what lies below it. */
+	aside?: boolean;
 }) {
 	const [inner, setInner] = useState(false);
 	const anchor = useRef<HTMLSpanElement>(null);
@@ -408,7 +411,10 @@ export function Popover({
 					<PopoverAnchor virtualRef={at ? { current: at } : (anchor as { current: HTMLElement })} />
 					<PopoverContent
 						align={align === "right" ? "end" : "start"}
-						className="z-50 max-h-[70vh] w-auto min-w-48 overflow-y-auto rounded-xl p-1"
+						className={cn(
+							"z-50 max-h-[70vh] w-auto min-w-48 overflow-y-auto rounded-xl p-1",
+							aside && "pointer-events-none opacity-0",
+						)}
 						data-popover
 						onClick={keepFocus}
 						onCloseAutoFocus={restoreFocus}

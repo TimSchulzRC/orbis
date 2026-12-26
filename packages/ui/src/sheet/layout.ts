@@ -156,15 +156,3 @@ export function gridLayout(data: SheetData, { width, height }: CellSizes, w: num
 		RH: Math.max(36, String(nRows).length * 8 + 14),
 	};
 }
-
-/** The row or column at `x`: the largest i with at[i] <= x, within the grid. */
-export function indexAt(at: Float64Array, x: number): number {
-	let lo = 0;
-	let hi = at.length - 2;
-	while (lo < hi) {
-		const mid = (lo + hi + 1) >> 1;
-		if (at[mid]! <= x) lo = mid;
-		else hi = mid - 1;
-	}
-	return lo;
-}

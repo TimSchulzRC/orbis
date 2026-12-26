@@ -17,3 +17,15 @@ export function moveInArray<V>(list: readonly V[], from: number, at: number): V[
 	next.splice(from < at ? at - 1 : at, 0, ...next.splice(from, 1));
 	return next;
 }
+
+/** What lies at `x` when each entry of `at` is where one begins (and the last where all end). */
+export function indexAt(at: Float64Array, x: number): number {
+	let lo = 0;
+	let hi = at.length - 2;
+	while (lo < hi) {
+		const mid = (lo + hi + 1) >> 1;
+		if (at[mid]! <= x) lo = mid;
+		else hi = mid - 1;
+	}
+	return lo;
+}

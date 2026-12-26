@@ -13,17 +13,20 @@ export function NewRowButton({
 	init,
 	compact,
 	card,
+	typing: startTyping = false,
 }: {
 	init: ItemInit;
 	compact?: boolean;
 	/** At the foot of a board column: as wide as the cards. */
 	card?: boolean;
+	/** Asks for the title right away. */
+	typing?: boolean;
 }) {
 	const { t } = useT();
 	const ix = useIndex();
 	const name = ix.typeName(init.type) ?? t("kind.note");
 	const label = t("view.new", { name });
-	const [typing, setTyping] = useState(false);
+	const [typing, setTyping] = useState(startTyping);
 	const [title, setTitle] = useState("");
 	const ref = useRef<HTMLInputElement>(null);
 	useEffect(() => void (typing && ref.current?.focus()), [typing]);
