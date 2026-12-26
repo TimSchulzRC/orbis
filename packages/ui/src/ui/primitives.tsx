@@ -20,6 +20,7 @@ import { PopoverAnchor, PopoverContent, Popover as PopoverRoot } from "../compon
 import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
 import { useT } from "../i18n";
 import { cn } from "../lib/utils";
+import { onMenuKey } from "./arrow-keys";
 
 const VARIANTS = {
 	ghost: "ghost",
@@ -354,6 +355,7 @@ export function Popover({
 	const anchor = useRef<HTMLSpanElement>(null);
 	const previous = useRef<HTMLElement | null>(null);
 	const openedAt = useRef(0);
+	const byKeyboard = useRef(false);
 	const isOpen = open ?? inner;
 	// stays once it was open, so that it can fade out
 	const [used, setUsed] = useState(isOpen);
@@ -362,6 +364,7 @@ export function Popover({
 		if (next) {
 			previous.current = document.activeElement as HTMLElement;
 			openedAt.current = performance.now();
+			byKeyboard.current = !!document.activeElement?.matches(":focus-visible");
 		}
 		if (open === undefined) setInner(next);
 		onOpenChange?.(next);
@@ -372,6 +375,14 @@ export function Popover({
 		const now = document.activeElement;
 		if (previous.current?.isConnected && (!now || now === document.body))
 			previous.current.focus({ preventScroll: true });
+	};
+	// a menu opened with the mouse has the focus itself: the first arrow leads to its first entry
+	const focusMenu = (e: Event) => {
+		const menu = e.currentTarget as HTMLElement;
+		const first = menu.querySelector("input, textarea, select, a, button");
+		if (byKeyboard.current || !first?.matches("[data-menu-item]")) return;
+		e.preventDefault();
+		menu.focus();
 	};
 	const at = point && {
 		getBoundingClientRect: () => DOMRect.fromRect({ x: point.x, y: point.y, width: 0, height: 0 }),
@@ -389,6 +400,8 @@ export function Popover({
 						className="z-50 max-h-[70vh] w-auto min-w-48 overflow-y-auto rounded-xl p-1"
 						data-popover
 						onCloseAutoFocus={restoreFocus}
+						onKeyDown={onMenuKey}
+						onOpenAutoFocus={focusMenu}
 						// the click that opens it again while it fades out began outside: it is not to close it
 						onPointerDownOutside={(e) => {
 							if (e.detail.originalEvent.timeStamp < openedAt.current) e.preventDefault();
@@ -431,10 +444,11 @@ export function MenuItem({
 		<Button
 			aria-current={active || undefined}
 			className={cn(
-				"tap-row flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-hover",
+				"tap-row flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-hover outline-none focus-visible:bg-hover",
 				danger && "text-danger",
 				active && "font-medium",
 			)}
+			data-menu-item
 			onClick={onClick}
 			variant="plain"
 		>
