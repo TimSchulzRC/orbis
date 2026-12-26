@@ -119,7 +119,7 @@ function useEntries(pick: (ix: Index) => Item[], spaces?: Space[]): InboxEntry[]
 				since: inboxSince(item, ix.me),
 			}));
 		})
-		.sort((a, b) => b.since - a.since);
+		.sort((a, b) => b.since - a.since || b.item.created - a.item.created);
 }
 
 /**
