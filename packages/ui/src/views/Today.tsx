@@ -6,21 +6,24 @@ import { type Item, SETTINGS_ID } from "@orbis/core/model";
 import { cmpKey } from "@orbis/core/sortkey";
 import { dueBy, recentlyChanged, running } from "@orbis/core/today";
 import { Sun } from "lucide-react";
+import type { ReactElement } from "react";
 import { useAccounts } from "../accounts";
 import { useDesktop, useDocumentTitle, useIndex, useItemHref } from "../hooks";
 import { titleOf, useT } from "../i18n";
 import { cn } from "../lib/utils";
+import { usePageState } from "../page-place";
 import { DueDate } from "../ui/DueDate";
 import { openShelf, useInboxItems } from "../ui/inbox";
 import { ItemIcon, itemLook, kindLabel, pal, RelTime } from "../ui/item-look";
-import { Card, SectionTitle } from "../ui/primitives";
+import { Button, Card, SectionTitle } from "../ui/primitives";
 import { RowStatus } from "../ui/Row";
 import { SpaceScope, useReplicas } from "../ui/Spaces";
 import { useSpaceName } from "../ui/space-choice";
 
-/** Entries each section shows at most. */
+/** Entries each section shows at first. */
 const RECENT = 4;
 const PROJECTS = 5;
+const DUE = 10;
 
 /** Which greeting fits the hour: night counts as evening. */
 function dayPart(hour: number): "morning" | "day" | "evening" {
@@ -97,25 +100,25 @@ export function Today() {
 				{due.length > 0 && (
 					<section>
 						<SectionTitle count={due.length}>{t("today.dueTitle")}</SectionTitle>
-						<Card className="overflow-hidden">
+						<ShortList first={DUE} name="due">
 							{due.map(({ space, value }) => (
 								<SpaceScope id={space} key={`${space}/${value.item.id}`}>
 									<DueRow item={value.item} space={nameOf(space)} />
 								</SpaceScope>
 							))}
-						</Card>
+						</ShortList>
 					</section>
 				)}
 				{runs.length > 0 && (
 					<section>
 						<SectionTitle count={runs.length}>{t("today.projectsTitle")}</SectionTitle>
-						<Card className="overflow-hidden">
-							{runs.slice(0, PROJECTS).map(({ space, value }) => (
+						<ShortList first={PROJECTS} name="running">
+							{runs.map(({ space, value }) => (
 								<SpaceScope id={space} key={`${space}/${value.item.id}`}>
 									<RunningRow item={value.item} space={nameOf(space)} touched={value.touched} />
 								</SpaceScope>
 							))}
-						</Card>
+						</ShortList>
 					</section>
 				)}
 			</div>
@@ -143,6 +146,35 @@ export function Today() {
 				</section>
 			)}
 		</div>
+	);
+}
+
+/** The first rows; the others behind a line that says how many they are. */
+function ShortList({
+	children,
+	first,
+	name,
+}: {
+	children: ReactElement[];
+	first: number;
+	name: string;
+}) {
+	const { t } = useT();
+	const [all, setAll] = usePageState(`all ${name}`, false);
+	const more = all ? 0 : children.length - first;
+	return (
+		<Card className="overflow-hidden">
+			{more > 0 ? children.slice(0, first) : children}
+			{more > 0 && (
+				<Button
+					className="min-h-11 w-full px-4 text-sm text-muted-foreground hover:bg-hover hover:text-fg"
+					onClick={() => setAll(true)}
+					variant="plain"
+				>
+					{t("query.more", { count: more })}
+				</Button>
+			)}
+		</Card>
 	);
 }
 
