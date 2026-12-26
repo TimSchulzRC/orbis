@@ -10,8 +10,9 @@ import { useAccounts } from "../accounts";
 import { useDesktop, useDocumentTitle, useIndex, useItemHref } from "../hooks";
 import { titleOf, useT } from "../i18n";
 import { cn } from "../lib/utils";
+import { DueDate } from "../ui/DueDate";
 import { openShelf, useInboxItems } from "../ui/inbox";
-import { DueLabel, ItemIcon, itemLook, kindLabel, pal, RelTime } from "../ui/item-look";
+import { ItemIcon, itemLook, kindLabel, pal, RelTime } from "../ui/item-look";
 import { Card, SectionTitle } from "../ui/primitives";
 import { RowStatus } from "../ui/Row";
 import { SpaceScope, useReplicas } from "../ui/Spaces";
@@ -99,7 +100,7 @@ export function Today() {
 						<Card className="overflow-hidden">
 							{due.map(({ space, value }) => (
 								<SpaceScope id={space} key={`${space}/${value.item.id}`}>
-									<DueRow due={value.due} item={value.item} space={nameOf(space)} />
+									<DueRow item={value.item} space={nameOf(space)} />
 								</SpaceScope>
 							))}
 						</Card>
@@ -147,7 +148,7 @@ export function Today() {
 
 const row = "flex min-h-12 items-center gap-3 border-b border-line px-4 py-2 last:border-b-0";
 
-function DueRow({ item, due, space }: { item: Item; due: string; space?: string }) {
+function DueRow({ item, space }: { item: Item; space?: string }) {
 	const { t } = useT();
 	const hrefOf = useItemHref();
 	const ix = useIndex();
@@ -165,7 +166,7 @@ function DueRow({ item, due, space }: { item: Item; due: string; space?: string 
 					<span className="truncate text-xs text-muted-foreground lg:ml-auto">{where}</span>
 				)}
 			</a>
-			<DueLabel due={due} />
+			<DueDate item={item} />
 		</div>
 	);
 }

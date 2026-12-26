@@ -1,14 +1,15 @@
 import type { Index } from "@orbis/core/graph";
 import { fmtBytes } from "@orbis/core/i18n";
 import { type Item, STATUS_GROUPS } from "@orbis/core/model";
-import { dueOf, isDone, statusOf, statusProp } from "@orbis/core/traits";
+import { isDone, statusOf, statusProp } from "@orbis/core/traits";
 import type { Repo } from "@orbis/sync";
 import { useItemHref, useRepo } from "../hooks";
 import { titleOf, tr, useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { repo as current } from "../repo";
+import { DueDate } from "./DueDate";
 import { confirmAction, notify } from "./feedback";
-import { DueLabel, ItemIcon, StatusGlyph, statusColor } from "./item-look";
+import { ItemIcon, StatusGlyph, statusColor } from "./item-look";
 import { Button, MenuItem, Popover } from "./primitives";
 import { ProgressCount } from "./progress";
 
@@ -123,7 +124,6 @@ export function ItemRow({
 	const schema = ix.schemaOf(item);
 	const status = statusOf(item, schema);
 	const done = status?.group === "done";
-	const due = dueOf(item, schema);
 	const progress = ix.progressOf(item);
 	const blocked = !!status && !done && ix.isBlocked(item);
 	return (
@@ -166,7 +166,7 @@ export function ItemRow({
 					total={progress.total}
 				/>
 			)}
-			{due && <DueLabel done={done} due={due} />}
+			<DueDate item={item} />
 			{item.file && (
 				<span className="shrink-0 text-xs text-muted-foreground">
 					{fmtBytes(lang, item.file.size)}
