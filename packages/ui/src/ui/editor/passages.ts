@@ -30,6 +30,23 @@ export function commentSelection(view: EditorView) {
 	if (start === end) return;
 	const passage = passageOf(view.state.facet(ySyncFacet).ytext, start, end);
 	for (const open of view.state.facet(onTopic)) open({ passage });
+	holdInput(view.contentDOM);
+}
+
+/** What is typed before the field for the comment has the focus must not replace the passage. */
+function holdInput(text: HTMLElement) {
+	const until = new AbortController();
+	for (const type of ["keydown", "beforeinput"])
+		text.addEventListener(
+			type,
+			(e) => {
+				e.preventDefault();
+				e.stopImmediatePropagation();
+			},
+			{ capture: true, signal: until.signal },
+		);
+	text.addEventListener("blur", () => until.abort(), { signal: until.signal });
+	setTimeout(() => until.abort(), 1000);
 }
 
 const commentsChanged = StateEffect.define<null>();
