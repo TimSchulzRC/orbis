@@ -8,6 +8,11 @@
 // idempotent and commutative, so re-sending is safe.
 //
 // Everything runs per area.
+//
+// Next to that the server passes on who is where (`presence`), as it comes: it keeps none of it, the
+// log does not know it, and it ends with the connection. Either side ignores messages it does not know.
+
+import type { Person } from "./origin";
 
 export interface WireUpdate {
 	s?: number; // server sequence (server -> client)
@@ -24,9 +29,22 @@ export interface PushItem {
 	s?: string;
 }
 
+/** A selection in an entry's text: Yjs relative positions (base64), so it stays right while others write. */
+export interface TextSelection {
+	anchor: string;
+	head: string;
+}
+
+/** Where a device is: the entry it shows and, while somebody writes in its text, their selection. */
+export interface Presence {
+	doc: string;
+	sel?: TextSelection;
+}
+
 export type ClientMsg =
 	| { t: "hello"; area: string; since: number; sinceId?: string; device?: string }
 	| { t: "push"; area: string; items: PushItem[] }
+	| { t: "presence"; area: string; at: Presence | null }
 	| { t: "ping" };
 
 export type ServerMsg =
@@ -46,6 +64,8 @@ export type ServerMsg =
 	| { t: "event"; event: ActivityEvent }
 	| { t: "blob"; hash: string } // a file content arrived on the server
 	| { t: "purged"; area: string; ids: string[] } // documents deleted for good: drop them, never send them again
+	/** Another member's connection `conn` is there now; null: nowhere, or gone. `who` is the server's word. */
+	| { t: "presence"; area: string; conn: string; who: Person; at: Presence | null }
 	| { t: "pong" };
 
 export interface FieldChange {

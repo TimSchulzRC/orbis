@@ -30,6 +30,7 @@ import { setParams, showTitle, useDocumentTitle, useIndex, useRepo, useRepoValue
 import { getLang, titleOf, tr, useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { moveTo } from "../move";
+import { useShownToOthers } from "../peers";
 import { AgentRulesDialog } from "../ui/AgentRules";
 import { DeleteDialog, deleteOrAsk } from "../ui/DeleteDialog";
 import { acceptFileDrops } from "../ui/editor/insertFiles";
@@ -52,6 +53,7 @@ export function ItemPage({ id, isNew }: { id: string; isNew: boolean }) {
 	const scoped = useRepo();
 	const synced = useRepoValue((repo) => repo.status.synced);
 	const { t } = useT();
+	useShownToOthers(id);
 	const item = scoped.get(id);
 	// the title after the id: at once when the page opens, while typing a moment later
 	// (browsers limit how often an address may change)

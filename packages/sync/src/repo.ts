@@ -58,10 +58,12 @@ import { deleteItem, resolveCascade, restoreItem } from "@orbis/core/trash";
 import * as Y from "yjs";
 import type { Cursor, RepoHost, StoredRow, SyncSocket, TabMsg } from "./host";
 import { Outbox } from "./outbox";
+import { Peers } from "./presence";
 import { Steps } from "./steps";
 
 export type * from "./host";
 export { PUSH_DELAY } from "./outbox";
+export type { Peer, Peers } from "./presence";
 
 // where an update comes from, when not from a change made here
 const REMOTE = Symbol("remote");
@@ -111,6 +113,10 @@ export class Repo {
 	readonly status: SyncStatus;
 	events: ActivityEvent[] = [];
 	readonly device: string;
+	/** Who else is where in this workspace, and where this device is. */
+	readonly peers = new Peers((at) => {
+		for (const area of AREAS) this.send({ t: "presence", area, at });
+	});
 
 	private db: RepoHost["storage"];
 	private outbox: Outbox;
@@ -382,6 +388,7 @@ export class Repo {
 					sinceId: this.lastId,
 					device: this.device,
 				});
+			this.peers.connected();
 			ping = setInterval(() => this.send({ t: "ping" }), PING_MS);
 		};
 		// strictly in order: the server identity check must finish before updates apply
@@ -396,6 +403,7 @@ export class Repo {
 			if (this.ws === ws) this.ws = null;
 			this.status.online = false;
 			this.statusChanged();
+			if (!this.ws) this.peers.disconnected();
 			const delay = Math.min(MAX_RETRY_MS, FIRST_RETRY_MS * 2 ** this.retry++);
 			setTimeout(() => this.connect(), delay);
 		};
@@ -433,6 +441,8 @@ export class Repo {
 				return;
 			case "event":
 				return this.onActivity(msg.event);
+			case "presence":
+				return this.peers.receive(msg);
 		}
 	}
 

@@ -4,6 +4,7 @@ import type { Item } from "@orbis/core/model";
 import { useDocumentTitle, useIndex } from "../hooks";
 import { useT } from "../i18n";
 import { TypeGlyph } from "../ui/item-look";
+import { PagePeople } from "../ui/PagePeople";
 import { PagePlaceholder } from "../ui/primitives";
 import { TypeMenu } from "../ui/TypeMenu";
 import { TypeList } from "./Lists";
@@ -25,6 +26,7 @@ export function TypePage({ item }: { item: Item }) {
 						{ix.itemsOfType(item.id).length}
 					</span>
 				</div>
+				<PagePeople id={item.id} />
 				<TypeMenu id={item.id} />
 			</div>
 			<TypeList type={item} />
