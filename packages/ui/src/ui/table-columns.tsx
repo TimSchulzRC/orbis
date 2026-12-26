@@ -89,6 +89,7 @@ export function useColumns({ items, def, ctx, look }: ViewProps) {
 		const w0 = width(c);
 		let w = w0;
 		startPointerDrag(
+			e,
 			(ev) => {
 				w = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.round(w0 + ev.clientX - x0)));
 				setLive((l) => ({ ...l, [c]: w }));

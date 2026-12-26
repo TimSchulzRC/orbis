@@ -373,8 +373,9 @@ export function ViewSettings({
 	const dates = fields.filter((f) => f.kind === "date" || f.kind === "builtin-date");
 	const shown = tab.columns ?? columns;
 	const isBoard = tab.kind === "board";
-	const hasProps = tab.kind === "table" || isBoard;
-	const hasDate = tab.kind === "calendar" || tab.kind === "timeline";
+	const isCalendar = tab.kind === "calendar";
+	const hasProps = tab.kind === "table" || isBoard || isCalendar;
+	const hasDate = isCalendar || tab.kind === "timeline";
 	const name = (key: string) => fieldLabel(key, t, fields);
 
 	const layout = [...TAB_KINDS, ...(TAB_KINDS.includes(tab.kind) ? [] : [tab.kind])].map((k) => {
@@ -452,8 +453,10 @@ export function ViewSettings({
 		if (part === "more")
 			return (
 				<>
-					{hasProps && props}
+					{isCalendar && <Heading>{t("view.date")}</Heading>}
 					{hasDate && date}
+					{isCalendar && <Heading>{t("view.properties")}</Heading>}
+					{hasProps && props}
 				</>
 			);
 		if (page)
@@ -474,7 +477,7 @@ export function ViewSettings({
 				{row("layout", KIND_ICON[tab.kind], t(`view.${tab.kind}`))}
 				{hasProps && row("props", Eye, t("view.shownCount", { count: shown.length }))}
 				{tab.kind !== "triage" &&
-					tab.kind !== "calendar" &&
+					!isCalendar &&
 					row("group", Rows3, tab.group ? name(tab.group) : t("view.noGroup"))}
 				{isBoard && row("sub", Rows3, tab.subgroup ? name(tab.subgroup) : t("view.noGroup"))}
 				{hasDate && row("date", CalendarDays, tab.date ? name(tab.date) : t("view.dateAuto"))}

@@ -272,7 +272,7 @@ export interface ViewTab {
 	hideEmpty?: boolean; // hide empty groups
 	hiddenGroups?: string[]; // group ids hidden by hand
 	groupOrder?: string[]; // group ids in the order put by hand
-	columns?: string[]; // shown properties in this order (table columns, card lines)
+	columns?: string[]; // shown properties in this order (table columns, lines of a card or a calendar entry)
 	widths?: Record<string, number>; // table column widths in px
 	date?: string; // calendar and timeline: the date property
 }

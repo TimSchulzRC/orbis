@@ -12,8 +12,9 @@ import {
 	useState,
 } from "react";
 import { useT } from "../i18n";
+import { indexAt } from "../lib/utils";
 import { notify } from "../ui/toasts";
-import { cellSizes, gridLayout, indexAt, PX_PER_PT } from "./layout";
+import { cellSizes, gridLayout, PX_PER_PT } from "./layout";
 import type { Formatted } from "./numfmt";
 import { colName, type Range, rangeOf } from "./refs";
 import {

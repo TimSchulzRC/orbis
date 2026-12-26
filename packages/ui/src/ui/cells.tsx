@@ -99,3 +99,14 @@ export function CellValue({ item, name, ctx }: { item: Item; name: string; ctx: 
 	// long text stays two lines in tables and boards; the full text is on the page
 	return <span className="line-clamp-2">{Array.isArray(v) ? v.join(", ") : String(v)}</span>;
 }
+
+/** Of a view's properties the ones this entry has a value for: what its card shows. */
+export const filledColumns = (item: Item, cols: string[], ctx: EvalCtx) =>
+	cols.filter((c) => !isEmpty(fieldOf(item, c, ctx.ix)?.value));
+
+/** A property on a card, where nothing says what a number counts. */
+export function CardValue({ item, name, ctx }: { item: Item; name: string; ctx: EvalCtx }) {
+	const { t } = useT();
+	if (name !== "subtasks") return <CellValue ctx={ctx} item={item} name={name} />;
+	return <span>{t("card.subtasks", { count: Number(fieldOf(item, name, ctx.ix)?.value) })}</span>;
+}

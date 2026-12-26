@@ -82,6 +82,7 @@ export function ScrollX({ children, className }: { children: ReactNode; classNam
 		bar.setPointerCapture(e.pointerId);
 		setDragging(true);
 		startPointerDrag(
+			e,
 			(ev) => {
 				el.scrollLeft = startLeft + (ev.clientX - startX) * per;
 			},

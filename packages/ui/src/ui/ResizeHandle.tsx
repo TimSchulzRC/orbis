@@ -68,6 +68,7 @@ export function ResizeHandle({
 				document.body.dataset.resizing = "";
 				setDragging(true);
 				startPointerDrag(
+					e,
 					(ev) => {
 						w = clamp(start + (ev.clientX - x0) * grow);
 						onWidth(w);
