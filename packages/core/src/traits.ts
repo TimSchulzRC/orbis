@@ -1,7 +1,7 @@
 // Behaviour hangs on these type capabilities, never on a type id or name. Read capabilities only
 // through this module.
 import type * as Y from "yjs";
-import { dayOf } from "./date";
+import { dayOf, todayISO } from "./date";
 import type { Index } from "./graph";
 import type { T } from "./i18n";
 import {
@@ -9,6 +9,8 @@ import {
 	type ComputedDef,
 	type InboxMark,
 	type Item,
+	type ItemInit,
+	initItem,
 	isEmpty,
 	metaMap,
 	type OptionDef,
@@ -23,6 +25,7 @@ import {
 	type TypeSchema,
 	type Value,
 } from "./model";
+import { ME } from "./people";
 
 export function caps(schema?: TypeSchema): Capabilities {
 	return schema?.capabilities ?? {};
@@ -72,7 +75,7 @@ export function defaultStatusOptions(t: T): OptionDef[] {
 
 /**
  * What to write when a property changes its kind. A status is single, `fresh` is used if it has no
- * options. Leaving the status drops the groups. Values stay as they are.
+ * options. Leaving the status drops the groups and what an option sets. Values stay as they are.
  */
 export function kindPatch(
 	p: Pick<PropDef, "options" | "default">,
@@ -83,7 +86,8 @@ export function kindPatch(
 		const parts = statusParts({ ...p, options: p.options?.length ? p.options : fresh });
 		return { kind, multiple: null, options: parts.options, default: parts.default ?? null };
 	}
-	if (kind === "select") return { kind, options: (p.options ?? []).map(({ group: _, ...o }) => o) };
+	if (kind === "select")
+		return { kind, options: (p.options ?? []).map(({ group: _, sets: _sets, ...o }) => o) };
 	return { kind };
 }
 
@@ -125,23 +129,108 @@ export function doneAt(item: Item, schema?: TypeSchema): number | undefined {
 	return isDone(item, schema) ? item.doneAt : undefined;
 }
 
+/** Who writes (`me`), and who can be assigned. */
+type Team = Pick<Index, "me" | "members">;
+
+/** The kinds of properties a status can set. */
+const SETTABLE: PropKind[] = ["date", "person", "select", "checkbox"];
+export const isSettable = (p: PropDef) => SETTABLE.includes(p.kind);
+
+/** What a status puts into a date: the day it is set on. */
+export const TODAY = "today";
+
 /**
- * For the status this keeps meta.done in step: set to `at` when entering the done group, removed
- * when leaving it. Moving between two done options keeps the first date. People it is assigned to
- * find it in their inbox (assign); `by`: the account that writes.
+ * What a status sets besides itself. A person can be ME, whoever sets the status. What it names
+ * and no longer exists is left out: a property, an option, somebody who left.
  */
+export function setsOf(
+	schema: TypeSchema | undefined,
+	option: OptionDef | undefined,
+	team: Team,
+): { prop: PropDef; value: Value }[] {
+	return Object.entries(option?.sets ?? {}).flatMap(([id, stored]) => {
+		const prop = propById(schema, id);
+		const value = prop && liveValue(prop, stored, team);
+		return prop && value !== undefined ? [{ prop, value }] : [];
+	});
+}
+
+function liveValue(p: PropDef, v: Value, team: Team): Value | undefined {
+	if (p.kind === "date") return v === TODAY ? v : undefined;
+	if (p.kind === "checkbox") return typeof v === "boolean" ? v : undefined;
+	const known = p.kind === "select" ? p.options : p.kind === "person" ? team.members() : [];
+	const ids = optionIds(v).filter(
+		(id) => (p.kind === "person" && id === ME) || known?.some((x) => x.id === id),
+	);
+	if (!ids.length) return undefined;
+	if (p.multiple) return ids;
+	return p.kind === "person" ? ids.slice(0, 1) : ids[0];
+}
+
+/** The values an entry gets with `status`, by property id. */
+export function setBy(
+	schema: TypeSchema | undefined,
+	status: Value | null | undefined,
+	team: Team,
+): Record<string, Value> {
+	const option = statusProp(schema)?.options?.find((o) => o.id === status);
+	const out: Record<string, Value> = {};
+	for (const { prop, value } of setsOf(schema, option, team)) {
+		if (prop.kind === "date") out[prop.id] = todayISO();
+		else if (prop.kind === "person") {
+			const ids = optionIds(value).flatMap((id) => (id === ME ? (team.me ?? []) : id));
+			if (ids.length) out[prop.id] = [...new Set(ids)];
+		} else out[prop.id] = value;
+	}
+	return out;
+}
+
+/** Sets a value. A new status also writes what it sets besides, over what is there. */
 export function writeProp(
 	doc: Y.Doc,
 	schema: TypeSchema | undefined,
 	propId: string,
 	value: Value | null | undefined,
-	by?: string,
+	team: Team,
+	at = Date.now(),
+) {
+	const isNew = doc.getMap<Value>("props").get(propId) !== value;
+	putProp(doc, schema, propId, value, team, at);
+	if (isNew && statusProp(schema)?.id === propId)
+		for (const [id, v] of Object.entries(setBy(schema, value, team)))
+			putProp(doc, schema, id, v, team, at);
+}
+
+/** Several at once: the status first, so that a value given wins over what the status sets. */
+export function writeProps(
+	doc: Y.Doc,
+	schema: TypeSchema | undefined,
+	values: Record<string, Value | null>,
+	team: Team,
+) {
+	const status = statusProp(schema)?.id;
+	const ids = Object.keys(values);
+	for (const id of [...ids.filter((x) => x === status), ...ids.filter((x) => x !== status)])
+		writeProp(doc, schema, id, values[id], team);
+}
+
+/**
+ * This one value and nothing besides (writeProp). For the status this keeps meta.done in step: set
+ * to `at` when entering the done group, removed when leaving it. Moving between two done options
+ * keeps the first date. People it is assigned to find it in their inbox (assign).
+ */
+export function putProp(
+	doc: Y.Doc,
+	schema: TypeSchema | undefined,
+	propId: string,
+	value: Value | null | undefined,
+	{ me }: Pick<Team, "me">,
 	at = Date.now(),
 ) {
 	if (propById(schema, propId)?.kind === "person") {
 		const was = optionIds(doc.getMap<Value>("props").get(propId));
 		setProp(doc, propId, value);
-		return assign(doc, schema, was, optionIds(value), by, at);
+		return assign(doc, schema, was, optionIds(value), me, at);
 	}
 	const sp = statusProp(schema);
 	if (!sp || sp.id !== propId) return setProp(doc, propId, value);
@@ -178,17 +267,6 @@ function assign(
 			const mark = marks.get(id);
 			if (!mark?.since || mark.by) setInboxMark(doc, id, { since: at, by });
 		}
-}
-
-/** The same for the people a new entry starts with. */
-export function assignNew(
-	doc: Y.Doc,
-	schema: TypeSchema | undefined,
-	props: Record<string, Value>,
-	by?: string,
-) {
-	for (const p of schema?.properties ?? [])
-		if (p.kind === "person") assign(doc, schema, [], optionIds(props[p.id]), by, Date.now());
 }
 
 /** Properties that block the item while set ("Blocked by", "Waiting for"). */
@@ -287,6 +365,71 @@ export function initialProps(schema?: TypeSchema): Record<string, Value> {
 		if (d && out[p.id] === undefined) out[p.id] = d;
 	}
 	return out;
+}
+
+/**
+ * What a new entry starts with: the values `given` (null: explicitly none), else what its status
+ * sets, else the type's initial ones.
+ */
+function startProps(
+	schema: TypeSchema | undefined,
+	given: Record<string, Value | null>,
+	team: Team,
+): Record<string, Value> {
+	const initial = initialProps(schema);
+	const status = statusProp(schema)?.id ?? "";
+	const all = { ...initial, ...setBy(schema, given[status] ?? initial[status], team), ...given };
+	return Object.fromEntries(Object.entries(all).filter((e): e is [string, Value] => e[1] !== null));
+}
+
+/** Writes a new entry, whose values are the `given` ones and what it starts with besides. */
+export function initEntry(
+	doc: Y.Doc,
+	schema: TypeSchema | undefined,
+	{
+		props: given = {},
+		...init
+	}: Omit<ItemInit, "props"> & { props?: Record<string, Value | null> },
+	team: Team,
+) {
+	initItem(doc, init);
+	for (const [id, v] of Object.entries(startProps(schema, given, team)))
+		putProp(doc, schema, id, v, team);
+}
+
+/** An entry gets a type: it starts with these values where it has none yet, and with the `given` ones. */
+export function startWith(
+	doc: Y.Doc,
+	schema: TypeSchema | undefined,
+	item: Item,
+	team: Team,
+	given: Record<string, Value | null> = {},
+) {
+	const has = { ...item.props, ...given };
+	const isNew = has[statusProp(schema)?.id ?? ""] === undefined;
+	const start = isNew ? startProps(schema, {}, team) : initialProps(schema);
+	for (const [id, v] of Object.entries(start))
+		if (has[id] === undefined) putProp(doc, schema, id, v, team);
+	writeProps(doc, schema, given, team);
+}
+
+/**
+ * Undo: `props` get the values they had in `was`, and the inboxes of the people they named or name
+ * hold what they did.
+ */
+export function putBack(
+	doc: Y.Doc,
+	schema: TypeSchema | undefined,
+	was: Item,
+	props: string[],
+	team: Team,
+) {
+	const now = doc.getMap<Value>("props");
+	const people = props
+		.filter((id) => propById(schema, id)?.kind === "person")
+		.flatMap((id) => [...optionIds(was.props[id]), ...optionIds(now.get(id))]);
+	for (const id of props) putProp(doc, schema, id, was.props[id], team);
+	for (const id of new Set(people)) setInboxMark(doc, id, was.inboxes?.[id] ?? null);
 }
 
 /** Whether there is something to show. A select's default is not counted (see `defaultOption`). */
