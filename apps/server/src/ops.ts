@@ -114,10 +114,11 @@ export class Ops {
 
 	/**
 	 * Product decision: in the inbox agents only suggest, the user accepts with one click. An entry
-	 * already sorted (with a type, a place or a pin) is theirs to change like any other.
+	 * already sorted (with a type, a place or a pin) is theirs to change like any other. It counts for
+	 * everybody's inbox, not only the user's.
 	 */
 	guardInbox(item: Item, what: string) {
-		const ix = this.index();
+		const ix = this.store.index();
 		if (isInInbox(item, ix) && !isSorted(item, ix))
 			throw new OpError(
 				`"${item.title}" is in the inbox. Agents don't sort the inbox themselves (${what}); use suggest to propose a type and place – the user accepts with one click.`,

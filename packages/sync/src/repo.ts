@@ -747,7 +747,9 @@ export class Repo {
 	setLater(id: string, later: number | null) {
 		const item = this.records.get(id);
 		if (!item) return;
-		const mark = { ...inboxMark(item, this.me), later: later ?? undefined };
+		// back now also where it was set aside for everybody
+		const back = this.me && item.later ? 0 : undefined;
+		const mark = { ...inboxMark(item, this.me), later: later ?? back };
 		this.change(id, (doc) => setInboxMark(doc, this.me, mark));
 	}
 	/** What the entry is to one's own inbox, as it was before (undo). */

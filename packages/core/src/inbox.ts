@@ -23,9 +23,21 @@ export function inboxSince(item: Item, me: string | undefined): number {
 	return inboxMark(item, me).since || item.created;
 }
 
-/** Who put it into one's own inbox by assigning it. */
+/**
+ * The account that put it into the inbox of `me` by assigning it, as long as a property still names
+ * them: the property may be gone, or have changed on another device at the same time.
+ */
+export function assignerOf(item: Item, ix: Index, me = ix.me): string | undefined {
+	const { by } = inboxMark(item, me);
+	if (!by) return undefined;
+	const people = ix.schemaOf(item)?.properties.filter((p) => p.kind === "person") ?? [];
+	const named = people.some((p) => ix.peopleIn(item.props[p.id]).some((x) => x.id === me));
+	return named ? by : undefined;
+}
+
+/** Who that is for one's own inbox. */
 export function assignedBy(item: Item, ix: Index): KnownPerson | undefined {
-	const { by } = inboxMark(item, ix.me);
+	const by = assignerOf(item, ix);
 	return by ? ix.peopleIn([by])[0] : undefined;
 }
 

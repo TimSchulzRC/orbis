@@ -116,14 +116,9 @@ export function sync(a: MemRepo, b: MemRepo) {
 /** A new item's whole state as one update, as a device sends it; with an id the document has it as guid. */
 export function docUpdate({
 	id,
-	title,
-	area,
-}: {
-	id?: string;
-	title: string;
-	area?: string;
-}): Uint8Array {
+	...init
+}: { id?: string } & Parameters<typeof initItem>[1]): Uint8Array {
 	const d = new Y.Doc(id ? { guid: id } : undefined);
-	d.transact(() => initItem(d, { title, area }));
+	d.transact(() => initItem(d, init));
 	return Y.encodeStateAsUpdate(d);
 }

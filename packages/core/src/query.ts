@@ -6,7 +6,7 @@
 import { dateOf, todayISO } from "./date";
 import type { FileType } from "./filetype";
 import type { Index } from "./graph";
-import { inboxMark, setAside } from "./inbox";
+import { assignerOf, inboxMark, setAside } from "./inbox";
 import { optionMatches, parseDate, parseNumber } from "./input";
 import {
 	type ComputedDef,
@@ -355,10 +355,10 @@ export function isLoose(item: Item, ix: Index): boolean {
 	return isUntyped(item, ix);
 }
 
-/** Whose inbox a loose entry lies in by itself: its maker's. Undefined, everybody's: made by nobody known here. */
+/** Whose inbox a loose entry lies in by itself: its maker's. Undefined, everybody's: made by nobody who is here. */
 export function makerOf(item: Item, ix: Index): string | undefined {
 	const maker = item.createdBy && parseOrigin(item.createdBy).person?.id;
-	return maker && ix.peopleIn([maker]).length ? maker : undefined;
+	return maker && ix.peopleIn([maker]).some((p) => !p.left) ? maker : undefined;
 }
 
 /**
@@ -367,8 +367,8 @@ export function makerOf(item: Item, ix: Index): string | undefined {
  */
 export function liesInInbox(item: Item, ix: Index, me = ix.me): boolean {
 	if (isDone(item, ix.schemaOf(item))) return false;
-	const { since } = inboxMark(item, me);
-	if (since !== undefined) return since > 0;
+	const { since, by } = inboxMark(item, me);
+	if (since !== undefined && (!by || assignerOf(item, ix, me))) return since > 0;
 	return isLoose(item, ix) && [undefined, me].includes(makerOf(item, ix));
 }
 

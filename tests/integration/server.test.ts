@@ -460,6 +460,12 @@ test("a workspace lists its members by name for every device and agent, and only
 	expect(mine).toContain("Intro");
 	expect(mine).not.toContain("Review");
 	expect(await tool("create", { items: [video("Outro", "Kim")] })).toContain("not a member");
+	// it leaves the inbox to its owner, also another member's
+	const origin = `web:lena;u=${lena.user.id}`;
+	const idea = toB64(docUpdate({ id: "idea", title: "Idea", createdBy: origin }));
+	a.send({ t: "push", area: PERSONAL, items: [{ k: "k0", d: "idea", u: idea }] });
+	await a.got((m) => m.t === "ack");
+	expect(await tool("place", { ref: "idea", pin: true })).toContain("is in the inbox");
 
 	// what a device writes into the list is refused
 	const forger = new Y.Doc();
