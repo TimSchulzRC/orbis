@@ -1,7 +1,7 @@
 // Devices with a wrong clock: times too far ahead are set back to now, so "updated", sorting and
 // the activity don't jump. The fix syncs like any change.
 
-import { metaMap, type UpdateEntry } from "@orbis/core/model";
+import { type CommentRecord, metaMap, type Said, type UpdateEntry } from "@orbis/core/model";
 import type { Store } from "./store";
 
 const MAX_SKEW_MS = 10 * 60_000;
@@ -16,7 +16,13 @@ export function capFuture(store: Store, id: string) {
 	const lateEntries = entries
 		.toArray()
 		.flatMap((entry, i) => (entry && late(entry.at) ? [{ entry, i }] : []));
-	if (!lateMeta.length && !lateEntries.length) return;
+	const comments = doc.getMap<CommentRecord>("comments");
+	const lateComments = [...comments].filter(([, c]) => late(c.at));
+	const closed = doc.getMap<number>("closed");
+	const lateClosed = [...closed].filter(([, at]) => late(at));
+	const said = doc.getMap<Said>("said");
+	const lateSaid = [...said].filter(([, s]) => late(s.at));
+	if (![lateMeta, lateEntries, lateComments, lateClosed, lateSaid].some((l) => l.length)) return;
 	store.change(
 		id,
 		"system:clock",
@@ -26,6 +32,9 @@ export function capFuture(store: Store, id: string) {
 				entries.delete(i, 1);
 				entries.insert(i, [{ ...entry, at: now }]);
 			}
+			for (const [k, c] of lateComments) comments.set(k, { ...c, at: now });
+			for (const [k] of lateClosed) closed.set(k, now);
+			for (const [k, s] of lateSaid) said.set(k, { ...s, at: now });
 		},
 		{ quiet: true },
 	);

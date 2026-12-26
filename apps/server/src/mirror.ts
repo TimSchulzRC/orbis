@@ -183,10 +183,13 @@ function render(i: Item, ix: Index, lang: Lang, drawings: Map<string, string>): 
 		return `- [[${kid.title}]]${type ? ` (${type})` : ""}`;
 	});
 	const updates = i.updates.map((u) => `- ${minuteText(u.at)} (${originText(u.by)}): ${u.text}`);
+	const line = (text: string) => text.replace(/\s+/g, " ");
 	const said = (c: CommentRecord) =>
-		c.text && `${minuteText(c.at)} (${originText(c.by)}): ${c.text.replace(/\n+/g, " ")}`;
-	const comments = threadsOf(i).flatMap(({ first, answers }) => [
-		`- ${[first.passage && `„${first.passage.words}“`, said(first)].filter(Boolean).join(" ")}`,
+		c.text
+			? `${minuteText(c.at)} (${originText(c.by)}): ${line(c.text)}`
+			: `(${translate(lang, "comments.deleted")})`;
+	const comments = threadsOf(i).flatMap(({ first, answers, closed }) => [
+		`- ${closed ? "✓ " : ""}${first.passage ? `„${line(first.passage.words)}“ ` : ""}${said(first)}`,
 		...answers.map((a) => `  - ${said(a)}`),
 	]);
 	const section = (title: string, text: string) => (text ? `\n## ${title}\n\n${text}\n` : "");

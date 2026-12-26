@@ -263,12 +263,12 @@ function assign(
 	);
 	for (const id of was) {
 		const mark = marks.get(id);
-		if (!named.includes(id) && mark?.by) setInboxMark(doc, id, { said: mark.said });
+		if (!named.includes(id) && mark?.by) setInboxMark(doc, id, null);
 	}
 	for (const id of now)
 		if (by && id !== by && !was.includes(id)) {
 			const mark = marks.get(id);
-			if (!mark?.since || mark.by) setInboxMark(doc, id, { said: mark?.said, since: at, by });
+			if (!mark?.since || mark.by) setInboxMark(doc, id, { since: at, by });
 		}
 }
 

@@ -53,6 +53,15 @@ export function CommentComposer({
 	);
 }
 
+/** A comment whose conversation to show; `beside`: the text beside it keeps the focus. */
+export interface Focus {
+	id: string;
+	beside?: boolean;
+}
+
+/** How long a conversation stands out that does not get the focus. */
+const LIT_MS = 1500;
+
 /** `focus`: a comment whose conversation to show. `onPassage`: somebody goes to a passage in the text. */
 export function CommentList({
 	item,
@@ -60,32 +69,44 @@ export function CommentList({
 	onPassage,
 }: {
 	item: Item;
-	focus?: { id: string };
+	focus?: Focus;
 	onPassage: (p: Passage) => void;
 }) {
 	const { t } = useT();
 	const threads = threadsOf(item);
-	const open = threads.filter((x) => !x.first.closed);
-	const closed = threads.filter((x) => x.first.closed);
+	const open = threads.filter((x) => !x.closed);
+	const closed = threads.filter((x) => x.closed);
 	const [all, setAll] = useState(false);
 	const list = useRef<HTMLUListElement>(null);
 	const wanted = focus && (item.comments?.[focus.id]?.to ?? focus.id);
 	const inClosed = closed.some((x) => x.id === wanted);
+	const [lit, setLit] = useState<string>();
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `focus` is a new object each time somebody asks for it
 	useEffect(() => {
 		if (!wanted) return;
 		if (inClosed) setAll(true);
 		// after the closed ones are there, too
-		requestAnimationFrame(() =>
-			list.current?.querySelector<HTMLElement>(`[data-talk="${CSS.escape(wanted)}"]`)?.focus(),
-		);
+		requestAnimationFrame(() => {
+			const talk = list.current?.querySelector<HTMLElement>(`[data-talk="${CSS.escape(wanted)}"]`);
+			if (!focus.beside) return talk?.focus();
+			talk?.scrollIntoView({ block: "nearest" });
+			setLit(wanted);
+		});
+		const off = setTimeout(() => setLit(undefined), LIT_MS);
+		return () => clearTimeout(off);
 	}, [focus]);
 	return (
 		<>
 			{!open.length && <p className="pt-1 text-sm text-muted-foreground">{t("comments.empty")}</p>}
 			<ul className="space-y-3" ref={list}>
 				{[...open, ...(all ? closed : [])].map((thread) => (
-					<Talk item={item} key={thread.id} onPassage={onPassage} thread={thread} />
+					<Talk
+						item={item}
+						key={thread.id}
+						lit={thread.id === lit}
+						onPassage={onPassage}
+						thread={thread}
+					/>
 				))}
 			</ul>
 			{closed.length > 0 && (
@@ -106,23 +127,26 @@ export function CommentList({
 function Talk({
 	item,
 	thread,
+	lit,
 	onPassage,
 }: {
 	item: Item;
 	thread: Thread;
+	lit: boolean;
 	onPassage: (p: Passage) => void;
 }) {
 	const repo = useRepo();
 	const { t } = useT();
-	const { id, first, answers } = thread;
+	const { id, first, answers, closed } = thread;
 	const [draft, setDraft] = useDraft(KEYS.commentDraft(id), NO_COMMENT);
 	const [answering, setAnswering] = useState(!!draft.text);
-	const { closed, passage } = first;
+	const { passage } = first;
 	return (
 		<li
 			className={cn(
 				"group rounded-[10px] border border-line px-3 py-2.5 outline-none transition-[background-color,box-shadow] duration-700 focus:bg-hover focus:shadow-[0_0_0_3px_var(--hover)]",
 				closed && "opacity-70",
+				lit && "bg-hover shadow-[0_0_0_3px_var(--hover)]",
 			)}
 			data-talk={id}
 			tabIndex={-1}

@@ -141,9 +141,9 @@ export class Ops {
 			i.kind === "file" ? `file ${i.file?.filetype ?? ""}`.trim() : (tn ?? placeKind(i, ix)),
 		);
 		if (i.pinned) parts.push("pinned");
-		// an entry kept in the inbox with a type or a place: still there
-		if ((tn || ix.parentOf(i.id)) && isInInbox(i, ix)) {
-			const reason = inboxReason(i, ix);
+		// an entry kept in the inbox with a type or a place, or put there by somebody
+		const reason = inboxReason(i, ix);
+		if ((reason || tn || ix.parentOf(i.id)) && isInInbox(i, ix)) {
 			const by = reason && (reason.agent ?? reason.person?.name);
 			parts.push(by ? `in inbox, ${reason.why} by ${by}` : "in inbox");
 		}

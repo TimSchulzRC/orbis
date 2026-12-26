@@ -5,7 +5,7 @@
 // without a matching property become free properties. A note's drawings go with it.
 
 import type * as Y from "yjs";
-import { putBackComments } from "./comments";
+import { closeThread, putBackComments, threadsOf } from "./comments";
 import {
 	addDrawing,
 	drawingImages,
@@ -151,6 +151,7 @@ function copyValues(
 	ids: Map<string, string>,
 	src: Index,
 	dst: Index,
+	you: string,
 ) {
 	/** The property there for one here. */
 	const there = (p: PropDef | undefined) => (p && type ? target(p, type.to) : undefined);
@@ -171,14 +172,23 @@ function copyValues(
 	}
 	const status = statusProp(type?.from);
 	const statusThere = there(status);
+	// "you" is one person only where there are no accounts
+	const writer = (x: { by: string }) => (x.by === "you" ? you : x.by);
 	for (const { id: _id, status: was, ...u } of r.updates) {
 		const option =
 			was && status && statusThere && mapValue(status, statusThere, was, src, { byId: true });
-		appendUpdate(doc, { ...u, ...(typeof option === "string" ? { status: option } : {}) });
+		appendUpdate(doc, {
+			...u,
+			by: writer(u),
+			...(typeof option === "string" ? { status: option } : {}),
+		});
 	}
 	// a passage is found by its words there: the text is a new one
-	for (const [id, { passage, ...c }] of Object.entries(r.comments ?? {}))
+	for (const [id, { passage, ...rest }] of Object.entries(r.comments ?? {})) {
+		const c = { ...rest, by: writer(rest) };
 		putBackComments(doc, { [id]: passage ? { ...c, passage: { words: passage.words } } : c });
+	}
+	for (const x of threadsOf(r)) if (x.closed) closeThread(doc, x.id, true, x.closed);
 }
 
 function copyDrawings(doc: Y.Doc, r: Item, from: Y.Doc) {
@@ -198,7 +208,8 @@ function copyDrawings(doc: Y.Doc, r: Item, from: Y.Doc) {
 export function copyToWorkspace(
 	src: Index,
 	root: string,
-	dst: { w: Writer; ix: Index },
+	/** `author`: who writes there (UpdateEntry.by). */
+	dst: { w: Writer; ix: Index; author: string },
 	place: { parent?: string; pinned?: string },
 	by: string,
 	/** The source's documents, for what lives only there (a note's drawings). */
@@ -245,7 +256,7 @@ export function copyToWorkspace(
 				setFileMeta(doc, file);
 			}
 			if (r.drawings && docOf) copyDrawings(doc, r, docOf(r.id));
-			copyValues(doc, r, type, ids, src, dst.ix);
+			copyValues(doc, r, type, ids, src, dst.ix, dst.author);
 		});
 	}
 

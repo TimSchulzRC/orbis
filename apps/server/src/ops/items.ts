@@ -93,7 +93,7 @@ export function update(ops: Ops, ref: string, input: UpdateInput, origin: string
 	if (title === "") throw new OpError("Title cannot be empty.");
 	checkVersion(ops, item, input);
 	const text = bodyAfter(item, input);
-	const body = text === undefined ? undefined : readBody(text, ix);
+	const body = text === undefined ? undefined : readBody(text, ix, item.body);
 	if (body !== undefined || title) noSelfLink(ix, body ?? item.body, item.id, title ?? item.title);
 	const refsAdd = (input.refs_add ?? []).map((r) => ops.resolve(r).id);
 	if (refsAdd.includes(item.id)) throw new OpError(`"${item.title}" cannot refer to itself.`);
@@ -130,7 +130,8 @@ export function update(ops: Ops, ref: string, input: UpdateInput, origin: string
 }
 
 /** A body as an agent writes it: query blocks, and members named with "@". */
-const readBody = (text: string, ix: Index) => withMentions(normalizeBlocks(text, ix), ix.members());
+const readBody = (text: string, ix: Index, before?: string) =>
+	withMentions(normalizeBlocks(text, ix), ix.members(), before);
 
 /** The body as old_text/new_text or body with body_mode make it; undefined when it stays. */
 function bodyAfter(item: Item, input: UpdateInput): string | undefined {

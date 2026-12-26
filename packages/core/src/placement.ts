@@ -10,6 +10,7 @@ import {
 	isContent,
 	META_TYPE,
 	type PropDef,
+	type Said,
 	SETTINGS_ID,
 	setInboxMark,
 	setMeta,
@@ -80,8 +81,32 @@ export function isSorted(item: Item, ix: Index): boolean {
 export function checkOff(doc: Y.Doc, item: Item, ix: Index) {
 	const { me } = ix;
 	const { [me ?? ""]: _mine, ...others } = item.inboxes ?? {};
-	const unmarked = me ? { ...item, inboxes: others } : { ...item, inbox: undefined };
+	const unmarked = me
+		? { ...item, inboxes: others, said: undefined }
+		: { ...item, inbox: undefined };
 	setInboxMark(doc, me, liesInInbox(unmarked, ix) ? { since: 0 } : null);
+	const said = doc.getMap<Said>("said");
+	for (const key of saidKeys(item, me)) said.delete(key);
+}
+
+const saidKeys = (item: Item, me: string | undefined) =>
+	Object.keys(item.said ?? {}).filter((key) => item.said![key]!.to === me);
+
+/** Out of one's own inbox until `later` ("Back tomorrow"), or somebody says more; null: back now. */
+export function putOff(doc: Y.Doc, item: Item, later: number | null, { me }: Index) {
+	// back now also where it was set aside for everybody
+	const back = me && item.later ? 0 : undefined;
+	setInboxMark(doc, me, { ...inboxMark(item, me), later: later ?? back });
+	if (!later) return;
+	const said = doc.getMap<Said>("said");
+	for (const key of saidKeys(item, me)) said.set(key, { ...item.said![key]!, seen: true });
+}
+
+/** Undo: one's own inbox holds of it what it did in `was`, and what was said since. */
+export function putBackInInbox(doc: Y.Doc, was: Item, { me }: Index) {
+	setInboxMark(doc, me, (me ? was.inboxes?.[me] : inboxMark(was, me)) ?? null);
+	const said = doc.getMap<Said>("said");
+	for (const key of saidKeys(was, me)) said.set(key, was.said![key]!);
 }
 
 export function canPlaceIn(item: Item, target: Item, ix: Index): boolean {

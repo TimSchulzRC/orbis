@@ -4,11 +4,11 @@
 // checked off ("Done"), pinned or its status is done. So is one that somebody assigns to a person, in
 // that person's inbox (`by`). Checked off without a type and a place, a note stays out although it is
 // loose (`since` 0) and is found under "Notes". Naming or answering somebody puts it into theirs too
-// (`said`), whatever else it is to them. "Back tomorrow" (`later`) wins over all of it.
+// (Said), whatever else it is to them. "Back tomorrow" (`later`) wins until somebody says more.
 
 import type { Index, KnownPerson } from "./graph";
 import { mentionedIn } from "./mentions";
-import type { InboxMark, Item } from "./model";
+import type { InboxMark, Item, Said } from "./model";
 import { authorOf } from "./people";
 
 /** What the entry is to the inbox of `me`; without one (a workspace on this device alone) to the only one. */
@@ -16,19 +16,22 @@ export function inboxMark(item: Item, me: string | undefined): InboxMark {
 	return (me && item.inboxes?.[me]) || { since: item.inbox, later: item.later };
 }
 
-/** Out of the inbox until tomorrow ("Back tomorrow"). */
-export function setAside(item: Item, me: string | undefined, now = Date.now()): boolean {
-	return (inboxMark(item, me).later ?? 0) > now;
+/** What was said to `me` in it and is there to read. */
+function remarks(item: Item, me: string | undefined): Said[] {
+	if (!me || !item.said) return [];
+	return Object.values(item.said).filter(
+		({ to, comment }) =>
+			to === me && (comment ? item.comments?.[comment]?.text : mentionedIn(item.body).includes(me)),
+	);
 }
 
-/** What somebody said to `me` in it, as long as it is there to read. */
-export function saidTo(item: Item, me: string | undefined): InboxMark["said"] {
-	const said = me ? item.inboxes?.[me]?.said : undefined;
-	if (!said) return undefined;
-	const there = said.comment
-		? item.comments?.[said.comment]?.text
-		: mentionedIn(item.body).includes(me!);
-	return there ? said : undefined;
+/** The last thing somebody said to `me` in it. */
+export const saidTo = (item: Item, me: string | undefined): Said | undefined =>
+	remarks(item, me).sort((a, b) => b.at - a.at)[0];
+
+/** Out of the inbox until tomorrow ("Back tomorrow"). */
+export function setAside(item: Item, me: string | undefined, now = Date.now()): boolean {
+	return (inboxMark(item, me).later ?? 0) > now && remarks(item, me).every((r) => r.seen);
 }
 
 /**

@@ -4,6 +4,7 @@ import { addDays, dateOf, todayISO } from "@orbis/core/date";
 import type { Index } from "@orbis/core/graph";
 import { fmtDate, fmtTime, type T } from "@orbis/core/i18n";
 import type { Item } from "@orbis/core/model";
+import { originText } from "@orbis/core/origin";
 import { authorOf } from "@orbis/core/people";
 import { statusProp } from "@orbis/core/traits";
 import { byAgent, type FeedEntry } from "@orbis/core/updates";
@@ -154,7 +155,7 @@ export function UpdateList({
 								/>
 								<div className={cn(META, "pr-7")}>
 									<time dateTime={new Date(e.u.at).toISOString()}>{fmtTime(lang, e.u.at)}</time>
-									<span title={e.u.by}>
+									<span title={e.u.by === "you" ? undefined : originText(e.u.by)}>
 										<span className="inline-flex items-center gap-1">
 											{byAgent(e.u.by) && <Bot aria-hidden size={12} />}
 											{authorLabel(e.u.by, t, ix)}
