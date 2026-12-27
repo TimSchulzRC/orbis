@@ -89,13 +89,11 @@ export function SignInForm({
 
 	const withPassword = (server: string) =>
 		run(async () => {
-			await signIn(server, email, password);
-			onDone?.();
+			if (await signIn(server, email, password)) onDone?.();
 		}, "signIn");
 	const withCode = (server: string) =>
 		run(async () => {
-			await signInWithCode(server, email, code);
-			onDone?.();
+			if (await signInWithCode(server, email, code)) onDone?.();
 		}, "code");
 
 	const connect = () =>

@@ -1,55 +1,22 @@
 // The phone's replica storage on a real SQLite: a start reads the records only, and nothing is lost
 // between a change and the next start.
 import { Database } from "bun:sqlite";
-import { afterAll, expect, mock, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { afterAll, expect, test } from "bun:test";
 import { join } from "node:path";
 import { initItem, PERSONAL, replaceBody } from "@orbis/core/model";
 import { toB64 } from "@orbis/core/protocol";
 import { type ReplicaStorage, Repo, type SyncSocket } from "@orbis/sync";
 import * as Y from "yjs";
+import { mobileModule } from "../support/expo";
+import { removeTempDirs, tempDir } from "../support/helpers";
 
-const dir = mkdtempSync(join(tmpdir(), "orbis-mobile-"));
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
+const dir = tempDir("orbis-mobile-");
+afterAll(removeTempDirs);
 
-type Params = (string | number | null | Uint8Array)[];
-const flat = (p: unknown[]) => (Array.isArray(p[0]) ? p[0] : p) as Params;
-
-/** The part of expo-sqlite the storage uses. */
-function openDatabase(name: string) {
-	const db = new Database(join(dir, name));
-	return {
-		execAsync: async (sql: string) => void db.exec(sql),
-		getAllAsync: async (sql: string, ...p: unknown[]) => db.query(sql).all(...flat(p)),
-		getFirstAsync: async (sql: string, ...p: unknown[]) => db.query(sql).get(...flat(p)),
-		getFirstSync: (sql: string, ...p: unknown[]) => db.query(sql).get(...flat(p)),
-		runAsync: async (sql: string, ...p: unknown[]) => db.query(sql).run(...flat(p)),
-		prepareAsync: async (sql: string) => ({
-			executeAsync: async (...p: unknown[]) => db.query(sql).run(...flat(p)),
-			finalizeAsync: async () => undefined,
-		}),
-		closeAsync: async () => db.close(),
-	};
-}
-// the app's own packages are not installed where the other tests run (CI), so neither the module
-// nor its types may be needed
-const app = join(import.meta.dir, "../../apps/mobile");
-const expo = () => ({
-	openDatabaseAsync: async (name: string) => openDatabase(name),
-	deleteDatabaseAsync: async () => undefined,
-});
-let module = "expo-sqlite";
-try {
-	module = require.resolve(module, { paths: [app] });
-} catch {
-	// not installed
-}
-void mock.module(module, expo);
-const { sqliteStorage, databaseName } = (await import(join(app, "src/lib/storage.ts"))) as {
+const { sqliteStorage, databaseName } = await mobileModule<{
 	sqliteStorage(space: string): ReplicaStorage & { close(): Promise<void> };
 	databaseName(space: string): string;
-};
+}>("storage.ts", dir);
 
 const noop = () => undefined;
 async function start() {

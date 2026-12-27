@@ -9,7 +9,7 @@ import { Alert, Text } from "react-native";
 import { hostOf } from "../lib/api";
 import { type Space, useSpaces } from "../lib/hooks";
 import { t } from "../lib/i18n";
-import { type Account, pendingChanges, serverInfo, signOut, useSession } from "../lib/session";
+import { type Account, onlyHere, serverInfo, signOut, useSession } from "../lib/session";
 import { Icon, Row, Screen, Section } from "../ui/list";
 import { C } from "../ui/theme";
 
@@ -77,8 +77,8 @@ function Server({
 	last: boolean;
 }) {
 	const { server, user, lost } = account;
-	const out = () => {
-		const pending = pendingChanges(server);
+	const out = async () => {
+		const pending = await onlyHere(server);
 		Alert.alert(
 			t("account.signOut"),
 			pending
@@ -139,7 +139,7 @@ function Server({
 					/>
 				);
 			})}
-			<Row destructive onPress={out} title={t("account.signOut")} />
+			<Row destructive onPress={() => void out()} title={t("account.signOut")} />
 		</Section>
 	);
 }

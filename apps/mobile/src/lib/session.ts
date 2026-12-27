@@ -12,7 +12,7 @@ import * as SecureStore from "expo-secure-store";
 import Storage from "expo-sqlite/kv-store";
 import { useSyncExternalStore } from "react";
 import { Alert, AppState } from "react-native";
-import { ApiError, call, statusOf } from "./api";
+import { ApiError, call, hostOf, statusOf } from "./api";
 import { lang, t } from "./i18n";
 import { removeReplica, sqliteStorage } from "./storage";
 
@@ -335,22 +335,34 @@ function resume(server: string) {
 	}
 }
 
-/** Pending local changes in the workspaces on `server`. */
-export function pendingChanges(server: string): number {
-	return [...open.values()]
-		.filter((o) => o.server === server)
-		.reduce((n, o) => n + o.repo.status.pending, 0);
+/**
+ * How many changes in the workspaces on `server` only this phone has. Read from its storage, so a
+ * copy that is still opening counts too.
+ */
+export async function onlyHere(server: string): Promise<number> {
+	const spaces = session?.spaces.filter((w) => w.server === server) ?? [];
+	const counts = await Promise.all(
+		spaces.map(async ({ id }) => {
+			replica(id); // opens one no page has shown yet
+			const { repo, host } = open.get(id)!;
+			const stored = await host.storage.outbox().catch(() => []);
+			// more in memory than stored: the storage took no more
+			return Math.max(stored.length, repo.status.pending);
+		}),
+	);
+	return counts.reduce((a, b) => a + b, 0);
 }
 
 // ---- accounts -------------------------------------------------------------------------------
 
 export const serverInfo = (server: string) => call<ServerInfo>(server, "/api/info");
 
-export async function signIn(server: string, email: string, password: string) {
+/** false: another account is signed in there and keeps its place (see `keep`). */
+export async function signIn(server: string, email: string, password: string): Promise<boolean> {
 	const res = await call<SignedIn>(server, "/api/auth/sign-in/email", {
 		body: { email: email.trim(), password },
 	});
-	await keep(server, res.token);
+	return keep(server, res.token);
 }
 
 export async function sendCode(server: string, email: string) {
@@ -359,11 +371,11 @@ export async function sendCode(server: string, email: string) {
 	});
 }
 
-export async function signInWithCode(server: string, email: string, otp: string) {
+export async function signInWithCode(server: string, email: string, otp: string): Promise<boolean> {
 	const res = await call<SignedIn>(server, "/api/auth/sign-in/email-otp", {
 		body: { email: email.trim(), otp: otp.trim() },
 	});
-	await keep(server, res.token);
+	return keep(server, res.token);
 }
 
 /**
@@ -389,26 +401,47 @@ function update(server: string, me: AccountInfo): Workspace[] {
 	return before.filter((w) => !fresh.some((f) => f.id === w.id));
 }
 
+/** Ends a session on the server; offline it ends on its own. */
+const endSession = (server: string, token: string) =>
+	call<Ok>(server, "/api/account/signout", { body: {}, token }).catch(() => undefined);
+
+/** Another account takes the place of `known`, whose copies go: asks first when they hold unsent changes. */
+async function mayReplace(known: Account): Promise<boolean> {
+	const count = await onlyHere(known.server);
+	if (!count) return true;
+	const who = t("mobile.otherAccount", { email: known.user.email, server: hostOf(known.server) });
+	const body = `${who} ${t("sync.unsynced.body", { count })}`;
+	const discard = {
+		key: "yes" as const,
+		label: t("sync.unsynced.discard"),
+		style: "destructive" as const,
+	};
+	return (await ask(t("sync.unsynced.title"), body, [discard])) === "yes";
+}
+
 /**
  * Signed in to `server`: a new server joins the others. Another account signed in there before is
- * forgotten first; the same one signing in again keeps its copies, with what they did not send
- * yet: they go on with the new token.
+ * forgotten first, or stays (false) when the user wants to keep what it did not send yet; the same
+ * one signing in again keeps its copies, and they go on with the new token.
  */
-async function keep(server: string, next: string) {
+async function keep(server: string, next: string): Promise<boolean> {
 	const me = await call<AccountInfo>(server, "/api/account", { token: next });
 	const known = accountOf(server);
 	const old = tokens.get(server);
-	if (known && known.user.id !== me.user.id) await forgetServer(server);
-	else if (known && old && old !== next && !known.lost)
-		await call<Ok>(server, "/api/account/signout", { body: {}, token: old }).catch(() => {
-			// the old session ends on its own
-		});
+	const other = !!known && known.user.id !== me.user.id;
+	if (other && !(await mayReplace(known))) {
+		await endSession(server, next);
+		return false;
+	}
+	if (known && old && old !== next && !known.lost) await endSession(server, old);
+	if (other) await forgetServer(server);
 	tokens.set(server, next);
 	SecureStore.setItem(tokenKey(server), next);
 	const gone = update(server, me);
 	save();
 	for (const w of gone) await dropReplica(w.id);
 	resume(server);
+	return true;
 }
 
 /** Every account's workspaces and name from its server. */
@@ -467,10 +500,7 @@ export function setShown(space: string | null) {
 /** Signed out of `server`: its workspaces leave this phone. Out of the last one, the sign-in shows. */
 export async function signOut(server: string) {
 	const token = tokens.get(server);
-	if (token)
-		await call<Ok>(server, "/api/account/signout", { body: {}, token }).catch(() => {
-			// signing out offline still forgets everything of that server here
-		});
+	if (token) await endSession(server, token);
 	await forgetServer(server);
 	save();
 }

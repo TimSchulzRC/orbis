@@ -583,6 +583,7 @@
 	"mobile.noResults": "Nichts gefunden",
 	"mobile.noServer": "Unter dieser Adresse antwortet kein Orbis-Server.",
 	"mobile.notSaved": "Auf diesem iPhone nicht gespeichert. Es geht an den Server, sobald er erreichbar ist – schließ die App bis dahin nicht.",
+	"mobile.otherAccount": "Auf diesem iPhone ist {email} bei {server} angemeldet.",
 	"mobile.otherServer": "Anderer Server",
 	"mobile.save": "Sichern",
 	"mobile.serverVersion": "Version",
