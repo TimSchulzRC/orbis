@@ -9,7 +9,7 @@
 		"./*": "./src/*.ts"
 	},
 	"dependencies": {
-		"diff": "^9.0.0",
+		"diff": "^10.0.1",
 		"intl-messageformat": "^13.0.0",
 		"minisearch": "^7.3.0",
 		"yjs": "^13.6.33"
