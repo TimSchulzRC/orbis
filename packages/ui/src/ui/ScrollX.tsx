@@ -35,7 +35,7 @@ export function ScrollX({
 }) {
 	const box = useRef<HTMLDivElement>(null);
 	const below = useContext(StuckBelow);
-	const { top, height } = useStuck(box, !!head, below);
+	const { top, height, path } = useStuck(box, !!head, below);
 	const inCard = useContext(InCard);
 	const [m, setM] = useState({ client: 0, scroll: 0, left: 0, pad: 0 });
 	/** Scrolled sideways a moment ago, or the bar is being dragged: the bar shows without hover. */
@@ -125,7 +125,7 @@ export function ScrollX({
 					)}
 					data-slot="scroll-x-head"
 					ref={top}
-					style={{ top: below, height, marginBottom: -height }}
+					style={{ top: below + path, height, marginBottom: -height }}
 				>
 					{head}
 				</div>
@@ -168,30 +168,49 @@ export const StuckBelow = createContext(0);
  */
 function useStuck(box: RefObject<HTMLDivElement | null>, on: boolean, below: number) {
 	const [height, setHeight] = useState(0);
+	/** How high the page's path is, where it sticks at the top of the page too (on a phone). */
+	const [path, setPath] = useState(0);
 	const top = useRef<HTMLDivElement>(null);
 	useEffect(() => {
 		const el = box.current;
-		const page = el && on && scrollParent(el);
-		if (!page) return;
-		// only the strip above the copy counts; in percent, so it follows the page's height
-		const rest = 100 * (1 - below / page.clientHeight);
-		const seen = new IntersectionObserver(
-			(entries) => {
-				const line = entries.at(-1)!.isIntersecting && el.querySelector("thead");
-				setHeight(line ? line.offsetHeight : 0);
-			},
-			{ root: page, rootMargin: `0px 0px ${-rest}% 0px` },
-		);
-		seen.observe(el);
-		return () => seen.disconnect();
+		if (!el || !on) return;
+		let seen: IntersectionObserver | undefined;
+		// once the box is laid out, like the first measure above
+		const ro = new ResizeObserver(() => {
+			ro.disconnect();
+			const page = scrollParent(el);
+			if (!page) return;
+			const path = page.querySelector<HTMLElement>(".page-bar")?.offsetHeight ?? 0;
+			setPath(path);
+			// only the strip above the copy counts; in percent, so it follows the page's height
+			const rest = 100 * Math.max(0, 1 - (below + path) / (page.clientHeight || 1));
+			seen = new IntersectionObserver(
+				(entries) => {
+					const line = entries.at(-1)!.isIntersecting && el.querySelector("thead");
+					setHeight(line ? line.offsetHeight : 0);
+				},
+				{ root: page, rootMargin: `0px 0px ${-rest}% 0px` },
+			);
+			seen.observe(el);
+		});
+		ro.observe(el);
+		return () => {
+			ro.disconnect();
+			seen?.disconnect();
+		};
 	}, [box, on, below]);
 	useLayoutEffect(() => {
 		const [a, b] = [top.current, box.current];
 		if (!a || !b || !height) return;
 		a.scrollLeft = b.scrollLeft;
+		// Moving one sends its own scroll event a frame later. By then the other has gone on, and
+		// following that event would set it back.
+		let moved = { el: a, left: a.scrollLeft };
 		const follow = (e: Event) => {
 			const [from, to] = e.target === a ? [a, b] : [b, a];
+			if (moved.el === from && moved.left === from.scrollLeft) return;
 			to.scrollLeft = from.scrollLeft;
+			moved = { el: to, left: to.scrollLeft };
 		};
 		a.addEventListener("scroll", follow, { passive: true });
 		b.addEventListener("scroll", follow, { passive: true });
@@ -200,7 +219,7 @@ function useStuck(box: RefObject<HTMLDivElement | null>, on: boolean, below: num
 			b.removeEventListener("scroll", follow);
 		};
 	}, [box, height]);
-	return { top, height };
+	return { top, height, path };
 }
 
 /** The nearest ancestor that scrolls vertically: where the bar sticks. */

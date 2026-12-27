@@ -6,6 +6,7 @@
 import type { ViewTab } from "@orbis/core/model";
 import { tabDef } from "@orbis/core/query";
 import { SYS } from "@orbis/core/setup";
+import type { ReactNode } from "react";
 import { afterEach, expect, test } from "vitest";
 import { commands } from "vitest/browser";
 import { cleanup } from "vitest-browser-react";
@@ -14,7 +15,7 @@ import { renderIn, workspace } from "./workspace";
 
 afterEach(() => cleanup());
 
-async function setup(rows: number) {
+async function setup(rows: number, top?: ReactNode) {
 	const repo = await workspace(false);
 	for (let n = 0; n < rows; n++)
 		repo.create({
@@ -27,6 +28,7 @@ async function setup(rows: number) {
 		repo,
 		// the app's page: it scrolls up and down and keeps 80px free for the inbox
 		<div data-testid="page" style={{ height: 300, overflowY: "auto", paddingBottom: 80 }}>
+			{top}
 			<div style={{ width: 320, margin: "0 40px" }}>
 				<Results def={tabDef({ type: SYS.project }, tab)} look={{ key: "scroll-test", tab }} />
 			</div>
@@ -107,6 +109,25 @@ test("the column names stay at the top of the page and move sideways with the ta
 	await expect
 		.poll(() => head()?.getBoundingClientRect().bottom ?? 0)
 		.toBeLessThanOrEqual(Math.ceil(box.getBoundingClientRect().bottom));
+});
+
+test("scrolling sideways goes on smoothly while the column names stay at the top", async () => {
+	const { page, box } = await setup(20);
+	page.scrollTop = 200;
+	await expect.poll(() => document.querySelector("[data-slot=scroll-x-head]")).toBeTruthy();
+	// a little further with every frame, as a wheel or a trackpad does
+	for (let n = 0; n < 10; n++) {
+		box.scrollLeft += 10;
+		await new Promise(requestAnimationFrame);
+	}
+	expect(box.scrollLeft).toBe(100);
+});
+
+test("on a phone the column names stop below the path of the page", async () => {
+	const { page } = await setup(20, <div className="page-bar">Path</div>);
+	page.scrollTop = 200;
+	const rect = (what: string) => document.querySelector(what)?.getBoundingClientRect();
+	await expect.poll(() => rect("[data-slot=scroll-x-head]")?.top).toBe(rect(".page-bar")!.bottom);
 });
 
 test("a table that fits has no bar", async () => {
