@@ -254,3 +254,26 @@ test("contents from the server: loaded with the token in the header, shown from 
 	// an SVG as data: (no origin when opened on its own), not as blob:
 	expect(await files.url(svg.hash)).toMatch(/^data:image\/svg\+xml;base64,/);
 });
+
+test("a photo whose small preview fails keeps the large one and its size", async () => {
+	server();
+	const { files } = deviceFiles(await workspace(false));
+	const canvas = document.createElement("canvas");
+	canvas.width = 640;
+	canvas.height = 480;
+	canvas.getContext("2d")!.fillRect(0, 0, 640, 480);
+	const photo = await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!), "image/png"));
+	const context = HTMLCanvasElement.prototype.getContext;
+	// as when there is no memory left for another canvas
+	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (
+		this: HTMLCanvasElement,
+		...args: unknown[]
+	) {
+		return this.width === 320 ? null : Reflect.apply(context, this, args);
+	} as typeof context);
+	const close = vi.spyOn(ImageBitmap.prototype, "close");
+	const meta = await files.prepare(photo, "photo.png");
+	expect(meta).toMatchObject({ width: 640, height: 480, display: expect.any(String) });
+	expect(meta.thumb).toBeUndefined();
+	expect(close).toHaveBeenCalledOnce();
+});
