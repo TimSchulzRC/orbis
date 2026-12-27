@@ -19,6 +19,7 @@ import type {
 	User,
 } from "@orbis/core/api";
 import { acceptLang, LANGS, type Lang } from "@orbis/core/i18n";
+import { newId } from "@orbis/core/model";
 import { agentOrigin, firstName, type Person, personOrigin } from "@orbis/core/origin";
 import { upgradeSetup } from "@orbis/core/setup";
 import type { Server, ServerWebSocket } from "bun";
@@ -172,6 +173,7 @@ function tokenOf(req: Request): string | undefined {
 		?.slice(5);
 }
 
+const MAX_NAME = 100;
 const personOf = (user: User): Person => ({ id: user.id, name: firstName(user) });
 
 const accountError = (e: unknown) => {
@@ -485,11 +487,14 @@ async function workspaceRoute(
 	if (rest === "/sync") {
 		const ok = srv.upgrade(req, {
 			data: {
+				id: newId(),
 				workspace: id,
 				areas: new Set<string>(),
 				origin: personOrigin(person),
 				user: person,
 				userId: user.id,
+				// goes along with each move of their caret
+				name: (user.name.trim() || person.name).slice(0, MAX_NAME),
 				session: token,
 			},
 			headers: { "sec-websocket-protocol": "orbis" },
@@ -560,11 +565,14 @@ const server = Bun.serve<Conn>({
 	websocket: {
 		maxPayloadLength: MAX_WS_MESSAGE,
 		perMessageDeflate: true,
+		// a device that went silent without closing (asleep, out of the network) is gone after this many
+		// seconds, also for those who see who is there; Bun's own pings keep the others open
+		idleTimeout: 60,
 		open(ws) {
 			open.get(ws.data.workspace)?.conns.add(ws);
 		},
 		close(ws) {
-			open.get(ws.data.workspace)?.conns.delete(ws);
+			open.get(ws.data.workspace)?.left(ws);
 		},
 		message(ws: ServerWebSocket<Conn>, raw) {
 			if (!accounts.role(ws.data.workspace, ws.data.userId)) {

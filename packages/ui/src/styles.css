@@ -897,6 +897,50 @@ textarea.page-title.field:focus {
 	pointer-events: none;
 }
 
+/* the other members in the text (editor/others.ts), each in their own colour, --person */
+.cm-others {
+	pointer-events: none;
+}
+.cm-other-selection {
+	background: color-mix(in srgb, var(--person) 20%, transparent);
+}
+.cm-other {
+	width: 2px;
+	margin-left: -1px;
+	background: var(--person);
+	border-radius: 1px;
+}
+/* the name, coloured like the person's avatar: there when they move, gone a moment later */
+.cm-other-name {
+	position: absolute;
+	bottom: 100%;
+	left: 0;
+	max-width: 136px;
+	padding: 2px 5px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 1.2;
+	color: color-mix(in srgb, var(--person) 62%, var(--text));
+	white-space: nowrap;
+	background: color-mix(in srgb, var(--person) 22%, var(--card));
+	border-radius: 4px 4px 4px 0;
+	opacity: 0;
+	animation: other-name 2.5s forwards;
+}
+[data-flag="left"] > .cm-other-name {
+	right: 0;
+	left: auto;
+	border-radius: 4px 4px 0;
+}
+@keyframes other-name {
+	0%,
+	80% {
+		opacity: 1;
+	}
+}
+
 /* "+" and "⠿" left of the block under the pointer */
 .cm-handles {
 	position: absolute;

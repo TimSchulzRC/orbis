@@ -1,5 +1,5 @@
-// A device's replica (Repo) that never reaches a server, with a storage in memory.
-import { type ReplicaStorage, Repo, type StoredRow } from "@orbis/sync";
+// A device's replica (Repo) with a storage in memory; by itself it never reaches a server.
+import { type ReplicaStorage, Repo, type StoredRow, type SyncSocket } from "@orbis/sync";
 
 const noop = () => undefined;
 const done = () => Promise.resolve();
@@ -36,20 +36,25 @@ export function memoryStorage(): { rows: StoredRow[]; storage: ReplicaStorage } 
 	return s;
 }
 
+const offline = (): SyncSocket => ({
+	readyState: 0,
+	send: noop,
+	close: noop,
+	onopen: null,
+	onmessage: null,
+	onclose: null,
+	onerror: null,
+});
+
 /** Starts a device on the storage, up to its first compaction. */
-export async function startDevice(storage = memoryStorage().storage): Promise<Repo> {
+export async function startDevice(
+	storage = memoryStorage().storage,
+	connect = offline,
+): Promise<Repo> {
 	const repo = new Repo({
 		storage,
 		device: "test",
-		connect: () => ({
-			readyState: 0,
-			send: noop,
-			close: noop,
-			onopen: null,
-			onmessage: null,
-			onclose: null,
-			onerror: null,
-		}),
+		connect,
 		post: async () => null,
 		askOtherServer: async () => null,
 		confirmDiscard: async () => false,
