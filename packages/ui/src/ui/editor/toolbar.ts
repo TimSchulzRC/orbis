@@ -236,6 +236,9 @@ class Toolbar {
 		this.dom.classList.add("linking");
 		this.input.value = relink?.target ?? "";
 		this.search();
+		// now, not with its place in the next frame: a hidden field takes no focus, and what one types
+		// would replace the selected text
+		this.dom.classList.add("shown");
 		this.place();
 		setTimeout(() => {
 			this.input.focus();
