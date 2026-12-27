@@ -12,7 +12,7 @@ import {
 } from "../../accounts";
 import { errorText } from "../../api";
 import { Input } from "../../components/ui/input";
-import { useRepo } from "../../hooks";
+import { useFiles, useRepo } from "../../hooks";
 import { useT } from "../../i18n";
 import { ErrorText } from "../../ui/ErrorText";
 import { confirmAction } from "../../ui/feedback";
@@ -36,6 +36,21 @@ export function General({ space }: { space: Space }) {
 			danger: true,
 		});
 		if (yes) await deleteSpace(space).catch(fail);
+	};
+	const repo = useRepo();
+	const files = useFiles();
+	const leave = async () => {
+		// what the server does not have yet is only in the copy here, which goes
+		const count = repo.status.pending + files.status.uploading;
+		const yes =
+			!count ||
+			(await confirmAction({
+				title: t("sync.unsynced.title"),
+				body: t("sync.unsynced.body", { count }),
+				yes: t("space.leaveAnyway"),
+				danger: true,
+			}));
+		if (yes) await leaveSpace(space).catch(fail);
 	};
 	return (
 		<div className="space-y-7">
@@ -81,7 +96,7 @@ export function General({ space }: { space: Space }) {
 					<ActionRow
 						action={t("space.leave")}
 						hint={t("space.leaveHint")}
-						onClick={() => void leaveSpace(space).catch(fail)}
+						onClick={() => void leave()}
 						title={t("space.leave")}
 					/>
 				)}

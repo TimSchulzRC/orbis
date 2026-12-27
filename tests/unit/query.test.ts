@@ -184,6 +184,14 @@ describe("query language", () => {
 			"in:this #module view:table columns:ects,grade limit:5",
 		);
 	});
+
+	test("a list of names reads the same quoted as a whole and one by one, as it is printed", () => {
+		const w = world();
+		const sort = [{ key: "Beginnt am", desc: true }, { key: "title" }];
+		for (const list of ['"-Beginnt am, titel"', '-"Beginnt am",titel'])
+			expect(parseQuery(`sort:${list}`, w.ix).def).toEqual({ sort });
+		expect(printQuery({ sort }, "de", w.ix)).toBe('sort:-"Beginnt am",titel');
+	});
 });
 
 test("a negated AND keeps its brackets when printed", () => {

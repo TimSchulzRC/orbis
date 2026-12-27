@@ -254,7 +254,9 @@ function changeText(ops: Ops, doc: string, c: FieldChange): string {
 		case "rules":
 			return "agent_rules changed";
 		case "update":
-			return `update posted: ${short(c.to, 400)}`;
+			return c.to === undefined
+				? `update deleted: ${short(c.from, 400)}`
+				: `update posted: ${short(c.to, 400)}`;
 		case "schema":
 			return "type definition changed (properties or capabilities)";
 		case "views":
