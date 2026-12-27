@@ -22,14 +22,19 @@ const sidewaysIn = (main: HTMLElement) => main.querySelectorAll("[data-sideways]
 const rowsOf = (main: HTMLElement, id: string) =>
 	main.querySelectorAll(`[data-id="${CSS.escape(id)}"]`);
 
-/** `to`: the address it is left for. The entry opened there may move in the list meanwhile (renamed, done). */
+/**
+ * `to`: the address it is left for. The entry opened there may move in the list meanwhile (renamed, done).
+ * Rows in a part that scrolls by itself (`data-scrolls`, the calendar) say nothing about the page.
+ */
 function placeIn(main: HTMLElement, to: string): Place {
 	const edge = main.getBoundingClientRect().top;
 	const row =
 		main.scrollTop > 0
 			? [...main.querySelectorAll<HTMLElement>("[data-id]")].find(
 					(r) =>
-						r.getBoundingClientRect().top >= edge && !to.includes(itemPath(r.dataset.id ?? "")),
+						r.getBoundingClientRect().top >= edge &&
+						!r.closest("[data-scrolls]") &&
+						!to.includes(itemPath(r.dataset.id ?? "")),
 				)
 			: undefined;
 	const id = row?.dataset.id;

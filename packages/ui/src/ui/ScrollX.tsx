@@ -107,6 +107,7 @@ export function ScrollX({
 		bar.setPointerCapture(e.pointerId);
 		setDragging(true);
 		startPointerDrag(
+			e,
 			(ev) => {
 				el.scrollLeft = startLeft + (ev.clientX - startX) * per;
 			},
