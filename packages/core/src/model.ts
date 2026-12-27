@@ -782,6 +782,13 @@ export function replaceText(doc: Y.Doc, name: DocText, next: string) {
 		endPrev--;
 		endNext--;
 	}
+	// Never between the two halves of an emoji: 🟢 and 🔴 share the first one, and half a pair is stored as "�"
+	const half = (i: number) => prev.charCodeAt(i) & 0xfc00;
+	if (start > 0 && half(start - 1) === 0xd800) start--;
+	if (endPrev < prev.length && half(endPrev) === 0xdc00) {
+		endPrev++;
+		endNext++;
+	}
 	if (endPrev > start) text.delete(start, endPrev - start);
 	if (endNext > start) text.insert(start, next.slice(start, endNext));
 }
