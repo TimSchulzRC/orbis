@@ -120,11 +120,11 @@ function useEntries(pick: (ix: Index) => Item[], spaces?: Space[]): InboxEntry[]
 /**
  * The inbox panel, open at `at` (an entry key; none: the first waiting). The open panel is a
  * history step, so Back closes it instead of leaving the app on a phone. On Home that step is
- * "#/inbox", elsewhere the page's own address once more. "#/review" is the old address of the same.
+ * "#/inbox", elsewhere the page's own address once more.
  */
 const shelf = createStore<{ open: boolean; at?: string }>({ open: false });
 const hashPath = () => location.hash.split("?")[0];
-const onInbox = () => hashPath() === "#/inbox" || hashPath() === "#/review";
+const onInbox = () => hashPath() === "#/inbox";
 const onToday = () => ["", "#", "#/"].includes(hashPath()!);
 const addressAt = () =>
 	new URLSearchParams(location.hash.split("?")[1] ?? "").get("at") ?? undefined;
@@ -132,9 +132,7 @@ const addressAt = () =>
 export function openShelf(at?: string) {
 	reveal(at);
 	const s = shelf.get();
-	if (onInbox()) {
-		if (hashPath() === "#/review") location.replace("#/inbox");
-	} else if (!s.open) {
+	if (!onInbox() && !s.open) {
 		if (onToday()) {
 			location.hash = "#/inbox";
 			history.replaceState({ ...history.state, shelf: true }, "");

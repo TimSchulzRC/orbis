@@ -13,5 +13,5 @@ export const ScopeContext = createContext<{ id: string; repo: Repo; files: Devic
 export const globalPage = (parts: string[], space?: string) =>
 	!parts.length ||
 	(parts[0] === "inbox" && !parts[1]) ||
-	["review", "activity", "trash"].includes(parts[0]!) ||
+	["activity", "trash"].includes(parts[0]!) ||
 	(parts[0] === "settings" && !space);

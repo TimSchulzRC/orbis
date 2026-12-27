@@ -26,7 +26,7 @@ export const SYS = {
 
 /** Property ids of the shipped "Blocked by" and "Waiting for". */
 export const BLOCKED_BY = "p_blocked";
-export const WAITING_FOR = "p_waiting";
+const WAITING_FOR = "p_waiting";
 
 export interface Writer {
 	change(id: string, fn: (doc: Y.Doc) => void): void;
@@ -170,10 +170,10 @@ export function restoreDefaultTypes(w: Writer, lang: Lang, origin?: string): str
 }
 
 /**
- * Names and columns are in the setup language, like the type names. A view named like its kind
- * has no name, so it follows the UI language.
+ * The shipped types' views, written into the type when it is created. Names and columns are in the
+ * setup language, like the type names. A view named like its kind has no name, so it follows the
+ * UI language.
  */
-/** The shipped types' views, written into the type when it is created. */
 function defaultTabs(lang: Lang): Record<string, Omit<ViewTab, "pos">[]> {
 	const p = (k: string) => translate(lang, `setup.prop.${k}`);
 	const v = (k: string) => translate(lang, `setup.view.${k}`);

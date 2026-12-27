@@ -23,7 +23,7 @@ export function SpaceScope({ id, children }: { id: string; children: React.React
 		if (active?.id === id || e.defaultPrevented || modifiedClick) return;
 		const href = (e.target as HTMLElement).closest("a")?.getAttribute("href");
 		if (!href?.startsWith("#/") || href.startsWith("#/w/")) return;
-		// a page of no workspace ("#/settings", "#/review") stays one
+		// a page of no workspace ("#/settings", "#/trash") stays one
 		if (globalPage(href.slice(1).split("?")[0]!.split("/").filter(Boolean))) return;
 		e.preventDefault();
 		navigate(parseHash(href).rest, { space: id });

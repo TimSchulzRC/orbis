@@ -1,5 +1,5 @@
 import { fmtDate, fmtNumber } from "@orbis/core/i18n";
-import type { Item } from "@orbis/core/model";
+import { type Item, isEmpty } from "@orbis/core/model";
 import { type EvalCtx, fieldOf } from "@orbis/core/query";
 import { itemHref } from "../hooks";
 import { useT } from "../i18n";
@@ -18,9 +18,6 @@ export function defaultColumns(items: Item[], ctx: EvalCtx): string[] {
 	return names.slice(0, 6);
 }
 
-export const hasValue = (value: unknown) =>
-	value !== undefined && value !== null && value !== "" && !(Array.isArray(value) && !value.length);
-
 /** A property of an entry to read, in a table or on a card. */
 export function CellValue({ item, name, ctx }: { item: Item; name: string; ctx: EvalCtx }) {
 	const { lang } = useT();
@@ -38,7 +35,7 @@ export function CellValue({ item, name, ctx }: { item: Item; name: string; ctx: 
 		const progress = share ? ctx.ix.progressFor(item, hit.prop!.computed) : ctx.ix.progressOf(item);
 		return progress ? <PercentBar {...progress} /> : <EmptyDash />;
 	}
-	if (!hit || !hasValue(hit.value)) return <EmptyDash />;
+	if (!hit || isEmpty(hit.value)) return <EmptyDash />;
 	const v = hit.value;
 	if (name === "area") return <AreaChip id={String(v)} />;
 	if (hit.kind === "item") {
