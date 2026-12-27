@@ -12,12 +12,32 @@ export function notify(text: string) {
 }
 /** "“Title” moved to the trash · Undo" – the same for every undo. `id`: a notice that grows instead of repeating. */
 notify.undo = (text: string, onUndo: () => void, id?: string) => {
-	toast(text, {
+	const gone = (notice: { id: string | number }) => undos.delete(notice.id);
+	const undo = () => {
+		undos.delete(key);
+		onUndo();
+	};
+	const key = toast(text, {
 		id,
 		duration: WITH_ACTION,
-		action: { label: tr("activity.undo"), onClick: onUndo },
+		action: { label: tr("activity.undo"), onClick: undo },
+		onAutoClose: gone,
+		onDismiss: gone,
 	});
+	undos.delete(key); // one that grows counts as the newest
+	undos.set(key, undo);
 };
+/** What the notices on screen offer to undo, the newest last. */
+const undos = new Map<string | number, () => void>();
+/** Undoes the newest step a notice still offers to; false when there is none. */
+export function undoLast(): boolean {
+	const last = [...undos].at(-1);
+	if (!last) return false;
+	const [key, undo] = last;
+	undo();
+	toast.dismiss(key);
+	return true;
+}
 notify.action = (text: string, label: string, run: () => void) => {
 	toast(text, { duration: WITH_ACTION, action: { label, onClick: run } });
 };

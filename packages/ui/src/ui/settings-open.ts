@@ -5,7 +5,7 @@ import { createStore } from "../lib/store";
 
 /** The app's sections by group, in the order the dialog lists them. */
 export const APP_GROUPS = {
-	general: ["appearance", "files", "account", "workspaces", "about"],
+	general: ["appearance", "shortcuts", "files", "account", "workspaces", "about"],
 	dictation: ["dictation", "dictionary", "history"],
 } as const;
 export type AppGroup = keyof typeof APP_GROUPS;

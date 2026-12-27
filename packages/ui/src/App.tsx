@@ -5,6 +5,7 @@ import { type ComponentType, useEffect, useRef, useState } from "react";
 import { useAccounts } from "./accounts";
 import { DrawingHost } from "./drawing/Drawing";
 import {
+	isTypingTarget,
 	openItem,
 	parseHash,
 	useDesktop,
@@ -16,6 +17,7 @@ import {
 	useWindowKeys,
 } from "./hooks";
 import { useT } from "./i18n";
+import { shortcut } from "./lib/platform";
 import { cn } from "./lib/utils";
 import { useKeptPlace } from "./page-place";
 import { globalPage } from "./scope";
@@ -26,7 +28,7 @@ import { EntryMenuHost, onEntryContextMenu } from "./ui/EntryMenu";
 import { PageBoundary } from "./ui/ErrorBoundary";
 import { ConfirmHost } from "./ui/feedback";
 import { HistoryButtons } from "./ui/HistoryButtons";
-import { syncShelf } from "./ui/inbox";
+import { newNote, syncShelf } from "./ui/inbox";
 import { LightboxHost } from "./ui/Lightbox";
 import { later, loadAhead } from "./ui/later";
 import { MobileBar, MobileNav } from "./ui/MobileNav";
@@ -34,11 +36,11 @@ import { PageTop } from "./ui/PageParts";
 import { openPalette } from "./ui/palette-open";
 import { Button, IconButton, PagePlaceholder } from "./ui/primitives";
 import { Sidebar } from "./ui/Sidebar";
-import { openSettings } from "./ui/settings-open";
+import { openSettings, openSettingsAt } from "./ui/settings-open";
 import { KEYS } from "./ui/storage";
 import { TitleTips } from "./ui/TitleTips";
 import { Tray } from "./ui/Tray";
-import { AppToaster } from "./ui/toasts";
+import { AppToaster, undoLast } from "./ui/toasts";
 import { Gate } from "./views/Gate";
 import { SettingsHost, SettingsRedirect, SpaceSettingsRedirect } from "./views/Settings";
 import { Today } from "./views/Today";
@@ -73,7 +75,7 @@ export function App() {
 
 function Main() {
 	const { active } = useAccounts();
-	const { t } = useT();
+	const { t, lang } = useT();
 	const route = useRoute();
 	const wide = useDesktop();
 	const [sidebar, setSidebar] = useLocalStorage(KEYS.sidebarOpen, true);
@@ -85,13 +87,24 @@ function Main() {
 	// leaving the page closes the tray's panel, except for "#/inbox" and pages it was open at
 	useOnChange(route.path, syncShelf);
 	useWindowKeys((e) => {
-		// a field may have used it already (⌘K on selected text makes a link)
-		if (e.defaultPrevented) return;
-		// ⌘, opens the settings, as in every Mac app
-		if ((e.metaKey || e.ctrlKey) && e.key === ",") {
-			e.preventDefault();
-			openSettings();
-		}
+		// a field may have used it already (⌘B in a text makes it bold)
+		if (e.defaultPrevented || e.altKey || e.repeat) return;
+		const typing = isTypingTarget(e.target as Element);
+		const does = (): boolean => {
+			if (e.metaKey || e.ctrlKey) {
+				if (e.shiftKey) return false;
+				// as in every Mac app
+				if (e.key === ",") openSettings();
+				else if (e.key === "b" && wide) setSidebar(!sidebar);
+				else if (e.key === "z" && !typing) return undoLast();
+				else return false;
+			} else if (typing) return false;
+			else if (e.key === "n" && setUp) newNote();
+			else if (e.key === "?") openSettingsAt("shortcuts");
+			else return false;
+			return true;
+		};
+		if (does()) e.preventDefault();
 	});
 
 	const isGraph = route.parts[0] === "graph";
@@ -99,12 +112,13 @@ function Main() {
 	// not before: the data come first
 	useEffect(() => void (setUp && loadAhead()), [setUp]);
 	// at the end of the sidebar's top row; with the sidebar closed at the start of the page's
+	const toggleLabel = t(sidebar ? "nav.hideSidebar" : "nav.showSidebar");
 	const toggle = (
 		<IconButton
 			aria-expanded={sidebar}
 			data-sidebar-toggle
 			icon={sidebar ? PanelLeftClose : PanelLeftOpen}
-			label={t(sidebar ? "nav.hideSidebar" : "nav.showSidebar")}
+			label={toggleLabel}
 			onClick={(e) => {
 				setSidebar(!sidebar);
 				// pressed by keyboard: the focus moves along to its other place
@@ -113,6 +127,7 @@ function Main() {
 						document.querySelector<HTMLElement>("[data-sidebar-toggle]")?.focus(),
 					);
 			}}
+			title={`${toggleLabel} (${shortcut("B", lang)})`}
 		/>
 	);
 
