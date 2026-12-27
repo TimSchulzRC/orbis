@@ -65,7 +65,7 @@ test("a renamed type gets its new plural, also after a visit to that field", asy
 	await name.fill("Buch");
 	await plural.click();
 	await expect.element(plural).toHaveValue("Bücher");
-	await plural.click();
+	await expect.element(plural).toHaveFocus();
 	await name.click();
 	expect(schema()).toMatchObject({ name: "Buch", plural: undefined });
 });

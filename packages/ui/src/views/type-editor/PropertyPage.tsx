@@ -63,7 +63,7 @@ export function PropertyPage({ item, prop }: { item: Item; prop: PropDef }) {
 	return (
 		<div className="space-y-7">
 			<SettingsGroup title={t("type.prop")}>
-				<TextRow key={prop.name} onSave={rename} title={t("props.name")} value={prop.name} />
+				<TextRow onSave={rename} title={t("props.name")} value={prop.name} />
 				<SelectRow
 					hint={t("type.kindHint")}
 					onChange={(kind) => setKind(kindPatch(prop, kind as PropKind, defaultStatusOptions(t)))}
@@ -77,9 +77,9 @@ export function PropertyPage({ item, prop }: { item: Item; prop: PropDef }) {
 				<SettingRow hint={t("type.propDescriptionHint")} title={t("type.propDescription")}>
 					<TextArea
 						aria-label={t("type.propDescription")}
-						defaultValue={prop.description ?? ""}
 						onBlur={(e) => set({ description: e.target.value || null })}
 						rows={2}
+						value={prop.description ?? ""}
 					/>
 				</SettingRow>
 				{prop.kind === "select" && (

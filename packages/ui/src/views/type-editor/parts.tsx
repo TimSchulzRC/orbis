@@ -4,7 +4,7 @@ import type { Index } from "@orbis/core/graph";
 import type { T } from "@orbis/core/i18n";
 import type { Patch, PropDef } from "@orbis/core/model";
 import { COLORS } from "@orbis/core/palette";
-import type { ComponentProps } from "react";
+import { type ComponentProps, useLayoutEffect, useRef } from "react";
 import { Input } from "../../components/ui/input";
 import { Textarea } from "../../components/ui/textarea";
 import { useT } from "../../i18n";
@@ -25,6 +25,23 @@ export const named = (list: { id: string; name: string }[]) =>
 export const typeChoices = (ix: Index) =>
 	named([...ix.types.values()].map(({ id, schema }) => ({ id, name: schema.name })));
 
+/**
+ * For a field saved when it is left: shows `value`, also when it changes elsewhere (a plural follows
+ * the name). Neither as a new field nor as its default value: saving happens while the focus moves,
+ * and the dialog takes the focus when a node is removed meanwhile (the old field, a textarea's text).
+ */
+function useShown<E extends HTMLInputElement | HTMLTextAreaElement>(value: string) {
+	const field = useRef<E>(null);
+	const shown = useRef(value);
+	useLayoutEffect(() => {
+		const el = field.current!;
+		// what is being typed there stays
+		if (el !== document.activeElement || el.value === shown.current) el.value = value;
+		shown.current = value;
+	}, [value]);
+	return field;
+}
+
 /** A line of text, saved when the field is left. */
 export function TextRow({
 	title,
@@ -39,15 +56,16 @@ export function TextRow({
 	placeholder?: string;
 	onSave: (value: string) => void;
 }) {
+	const field = useShown<HTMLInputElement>(value);
 	return (
 		<SettingRow
 			control={
 				<Input
 					aria-label={title}
 					className="w-56 max-w-full rounded-md border border-line bg-bg px-2.5 py-1 text-sm"
-					defaultValue={value}
 					onBlur={(e) => onSave(e.target.value.trim())}
 					placeholder={placeholder}
+					ref={field}
 				/>
 			}
 			hint={hint}
@@ -57,13 +75,19 @@ export function TextRow({
 }
 
 /** Several lines, over the row's whole width. */
-export function TextArea({ className, ...props }: ComponentProps<typeof Textarea>) {
+export function TextArea({
+	className,
+	value,
+	...props
+}: ComponentProps<typeof Textarea> & { value: string }) {
+	const field = useShown<HTMLTextAreaElement>(value);
 	return (
 		<Textarea
 			className={cn(
 				"w-full resize-y rounded-lg border border-line bg-bg px-2.5 py-1.5 text-sm",
 				className,
 			)}
+			ref={field}
 			{...props}
 		/>
 	);
