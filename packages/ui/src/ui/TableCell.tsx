@@ -2,9 +2,11 @@ import { fmtDate } from "@orbis/core/i18n";
 import { type Item, type PropDef, parseRange } from "@orbis/core/model";
 import { type EvalCtx, fieldOf } from "@orbis/core/query";
 import { useT } from "../i18n";
+import { cn } from "../lib/utils";
 import { repo } from "../repo";
 import { CellValue } from "./cells";
 import { DateField, InlineText } from "./fields";
+import { dueToneOf } from "./item-look";
 import { OptionSelect, PropertyField, RangeEditor } from "./PropertyField";
 import { Button, Popover } from "./primitives";
 
@@ -12,7 +14,7 @@ import { Button, Popover } from "./primitives";
 const textProp = (item: Item, id: string) =>
 	typeof item.props[id] === "string" ? (item.props[id] as string) : undefined;
 
-function RangeCell({ item, prop }: { item: Item; prop: PropDef }) {
+function RangeCell({ item, prop, tone }: { item: Item; prop: PropDef; tone?: string }) {
 	const { t, lang } = useT();
 	const value = textProp(item, prop.id) ?? "";
 	const { start, end } = parseRange(value);
@@ -23,7 +25,7 @@ function RangeCell({ item, prop }: { item: Item; prop: PropDef }) {
 					variant="plain"
 					{...p}
 					aria-label={t("props.set", { name: prop.name })}
-					className="tap-y w-full truncate text-left tabular-nums hover:text-fg"
+					className={cn("tap-y w-full truncate text-left tabular-nums hover:text-fg", tone)}
 				>
 					{start || end ? (
 						`${start ? fmtDate(lang, start) : "…"} – ${end ? fmtDate(lang, end) : "…"}`
@@ -54,13 +56,15 @@ export function TableCell({ item, col, ctx }: { item: Item; col: string; ctx: Ev
 		return <CellValue ctx={ctx} item={item} name={col} />;
 	if ((prop.kind === "status" || prop.kind === "select") && !prop.multiple)
 		return <OptionSelect className="flex min-h-6 w-full" item={item} prop={prop} />;
-	if (prop.kind === "date" && prop.range) return <RangeCell item={item} prop={prop} />;
+	const tone = dueToneOf(item, prop, ctx.ix.schemaOf(item));
+	if (prop.kind === "date" && prop.range) return <RangeCell item={item} prop={prop} tone={tone} />;
 	if (prop.kind === "date")
 		return (
 			<span className="cell-tools block">
 				<DateField
 					label={prop.name}
 					onChange={(x) => repo.setProp(item.id, prop.id, x || null)}
+					tone={tone}
 					value={textProp(item, prop.id)}
 				/>
 			</span>

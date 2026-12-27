@@ -15,7 +15,8 @@ import { titleOf, useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { repo } from "../repo";
 import { DownloadFilesAction } from "./DownloadFiles";
-import { DueLabel, RelTime } from "./item-look";
+import { DueDate } from "./DueDate";
+import { RelTime } from "./item-look";
 import { Button, Card, Kbd, Popover, SectionAction, SectionTitle } from "./primitives";
 import { ProgressCount } from "./progress";
 import { RowStatus } from "./Row";
@@ -145,8 +146,7 @@ export function Below({ item }: { item: Item }) {
 					{fmtBytes(lang, x.file.size)}
 				</span>
 			);
-		const due = dueOf(x, ix.schemaOf(x));
-		if (due) return <DueLabel done={done(x)} due={due} />;
+		if (dueOf(x, ix.schemaOf(x))) return <DueDate item={x} />;
 		if (!x.type)
 			return (
 				<span className="shrink-0 text-xs text-muted-foreground">

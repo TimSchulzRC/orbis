@@ -5,10 +5,12 @@ import {
 	type Item,
 	META_TYPE,
 	type OptionDef,
+	type PropDef,
 	type StatusGroup,
 	type TypeSchema,
 } from "@orbis/core/model";
 import { isInInbox } from "@orbis/core/placement";
+import { dueOf, dueProp, isDone } from "@orbis/core/traits";
 import { CircleCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { Badge } from "../components/ui/badge";
@@ -279,20 +281,27 @@ export function RelTime({ ts }: { ts: number }) {
 	return <time dateTime={new Date(ts).toISOString()}>{fmtRelative(lang, ts)}</time>;
 }
 
+/** How a due date stands out: red once it has passed, amber on its day; nothing on others. */
+function dueTone(due: string, done?: boolean): string | undefined {
+	const today = todayISO();
+	if (due === today) return "font-medium text-warn";
+	return !done && due < today ? "font-medium text-danger" : undefined;
+}
+
+/** The same for a property's field, if it is the one that says when the entry is due. */
+export function dueToneOf(item: Item, prop: PropDef, schema?: TypeSchema): string | undefined {
+	const due = dueProp(schema)?.id === prop.id && dueOf(item, schema);
+	return due && !isDone(item, schema) ? dueTone(due) : undefined;
+}
+
 export function DueLabel({ due, done }: { due: string; done?: boolean }) {
 	const { t, lang } = useT();
-	const today = todayISO();
-	const isToday = due === today;
-	const overdue = !done && due < today;
+	const isToday = due === todayISO();
 	return (
 		<span
 			className={cn(
 				"whitespace-nowrap text-xs tabular-nums",
-				overdue
-					? "font-medium text-danger"
-					: isToday
-						? "font-medium text-warn"
-						: "text-muted-foreground",
+				dueTone(due, done) ?? "text-muted-foreground",
 			)}
 		>
 			{isToday ? t("time.today") : fmtShortDate(lang, due)}

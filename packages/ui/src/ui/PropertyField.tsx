@@ -21,7 +21,7 @@ import { useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { repo } from "../repo";
 import { DateField, InlineText } from "./fields";
-import { EmptyDash, StatusPill } from "./item-look";
+import { dueToneOf, EmptyDash, StatusPill } from "./item-look";
 import { Button, EmptyValueButton, MenuItem, Popover } from "./primitives";
 import { RelationField } from "./RelationField";
 import { setStatus } from "./Row";
@@ -73,6 +73,7 @@ export function PropertyField({ item, prop }: { item: Item; prop: PropDef }) {
 				<Field
 					label={prop.name}
 					onChange={(x) => setValue(x || null)}
+					tone={dueToneOf(item, prop, ix.schemaOf(item))}
 					value={typeof value === "string" ? value : ""}
 				/>
 			);
@@ -346,9 +347,11 @@ function RangeField({
 	value,
 	label,
 	onChange,
+	tone,
 }: {
 	value: string;
 	label: string;
+	tone?: string;
 	onChange: (v: string) => void;
 }) {
 	const { t, lang } = useT();
@@ -377,7 +380,7 @@ function RangeField({
 	return (
 		<Button
 			{...button}
-			className="tap-y -ml-1 rounded px-1 text-left tabular-nums hover:bg-hover"
+			className={cn("tap-y -ml-1 rounded px-1 text-left tabular-nums hover:bg-hover", tone)}
 			type="button"
 			variant="plain"
 		>
