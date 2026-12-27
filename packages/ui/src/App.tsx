@@ -17,7 +17,7 @@ import {
 	useWindowKeys,
 } from "./hooks";
 import { useT } from "./i18n";
-import { shortcut } from "./lib/platform";
+import { modHeld, shortcut } from "./lib/platform";
 import { cn } from "./lib/utils";
 import { useKeptPlace } from "./page-place";
 import { globalPage } from "./scope";
@@ -89,18 +89,22 @@ function Main() {
 	useWindowKeys((e) => {
 		// a field may have used it already (⌘B in a text makes it bold)
 		if (e.defaultPrevented || e.altKey || e.repeat) return;
-		const typing = isTypingTarget(e.target as Element);
+		const target = e.target as Element;
+		const typing = isTypingTarget(target);
+		// a dialog may have been opened in the sidebar and would close with it; the inbox panel stays
+		const inDialog = !!target.closest("[role=dialog]:not([data-shelf-panel])");
+		const key = e.key.toLowerCase(); // Caps Lock may be on
 		const does = (): boolean => {
 			if (e.metaKey || e.ctrlKey) {
-				if (e.shiftKey) return false;
+				if (e.shiftKey || !modHeld(e)) return false;
 				// as in every Mac app
-				if (e.key === ",") openSettings();
-				else if (e.key === "b" && wide) setSidebar(!sidebar);
-				else if (e.key === "z" && !typing) return undoLast();
+				if (key === ",") openSettings();
+				else if (key === "b" && wide && !inDialog) setSidebar(!sidebar);
+				else if (key === "z" && !typing) return undoLast();
 				else return false;
 			} else if (typing) return false;
-			else if (e.key === "n" && setUp) newNote();
-			else if (e.key === "?") openSettingsAt("shortcuts");
+			else if (key === "n" && setUp) newNote();
+			else if (key === "?") openSettingsAt("shortcuts");
 			else return false;
 			return true;
 		};

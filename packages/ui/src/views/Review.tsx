@@ -31,6 +31,7 @@ import { Button, Empty, IconButton, MenuItem, Popover } from "../ui/primitives";
 import { backNow, HEAD_LINE, InboxHead, InboxList, InboxSpaces } from "../ui/Shelf";
 import { SortChoices } from "../ui/SortChoices";
 import { SpaceScope } from "../ui/Spaces";
+import { openSettingsAt } from "../ui/settings-open";
 import { useSpaceName } from "../ui/space-choice";
 import { KEYS, readJSON, writeJSON } from "../ui/storage";
 import {
@@ -249,6 +250,9 @@ function Inbox({
 			if (!desktop && at) openShelf();
 			else dismissShelf();
 		} else if (pressed === "u" || pressed === "z") undo();
+		// these two as everywhere (App.tsx)
+		else if (pressed.toLowerCase() === "n") newNote();
+		else if (pressed === "?") openSettingsAt("shortcuts");
 		else if (!entry) return;
 		else if (pressed === "d") onDone();
 		else if (pressed === "e") pick.setPlacing([entry.item]);
