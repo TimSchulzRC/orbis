@@ -158,7 +158,7 @@ export function SettingsDialog({
 					.querySelector<HTMLElement>("nav [aria-current=page]")
 					?.focus({ focusVisible: false });
 			}}
-			page={`${space?.id ?? ""} ${section} ${account ? accountKey : ""}`}
+			page={`${space?.id ?? ""} ${section} ${account ? accountKey : "-"}`}
 			path={[
 				...(group ? [{ label: t(`settings.group.${group}`) }] : []),
 				...(account
