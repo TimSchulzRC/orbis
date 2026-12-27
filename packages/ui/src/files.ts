@@ -76,7 +76,7 @@ export class DeviceFiles {
 	private local = new Set<string>();
 	/** Not on the server (yet). */
 	private missing = new Set<string>();
-	/** Stored this session: may belong to a file not written yet, so collect() spares it. */
+	/** Made on this device this session: may belong to a file not written yet or wait for its upload. */
 	private fresh = new Set<string>();
 	/** Writes and deletes of one content, one after the other. */
 	private pending = new Map<string, Promise<void>>();
@@ -309,14 +309,23 @@ export class DeviceFiles {
 	/**
 	 * Writes a content once: writing the same file again (a download finishing after the device made
 	 * it, two loads at once) breaks the object URLs already shown for it (ERR_FILE_NOT_FOUND).
+	 * Answers whether it wrote.
 	 */
-	private async save(hash: string, blob: Blob) {
+	private async save(hash: string, blob: Blob): Promise<boolean> {
+		let wrote = false;
 		await this.inTurn(hash, async () => {
 			if (this.local.has(hash)) return;
 			await this.store.put(hash, blob);
 			this.local.add(hash);
+			wrote = true;
 		});
+		return wrote;
+	}
+
+	/** Saves a content made on this device. Marked before the write: a download of it may be ending. */
+	private async saveMade(hash: string, blob: Blob) {
 		this.fresh.add(hash);
+		await this.save(hash, blob);
 	}
 
 	/** A content kept on this device. */
@@ -332,7 +341,7 @@ export class DeviceFiles {
 
 	/** Keeps a new content on this device and queues it for the server. */
 	private async keep(hash: string, blob: Blob, name: string, derived = false) {
-		await this.save(hash, blob);
+		await this.saveMade(hash, blob);
 		const upload: Upload = { hash, name, derived };
 		await this.db.put("uploads", upload);
 	}
@@ -489,10 +498,10 @@ export class DeviceFiles {
 				.then(async (blob) => {
 					// the mode may switch to "online" during the fetch or the write
 					const wanted = () => this.mode === "local" || keptOnline(this.repo).has(h);
-					if (blob && wanted()) await this.save(h, blob);
+					const wrote = blob && wanted() && (await this.save(h, blob));
 					// made on this device meanwhile (a new file whose record comes after its contents): kept,
-					// like collect() keeps it; dropping it would break the picture already shown
-					if (this.local.has(h) && !wanted() && !this.fresh.has(h)) await this.drop(h);
+					// like collect() keeps it; it may still wait for its upload
+					if (wrote && !wanted() && !this.fresh.has(h)) await this.drop(h);
 				})
 				.finally(() => {
 					this.active--;
@@ -553,7 +562,7 @@ export class DeviceFiles {
 			if (!prev) continue;
 			// Upload before referencing it, so other devices never point at a preview that never arrives.
 			const thumb = await sha256(prev.blob);
-			await this.save(thumb, prev.blob);
+			await this.saveMade(thumb, prev.blob);
 			const res = await this.upload({ hash: thumb, name: PREVIEW_NAME, derived: true }, prev.blob);
 			if (!res?.ok) {
 				this.pdfDone.delete(f.id); // try again next time
@@ -571,6 +580,7 @@ export class DeviceFiles {
 
 	/** Also forgets the object URL, which stops working once the content is gone. */
 	private async drop(hash: string) {
+		this.fresh.delete(hash);
 		await this.inTurn(hash, async () => {
 			await this.store.delete(hash);
 			this.local.delete(hash);
