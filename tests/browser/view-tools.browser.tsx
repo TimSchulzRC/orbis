@@ -126,7 +126,9 @@ test("a new pill of the query editor opens the same choices, also in a dialog", 
 	const set = () => (where as { and: Cond[] }).and[1];
 	await button("Bedingung").click();
 	await userEvent.type(page.getByRole("textbox", { name: "Filtern nach …" }), "Prio");
-	await button("Priorität").click();
+	await userEvent.keyboard("{ArrowDown}");
+	await expect.element(button("Priorität")).toHaveFocus();
+	await userEvent.keyboard("{Enter}");
 	// open at once; without a value it filters nothing and stays
 	await choice("Hoch").click();
 	expect(set()).toEqual({ prop: "Priorität", op: ":", value: "Hoch" });
@@ -182,6 +184,25 @@ test("the sort's menu sorts by a field, turns it round, adds another and clears 
 	expect(look.sort).toEqual([{ key: "Fällig", desc: true }, { key: "title" }]);
 	await button("Sortierung löschen").click();
 	expect(look.sort).toEqual([]);
+});
+
+test("the arrow keys lead through the menus of a view, page by page", async () => {
+	const repo = await workspace();
+	await renderIn(repo, <Tasks />);
+	const tab = () => repo.get(SYS.task)!.schema!.views![0]!;
+	await button("Sortieren").click();
+	await userEvent.keyboard("{ArrowDown}");
+	await expect.element(button("Titel").last()).toHaveFocus();
+	await userEvent.keyboard("{Enter}");
+	expect(tab().sort).toEqual([{ key: "title" }]);
+	await userEvent.keyboard("{Escape}");
+	await button("Ansicht einrichten").click();
+	await userEvent.keyboard("gru{Enter}");
+	await expect.element(button("Ohne")).toBeVisible();
+	await userEvent.keyboard("{ArrowDown}");
+	await expect.element(button("Ohne")).toHaveFocus();
+	await userEvent.keyboard("{ArrowDown}{Enter}");
+	expect(tab().group).toBe("status");
 });
 
 test("a click on a column's head sorts by it: ascending, descending, not at all", async () => {

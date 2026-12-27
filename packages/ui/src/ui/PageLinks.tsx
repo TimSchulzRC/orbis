@@ -166,12 +166,13 @@ export function LinksMenu({
 							</p>
 							{g.items.map(({ item: x, note, tools }) => (
 								<div
-									className="group flex min-h-9 items-center gap-2 rounded-lg px-2.5 hover:bg-hover"
+									className="group flex min-h-9 items-center gap-2 rounded-lg px-2.5 hover:bg-hover has-[[data-menu-item]:focus-visible]:bg-hover"
 									key={x.id}
 								>
 									<ItemIcon className="shrink-0" item={x} size={14} />
 									<a
-										className="min-w-0 flex-1 truncate py-1 text-sm text-fg"
+										className="min-w-0 flex-1 truncate py-1 text-sm text-fg outline-none"
+										data-menu-item
 										href={itemHref(x.id)}
 										onClick={close}
 									>

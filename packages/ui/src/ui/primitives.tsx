@@ -388,6 +388,13 @@ export function Popover({
 		e.preventDefault();
 		menu.focus();
 	};
+	// what was pressed may be gone with its page (a view's settings): the arrow keys go on in the new one
+	const keepFocus = (e: MouseEvent) => {
+		const menu = e.currentTarget as HTMLElement;
+		requestAnimationFrame(() => {
+			if (menu.dataset.state === "open" && document.activeElement === document.body) menu.focus();
+		});
+	};
 	const at = point && {
 		getBoundingClientRect: () => DOMRect.fromRect({ x: point.x, y: point.y, width: 0, height: 0 }),
 	};
@@ -403,12 +410,13 @@ export function Popover({
 						align={align === "right" ? "end" : "start"}
 						className="z-50 max-h-[70vh] w-auto min-w-48 overflow-y-auto rounded-xl p-1"
 						data-popover
+						onClick={keepFocus}
 						onCloseAutoFocus={restoreFocus}
 						onKeyDown={onMenuKey}
 						onOpenAutoFocus={focusMenu}
 						// the click that opens it again while it fades out began outside: it is not to close it
 						onPointerDownOutside={(e) => {
-							if (e.detail.originalEvent.timeStamp < openedAt.current) e.preventDefault();
+							if (e.detail.originalEvent.timeStamp <= openedAt.current) e.preventDefault();
 						}}
 						sideOffset={4}
 					>
@@ -466,7 +474,9 @@ export function MenuItem({
 					{icon}
 				</span>
 			)}
-			<span className="min-w-0 flex-1 truncate">{children}</span>
+			<span className="min-w-0 flex-1 truncate" data-menu-label>
+				{children}
+			</span>
 			{active && <Check className="shrink-0 text-muted-foreground" size={14} />}
 		</Button>
 	);
