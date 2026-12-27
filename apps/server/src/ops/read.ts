@@ -27,7 +27,7 @@ import { bareRef, minute, progressText } from "./text";
 import { versionOf } from "./version";
 
 export const QUERY_HELP =
-	"type:Name #tag under:[[X]] in:[[X]] linked:[[X]] linked:under:[[X]] status:open|new|active|done (open = new or active) property:value property<value property:empty without:type|parents|children|usage pinned inbox blocked dormant (it or something above it done) file filetype:image|pdf; space=AND, |=OR, -=NOT, (…); sort:field group:path|status|type limit:n. German keywords work too.";
+	'type:Name #tag under:[[X]] in:[[X]] linked:[[X]] linked:under:[[X]] status:open|new|active|done (open = new or active) property:value property<value property:empty relation.property:value (of the entries a relation, above or area points to: Project.status:active "Blocked by".due<+7d; one that fits is enough) without:type|parents|children|usage pinned inbox blocked dormant (it or something above it done) file filetype:image|pdf; space=AND, |=OR, -=NOT, (…); sort:field group:path|status|type limit:n. German keywords work too.';
 
 /** Longer bodies and file texts come as their outline unless a part is asked for. */
 export const LONG_TEXT = 12000;

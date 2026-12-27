@@ -2,7 +2,7 @@
 
 import type { Index } from "@orbis/core/graph";
 import { fmtDate, type Lang, type T } from "@orbis/core/i18n";
-import type { Cond, FieldValue, Op } from "@orbis/core/query";
+import { type Cond, type FieldValue, fieldPaths, type Op, STATUS_KEYS } from "@orbis/core/query";
 import { printQuery } from "@orbis/core/query-text";
 import { fieldLabel } from "./groups";
 import { sameField, type ViewField } from "./view-fields";
@@ -68,6 +68,26 @@ export function fieldFor(prop: string, { fields, t }: Ctx): ViewField {
 			? "number"
 			: "text";
 	return { key: prop, label: fieldLabel(prop, t, fields), kind };
+}
+
+/** "Project.status" as a field, "Project › Status"; undefined when the first is none that points to entries. */
+function linkedField(prop: string, ctx: Ctx): ViewField | undefined {
+	const field = (key: string) => ctx.fields.find((f) => sameField(f.key, key, ctx.fields));
+	if (field(prop)) return;
+	for (const [first, rest] of fieldPaths(prop)) {
+		const by = field(first);
+		if (!by || shapeOf(by) !== "ref") continue;
+		// not the view's own field of that name: it belongs to the other entry
+		const end = linkedField(rest, ctx) ?? fieldFor(rest, { ...ctx, fields: [] });
+		return { ...end, key: prop, label: `${by.label} › ${end.label}` };
+	}
+	return;
+}
+
+/** A condition on one field of the entry itself: it has its own editor. */
+export function isOwnField(c: Cond, ctx: Ctx): boolean {
+	const read = readField(c);
+	return !!read && !linkedField(read.prop, ctx);
 }
 
 export function modeLabel(shape: Shape, mode: Mode, t: T): string {
@@ -152,13 +172,22 @@ export function condText(field: ViewField, c: Cond, ctx: Ctx): string {
 	const shape = shapeOf(field);
 	const { mode, values } = shape === "check" ? checkCond(read) : read;
 	if (shape === "check" || !values.length) return modeLabel(shape, mode, t);
-	const text = values.map((v) => valueText(v, shape, ctx)).join(", ");
+	const text = values
+		.map((v) => {
+			const group = field.key.endsWith(".status") && STATUS_KEYS.find((s) => s === v);
+			return group ? condText(field, { status: group }, ctx) : valueText(v, shape, ctx);
+		})
+		.join(", ");
 	return mode === ":" ? text : `${modeLabel(shape, mode, t)} ${text}`;
 }
 
-/** How a condition that is no field comparison reads on its pill. */
+/** How any other condition than one on a field of the entry itself reads on its pill. */
 export function condLabel(c: Cond, ctx: Ctx): string {
 	const { ix, t, lang } = ctx;
+	const read = readField(c);
+	const linked = read && linkedField(read.prop, ctx);
+	if (linked)
+		return `${linked.label}${read.mode === ":" ? ":" : ""} ${condText(linked, c, ctx)}`.trim();
 	if ("not" in c) return `${t("query.not")} ${condLabel(c.not, ctx)}`;
 	if ("type" in c) return `${t("group.type")}: ${ix.typeName(c.type) ?? c.type}`;
 	if ("tag" in c) return `#${c.tag}`;

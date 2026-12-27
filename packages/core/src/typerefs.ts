@@ -19,7 +19,7 @@ import {
 	upsertProp,
 	type ViewTab,
 } from "./model";
-import { type Cond, FIELDS, type QueryDef, typesIn } from "./query";
+import { type Cond, FIELDS, fieldPaths, type QueryDef, typesIn } from "./query";
 import { blockSource, queryFence, readBlock, replaceBlocks } from "./query-blocks";
 import { typeTabs, type Writer } from "./setup";
 import { keyBetween } from "./sortkey";
@@ -47,6 +47,13 @@ function mapName(stored: string, c: PropChange): string | null {
 	return matchesName(stored, c) ? c.to : stored;
 }
 
+/** The same for a condition: "Project.status" goes with the field it starts at. */
+function mapPath(stored: string, c: PropChange): string | null {
+	const rest = fieldPaths(stored).find(([field]) => matchesName(field, c))?.[1];
+	if (rest === undefined || matchesName(stored, c)) return mapName(stored, c);
+	return c.to && `${c.to}.${rest}`;
+}
+
 /** Undefined when the condition only filtered on the dropped property. */
 export function mapCond(cond: Cond | undefined, c: PropChange): Cond | undefined {
 	if (!cond) return cond;
@@ -62,9 +69,9 @@ export function mapCond(cond: Cond | undefined, c: PropChange): Cond | undefined
 		const inner = mapCond(cond.not, c);
 		return inner ? { not: inner } : undefined;
 	}
-	if ("prop" in cond && matchesName(cond.prop, c))
-		return c.to ? { ...cond, prop: c.to } : undefined;
-	return cond;
+	if (!("prop" in cond)) return cond;
+	const prop = mapPath(cond.prop, c);
+	return prop ? { ...cond, prop } : undefined;
 }
 
 /** What tabs and queries have alike: columns, sort and filter. */

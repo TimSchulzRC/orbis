@@ -25,6 +25,7 @@ import {
 	condLabel,
 	condText,
 	fieldFor,
+	isOwnField,
 	MODES,
 	readField,
 	STATUS_FILTERS,
@@ -416,7 +417,7 @@ export function QueryEditor({
 		(or) => ({ or }),
 	);
 	const chip = (c: Cond, n: number) => {
-		if (readField(c))
+		if (isOwnField(c, ctx))
 			return (
 				<FieldPill
 					base={base}
@@ -488,7 +489,7 @@ export function QueryEditor({
 						onRemove: () => setOff(off.filter((_, i) => i !== k)),
 						onToggle: () => switchOn(k),
 					};
-					return readField(o.cond) ? (
+					return isOwnField(o.cond, ctx) ? (
 						<FieldPill
 							{...back}
 							// biome-ignore lint/suspicious/noArrayIndexKey: switched-off conditions have no id; a chip is its place in the list

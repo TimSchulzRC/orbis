@@ -144,6 +144,21 @@ test("a new pill of the query editor opens the same choices, also in a dialog", 
 	expect(where).toEqual({ type: SYS.task });
 });
 
+test("a condition on linked entries, typed as text, reads in words on its pill", async () => {
+	const repo = await workspace();
+	await renderIn(repo, <Editor />);
+	await button("Als Text").click();
+	const text = page.getByRole("textbox", { name: "Abfrage" });
+	await userEvent.fill(text, "typ:Task Projekt.status:aktiv");
+	await userEvent.keyboard("{Enter}");
+	await button("Projekt › Status: aktiv").click();
+	await button("Umkehren (nicht …)").click();
+	expect(where).toMatchObject({
+		and: [{ type: SYS.task }, { not: { prop: "Projekt.status", op: ":", value: "active" } }],
+	});
+	await expect.element(button("Projekt › Status enthält nicht aktiv")).toBeVisible();
+});
+
 test("a page chosen beside 'this page' leaves it in", async () => {
 	const here: Cond = { prop: "Projekt", op: ":", value: { ref: { this: true } } };
 	await setup(here);
