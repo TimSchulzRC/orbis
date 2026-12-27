@@ -12,7 +12,7 @@
 		"@modelcontextprotocol/sdk": "^1.32.3",
 		"@orbis/core": "workspace:*",
 		"better-auth": "^1.7.32",
-		"nodemailer": "^10.6.3",
+		"nodemailer": "^11.1.0",
 		"pdfjs-dist": "^6.5.438",
 		"yjs": "^13.6.33",
 		"zod": "^4.6.7"
