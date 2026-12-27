@@ -380,6 +380,18 @@ test("the mirror gives entries named with dots only a normal file name", async (
 	expect(readFileSync(beside, "utf8")).toBe("mine");
 });
 
+test("a note that takes a file's place in the mirror leaves the file's content alone", async () => {
+	const m = new Mirror(s, join(dir, "vault"), ops.blobs);
+	const work = agent.create({ title: "Work", pin: true });
+	const file = await fileBelow(work.id, "Notes.md", "original");
+	m.sync();
+	agent.create({ title: "Notes", parent: work.id, body: "The note" });
+	agent.remove(file.id, "trash");
+	m.sync();
+	expect(readFileSync(join(dir, "vault", "Work", "Notes.md"), "utf8")).toContain("The note");
+	expect(readFileSync(ops.blobs.path(file.hash), "utf8")).toBe("original");
+});
+
 test("a note's drawing: agents read its text, the mirror writes it as .excalidraw next to the note", () => {
 	const m = new Mirror(s, join(dir, "vault"), ops.blobs);
 	const work = agent.create({ title: "Work", pin: true });

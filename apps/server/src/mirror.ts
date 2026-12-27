@@ -84,10 +84,13 @@ export class Mirror {
 		for (const [rel, w] of want) {
 			const sig = w.content ?? `blob:${w.blob}`;
 			if (this.files.get(rel) === sig) continue;
+			if (w.blob !== undefined && !this.blobs.has(w.blob)) continue; // content not on the server yet
 			const abs = this.onDisk(rel);
 			mkdirSync(dirname(abs), { recursive: true });
+			// never written in place: the old file may be a link to a blob
+			if (existsSync(abs)) unlinkSync(abs);
 			if (w.content !== undefined) writeFileSync(abs, w.content);
-			else if (!this.linkBlob(w.blob!, abs)) continue; // content not on the server yet
+			else this.linkBlob(w.blob!, abs);
 			this.files.set(rel, sig);
 		}
 		for (const rel of [...this.files.keys()]) {
@@ -155,16 +158,12 @@ export class Mirror {
 		return want;
 	}
 
-	/** False if the content is not on the server. */
-	private linkBlob(hash: string, abs: string): boolean {
-		if (!this.blobs.has(hash)) return false;
-		if (existsSync(abs)) unlinkSync(abs);
+	private linkBlob(hash: string, abs: string) {
 		try {
 			linkSync(this.blobs.path(hash), abs);
 		} catch {
 			copyFileSync(this.blobs.path(hash), abs);
 		}
-		return true;
 	}
 }
 
