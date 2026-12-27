@@ -25,7 +25,7 @@ import { drawingSvg, forgetDrawingSvg, loadExcalidraw, readLibrary, saveLibrary 
 type EditorModule = typeof import("./DrawingEditor");
 let editorModule: Promise<EditorModule> | undefined;
 let Editor: EditorModule["default"] | null = null;
-export function loadEditor(): Promise<EditorModule> {
+function loadEditor(): Promise<EditorModule> {
 	editorModule ??= import("./DrawingEditor").then(
 		(m) => {
 			Editor = m.default;
@@ -39,8 +39,8 @@ export function loadEditor(): Promise<EditorModule> {
 	return editorModule;
 }
 
-// fetching ahead may fail quietly: opening the drawing tries again and reports it
-const ignoreLoadError = () => undefined;
+/** May fail quietly: opening the drawing tries again and reports it. */
+const loadEditorAhead = () => void loadEditor().catch(() => undefined);
 
 const OPEN = "d";
 const openId = () => new URLSearchParams(location.hash.split("?")[1] ?? "").get(OPEN);
@@ -54,11 +54,11 @@ function parseKey(raw: string | null): { note: string; id: string; space?: strin
 	return note && id ? { note, id, space: space || undefined } : null;
 }
 
-export function openDrawing(note: string, drawing: string, space?: string) {
+function openDrawing(note: string, drawing: string, space?: string) {
 	const id = key(note, drawing, space);
 	// keys go to the drawing, not to the note's text the click came from
 	if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-	void loadEditor().catch(ignoreLoadError);
+	loadEditorAhead();
 	const [path, qs] = location.hash.replace(/^#/, "").split("?");
 	const query = new URLSearchParams(qs ?? "");
 	query.set(OPEN, id);
@@ -89,10 +89,7 @@ onLibraryLink(async (raw) => {
 	try {
 		const blob = await (await fetch(url)).blob();
 		const liveLibrary = getLiveLibrary();
-		if (liveLibrary) {
-			await liveLibrary(blob);
-			return;
-		}
+		if (liveLibrary) return await liveLibrary(blob);
 		// no drawing open (the link came to a tab of its own): into the library for the next one
 		const { loadLibraryFromBlob, mergeLibraryItems } = await loadExcalidraw();
 		saveLibrary(mergeLibraryItems(readLibrary(), await loadLibraryFromBlob(blob, "published")));
@@ -173,7 +170,7 @@ export function hydrateDrawings(root: HTMLElement, repo: Repo = current, files =
 	// a drawing on the page: its editor is fetched while nothing else happens, so a tap opens it at once
 	if (!editorModule && root.querySelector("[data-drawing]")) {
 		const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 200));
-		idle(() => void loadEditor().catch(ignoreLoadError), { timeout: 3000 });
+		idle(loadEditorAhead, { timeout: 3000 });
 	}
 	for (const fig of root.querySelectorAll<HTMLElement>("[data-drawing]"))
 		hydrateDrawing(fig, repo, files, dark);
@@ -200,9 +197,7 @@ function hydrateDrawing(
 		openDrawing(note, fig.dataset.drawing!, space);
 	};
 	box.addEventListener("click", show);
-	box.addEventListener("pointerenter", () => void loadEditor().catch(ignoreLoadError), {
-		once: true,
-	});
+	box.addEventListener("pointerenter", loadEditorAhead, { once: true });
 	box.addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && show(e));
 	if (!info?.count) return;
 	let waiting = false;

@@ -8,7 +8,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { commands } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import { type DeviceFiles, setFiles } from "../../packages/ui/src/files";
-import { acceptFileDrops, Editor } from "../../packages/ui/src/ui/Editor";
+import { Editor } from "../../packages/ui/src/ui/Editor";
+import { acceptFileDrops } from "../../packages/ui/src/ui/editor/insertFiles";
 import { noFiles, workspace } from "./workspace";
 
 type EditorView = NonNullable<Parameters<NonNullable<Parameters<typeof Editor>[0]["onView"]>>[0]>;

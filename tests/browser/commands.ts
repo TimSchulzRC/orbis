@@ -3,16 +3,20 @@
 // the iframe's place on the page.
 import type { BrowserCommand } from "vitest/node";
 
-type Mouse = "move" | "down" | "up" | "click";
+type MouseArgs = [
+	action: "move" | "down" | "up" | "click",
+	x?: number,
+	y?: number,
+	opts?: { button?: "left" | "right"; steps?: number },
+];
+type KeyArgs = [action: "press" | "type", what: string];
 
 const offset = async (ctx: Parameters<BrowserCommand>[0]) => {
 	const box = await (await (await ctx.frame()).frameElement()).boundingBox();
 	return { x: box?.x ?? 0, y: box?.y ?? 0 };
 };
 
-export const mouse: BrowserCommand<
-	[action: Mouse, x?: number, y?: number, opts?: { button?: "left" | "right"; steps?: number }]
-> = async (ctx, action, x = 0, y = 0, opts = {}) => {
+export const mouse: BrowserCommand<MouseArgs> = async (ctx, action, x = 0, y = 0, opts = {}) => {
 	const m = ctx.page.mouse;
 	if (action === "down" || action === "up") return void (await m[action]({ button: opts.button }));
 	const o = await offset(ctx);
@@ -21,22 +25,13 @@ export const mouse: BrowserCommand<
 };
 
 /** Playwright's key names: "Control+End", "ArrowUp"; or text to type with `type`. */
-export const keys: BrowserCommand<[action: "press" | "type", what: string]> = async (
-	ctx,
-	action,
-	what,
-) => {
+export const keys: BrowserCommand<KeyArgs> = async (ctx, action, what) => {
 	await ctx.page.keyboard[action](what);
 };
 
 declare module "vitest/browser" {
 	interface BrowserCommands {
-		mouse: (
-			action: Mouse,
-			x?: number,
-			y?: number,
-			opts?: { button?: "left" | "right"; steps?: number },
-		) => Promise<void>;
-		keys: (action: "press" | "type", what: string) => Promise<void>;
+		mouse: (...args: MouseArgs) => Promise<void>;
+		keys: (...args: KeyArgs) => Promise<void>;
 	}
 }

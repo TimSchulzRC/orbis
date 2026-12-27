@@ -91,27 +91,33 @@ export function isInstallerFor(name: string, sys: System): boolean {
 	return (ARCH[sys.arch] ?? [sys.arch]).some((arch) => name.endsWith(`-${os}-${arch}.${ext}`));
 }
 
+/** The releases of the channel of `current` after it, newest first. */
+function releasesAfter(releases: Release[], current: string) {
+	const channel = channelOf(current);
+	return releases
+		.map((r) => ({ ...r, version: r.tag_name.replace(/^v/, "") }))
+		.filter(
+			(r) =>
+				!r.draft && channelOf(r.version) === channel && compareVersions(r.version, current) > 0,
+		)
+		.sort((a, b) => compareVersions(b.version, a.version));
+}
+
 /** The newest release of the channel of `current` that is newer and has an installer for `sys`. */
 export function pickUpdate(releases: Release[], current: string, sys: System): Update | null {
-	const channel = channelOf(current);
-	if (channel === "dev") return null;
-	let best: Update | null = null;
-	for (const r of releases) {
-		const version = r.tag_name.replace(/^v/, "");
-		if (r.draft || channelOf(version) !== channel || compareVersions(version, current) <= 0)
-			continue;
-		const installer = r.assets.find((a) => isInstallerFor(a.name, sys));
-		if (installer && (!best || compareVersions(version, best.version) > 0)) {
-			const sha256 = installer.digest?.match(/^sha256:([0-9a-f]{64})$/)?.[1];
-			best = {
-				version,
-				url: installer.browser_download_url,
-				...(sha256 ? { sha256 } : {}),
-				...(r.html_url ? { page: r.html_url } : {}),
-			};
-		}
+	if (channelOf(current) === "dev") return null;
+	for (const { version, assets, html_url: page } of releasesAfter(releases, current)) {
+		const installer = assets.find((a) => isInstallerFor(a.name, sys));
+		if (!installer) continue;
+		const sha256 = installer.digest?.match(/^sha256:([0-9a-f]{64})$/)?.[1];
+		return {
+			version,
+			url: installer.browser_download_url,
+			...(sha256 ? { sha256 } : {}),
+			...(page ? { page } : {}),
+		};
 	}
-	return best;
+	return null;
 }
 
 /**
@@ -147,22 +153,12 @@ export function changesSince(
 	current: string,
 	target: string,
 ): ReleaseChanges[] {
-	const channel = channelOf(current);
 	const seen = new Set<string>();
 	const out: ReleaseChanges[] = [];
-	const picked = releases
-		.map((r) => ({ r, version: r.tag_name.replace(/^v/, "") }))
-		.filter(
-			({ r, version }) =>
-				!r.draft &&
-				channelOf(version) === channel &&
-				compareVersions(version, current) > 0 &&
-				compareVersions(version, target) <= 0,
-		)
-		.sort((a, b) => compareVersions(b.version, a.version));
-	for (const { r, version } of picked) {
+	for (const { version, body } of releasesAfter(releases, current)) {
+		if (compareVersions(version, target) > 0) continue;
 		const items: string[] = [];
-		for (const item of changeItems(r.body)) {
+		for (const item of changeItems(body)) {
 			if (seen.has(item)) continue;
 			seen.add(item);
 			items.push(item);

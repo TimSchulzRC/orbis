@@ -1,4 +1,4 @@
-// Lucide icons as SVG markup for the editor's own DOM (menus, handles, toolbar), which is not React.
+// Elements and Lucide icons for the editor's own DOM (menus, handles, toolbar), which is not React.
 import type { ComponentType } from "react";
 import { escapeHtml } from "../text";
 
@@ -23,7 +23,19 @@ function nodeOf(icon: unknown): IconNode {
 	return node;
 }
 
-export function iconHTML(icon: ComponentType<{ size?: number }>, size = 16): string {
+/** An element with its class and content; undefined, false and "" add nothing. */
+export function el<K extends keyof HTMLElementTagNameMap>(
+	tag: K,
+	className: string,
+	...content: (Node | string | false | undefined)[]
+): HTMLElementTagNameMap[K] {
+	const element = document.createElement(tag);
+	if (className) element.className = className;
+	for (const c of content) if (c) element.append(c);
+	return element;
+}
+
+export function svgIcon(icon: ComponentType<{ size?: number }>, size = 16): Element {
 	const shapes = nodeOf(icon)
 		.map(
 			([tag, attrs]) =>
@@ -33,20 +45,19 @@ export function iconHTML(icon: ComponentType<{ size?: number }>, size = 16): str
 					.join(" ")}/>`,
 		)
 		.join("");
-	return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shapes}</svg>`;
+	const template = document.createElement("template");
+	template.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shapes}</svg>`;
+	return template.content.firstElementChild!;
 }
 
 export function iconButton(
 	icon: ComponentType<{ size?: number }>,
 	label: string,
 	className: string,
-	size = 16,
 ): HTMLButtonElement {
-	const button = document.createElement("button");
+	const button = el("button", className, svgIcon(icon));
 	button.type = "button";
-	button.className = className;
 	button.title = label;
 	button.setAttribute("aria-label", label);
-	button.innerHTML = iconHTML(icon, size);
 	return button;
 }

@@ -15,12 +15,11 @@ const cycle = (delta: number, count: number) => (a: number) => (a + delta + coun
 
 const open = createStore<{ ids: string[]; at: number } | null>(null);
 
-export function openLightbox(ids: string[], at: number) {
-	const list = ids.filter(
-		(id, i) => ids.indexOf(id) === i && repo.get(id)?.file?.filetype === "image",
-	);
+/** Shows the image `id`, the others of `ids` before and after it. */
+export function openLightbox(ids: string[], id: string) {
+	const list = [...new Set(ids)].filter((x) => repo.get(x)?.file?.filetype === "image");
 	if (!list.length) return;
-	open.set({ ids: list, at: Math.max(0, list.indexOf(ids[at] ?? "")) });
+	open.set({ ids: list, at: Math.max(0, list.indexOf(id)) });
 }
 
 export function LightboxHost() {

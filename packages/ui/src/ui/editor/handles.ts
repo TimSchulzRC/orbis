@@ -1,4 +1,4 @@
-// Block handles beside the pointer, as in Notion. Not on touch screens and not in read-only text.
+// Block handles beside the pointer. Not on touch screens and not in read-only text.
 import { startCompletion } from "@codemirror/autocomplete";
 import { EditorSelection } from "@codemirror/state";
 import { type EditorView, ViewPlugin } from "@codemirror/view";
@@ -17,8 +17,8 @@ import {
 	moveBy,
 	setKind,
 } from "./blocks";
+import { el, iconButton } from "./dom";
 import { copyImageEntry, imageOnLine } from "./embeds";
-import { iconButton } from "./icons";
 import { showMenu } from "./menu";
 import { menuCell, tableAt, tableEntries } from "./tables";
 
@@ -45,7 +45,11 @@ function blockMenu(view: EditorView, pos: number, at: { left: number; top: numbe
 	const diagram = line.text.trim() === `\`\`\`${DRAWING_INFO}`;
 	const table = tableAt(view.state, pos);
 	const cell = table && menuCell(view.state, table);
-	const image = imageOnLine(view, pos);
+	const image = imageOnLine(view.state, pos);
+	const move = (dir: -1 | 1) => () => {
+		moveBy(view, pos, dir);
+		view.focus();
+	};
 	return showMenu(at, [
 		...(fenced || diagram
 			? []
@@ -69,24 +73,8 @@ function blockMenu(view: EditorView, pos: number, at: { left: number; top: numbe
 				...(diagram
 					? []
 					: [{ label: tr("editor.duplicate"), icon: Copy, run: () => duplicateBlock(view, pos) }]),
-				{
-					label: tr("editor.moveUp"),
-					icon: ArrowUp,
-					hint: `${ALT}↑`,
-					run: () => {
-						moveBy(view, pos, -1);
-						view.focus();
-					},
-				},
-				{
-					label: tr("editor.moveDown"),
-					icon: ArrowDown,
-					hint: `${ALT}↓`,
-					run: () => {
-						moveBy(view, pos, 1);
-						view.focus();
-					},
-				},
+				{ label: tr("editor.moveUp"), icon: ArrowUp, hint: `${ALT}↑`, run: move(-1) },
+				{ label: tr("editor.moveDown"), icon: ArrowDown, hint: `${ALT}↓`, run: move(1) },
 				{
 					label: tr("editor.deleteBlock"),
 					icon: Trash2,
@@ -100,24 +88,20 @@ function blockMenu(view: EditorView, pos: number, at: { left: number; top: numbe
 
 export const blockHandles = ViewPlugin.fromClass(
 	class {
-		box: HTMLDivElement;
-		drop: HTMLDivElement;
+		box = el("div", "cm-handles");
+		drop = el("div", "cm-drop");
 		current: { from: number; to: number } | null = null;
 		dragging = false;
 		frame = 0;
 		constructor(readonly view: EditorView) {
-			this.box = document.createElement("div");
-			this.box.className = "cm-handles";
 			this.box.setAttribute("aria-hidden", "true");
-			const add = iconButton(Plus, tr("editor.addBlock"), "cm-handle", 16);
-			const grip = iconButton(GripVertical, tr("editor.dragBlock"), "cm-handle grip", 16);
+			const add = iconButton(Plus, tr("editor.addBlock"), "cm-handle");
+			const grip = iconButton(GripVertical, tr("editor.dragBlock"), "cm-handle grip");
 			add.tabIndex = grip.tabIndex = -1;
 			add.addEventListener("mousedown", (e) => e.preventDefault());
 			add.addEventListener("click", () => this.add());
 			grip.addEventListener("mousedown", (e) => this.grab(e));
 			this.box.append(add, grip);
-			this.drop = document.createElement("div");
-			this.drop.className = "cm-drop";
 			view.dom.append(this.box, this.drop);
 			window.addEventListener("mousemove", this.move);
 			view.contentDOM.addEventListener("keydown", this.keydown);
@@ -200,8 +184,7 @@ export const blockHandles = ViewPlugin.fromClass(
 				const y = Math.max(content.top + 1, Math.min(content.bottom - 1, m.clientY));
 				const over = blockAtY(view, y);
 				let before = y < (over.top + over.bottom) / 2;
-				// as in Notion, the gap right below the dragged block is where it already is, so it is no
-				// drop target of its own
+				// the gap right below the dragged block is where it already is, so it is no drop target
 				if (over.from === block.from) before = true;
 				else if (before && over.from === block.to + 1) before = false;
 				const { length } = view.state.doc;

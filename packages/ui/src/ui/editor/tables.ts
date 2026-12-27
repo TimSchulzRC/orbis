@@ -23,6 +23,8 @@ import {
 } from "lucide-react";
 import { tr } from "../../i18n";
 import { hydrateFiles, renderMarkdown } from "../Markdown";
+import { nodeAround } from "./blocks";
+import { el } from "./dom";
 import { type MenuEntry, showMenu } from "./menu";
 import {
 	type Change,
@@ -61,26 +63,11 @@ function tablesOf(state: EditorState): TableBlock[] {
 export function tableAt(state: EditorState, pos: number): TableBlock | null {
 	const line = state.doc.lineAt(pos);
 	if (!line.text.trim()) return null;
-	for (
-		let n: ReturnType<typeof syntaxTree>["topNode"] | null = syntaxTree(state).resolveInner(
-			line.from,
-			1,
-		);
-		n;
-		n = n.parent
-	)
-		if (n.name === "Table")
-			return n.parent?.name === "Document" ? block(state, n.from, n.to) : null;
-	return null;
+	const node = nodeAround(state, line.from, "Table");
+	return node?.parent?.name === "Document" ? block(state, node.from, node.to) : null;
 }
 
 // ---------- edits ----------
-
-/** The rows of a table that hold cells: the header and the rows below the delimiter. */
-const cellLines = (t: TableBlock) =>
-	Array.from({ length: t.last - t.first + 1 }, (_, i) => t.first + i).filter(
-		(n) => n !== t.first + 1,
-	);
 
 /** The cursor in a table's cell: its table, line and column. */
 function cellOf(state: EditorState, pos: number) {
@@ -102,7 +89,7 @@ const width = (state: EditorState, t: TableBlock) =>
 	parseRow(state.doc.line(t.first).text).cells.length;
 
 /** An empty row below line `n` (below the delimiter when that is the header); the cursor in its first cell. */
-export function addRow(view: EditorView, t: TableBlock, n: number) {
+function addRow(view: EditorView, t: TableBlock, n: number) {
 	const { state } = view;
 	const at = state.doc.line(Math.max(n, t.first + 1));
 	const row = emptyRow(width(state, t));
@@ -116,7 +103,7 @@ export function addRow(view: EditorView, t: TableBlock, n: number) {
 }
 
 /** Take row `n` away (not the header, not the delimiter). */
-export function deleteRow(view: EditorView, t: TableBlock, n: number) {
+function deleteRow(view: EditorView, t: TableBlock, n: number) {
 	if (n < t.first + 2) return;
 	const { doc } = view.state;
 	const line = doc.line(n);
@@ -145,7 +132,7 @@ function perLine(
 }
 
 /** A new column at index `at`; the cursor in its header cell. */
-export function addColumn(view: EditorView, t: TableBlock, at: number) {
+function addColumn(view: EditorView, t: TableBlock, at: number) {
 	const changes = perLine(view, t, (text, n) =>
 		insertCell(text, at, n === t.first + 1 ? "---" : ""),
 	);
@@ -157,7 +144,7 @@ export function addColumn(view: EditorView, t: TableBlock, at: number) {
 }
 
 /** Take column `col` away, in every row that has it (never the last column). */
-export function deleteColumn(view: EditorView, t: TableBlock, col: number) {
+function deleteColumn(view: EditorView, t: TableBlock, col: number) {
 	if (width(view.state, t) < 2) return;
 	const head = view.state.selection.main.head;
 	const changes = perLine(view, t, (text) => deleteCell(text, col));
@@ -171,58 +158,30 @@ export function deleteColumn(view: EditorView, t: TableBlock, col: number) {
 /** The table's entries for a menu: rows and columns around the cell in line `n`, column `col`. */
 export function tableEntries(view: EditorView, t: TableBlock, n: number, col: number): MenuEntry[] {
 	const body = n >= t.first + 2;
-	const run = (f: () => void) => () => {
-		f();
-		view.focus();
-	};
-	// what to do is said of the table as it is when chosen, not when the menu opened
-	const now = () => tableAt(view.state, t.from) ?? t;
+	const entry = (
+		name: string,
+		icon: MenuEntry["icon"],
+		edit: (t: TableBlock) => void,
+		danger = false,
+	): MenuEntry => ({
+		label: tr(`editor.table.${name}`),
+		icon,
+		danger,
+		run: () => {
+			// the table as it is when the entry is chosen, not when the menu opened
+			edit(tableAt(view.state, t.from) ?? t);
+			view.focus();
+		},
+	});
 	return [
-		...(body
-			? [
-					{
-						label: tr("editor.table.rowAbove"),
-						icon: BetweenHorizontalStart,
-						run: run(() => addRow(view, now(), n - 1)),
-					},
-				]
-			: []),
-		{
-			label: tr("editor.table.rowBelow"),
-			icon: BetweenHorizontalEnd,
-			run: run(() => addRow(view, now(), n)),
-		},
-		{
-			label: tr("editor.table.colLeft"),
-			icon: BetweenVerticalStart,
-			run: run(() => addColumn(view, now(), col)),
-		},
-		{
-			label: tr("editor.table.colRight"),
-			icon: BetweenVerticalEnd,
-			run: run(() => addColumn(view, now(), col + 1)),
-		},
-		...(body
-			? [
-					{
-						label: tr("editor.table.deleteRow"),
-						icon: Trash2,
-						danger: true,
-						run: run(() => deleteRow(view, now(), n)),
-					},
-				]
-			: []),
-		...(width(view.state, t) > 1
-			? [
-					{
-						label: tr("editor.table.deleteColumn"),
-						icon: Trash2,
-						danger: true,
-						run: run(() => deleteColumn(view, now(), col)),
-					},
-				]
-			: []),
-	];
+		body && entry("rowAbove", BetweenHorizontalStart, (t) => addRow(view, t, n - 1)),
+		entry("rowBelow", BetweenHorizontalEnd, (t) => addRow(view, t, n)),
+		entry("colLeft", BetweenVerticalStart, (t) => addColumn(view, t, col)),
+		entry("colRight", BetweenVerticalEnd, (t) => addColumn(view, t, col + 1)),
+		body && entry("deleteRow", Trash2, (t) => deleteRow(view, t, n), true),
+		width(view.state, t) > 1 &&
+			entry("deleteColumn", Trash2, (t) => deleteColumn(view, t, col), true),
+	].filter((e) => !!e);
 }
 
 /** The cell the block menu is about: the cursor's when it is in the table, else the last row's first. */
@@ -247,7 +206,7 @@ export function insertTable(view: EditorView, pos: number) {
 			? "\n"
 			: "";
 	const nextLine = line.number < state.doc.lines ? state.doc.line(line.number + 1) : null;
-	const after = nextLine?.text.trim() ? "\n" : nextLine ? "" : "\n";
+	const after = !nextLine || nextLine.text.trim() ? "\n" : "";
 	const from = line.length ? line.to : line.from;
 	const start = from + before.length;
 	const first = parseRow(text.split("\n")[0]!).cells[0]!;
@@ -265,33 +224,25 @@ export function insertTable(view: EditorView, pos: number) {
 /** Tab and Shift-Tab: the next or the previous cell; Tab in the last one adds a row. */
 function moveCell(dir: 1 | -1) {
 	return (view: EditorView) => {
-		const s = view.state.selection.main;
-		const c = cellOf(view.state, s.head);
-		if (!c || view.state.readOnly) return false;
-		const rows = cellLines(c.t);
-		const n = c.line === c.t.first + 1 ? c.t.first : c.line;
-		const cols = parseRow(view.state.doc.line(n).text).cells.length;
-		const i = rows.indexOf(n);
-		let target: { n: number; col: number } | null = null;
-		if (dir > 0)
-			target =
-				c.col + 1 < cols ? { n, col: c.col + 1 } : rows[i + 1] ? { n: rows[i + 1]!, col: 0 } : null;
-		else
-			target =
-				c.col > 0
-					? { n, col: c.col - 1 }
-					: rows[i - 1]
-						? {
-								n: rows[i - 1]!,
-								col: parseRow(view.state.doc.line(rows[i - 1]!).text).cells.length - 1,
-							}
-						: null;
-		if (target)
-			view.dispatch({
-				selection: EditorSelection.cursor(cellEnd(view.state, target.n, target.col)),
-				scrollIntoView: true,
-			});
-		else if (dir > 0) addRow(view, c.t, c.t.last);
+		const { doc, selection, readOnly } = view.state;
+		const c = cellOf(view.state, selection.main.head);
+		if (!c || readOnly) return false;
+		const { t } = c;
+		const delimiter = t.first + 1;
+		const columns = (line: number) => parseRow(doc.line(line).text).cells.length;
+		let n = c.line === delimiter ? t.first : c.line;
+		let col = c.col + dir;
+		if (col < 0 || col >= columns(n)) {
+			n += dir;
+			if (n === delimiter) n += dir;
+			if (n > t.last) addRow(view, t, t.last);
+			if (n < t.first || n > t.last) return true;
+			col = dir > 0 ? 0 : columns(n) - 1;
+		}
+		view.dispatch({
+			selection: EditorSelection.cursor(cellEnd(view.state, n, col)),
+			scrollIntoView: true,
+		});
 		return true;
 	};
 }
@@ -385,8 +336,7 @@ class TableWidget extends WidgetType {
 		return this.rows * 34 + 12;
 	}
 	toDOM(view: EditorView) {
-		const wrap = document.createElement("div");
-		wrap.className = "cm-table md";
+		const wrap = el("div", "cm-table md");
 		wrap.innerHTML = renderMarkdown(this.src);
 		hydrateFiles(wrap);
 		wrap.addEventListener("mousedown", (e) => {
@@ -408,16 +358,10 @@ class TableWidget extends WidgetType {
 			const pos = clickPos(view, wrap, e);
 			if (!t || pos === null) return;
 			e.preventDefault();
-			const n = view.state.doc.lineAt(pos).number;
+			const line = view.state.doc.lineAt(pos);
+			const col = cellAt(parseRow(line.text), pos - line.from);
 			showMenu({ left: e.clientX, top: e.clientY + 4 }, [
-				{
-					entries: tableEntries(
-						view,
-						t,
-						n,
-						cellAt(parseRow(view.state.doc.line(n).text), pos - view.state.doc.line(n).from),
-					),
-				},
+				{ entries: tableEntries(view, t, line.number, col) },
 			]).focusFirst();
 		});
 		return wrap;
