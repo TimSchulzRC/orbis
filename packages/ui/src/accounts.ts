@@ -18,10 +18,11 @@ import { startAuthentication } from "@simplewebauthn/browser";
 import { navigate, parseHash, spaceHref } from "./address";
 import { type SpaceLink, storageNames } from "./browser";
 import { setFiles } from "./files";
+import { tr } from "./i18n";
 import { createStore } from "./lib/store";
 import { moveInArray } from "./lib/utils";
 import { desktop, homeUrl } from "./platform";
-import { deleteReplica, openReplica, type Replica, setUpAsNew } from "./replicas";
+import { deleteReplica, onlyHere, openReplica, type Replica, setUpAsNew } from "./replicas";
 import { setRepo } from "./repo";
 import { globalPage } from "./scope";
 import { withFresh } from "./space-order";
@@ -247,20 +248,37 @@ export async function refresh() {
 // ---------- signing in and out ----------
 
 /**
- * A different account signed in before is forgotten first; the same one signing in again (to
- * confirm it is them) keeps its workspaces and ends the old session.
+ * A different account signed in before is forgotten first, if that may be; the same one signing in
+ * again (to confirm it is them, or as its session ended) keeps its workspaces and ends the old session.
  */
 async function keep(token: string) {
 	const me = await call<AccountInfo>("/api/account", { token });
-	if (account && account.user.id !== me.user.id) await forgetAll();
-	else if (account && account.token !== token && !account.lost) await endSession();
+	const other = !!account && account.user.id !== me.user.id;
+	if (other) {
+		if (!(await mayForget())) return void (await endSession(undefined, token));
+		await forgetAll();
+	} else if (account && account.token !== token && !account.lost) await endSession();
 	account = { token, user: me.user };
 	await refresh();
+	if (other) location.reload(); // the page still holds the workspaces of the one before
 }
 
-/** Ends the account's session on its server; offline it ends there on its own, later. */
-const endSession = (server?: string) =>
-	call<Ok>("/api/account/signout", { body: {}, server }).catch(() => undefined);
+/** Ends the account's session on its server (or the one of `token`); offline it ends there on its own, later. */
+const endSession = (server?: string, token?: string) =>
+	call<Ok>("/api/account/signout", { body: {}, server, token }).catch(() => undefined);
+
+/**
+ * Whether the copies that go with the account on `server` may leave this device (without a server:
+ * all). Asks when they hold what their servers do not have yet.
+ */
+async function mayForget(server?: string): Promise<boolean> {
+	const counts = await Promise.all((server ? spacesOn(server) : spaces).map((s) => onlyHere(s.id)));
+	const { confirmLoss } = await import("./ui/feedback");
+	return confirmLoss(
+		counts.reduce((sum, n) => sum + n, 0),
+		tr("sync.unsynced.discard"),
+	);
+}
 
 /** For a new account: the invite it came with and its language. */
 interface SignupContext {
@@ -341,7 +359,10 @@ async function adopt(url: string, res: SignedIn, invite?: string) {
 	const known = accountOf(url);
 	// another account of the same server: the workspaces of the one before leave this device (and the page starts anew below)
 	const switched = !!known && known.user.id !== res.user.id;
-	if (switched) await forgetServer(url);
+	if (switched) {
+		if (!(await mayForget(url))) return void (await endSession(url, res.token));
+		await forgetServer(url);
+	}
 	const remote: Remote = { url, account: { token: res.token, user: res.user } };
 	if (accountOf(url)) remotes = remotes.map((r) => (r.url === url ? remote : r));
 	else remotes = [...remotes, remote];
@@ -410,12 +431,17 @@ async function finishOAuth() {
 		oauthFailed = oauthFailure(error);
 		return;
 	}
-	try {
-		const res = await call<SignedIn>("/api/account/claim", { body: {} });
-		await keep(res.token);
-	} catch {
+	const failed = () => {
 		oauthFailed = "failed";
 		save();
+	};
+	try {
+		const res = await call<SignedIn>("/api/account/claim", { body: {} });
+		// in place of another account: that may ask, which takes the app, and the app waits for this
+		if (account && account.user.id !== res.user.id) void keep(res.token).catch(failed);
+		else await keep(res.token);
+	} catch {
+		failed();
 	}
 }
 
@@ -436,16 +462,21 @@ export async function linkOAuth(provider: string) {
 
 /**
  * Signs out, of `server` (a further one) or of the app's own: the workspaces leave this device, with
- * their local copies, offline too.
+ * their local copies, offline too. Asks first when that would lose changes.
  */
 export async function signOut(server?: string) {
+	if (!(await mayForget(server))) return;
 	await endSession(server);
 	await forgetAccount(server);
 	restart();
 }
 
-/** Proof is the password, or without one a recent sign-in (403: confirm first). */
-export async function deleteAccount(password?: string, server?: string) {
+/**
+ * Proof is the password, or without one a recent sign-in (403: confirm first). False: called off, as
+ * it would lose changes.
+ */
+export async function deleteAccount(password?: string, server?: string): Promise<boolean> {
+	if (!(await mayForget(server))) return false;
 	await call<Ok>("/api/account", {
 		body: password === undefined ? {} : { password },
 		method: "DELETE",
@@ -453,6 +484,7 @@ export async function deleteAccount(password?: string, server?: string) {
 	});
 	await forgetAccount(server);
 	restart();
+	return true;
 }
 
 /** Back to the start page, loaded afresh. */

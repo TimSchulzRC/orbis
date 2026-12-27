@@ -1,18 +1,21 @@
 import { useRef, useState } from "react";
-import { serverName, signOut, useAccounts } from "../accounts";
+import { serverName, useAccounts } from "../accounts";
 import { useT } from "../i18n";
 import { desktop } from "../platform";
 import { applyUpdate, checkForUpdate, useUpdate } from "../update";
+import { SignIn } from "../views/Account";
 import { ConnectServer } from "../views/ConnectServer";
 import { Button, Dialog } from "./primitives";
 import { useReplicas } from "./Spaces";
 import { notify } from "./toasts";
 
-/** A server no longer takes its account's token: sign in again (the app's own: anew; a further one: there). */
+/** A server no longer takes its account's token: sign in again there, what is on this device stays. */
 export function SignedOut() {
 	const { t } = useT();
 	const { account, remotes } = useAccounts();
+	/** The server to sign in to again: a further one's address, "" for the app's own. */
 	const [again, setAgain] = useState<string | null>(null);
+	const close = () => setAgain(null);
 	const lost = [
 		...(account?.lost ? [undefined] : []),
 		...remotes.filter((r) => r.account.lost).map((r) => r.url),
@@ -23,16 +26,27 @@ export function SignedOut() {
 				<StatusBanner
 					action={{
 						label: t("account.signInAgain"),
-						run: () => (server ? setAgain(server) : void signOut()),
+						run: () => setAgain(server ?? ""),
 					}}
 					key={server ?? ""}
 				>
 					{t("account.lost", { server: serverName(server) })}
 				</StatusBanner>
 			))}
-			{again && (
-				<Dialog onClose={() => setAgain(null)} title={t("account.signInAgain")}>
-					<ConnectServer initial={again} onDone={() => setAgain(null)} />
+			{again !== null && (
+				<Dialog onClose={close} title={t("account.signInAgain")}>
+					{again ? (
+						<ConnectServer initial={again} onDone={close} />
+					) : (
+						<>
+							<p className="truncate text-sm font-medium">{account?.user.email}</p>
+							<SignIn
+								email={account?.user.email}
+								hasPassword={account?.password !== false}
+								onDone={close}
+							/>
+						</>
+					)}
 				</Dialog>
 			)}
 		</>

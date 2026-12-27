@@ -15,7 +15,7 @@ import { Input } from "../../components/ui/input";
 import { useFiles, useRepo } from "../../hooks";
 import { useT } from "../../i18n";
 import { ErrorText } from "../../ui/ErrorText";
-import { confirmAction } from "../../ui/feedback";
+import { confirmAction, confirmLoss } from "../../ui/feedback";
 import { IconGrid } from "../../ui/IconGrid";
 import { DEFAULT_SPACE_ICON, spaceIcon } from "../../ui/icons";
 import { Button, Popover } from "../../ui/primitives";
@@ -42,15 +42,7 @@ export function General({ space }: { space: Space }) {
 	const leave = async () => {
 		// what the server does not have yet is only in the copy here, which goes
 		const count = repo.status.pending + files.status.uploading;
-		const yes =
-			!count ||
-			(await confirmAction({
-				title: t("sync.unsynced.title"),
-				body: t("sync.unsynced.body", { count }),
-				yes: t("space.leaveAnyway"),
-				danger: true,
-			}));
-		if (yes) await leaveSpace(space).catch(fail);
+		if (await confirmLoss(count, t("space.leaveAnyway"))) await leaveSpace(space).catch(fail);
 	};
 	return (
 		<div className="space-y-7">

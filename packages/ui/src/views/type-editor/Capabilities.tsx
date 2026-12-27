@@ -41,10 +41,10 @@ export function Capabilities({ item }: { item: Item }) {
 						<TextArea
 							aria-label={t("caps.template")}
 							className="font-mono text-xs"
-							defaultValue={caps.template.body ?? ""}
 							onBlur={(e) => set("template", { ...caps.template, body: e.target.value })}
 							placeholder={t("caps.templatePlaceholder")}
 							rows={5}
+							value={caps.template.body ?? ""}
 						/>
 					)}
 				</SwitchRow>

@@ -36,14 +36,12 @@ export function General({ item }: { item: Item }) {
 			<SettingsGroup title={t("type.section")}>
 				<TextRow
 					hint={t("type.nameHint")}
-					key={`name ${schema.name}`}
 					onSave={rename}
 					title={t("type.name")}
 					value={schema.name}
 				/>
 				<TextRow
 					hint={t("type.pluralHint")}
-					key={`plural ${plural}`}
 					onSave={(value) => value !== plural && set("plural", value)}
 					title={t("type.plural")}
 					value={plural}
@@ -52,11 +50,11 @@ export function General({ item }: { item: Item }) {
 				<SettingRow hint={t("type.descriptionHint")} title={t("type.descriptionTitle")}>
 					<TextArea
 						aria-label={t("type.descriptionTitle")}
-						defaultValue={schema.description}
 						onBlur={(e) =>
 							e.target.value !== schema.description && set("description", e.target.value)
 						}
 						rows={3}
+						value={schema.description}
 					/>
 				</SettingRow>
 			</SettingsGroup>

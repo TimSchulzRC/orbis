@@ -203,7 +203,7 @@ function DeleteAccountDialog({ server, onClose }: { server?: string; onClose: ()
 		setBusy(true);
 		setError("");
 		try {
-			await deleteAccount(withPassword ? password : undefined, server);
+			if (!(await deleteAccount(withPassword ? password : undefined, server))) setBusy(false);
 		} catch (err) {
 			const signInAgain =
 				err instanceof ApiError && err.status === 403 && err.message === "sign in again";

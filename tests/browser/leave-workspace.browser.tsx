@@ -5,6 +5,7 @@ import { page } from "vitest/browser";
 import { cleanup } from "vitest-browser-react";
 import { spaceById } from "../../packages/ui/src/accounts";
 import { storageNames } from "../../packages/ui/src/browser";
+import { deleteReplica } from "../../packages/ui/src/replicas";
 import { ConfirmHost } from "../../packages/ui/src/ui/feedback";
 import { KEYS, readJSON } from "../../packages/ui/src/ui/storage";
 import { General } from "../../packages/ui/src/views/settings/General";
@@ -51,4 +52,31 @@ test("changes the server lacks are asked about; then the workspace leaves the li
 	expect(sent.mock.calls.map(([url, init]) => [url, init?.method])).toEqual([
 		[`${location.origin}/api/workspaces/ws/members/u-test`, "DELETE"],
 	]);
+});
+
+test("the files of a copy go before its changes: deleting those reloads the page", async () => {
+	const names = storageNames("left");
+	const files = async () => {
+		const stored = (await indexedDB.databases()).map((db) => db.name!);
+		const root = await navigator.storage.getDirectory();
+		for await (const folder of root.keys()) stored.push(folder);
+		return stored.filter((name) => name === names.files || name === names.blobs);
+	};
+	const opened = (name: string) =>
+		new Promise<IDBDatabase>((resolve) => {
+			const request = indexedDB.open(name);
+			request.onsuccess = () => resolve(request.result);
+		});
+	(await opened(names.files)).close();
+	await (await navigator.storage.getDirectory()).getDirectoryHandle(names.blobs, { create: true });
+	expect(await files()).toHaveLength(2);
+	const replica = await opened(names.replica);
+	const left = new Promise<string[]>((resolve) => {
+		replica.onversionchange = () => {
+			resolve(files());
+			replica.close();
+		};
+	});
+	await deleteReplica("left");
+	expect(await left).toEqual([]);
 });

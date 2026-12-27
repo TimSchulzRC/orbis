@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useT } from "../i18n";
+import { tr, useT } from "../i18n";
 import { createStore } from "../lib/store";
 import { Button, Dialog } from "./primitives";
 
@@ -45,6 +45,17 @@ export async function confirmAction(opts: {
 		})) === "yes"
 	);
 }
+
+/** Before copies here go that hold `count` changes and files their server does not have yet; `yes`: go on. */
+export const confirmLoss = (count: number, yes: string): Promise<boolean> =>
+	count
+		? confirmAction({
+				title: tr("sync.unsynced.title"),
+				body: tr("sync.unsynced.body", { count }),
+				yes,
+				danger: true,
+			})
+		: Promise.resolve(true);
 
 export function ConfirmHost() {
 	const { t } = useT();
