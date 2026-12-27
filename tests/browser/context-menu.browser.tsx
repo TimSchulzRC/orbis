@@ -21,6 +21,7 @@ function Row({ title = "Website relaunch", extra }: { title?: string; extra?: st
 						{extra && <MenuItem onClick={close}>{extra}</MenuItem>}
 						<MenuItem
 							danger
+							icon={<span aria-hidden>PS</span>} // as a person's initials
 							onClick={() => {
 								close();
 								onTrash();
@@ -60,7 +61,12 @@ test("the … button still opens it", async () => {
 });
 
 test("the … button opens it again while it still fades out", async () => {
-	await render(<Row />);
+	await render(
+		<>
+			<style>{"[data-popover] { animation-duration: 10s !important }"}</style>
+			<Row />
+		</>,
+	);
 	const more = page.getByRole("button", { name: "Mehr" });
 	await more.click();
 	const entry = page.getByRole("button", { name: "Move to trash" });
@@ -71,6 +77,7 @@ test("the … button opens it again while it still fades out", async () => {
 	button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
 	button.click();
 	await new Promise((r) => setTimeout(r, 300));
+	expect(document.querySelector('[data-popover][data-state="open"]')).not.toBeNull();
 	await expect.element(entry).toBeVisible();
 });
 

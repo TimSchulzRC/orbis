@@ -4,23 +4,37 @@ import type { Dispatch, KeyboardEvent, SetStateAction } from "react";
 const WORD_PAUSE = 700;
 let typed = { word: "", at: 0 };
 
+/** What an entry is called, without the text of its icon (a person's initials). */
+const nameOf = (entry: HTMLElement) =>
+	(
+		(entry as HTMLInputElement).labels?.[0] ??
+		entry.querySelector("[data-menu-label]") ??
+		entry
+	).textContent
+		.trim()
+		.toLowerCase();
+
 /**
  * The keys of a menu made of MenuItems, as in every system menu: the arrows step through its entries
  * and around its ends, Home and End go there, letters go to the next entry that starts with them.
+ * From a text field above them the arrow down leads to the first one.
  */
 export function onMenuKey(e: KeyboardEvent<HTMLElement>) {
 	const now = document.activeElement;
 	if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
-	if (now instanceof HTMLElement && now.matches("input, textarea, select, [contenteditable]"))
-		return;
-	const entries = [...e.currentTarget.querySelectorAll<HTMLElement>("[data-menu-item]")];
+	const down = e.key === "ArrowDown";
+	const inField = now?.matches("input, textarea, select, [contenteditable]");
+	if (inField && !(down && (now as HTMLInputElement).type === "text")) return;
+	const entries = [
+		...e.currentTarget.querySelectorAll<HTMLElement>("[data-menu-item]:not(:disabled)"),
+	];
 	if (!entries.length) return;
 	const at = entries.indexOf(now as HTMLElement);
 	const go = (entry: HTMLElement | undefined) => {
 		e.preventDefault();
 		entry?.focus();
 	};
-	if (e.key === "ArrowDown") go(entries[(at + 1) % entries.length]);
+	if (down) go(entries[(at + 1) % entries.length]);
 	else if (e.key === "ArrowUp") go(entries.at(at <= 0 ? -1 : at - 1));
 	else if (e.key === "Home") go(entries[0]);
 	else if (e.key === "End") go(entries.at(-1));
@@ -30,7 +44,7 @@ export function onMenuKey(e: KeyboardEvent<HTMLElement>) {
 		// a new word starts at the next entry, a longer one may stay where it is
 		const from = at + (going ? 0 : 1);
 		const next = [...entries.slice(from), ...entries.slice(0, from)];
-		go(next.find((x) => x.textContent.trim().toLowerCase().startsWith(typed.word)));
+		go(next.find((x) => nameOf(x).startsWith(typed.word)));
 	}
 }
 

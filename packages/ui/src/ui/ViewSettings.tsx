@@ -61,7 +61,8 @@ function MenuRow({
 }) {
 	return (
 		<Button
-			className="tap-row flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-hover"
+			className="tap-row flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-hover outline-none focus-visible:bg-hover"
+			data-menu-item
 			onClick={onClick}
 			variant="plain"
 		>
@@ -223,9 +224,10 @@ function SortList({
 						<Button
 							aria-pressed={!!rule}
 							className={cn(
-								"tap-row flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm",
+								"tap-row flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm outline-none focus-visible:bg-hover",
 								rule && "font-medium",
 							)}
+							data-menu-item
 							onClick={() => onLook({ sort: nextSort(sorts, k, fields) })}
 							variant="plain"
 						>

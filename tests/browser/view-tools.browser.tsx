@@ -1,7 +1,7 @@
 // A type's view is filtered and sorted from its toolbar: the filter's menu has a line per field with
 // its choices beside it, the sort's menu lists the fields. A click on a column's head sorts too.
 
-import type { ViewTab } from "@orbis/core/model";
+import { setTab, type ViewTab } from "@orbis/core/model";
 import type { Cond } from "@orbis/core/query";
 import { SYS } from "@orbis/core/setup";
 import { useState } from "react";
@@ -126,7 +126,9 @@ test("a new pill of the query editor opens the same choices, also in a dialog", 
 	const set = () => (where as { and: Cond[] }).and[1];
 	await button("Bedingung").click();
 	await userEvent.type(page.getByRole("textbox", { name: "Filtern nach …" }), "Prio");
-	await button("Priorität").click();
+	await userEvent.keyboard("{ArrowDown}");
+	await expect.element(button("Priorität")).toHaveFocus();
+	await userEvent.keyboard("{Enter}");
 	// open at once; without a value it filters nothing and stays
 	await choice("Hoch").click();
 	expect(set()).toEqual({ prop: "Priorität", op: ":", value: "Hoch" });
@@ -182,6 +184,41 @@ test("the sort's menu sorts by a field, turns it round, adds another and clears 
 	expect(look.sort).toEqual([{ key: "Fällig", desc: true }, { key: "title" }]);
 	await button("Sortierung löschen").click();
 	expect(look.sort).toEqual([]);
+});
+
+test("the arrow keys lead through the menus of a view, page by page", async () => {
+	const repo = await workspace();
+	await renderIn(repo, <Tasks />);
+	const tab = () => repo.get(SYS.task)!.schema!.views![0]!;
+	await button("Sortieren").click();
+	await userEvent.keyboard("{ArrowDown}");
+	await expect.element(button("Titel").last()).toHaveFocus();
+	await userEvent.keyboard("{Enter}");
+	expect(tab().sort).toEqual([{ key: "title" }]);
+	await userEvent.keyboard("{Escape}");
+	await button("Ansicht einrichten").click();
+	await userEvent.keyboard("gru{Enter}");
+	await expect.element(button("Ohne")).toBeVisible();
+	await userEvent.keyboard("{ArrowDown}");
+	await expect.element(button("Ohne")).toHaveFocus();
+	await userEvent.keyboard("{ArrowDown}{Enter}");
+	expect(tab().group).toBe("status");
+});
+
+test("a filter set and taken back is no draft: the view follows what is saved elsewhere", async () => {
+	const repo = await workspace();
+	repo.change(SYS.task, (d) => setTab(d, "v_byproject", { where: null }));
+	await renderIn(repo, <Tasks />);
+	await button("Filter").click();
+	await line(/^Priorität/).click();
+	await choice("Hoch").click();
+	await expect.element(page.getByText("Verwerfen")).toBeInTheDocument();
+	await choice("Hoch").click();
+	await expect.element(page.getByText("Verwerfen")).not.toBeInTheDocument();
+	await userEvent.keyboard("{Escape}{Escape}");
+	repo.change(SYS.task, (d) => setTab(d, "v_byproject", { where: { status: "open" } }));
+	await expect.element(button("Filter, 1 aktiv")).toBeVisible();
+	await expect.element(page.getByText("Verwerfen")).not.toBeInTheDocument();
 });
 
 test("a click on a column's head sorts by it: ascending, descending, not at all", async () => {

@@ -254,7 +254,9 @@ export function useSame<T>(value: T): T {
 
 /** Single-key page shortcuts stay off while focus is here. */
 export const isTypingTarget = (el: Element) =>
-	!!el.closest("input, textarea, select, [contenteditable=true], .cm-editor, [role=dialog]");
+	!!el.closest(
+		"input, textarea, select, [contenteditable=true], .cm-editor, [role=dialog], [role=menu]",
+	);
 
 /**
  * While focused, the field keeps its own draft so a sync doesn't overwrite what is typed.

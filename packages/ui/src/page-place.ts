@@ -1,7 +1,8 @@
 // Where one was on a page: back and forward open it at the same place. Kept for each entry of the
 // browser's history until the app reloads; without the Navigation API a page opens at its top.
 
-import { type RefObject, useEffect, useLayoutEffect, useState } from "react";
+import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
+import { itemPath } from "./hooks";
 
 interface Place {
 	top: number;
@@ -21,12 +22,14 @@ const sidewaysIn = (main: HTMLElement) => main.querySelectorAll("[data-sideways]
 const rowsOf = (main: HTMLElement, id: string) =>
 	main.querySelectorAll(`[data-id="${CSS.escape(id)}"]`);
 
-function placeIn(main: HTMLElement): Place {
+/** `to`: the address it is left for. The entry opened there may move in the list meanwhile (renamed, done). */
+function placeIn(main: HTMLElement, to: string): Place {
 	const edge = main.getBoundingClientRect().top;
 	const row =
 		main.scrollTop > 0
 			? [...main.querySelectorAll<HTMLElement>("[data-id]")].find(
-					(r) => r.getBoundingClientRect().top >= edge,
+					(r) =>
+						r.getBoundingClientRect().top >= edge && !to.includes(itemPath(r.dataset.id ?? "")),
 				)
 			: undefined;
 	const id = row?.dataset.id;
@@ -94,15 +97,17 @@ export function useKeptPlace(main: RefObject<HTMLElement | null>, page: string) 
 			const key = entry();
 			// replaced: the title in the address changed, the page stays
 			if (key && main.current && e.navigationType !== "replace")
-				places.set(key, heading ?? placeIn(main.current));
+				places.set(key, heading ?? placeIn(main.current, e.destination.url));
 		};
 		window.navigation?.addEventListener("navigate", leave);
 		return () => window.navigation?.removeEventListener("navigate", leave);
 	}, [main]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `page` says that another one shows
 	useLayoutEffect(() => {
+		if (!main.current) return;
 		const place = places.get(entry() ?? "");
-		if (place && main.current) return bringTo(main.current, place);
+		if (place) return bringTo(main.current, place);
+		main.current.scrollTop = 0; // else a tall page starts where the one before stood
 	}, [main, page]);
 }
 
@@ -110,13 +115,14 @@ const states = new Map<string, unknown>();
 
 /** State that comes back with the page on back and forward, and starts over on a new visit. */
 export function usePageState<T>(name: string, init: T): [T, (value: T) => void] {
-	const [key] = useState(() => `${entry()} ${name}`);
-	const [value, setValue] = useState(() => (states.has(key) ? (states.get(key) as T) : init));
-	return [
-		value,
-		(next) => {
-			states.set(key, next);
-			setValue(next);
-		},
-	];
+	const key = () => `${entry()} ${name}`;
+	const [value, setValue] = useState(() => (states.has(key()) ? (states.get(key()) as T) : init));
+	// on leaving: the step of the history may be another one than when the page opened
+	const keep = useEffectEvent(() => void states.set(key(), value));
+	useEffect(() => {
+		const leave = () => keep();
+		window.navigation?.addEventListener("navigate", leave);
+		return () => window.navigation?.removeEventListener("navigate", leave);
+	}, []);
+	return [value, setValue];
 }

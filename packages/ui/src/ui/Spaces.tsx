@@ -114,13 +114,14 @@ export function SpaceSelector({ className, onNew }: { className?: string; onNew:
 								.filter((s) => s.server === g.server)
 								.map((s) => (
 									<label
-										className="tap-row flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm hover:bg-hover"
+										className="tap-row flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm hover:bg-hover has-[:focus-visible]:bg-hover"
 										htmlFor={`${boxId}-${s.id}`}
 										key={s.id}
 									>
 										<Checkbox
 											checked={ids.includes(s.id)}
 											className="size-4"
+											data-menu-item
 											disabled={ids.length === 1 && ids.includes(s.id)}
 											id={`${boxId}-${s.id}`}
 											onCheckedChange={() => toggle(s.id)}

@@ -10,26 +10,28 @@ const WITH_ACTION = 7000; // a notice with "Undo" or "Open" stays longer
 export function notify(text: string) {
 	toast(text, { duration: PLAIN });
 }
-/** "“Title” moved to the trash · Undo" – the same for every undo. `id`: a notice that grows instead of repeating. */
-notify.undo = (text: string, onUndo: () => void, id?: string) => {
+/**
+ * "“Title” moved to the trash · Undo" – the same for every undo, and ⌘Z does it too. `agentStep`: a
+ * step of an agent, which only the button undoes; its notice grows instead of repeating.
+ */
+notify.undo = (text: string, onUndo: () => void, agentStep?: string) => {
 	const gone = (notice: { id: string | number }) => undos.delete(notice.id);
 	const undo = () => {
 		undos.delete(key);
 		onUndo();
 	};
 	const key = toast(text, {
-		id,
+		id: agentStep && `agent:${agentStep}`,
 		duration: WITH_ACTION,
 		action: { label: tr("activity.undo"), onClick: undo },
 		onAutoClose: gone,
 		onDismiss: gone,
 	});
-	undos.delete(key); // one that grows counts as the newest
-	undos.set(key, undo);
+	if (!agentStep) undos.set(key, undo);
 };
-/** What the notices on screen offer to undo, the newest last. */
+/** The user's own steps that the notices on screen offer to undo, the newest last. */
 const undos = new Map<string | number, () => void>();
-/** Undoes the newest step a notice still offers to; false when there is none. */
+/** Undoes the newest of the user's own steps that a notice still offers to; false when there is none. */
 export function undoLast(): boolean {
 	const last = [...undos].at(-1);
 	if (!last) return false;
