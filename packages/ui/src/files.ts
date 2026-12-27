@@ -13,7 +13,7 @@ import { type IDBPDatabase, openDB } from "idb";
 import { useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { type BlobStore, openBlobStore } from "./blob-store";
 import type { SpaceLink } from "./browser";
-import { DISPLAY_WIDTH, pdfPreview, scaled, THUMB_WIDTH } from "./previews";
+import { imagePreviews, pdfPreview } from "./previews";
 import { ScopeContext } from "./scope";
 import { KEYS } from "./ui/storage";
 
@@ -83,7 +83,7 @@ export class DeviceFiles {
 	private pdfDone = new Set<string>();
 	private collected = false;
 	/** Contents still to download, and how many are under way. */
-	private queue: string[] = [];
+	private queue = new Set<string>();
 	private active = 0;
 	private uploading = false;
 	private syncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -143,7 +143,7 @@ export class DeviceFiles {
 		this.mode = m;
 		localStorage.setItem(KEYS.fileMode, m);
 		// drops queued originals too; the next sync queues the previews again
-		if (m === "online") this.queue.length = 0;
+		if (m === "online") this.queue.clear();
 		this.scheduleSync(10);
 		this.emit();
 	}
@@ -385,14 +385,13 @@ export class DeviceFiles {
 				await this.keep(h, blob, PREVIEW_NAME, true);
 				return h;
 			};
-			const display = await scaled(file, DISPLAY_WIDTH);
-			const thumb = await scaled(file, THUMB_WIDTH);
-			if (display) {
-				meta.width = display.w;
-				meta.height = display.h;
-				meta.display = await keepPreview(display.blob);
+			const previews = await imagePreviews(file);
+			if (previews?.display) {
+				meta.width = previews.width;
+				meta.height = previews.height;
+				meta.display = await keepPreview(previews.display);
 			}
-			if (thumb) meta.thumb = await keepPreview(thumb.blob);
+			if (previews?.thumb) meta.thumb = await keepPreview(previews.thumb);
 		}
 		this.scheduleSync(10);
 		return meta;
@@ -426,8 +425,7 @@ export class DeviceFiles {
 		// images in drawings stay on the device like the previews, so drawings show offline
 		for (const r of this.repo.live())
 			for (const h of drawingImages(r.drawings)) if (!this.local.has(h)) want.push(h);
-		if (this.repo.status.online)
-			for (const h of want) if (!this.queue.includes(h) && !this.missing.has(h)) this.queue.push(h);
+		if (this.repo.status.online) for (const h of want) if (!this.missing.has(h)) this.queue.add(h);
 		this.pump();
 		if (this.repo.status.online)
 			this.makePdfPreviews(files).catch(() => {
@@ -477,14 +475,15 @@ export class DeviceFiles {
 			total: files.length,
 			bytes,
 			uploading: this.status.uploading,
-			downloading: this.queue.length + this.active,
+			downloading: this.queue.size + this.active,
 		};
 		this.emit();
 	}
 
 	private pump() {
-		while (this.active < MAX_DOWNLOADS && this.queue.length) {
-			const h = this.queue.shift()!;
+		for (const h of this.queue) {
+			if (this.active >= MAX_DOWNLOADS) return;
+			this.queue.delete(h);
 			this.active++;
 			this.fetchVerified(h)
 				.then(async (blob) => {

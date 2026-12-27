@@ -1,11 +1,11 @@
-// Tool input schemas: the MCP server validates with them, ops.ts uses the inferred types.
+// Tool input schemas: the MCP server validates with them, ops/ uses the inferred types.
 
 import { PROP_KINDS, VIEW_KINDS } from "@orbis/core/model";
 import { z } from "zod";
 
 const values = z.record(z.string(), z.any());
 
-export const viewInput = z.object({
+const viewInput = z.object({
 	name: z.string().optional(),
 	view: z.enum(VIEW_KINDS).optional(),
 	query: z
@@ -30,7 +30,7 @@ export const viewInput = z.object({
 });
 export type ViewInput = z.infer<typeof viewInput>;
 
-export const propInput = z.object({
+const propInput = z.object({
 	name: z.string().optional(),
 	kind: z
 		.enum(PROP_KINDS)

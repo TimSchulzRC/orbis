@@ -11,6 +11,7 @@ import {
 	type StatusGroup,
 } from "./model";
 import { asIds, type Cond, conjuncts, type EvalCtx, fieldOf, statusKeyGroups } from "./query";
+import { compareNames } from "./text";
 import { hasOptions, statusOf, statusProp } from "./traits";
 
 export interface Group {
@@ -156,8 +157,7 @@ export function groupItems(
 	const allowed = statusGroupsAllowed(empty?.where);
 	const byRank = (a: Group, b: Group) =>
 		(rank.get(a.key) ?? UNRANKED) - (rank.get(b.key) ?? UNRANKED) || a.key.localeCompare(b.key);
-	const byLabel = (a: Group, b: Group) =>
-		(a.label ?? a.key).localeCompare(b.label ?? b.key, undefined, { numeric: true });
+	const byLabel = (a: Group, b: Group) => compareNames(a.label ?? a.key, b.label ?? b.key);
 	const order = rank.size ? byRank : byLabel;
 	return sorted((a, b) => noKey(a) - noKey(b) || order(a, b)).filter(
 		(g) => g.items.length || !allowed || !g.statusGroup || allowed.has(g.statusGroup),

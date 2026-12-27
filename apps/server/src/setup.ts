@@ -3,7 +3,7 @@
 import { addExamples, EXAMPLE_ORIGIN, fileFacts } from "@orbis/core/examples";
 import type { Lang } from "@orbis/core/i18n";
 import { runSetup, type Writer } from "@orbis/core/setup";
-import { type Blobs, sha256 } from "./blobs";
+import type { Blobs } from "./blobs";
 import type { Store } from "./store";
 
 export const SETUP_ORIGIN = "system:setup";
@@ -25,9 +25,7 @@ export async function setUp(
 	runSetup(storeWriter(store, SETUP_ORIGIN, opts.quiet), lang, SETUP_ORIGIN);
 	if (opts.examples)
 		await addExamples(storeWriter(store, EXAMPLE_ORIGIN, opts.quiet), lang, async (f) => {
-			const hash = sha256(f.bytes);
-			await blobs.put(hash, f.bytes);
-			return fileFacts(f, hash);
+			return fileFacts(f, await blobs.put(f.bytes));
 		});
 	store.flush();
 }

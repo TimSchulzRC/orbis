@@ -2,7 +2,8 @@
 // embedded invoice XML. The files are made in the test (support/fixtures.ts).
 import { afterAll, expect, test } from "bun:test";
 import { join } from "node:path";
-import { decodeText, extractText, htmlText, TEXT_MAX } from "@orbis/server/extract";
+import { extractText } from "@orbis/server/extract";
+import { decodeText, htmlText, TEXT_MAX } from "@orbis/server/extract/text";
 import { docx, pdfWithEmbedded, pptx, xlsx, zip } from "../support/fixtures";
 import { removeTempDirs, tempDir } from "../support/helpers";
 

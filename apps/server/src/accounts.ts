@@ -4,7 +4,6 @@
 import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { passkey } from "@better-auth/passkey";
 import type {
 	InviteLink,
 	Member,
@@ -14,50 +13,14 @@ import type {
 	User,
 	WorkspaceInfo,
 } from "@orbis/core/api";
+import { DAY_MS } from "@orbis/core/date";
 import { newId } from "@orbis/core/model";
-import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import { getMigrations } from "better-auth/db/migration";
-import { bearer, emailOTP, genericOAuth } from "better-auth/plugins";
+import { FRESH_SECONDS, makeAuth, signupContext, signupHeaders } from "./auth";
 import { sha256 } from "./blobs";
 import type { LoginConfig } from "./login";
 import { migrate } from "./migrate";
-
-/** How long after signing in a passkey may be added or the account deleted without a password. */
-export const FRESH_SECONDS = 10 * 60;
-
-/**
- * Set by the page before a code or OAuth signup, where the request is Better Auth's own. A cookie,
- * so it also reaches the OAuth callback.
- */
-export const SIGNUP_COOKIE = "orbis_signup";
-interface SignupContext {
-	invite?: string;
-	/** language of the code email */
-	lang?: string;
-}
-
-function signupContext(headers: Headers | undefined): SignupContext {
-	const raw = headers
-		?.get("cookie")
-		?.split(";")
-		.map((c) => c.trim())
-		.find((c) => c.startsWith(`${SIGNUP_COOKIE}=`));
-	if (!raw) return {};
-	try {
-		const parsed = JSON.parse(decodeURIComponent(raw.slice(SIGNUP_COOKIE.length + 1))) as Record<
-			string,
-			unknown
-		>;
-		const str = (x: unknown) => (typeof x === "string" && x.length < 200 ? x : undefined);
-		return { invite: str(parsed.invite), lang: str(parsed.lang) };
-	} catch {
-		return {};
-	}
-}
-
-const signupHeaders = (c: SignupContext) =>
-	new Headers({ cookie: `${SIGNUP_COOKIE}=${encodeURIComponent(JSON.stringify(c))}` });
 
 const MAX_WORKSPACE_NAME = 80;
 const workspaceName = (name: string) => name.trim().slice(0, MAX_WORKSPACE_NAME);
@@ -72,8 +35,10 @@ export class AccountError extends Error {
 }
 
 const INVITE_DAYS = 14;
-const DAY_MS = 86400_000;
 const CLAIM_TTL_MS = 60_000;
+
+/** The name given at the signup, else the start of the address. */
+const nameOr = (name: string, email: string) => name.trim() || email.split("@")[0]!;
 
 const publicUser = (u: User): User => ({ id: u.id, name: u.name, email: u.email });
 
@@ -92,27 +57,29 @@ export const randomToken = () =>
 export class Accounts {
 	db: Database;
 	auth: ReturnType<typeof makeAuth>;
+	readonly login: LoginConfig;
+	/**
+	 * Invite codes a signup is using right now. Until that account has joined, nobody else gets in
+	 * with the link. Checked before Better Auth starts: it shares this connection, and a signup failing
+	 * inside its transaction would roll back the other one's join too.
+	 */
+	private claims = new Map<string, { email: string; since: number }>();
 
 	constructor(
-		public dataDir: string,
-		opts: {
+		private dataDir: string,
+		private opts: {
 			secret: string;
 			baseURL: string;
 			policy: SignupPolicy;
 			login?: LoginConfig;
+			/** Someone else proved the user's address: close what is open. */
 			onRevoke?: (user: string) => void;
 		},
 	) {
 		mkdirSync(join(dataDir, "workspaces"), { recursive: true });
 		this.db = new Database(join(dataDir, "accounts.db"));
 		this.db.exec("PRAGMA journal_mode = WAL;");
-		this.policy = opts.policy;
 		this.login = opts.login ?? { password: true, oauth: [] };
-		this.onRevoke =
-			opts.onRevoke ??
-			(() => {
-				// nobody to tell
-			});
 		this.auth = makeAuth(this, opts.secret, opts.baseURL);
 		// Better Auth's own tables come from its migrations (init); these are ours
 		migrate(this.db, [
@@ -124,18 +91,6 @@ export class Accounts {
       CREATE TABLE IF NOT EXISTS admins (user TEXT PRIMARY KEY);`,
 		]);
 	}
-
-	policy: SignupPolicy;
-	login: LoginConfig;
-	/**
-	 * Invite codes a signup is using right now. Until that account has joined, nobody else gets in
-	 * with the link. Checked before Better Auth starts: it shares this connection, and a signup failing
-	 * inside its transaction would roll back the other one's join too.
-	 */
-	private claims = new Map<string, { email: string; since: number }>();
-
-	/** Someone else proved the user's address: close what is open. */
-	onRevoke: (user: string) => void;
 
 	async init() {
 		const { runMigrations } = await getMigrations(this.auth.options);
@@ -169,9 +124,9 @@ export class Accounts {
 	}
 
 	canSignUp(invite?: string, email?: string): boolean {
-		if (this.userCount() === 0 || this.policy === "open") return true;
+		if (this.userCount() === 0 || this.opts.policy === "open") return true;
 		return (
-			this.policy === "invite" &&
+			this.opts.policy === "invite" &&
 			!!invite &&
 			!!this.invite(invite) &&
 			!this.claimedByOther(invite, email)
@@ -225,7 +180,7 @@ export class Accounts {
 	/** Drops a link someone else holds when signup is open; otherwise throws. */
 	private signupInvite(invite: string | undefined, email: string): string | undefined {
 		if (!invite || this.hold(invite, email)) return invite;
-		if (this.policy === "open") return undefined;
+		if (this.opts.policy === "open") return undefined;
 		throw new AccountError("invite invalid", 403);
 	}
 
@@ -252,7 +207,7 @@ export class Accounts {
 		this.db.query("DELETE FROM passkey WHERE userId = ?").run(user.id);
 		this.db.query("DELETE FROM tokens WHERE user = ?").run(user.id);
 		this.db.query('DELETE FROM invites WHERE "by" = ?').run(user.id);
-		this.onRevoke(user.id);
+		this.opts.onRevoke?.(user.id);
 	}
 
 	async signUp(body: {
@@ -266,7 +221,7 @@ export class Accounts {
 		const res = await this.auth.api
 			.signUpEmail({
 				body: {
-					name: body.name.trim() || body.email.split("@")[0]!,
+					name: nameOr(body.name, body.email),
 					email: body.email.trim(),
 					password: body.password,
 				},
@@ -304,7 +259,7 @@ export class Accounts {
 		const invite = this.signupInvite(body.invite, email);
 		const res = await this.auth.api
 			.signInEmailOTP({
-				body: { email, otp: body.code.trim(), name: body.name.trim() || email.split("@")[0]! },
+				body: { email, otp: body.code.trim(), name: nameOr(body.name, email) },
 				headers: signupHeaders({ invite, lang: body.lang }),
 			})
 			.catch((e) => {
@@ -598,96 +553,4 @@ export class Accounts {
 			.get(sha256(token), workspace) as User | null;
 		return row ?? undefined;
 	}
-}
-
-function makeAuth(accounts: Accounts, secret: string, baseURL: string) {
-	const login = accounts.login;
-	const oidc = login.oauth.find((p) => p.id === "oidc");
-	const social = Object.fromEntries(
-		login.oauth
-			.filter((p) => p.id !== "oidc")
-			.map((p) => [p.id, { clientId: p.clientId, clientSecret: p.clientSecret }]),
-	);
-	return betterAuth({
-		database: accounts.db,
-		secret,
-		baseURL,
-		appName: "Orbis",
-		emailAndPassword: { enabled: login.password, minPasswordLength: 8 },
-		socialProviders: social,
-		// Signing in links on its own only to an address the provider vouches for (email_verified).
-		// Linking in the settings is the user's own choice, so the address may differ; index.ts wants a
-		// fresh sign-in for it.
-		account: { accountLinking: { enabled: true, allowDifferentEmails: true } },
-		// apps stay signed in like a mail app; any use within a day extends it. freshAge keeps a stolen
-		// token from adding a passkey.
-		session: { expiresIn: 60 * 60 * 24 * 365, updateAge: 60 * 60 * 24, freshAge: FRESH_SECONDS },
-		// the app's own page calls /api/auth/*; the server checks the origin itself (index.ts)
-		trustedOrigins: (req) =>
-			[req?.headers.get("origin") ?? undefined].filter((o): o is string => !!o),
-		databaseHooks: {
-			user: {
-				create: {
-					before: async (user, ctx) => accounts.allowNewUser(user.email, ctx?.headers),
-					after: async (user, ctx) => accounts.setUpNewUser(user.id, user.email, ctx?.headers),
-				},
-				update: {
-					// A code proves the address of a password account nobody had verified. Better Auth drops
-					// its password and sessions; here goes everything else whoever signed up with that
-					// address may have made to get in.
-					before: async (data, ctx) =>
-						accounts.clearUnverified(
-							data.emailVerified === true,
-							(ctx?.body as { email?: unknown } | undefined)?.email,
-						),
-				},
-			},
-		},
-		plugins: [
-			bearer(),
-			// always registered so its table exists; index.ts hides the routes when passkeys are off
-			passkey({
-				rpID: login.passkey?.rpID ?? "localhost",
-				rpName: "Orbis",
-				origin: login.passkey?.origin ?? null,
-			}),
-			...(login.sendCode
-				? [
-						emailOTP({
-							expiresIn: 10 * 60,
-							storeOTP: "hashed",
-							sendVerificationOTP: async ({ email, otp, type }, ctx) => {
-								if (type !== "sign-in") return;
-								// a code for an address without an account only where it may become one
-								const known = !!accounts.db
-									.query('SELECT 1 FROM "user" WHERE email = ?')
-									.get(email.toLowerCase());
-								const signup = signupContext(ctx?.headers);
-								if (!known && !accounts.canSignUp(signup.invite, email)) return;
-								await login.sendCode!(email, otp, signup.lang);
-							},
-						}),
-					]
-				: []),
-			...(oidc
-				? [
-						genericOAuth({
-							config: [
-								{
-									providerId: "oidc",
-									discoveryUrl: oidc.discoveryUrl!,
-									clientId: oidc.clientId,
-									clientSecret: oidc.clientSecret,
-									scopes: ["openid", "email", "profile"],
-									pkce: true,
-								},
-							],
-						}),
-					]
-				: []),
-		],
-		// also outside NODE_ENV=production: a hosted server must not let anyone guess passwords
-		rateLimit: { enabled: true },
-		telemetry: { enabled: false },
-	});
 }

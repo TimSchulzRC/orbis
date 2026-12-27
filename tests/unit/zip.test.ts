@@ -13,7 +13,7 @@ import {
 	ZIP_MAX_BYTES,
 	zipStore,
 } from "@orbis/core/zip";
-import { Zip } from "@orbis/server/extract";
+import { Zip } from "@orbis/server/extract/zip";
 import { MemRepo, removeTempDirs, tempDir } from "../support/helpers";
 
 afterAll(removeTempDirs);

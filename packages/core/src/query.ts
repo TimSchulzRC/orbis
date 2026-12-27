@@ -21,6 +21,7 @@ import {
 	type ViewKind,
 	type ViewTab,
 } from "./model";
+import { compareNames } from "./text";
 import { dateEnd, dateStart, doneAt, dueOf, isDone, statusOf, statusProp } from "./traits";
 
 export type Ref = { id: string } | { this: true };
@@ -495,9 +496,7 @@ function sortItems(items: Item[], sort: QueryDef["sort"], ix: Index): Item[] {
 			if (x === undefined) return 1; // empty values last, in both directions
 			if (y === undefined) return -1;
 			const diff =
-				typeof x === "number" && typeof y === "number"
-					? x - y
-					: String(x).localeCompare(String(y), undefined, { numeric: true });
+				typeof x === "number" && typeof y === "number" ? x - y : compareNames(String(x), String(y));
 			return sort?.[n]?.desc ? -diff : diff;
 		}
 		return a.i.title.localeCompare(b.i.title);

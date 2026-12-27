@@ -10,6 +10,9 @@ export function plainVowels(s: string): string {
 	return s.toLowerCase().replace(/[äöüß]/g, (c) => PLAIN[c]!);
 }
 
+/** Orders names as people read them: "Sprint 9" before "Sprint 10". One collator, since making one is slow. */
+export const compareNames = new Intl.Collator(undefined, { numeric: true }).compare;
+
 export function escapeRe(s: string): string {
 	return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

@@ -4,7 +4,7 @@ import { PERSONAL, replaceBody, setFileMeta } from "@orbis/core/model";
 import { type ServerMsg, toB64 } from "@orbis/core/protocol";
 import { deleteItem } from "@orbis/core/trash";
 import { sha256 } from "@orbis/server/blobs";
-import { Ops } from "@orbis/server/ops";
+import { purge } from "@orbis/server/ops/items";
 import { storeWriter } from "@orbis/server/setup";
 import { Store } from "@orbis/server/store";
 import { type Conn, Workspace } from "@orbis/server/workspace";
@@ -17,7 +17,7 @@ import {
 } from "@orbis/sync";
 import * as Y from "yjs";
 import { docUpdate, removeTempDirs, tempDir } from "../support/helpers";
-import { setupStore, tool as storeTool } from "../support/store";
+import { opsOn, setupStore, tool as storeTool } from "../support/store";
 
 afterAll(removeTempDirs);
 
@@ -42,23 +42,15 @@ function serverSide(w: Workspace) {
 	return { ws: ws as never, got };
 }
 
+/** How many rows each table still has about these documents. */
 const rowsOf = (s: Store, ids: string[]) =>
-	["updates", "events", "versions"]
-		.map(
-			(t) =>
-				(
-					s.db
-						.query(`SELECT count(*) AS n FROM ${t} WHERE doc IN (SELECT value FROM json_each(?))`)
-						.get(JSON.stringify(ids)) as { n: number }
-				).n,
-		)
-		.concat(
-			(
-				s.db
-					.query("SELECT count(*) AS n FROM docstate WHERE id IN (SELECT value FROM json_each(?))")
-					.get(JSON.stringify(ids)) as { n: number }
-			).n,
-		);
+	["updates WHERE doc", "events WHERE doc", "versions WHERE doc", "docstate WHERE id"].map(
+		(rows) =>
+			s.db
+				.query(`SELECT count(*) FROM ${rows} IN (SELECT value FROM json_each(?))`)
+				.values(JSON.stringify(ids))
+				.flat()[0] as number,
+	);
 
 async function setUp() {
 	const dir = tempDir("orbis-purge-");
@@ -66,8 +58,8 @@ async function setUp() {
 	const s = w.store;
 	const shared = new TextEncoder().encode("same content in two files");
 	const own = new TextEncoder().encode("only the purged file has this");
-	await w.blobs.put(sha256(shared), shared);
-	await w.blobs.put(sha256(own), own);
+	await w.blobs.put(shared);
+	await w.blobs.put(own);
 	const file = (title: string, hash: string) => {
 		const id = s.create({ kind: "file", title }, "web:Tim");
 		s.change(id, "web:Tim", (d) =>
@@ -102,15 +94,15 @@ test("purging removes every trace on the server and tells connected devices", as
 	deleteItem(storeWriter(s, "web:Tim"), s.index(), attachment);
 	deleteItem(storeWriter(s, "web:Tim"), s.index(), copy);
 	s.flush();
-	const cursor = s.last(PERSONAL);
+	const cursor = s.log.last(PERSONAL);
 	expect(
 		(s.db.query("SELECT doc FROM updates WHERE seq = ?").get(cursor.seq) as { doc: string }).doc,
 	).toBe(copy);
 	expect(rowsOf(s, [project, task]).every((n) => n > 0)).toBe(true);
 
-	const ops = new Ops(s, w.blobs);
-	expect(() => ops.purge(other)).toThrow("Nothing in the trash");
-	expect(ops.purge(project).sort()).toEqual([project, task].sort());
+	const ops = opsOn(s);
+	expect(() => purge(ops, other)).toThrow("Nothing in the trash");
+	expect(purge(ops, project).sort()).toEqual([project, task].sort());
 	expect(rowsOf(s, [project, task])).toEqual([0, 0, 0, 0]);
 	expect(s.records.has(project) || s.records.has(task)).toBe(false);
 	expect(device.got.at(-1)).toEqual({
@@ -118,16 +110,10 @@ test("purging removes every trace on the server and tells connected devices", as
 		area: PERSONAL,
 		ids: expect.arrayContaining([project, task]),
 	});
-	expect(
-		(
-			s.db
-				.query("SELECT count(*) AS n FROM events WHERE title IN ('Secret project', 'Secret task')")
-				.get() as { n: number }
-		).n,
-	).toBe(0);
+	expect(s.db.query("SELECT 1 FROM events WHERE title LIKE 'Secret %'").all()).toEqual([]);
 
 	// empty the trash: the file goes with its own content; content another file uses stays
-	expect(ops.purge().sort()).toEqual([attachment, copy].sort());
+	expect(purge(ops).sort()).toEqual([attachment, copy].sort());
 	expect(w.blobs.has(sha256(own))).toBe(false);
 	expect(w.blobs.has(sha256(shared))).toBe(true);
 	expect(s.records.has(other)).toBe(true);
@@ -149,8 +135,8 @@ test("a device that was offline cannot push a purged document back, not even aft
 	Y.applyUpdate(stale, s.stateOf(project));
 	deleteItem(storeWriter(s, "web:Tim"), s.index(), project);
 	s.flush();
-	new Ops(s, w.blobs).purge(project);
-	const seq = s.seq;
+	purge(opsOn(s), project);
+	const seq = s.log.seq;
 	// the offline device edits its copy and comes back
 	stale.transact(() => replaceBody(stale, "edited offline"));
 	const device = serverSide(w);
@@ -161,7 +147,7 @@ test("a device that was offline cannot push a purged document back, not even aft
 		items: [{ k: "k1", d: project, u: toB64(Y.encodeStateAsUpdate(stale)) }],
 	});
 	expect(device.got.at(-1)).toMatchObject({ t: "ack", keys: ["k1"] });
-	expect(s.seq).toBe(seq);
+	expect(s.log.seq).toBe(seq);
 	expect(s.records.has(project)).toBe(false);
 	w.shut();
 
@@ -217,7 +203,7 @@ test("a device drops purged documents from memory and storage and ignores them a
 					body: JSON.stringify(body),
 				}),
 				path,
-				{ user: { id: "u", name: "Tim" } },
+				{ user: { id: "u", name: "Tim" }, filesUrl: "" },
 			);
 			return { ok: res.ok, statusText: res.statusText, body: await res.json() };
 		},
@@ -265,11 +251,11 @@ test("a purge after a restart still reaches a device whose cursor sat on purged 
 	const dir = tempDir("orbis-purge-seq-");
 	const s = new Store(dir);
 	for (const id of ["a", "b", "c"]) s.applyRemote(id, docUpdate({ id, title: id }), "web:x");
-	const cursor = s.last(PERSONAL); // on c's row, the newest
+	const cursor = s.log.last(PERSONAL); // on c's row, the newest
 	s.purge(["c"]);
 	s.db.close();
 	const again = new Store(dir);
 	again.purge(["b"]);
-	expect(again.knowsCursor(PERSONAL, cursor.seq, cursor.uid)).toBe(true);
-	expect(again.purgedSince(PERSONAL, cursor.seq).sort()).toEqual(["b", "c"]);
+	expect(again.log.knowsCursor(PERSONAL, cursor.seq, cursor.uid)).toBe(true);
+	expect(again.log.purgedSince(PERSONAL, cursor.seq).sort()).toEqual(["b", "c"]);
 });

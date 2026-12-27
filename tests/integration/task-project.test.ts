@@ -1,23 +1,25 @@
 // "Projekt" through the agent operations: the schema names it, `get` shows it, and setting it places the entry.
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import type { Ops } from "@orbis/server/ops";
+import { get } from "@orbis/server/ops/read";
+import { schema } from "@orbis/server/ops/types";
 import { storeWriter } from "@orbis/server/setup";
 import type { Store } from "@orbis/server/store";
 import { addCard, removeTempDirs } from "../support/helpers";
-import { setupStore } from "../support/store";
+import { type Agent, setupStore } from "../support/store";
 
 afterAll(removeTempDirs);
 
 let ops: Ops;
+let agent: Agent;
 let s: Store;
-const A = "agent:test";
 beforeEach(() => {
-	({ ops, s } = setupStore("orbis-task-project-"));
+	({ ops, agent, s } = setupStore("orbis-task-project-"));
 	addCard(storeWriter(s, "system:setup"));
 	s.flush();
 });
 
-const typeOf = (name: string) => ops.schema().types.find((t) => t.name === name)!;
+const typeOf = (name: string) => schema(ops).types.find((t) => t.name === name)!;
 const propOf = (type: string, name: string) =>
 	typeOf(type).properties.find((p: { name: string }) => p.name === name);
 
@@ -38,54 +40,54 @@ test("the schema names it, get shows the project, update and create place the en
 		multiple: true,
 		other_side: "Task › Projekt (its other side)",
 	});
-	ops.create({ title: "Relaunch", type: "Projekt" }, A);
-	ops.create({ title: "Website", type: "Projekt" }, A);
-	ops.create({ title: "Seiten", type: "Task", parent: "Relaunch" }, A);
-	ops.create({ title: "Startseite", type: "Task", parent: "Seiten" }, A);
-	expect(ops.get("Startseite").properties).toMatchObject({ Projekt: ["Relaunch"] });
-	ops.update("Seiten", { properties: { Projekt: "Website" } }, A);
+	agent.create({ title: "Relaunch", type: "Projekt" });
+	agent.create({ title: "Website", type: "Projekt" });
+	agent.create({ title: "Seiten", type: "Task", parent: "Relaunch" });
+	agent.create({ title: "Startseite", type: "Task", parent: "Seiten" });
+	expect(get(ops, "Startseite").properties).toMatchObject({ Projekt: ["Relaunch"] });
+	agent.update("Seiten", { properties: { Projekt: "Website" } });
 	expect(placeOf("Seiten")).toBe("Website");
-	expect(ops.get("Startseite").properties).toMatchObject({ Projekt: ["Website"] });
-	ops.create({ title: "Impressum", type: "Task", properties: { Projekt: "[[Website]]" } }, A);
+	expect(get(ops, "Startseite").properties).toMatchObject({ Projekt: ["Website"] });
+	agent.create({ title: "Impressum", type: "Task", properties: { Projekt: "[[Website]]" } });
 	expect(placeOf("Impressum")).toBe("Website");
-	expect(() => ops.update("Startseite", { properties: { Projekt: null } }, A)).toThrow(
+	expect(() => agent.update("Startseite", { properties: { Projekt: null } })).toThrow(
 		'"Startseite" gets its "Projekt" from "Seiten" above it',
 	);
-	expect(() => ops.update("Seiten", { properties: { Projekt: "Impressum" } }, A)).toThrow(
+	expect(() => agent.update("Seiten", { properties: { Projekt: "Impressum" } })).toThrow(
 		'"Impressum" is not a Projekt.',
 	);
-	ops.update("Seiten", { properties: { Projekt: "" } }, A);
+	agent.update("Seiten", { properties: { Projekt: "" } });
 	expect(placeOf("Seiten")).toBeUndefined();
 });
 
 test("Tasks of a project: adding a task places it there, get lists them", () => {
-	ops.create({ title: "Relaunch", type: "Projekt" }, A);
-	ops.create({ title: "Seiten", type: "Task" }, A);
-	ops.create({ title: "Texte", type: "Task" }, A);
-	ops.update("Relaunch", { properties: { Tasks: ["Seiten", "Texte"] } }, A);
+	agent.create({ title: "Relaunch", type: "Projekt" });
+	agent.create({ title: "Seiten", type: "Task" });
+	agent.create({ title: "Texte", type: "Task" });
+	agent.update("Relaunch", { properties: { Tasks: ["Seiten", "Texte"] } });
 	expect(placeOf("Seiten")).toBe("Relaunch");
-	expect(ops.get("Texte").properties).toMatchObject({ Projekt: ["Relaunch"] });
-	expect((ops.get("Relaunch").properties as { Tasks: string[] }).Tasks.sort()).toEqual([
+	expect(get(ops, "Texte").properties).toMatchObject({ Projekt: ["Relaunch"] });
+	expect((get(ops, "Relaunch").properties as { Tasks: string[] }).Tasks.sort()).toEqual([
 		"Seiten",
 		"Texte",
 	]);
-	ops.create({ title: "Website", type: "Projekt", properties: { Tasks: "Texte" } }, A);
+	agent.create({ title: "Website", type: "Projekt", properties: { Tasks: "Texte" } });
 	expect(placeOf("Texte")).toBe("Website");
-	expect(() => ops.update("Relaunch", { properties: { Tasks: "Website" } }, A)).toThrow(
+	expect(() => agent.update("Relaunch", { properties: { Tasks: "Website" } })).toThrow(
 		'"Website" is not a Task.',
 	);
 	// emptying takes the tasks out; a sub-task goes along with its task, also below a note in it
-	ops.create({ title: "Entwürfe", parent: "Seiten" }, A);
-	ops.create({ title: "Unterseite", type: "Task", parent: "Entwürfe" }, A);
-	ops.update("Relaunch", { properties: { Tasks: [] } }, A);
+	agent.create({ title: "Entwürfe", parent: "Seiten" });
+	agent.create({ title: "Unterseite", type: "Task", parent: "Entwürfe" });
+	agent.update("Relaunch", { properties: { Tasks: [] } });
 	expect(placeOf("Seiten")).toBeUndefined();
 	expect(placeOf("Unterseite")).toBe("Entwürfe");
 });
 
 test("for an inbox entry the agent suggests the project as its place", () => {
-	ops.create({ title: "Website", type: "Projekt" }, A);
-	const idea = ops.create({ title: "Favicon tauschen" }, A);
-	ops.suggest(idea.id, { type: "Task", properties: { Projekt: "Website" } }, "test", A);
+	agent.create({ title: "Website", type: "Projekt" });
+	const idea = agent.create({ title: "Favicon tauschen" });
+	agent.suggest(idea.id, { type: "Task", properties: { Projekt: "Website" } });
 	const it = s.records.get(idea.id)!;
 	expect(it.suggestion?.parent).toBe(s.index().resolveTitle("Website")!);
 	expect(it.suggestion?.props).toBeUndefined();
@@ -93,41 +95,35 @@ test("for an inbox entry the agent suggests the project as its place", () => {
 });
 
 test("define a relation that follows the place, with and without an other side", () => {
-	ops.defineType(
-		{
-			name: "Ticket",
-			properties: [
-				{ name: "Kunde", kind: "relation", above: "Projekt", other_side: { name: "Tickets" } },
-				{ name: "Kontakt", kind: "relation", target: "type:Notiz" },
-			],
-		},
-		A,
-	);
+	agent.defineType({
+		name: "Ticket",
+		properties: [
+			{ name: "Kunde", kind: "relation", above: "Projekt", other_side: { name: "Tickets" } },
+			{ name: "Kontakt", kind: "relation", target: "type:Notiz" },
+		],
+	});
 	expect(propOf("Ticket", "Kunde")).toMatchObject({
 		above: "Projekt",
 		other_side: "Projekt › Tickets",
 	});
 	expect(propOf("Ticket", "Kontakt")?.other_side).toBeUndefined();
-	ops.create({ title: "Nordlicht", type: "Projekt" }, A);
-	ops.create({ title: "Login klemmt", type: "Ticket", parent: "Nordlicht" }, A);
-	expect(ops.get("Login klemmt").properties).toMatchObject({ Kunde: ["Nordlicht"] });
-	expect(ops.get("Nordlicht").properties).toMatchObject({ Tickets: ["Login klemmt"] });
-	ops.updateType("Ticket", { change_properties: [{ property: "Kunde", other_side: null }] }, A);
+	agent.create({ title: "Nordlicht", type: "Projekt" });
+	agent.create({ title: "Login klemmt", type: "Ticket", parent: "Nordlicht" });
+	expect(get(ops, "Login klemmt").properties).toMatchObject({ Kunde: ["Nordlicht"] });
+	expect(get(ops, "Nordlicht").properties).toMatchObject({ Tickets: ["Login klemmt"] });
+	agent.updateType("Ticket", { change_properties: [{ property: "Kunde", other_side: null }] });
 	expect(propOf("Projekt", "Tickets")).toBeUndefined();
-	ops.updateType("Ticket", { remove_properties: ["Kunde"] }, A);
+	agent.updateType("Ticket", { remove_properties: ["Kunde"] });
 });
 
 test("a relation that follows another type loses its other side on the old one", () => {
-	ops.defineType(
-		{
-			name: "Ticket",
-			properties: [
-				{ name: "Kunde", kind: "relation", above: "Projekt", other_side: { name: "Tickets" } },
-			],
-		},
-		A,
-	);
-	ops.updateType("Ticket", { change_properties: [{ property: "Kunde", above: "Karte" }] }, A);
+	agent.defineType({
+		name: "Ticket",
+		properties: [
+			{ name: "Kunde", kind: "relation", above: "Projekt", other_side: { name: "Tickets" } },
+		],
+	});
+	agent.updateType("Ticket", { change_properties: [{ property: "Kunde", above: "Karte" }] });
 	expect(propOf("Ticket", "Kunde")).toMatchObject({ above: "Karte" });
 	expect(propOf("Projekt", "Tickets")).toBeUndefined();
 });
