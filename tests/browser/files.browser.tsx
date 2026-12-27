@@ -1,5 +1,6 @@
 // Device file storage against a server faked in fetch, with the browser's real storage.
 
+import type { FileType } from "@orbis/core/filetype";
 import { initItem, newId, setFileMeta } from "@orbis/core/model";
 import type { Repo } from "@orbis/sync";
 import { afterEach, expect, test, vi } from "vitest";
@@ -83,7 +84,12 @@ async function holdWrite(files: DeviceFiles, hash: string) {
 	return write;
 }
 
-function addFile(repo: Repo, name: string, f: { hash: string; size: number }) {
+function addFile(
+	repo: Repo,
+	name: string,
+	f: { hash: string; size: number },
+	filetype: FileType = "pdf",
+) {
 	const id = newId();
 	repo.change(id, (doc) => {
 		initItem(doc, { kind: "file", title: name, createdBy: repo.origin });
@@ -91,7 +97,7 @@ function addFile(repo: Repo, name: string, f: { hash: string; size: number }) {
 			hash: f.hash,
 			name,
 			mime: "application/pdf",
-			filetype: "pdf",
+			filetype,
 			size: f.size,
 			pages: 1,
 		});
@@ -174,7 +180,8 @@ test("switching to online only while a downloaded original is being written: it 
 	const srv = server();
 	const repo = await workspace(false);
 	const a = await srv.add("big original");
-	addFile(repo, "a.pdf", a);
+	// not a PDF: making its preview would load it a second time
+	addFile(repo, "a.zip", a, "other");
 	const { files } = deviceFiles(repo);
 	const write = await holdWrite(files, a.hash);
 	files.setMode("local");
@@ -185,6 +192,27 @@ test("switching to online only while a downloaded original is being written: it 
 	await expect.poll(() => files.status.downloading, { timeout: 5000 }).toBe(0);
 	await new Promise((r) => setTimeout(r, 100));
 	expect(files.hasLocal(a.hash)).toBe(false);
+});
+
+test("a file added here while a download of the same content is written stays until it is uploaded", async () => {
+	const srv = server();
+	const repo = await workspace(false);
+	const a = await srv.add("the same content");
+	addFile(repo, "a.zip", a, "other");
+	const { files } = deviceFiles(repo);
+	const write = await holdWrite(files, a.hash);
+	files.setMode("local");
+	await expect.poll(() => write.started, { timeout: 5000 }).toBe(true);
+	const added = files.adopt(a.hash, new Blob(["the same content"]), "b.zip");
+	files.setMode("online");
+	write.release();
+	await added;
+	expect(files.hasLocal(a.hash)).toBe(true);
+	const uploads = () =>
+		vi
+			.mocked(fetch)
+			.mock.calls.filter(([url, init]) => init?.method === "PUT" && String(url).includes(a.hash));
+	await expect.poll(() => uploads().length, { timeout: 5000 }).toBe(1);
 });
 
 test("an original opened while everything is local, switched to online only while it is written: not kept", async () => {
@@ -225,4 +253,27 @@ test("contents from the server: loaded with the token in the header, shown from 
 	expect((await (await read(html)).blob()).type).toBe("application/octet-stream");
 	// an SVG as data: (no origin when opened on its own), not as blob:
 	expect(await files.url(svg.hash)).toMatch(/^data:image\/svg\+xml;base64,/);
+});
+
+test("a photo whose small preview fails keeps the large one and its size", async () => {
+	server();
+	const { files } = deviceFiles(await workspace(false));
+	const canvas = document.createElement("canvas");
+	canvas.width = 640;
+	canvas.height = 480;
+	canvas.getContext("2d")!.fillRect(0, 0, 640, 480);
+	const photo = await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!), "image/png"));
+	const context = HTMLCanvasElement.prototype.getContext;
+	// as when there is no memory left for another canvas
+	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (
+		this: HTMLCanvasElement,
+		...args: unknown[]
+	) {
+		return this.width === 320 ? null : Reflect.apply(context, this, args);
+	} as typeof context);
+	const close = vi.spyOn(ImageBitmap.prototype, "close");
+	const meta = await files.prepare(photo, "photo.png");
+	expect(meta).toMatchObject({ width: 640, height: 480, display: expect.any(String) });
+	expect(meta.thumb).toBeUndefined();
+	expect(close).toHaveBeenCalledOnce();
 });

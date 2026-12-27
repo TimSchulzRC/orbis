@@ -22,6 +22,7 @@ import { drawingSvg, forgetDrawingSvg, loadExcalidraw, readLibrary, saveLibrary 
 /** Fetched when a note with a drawing shows or the pointer is on one, so opening waits for nothing. */
 const Editor = later(() => import("./DrawingEditor").then((m) => m.default), {
 	Waiting: Loading,
+	failed: closeDrawing,
 	idle: false,
 });
 

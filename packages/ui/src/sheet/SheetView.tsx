@@ -203,21 +203,26 @@ const Note = ({ children }: { children: ReactNode }) => (
 function useSearch(data: SheetData | undefined, show: Show, onSelect: (s: Selection) => void) {
 	const [query, setQuery] = useState("");
 	const [hit, setHit] = useState(0);
-	/** A row's texts as the search compares them, formatted when the row is first searched. */
+	/**
+	 * A row's texts as the search compares them, formatted when the row is first searched. Only of the
+	 * cells it has, one after the other: a row can hold a few and one more in the last column.
+	 */
 	const textsOf = useMemo(() => {
 		const rows: string[][] = [];
 		const text = (cell: Cell | undefined) => (cell ? show(cell).text.toLocaleLowerCase() : "");
-		return (r: number) => (rows[r] ??= Array.from(data?.cells[r] ?? [], text));
+		return (r: number) => (rows[r] ??= Object.values(data?.cells[r] ?? []).map(text));
 	}, [data, show]);
 	const matches = useMemo(() => {
 		const q = query.trim().toLocaleLowerCase();
 		if (!q || !data) return [];
 		const out: Pos[] = [];
 		for (let r = 0; r < data.cells.length; r++) {
-			const row = textsOf(r);
-			for (let c = 0; c < row.length; c++) {
-				if (!row[c]?.includes(q)) continue;
-				out.push({ r, c });
+			const texts = textsOf(r);
+			let columns: string[] | undefined;
+			for (let i = 0; i < texts.length; i++) {
+				if (!texts[i]!.includes(q)) continue;
+				columns ??= Object.keys(data.cells[r]!);
+				out.push({ r, c: Number(columns[i]) });
 				if (out.length >= MATCH_MAX) return out;
 			}
 		}

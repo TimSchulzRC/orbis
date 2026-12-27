@@ -134,8 +134,11 @@ interface Tree extends Omit<ReturnType<typeof useTreeDrag>, "area"> {
 	touch?: boolean;
 }
 
-/** Memoized: another page or a changed entry draws only the rows it concerns, of hundreds. */
-const TreeNode = memo(function TreeNode({
+/**
+ * Memoized: another page or a changed entry draws only the rows it concerns, of hundreds. The
+ * function has another name, or the rows it draws below itself would be the bare one.
+ */
+const TreeNode = memo(function TreeRow({
 	item,
 	parent,
 	depth,

@@ -2,7 +2,7 @@
 
 import { META_TYPE } from "@orbis/core/model";
 import { useEffect, useEffectEvent } from "react";
-import { parseHash, useRepo } from "../hooks";
+import { parseHash, useScopedRepo } from "../hooks";
 
 /** An item, or a row of "Types", which only changes its place there. */
 export interface DraggedEntry {
@@ -61,7 +61,7 @@ function linkedItem(a: HTMLAnchorElement): { id: string; space?: string } | null
  * open workspace, which links without one mean.
  */
 export function useLinkDrags(space: string, here: boolean, on: boolean) {
-	const repo = useRepo();
+	const repo = useScopedRepo();
 	useDragEnd();
 	useEffect(() => {
 		if (!on) return;

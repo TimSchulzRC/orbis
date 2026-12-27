@@ -4,7 +4,9 @@ import { later } from "../ui/later";
 import { SpaceScope } from "../ui/Spaces";
 import { closeTypeEditor, useTypeEditing } from "../ui/type-edit";
 
-const TypeEditor = later(() => import("./TypeEditor").then((m) => m.TypeEditor));
+const TypeEditor = later(() => import("./TypeEditor").then((m) => m.TypeEditor), {
+	failed: closeTypeEditor,
+});
 
 /** "Edit type" while it is open (editType), over the page that is open. Lives once in the app. */
 export function TypeEditorHost() {

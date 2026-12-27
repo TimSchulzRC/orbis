@@ -10,6 +10,8 @@ interface Options {
 	Waiting?: ComponentType;
 	/** A page: when its code doesn't load, that shows in its place (PageBoundary), not as a notice. */
 	page?: boolean;
+	/** Not a page: closes it when its code didn't load, so opening it again tries once more. */
+	failed?: () => void;
 	/** Whether loadAhead brings it (default). */
 	idle?: boolean;
 }
@@ -54,18 +56,25 @@ function Show<P extends object>({ part, props }: { part: Part<P>; props: P }) {
 	const { component: Loaded, Waiting, page } = part;
 	const [{ error }, setState] = useState<{ error?: unknown }>({});
 	useEffect(() => {
-		if (part.component) return;
+		// what this render had: the code may have come since
+		if (Loaded) return;
+		let shown = true;
 		part.fetch().then(
 			() => setState({}),
 			(error) => {
 				console.warn("part of the app not loaded", error);
+				if (!shown) return;
 				setState({ error });
+				if (part.page) return;
 				// the server can't be reached, or has a newer version by now
-				if (!part.page)
-					notify.action(tr("error.title"), tr("error.reload"), () => location.reload());
+				notify.action(tr("error.title"), tr("error.reload"), () => location.reload());
+				part.failed?.();
 			},
 		);
-	}, [part]);
+		return () => {
+			shown = false;
+		};
+	}, [part, Loaded]);
 	if (Loaded) return <Loaded {...props} />;
 	if (error && page) throw error;
 	return Waiting && !error ? <Waiting /> : null;

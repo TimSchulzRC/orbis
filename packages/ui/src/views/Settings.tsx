@@ -5,6 +5,7 @@ import { navigate } from "../hooks";
 import { later } from "../ui/later";
 import {
 	APP_SECTIONS,
+	closeSettings,
 	openSettingsAt,
 	openSpaceSettings,
 	type Section,
@@ -12,7 +13,9 @@ import {
 	useSettingsOpen,
 } from "../ui/settings-open";
 
-const SettingsDialog = later(() => import("./SettingsDialog").then((m) => m.SettingsDialog));
+const SettingsDialog = later(() => import("./SettingsDialog").then((m) => m.SettingsDialog), {
+	failed: closeSettings,
+});
 
 /** Mounted once in the app. */
 export function SettingsHost() {
