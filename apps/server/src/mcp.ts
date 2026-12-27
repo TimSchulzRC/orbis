@@ -297,7 +297,7 @@ function buildMcpServer(ops: Ops, origin: string, lang: Lang) {
 		{
 			title: "Set status",
 			description:
-				"Set the status of several items at once: a status group (done, active, open) or an option name, in German or English. All or nothing.",
+				"Set the status of several items at once: a status group (done, active, open) or an option name, in German or English. All or nothing. A status can also set people, dates and options, over what is there (status_sets in schema).",
 			inputSchema: { refs: z.array(z.string()).min(1), status: z.string() },
 		},
 		write(

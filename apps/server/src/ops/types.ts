@@ -3,11 +3,13 @@
 
 import { todayISO } from "@orbis/core/date";
 import { type Lang, translate } from "@orbis/core/i18n";
+import { matchOption } from "@orbis/core/input";
 import {
 	type ComputedDef,
 	displayTitle,
 	initType,
 	newId,
+	type OptionDef,
 	type Patch,
 	type PropDef,
 	type PropKind,
@@ -22,12 +24,24 @@ import {
 	type TypeSchema,
 	titleKey,
 	upsertProp,
+	type Value,
 } from "@orbis/core/model";
 import { freshColor } from "@orbis/core/palette";
+import { isMe, ME, matchPerson, valueNames } from "@orbis/core/people";
 import { ruleOwners, workspaceRules } from "@orbis/core/rules";
 import { runSetup, typeTabs } from "@orbis/core/setup";
 import { keyBetween } from "@orbis/core/sortkey";
-import { caps, defaultStatusOptions, fromNumbers, kindPatch, statusProp } from "@orbis/core/traits";
+import {
+	caps,
+	defaultStatusOptions,
+	fromNumbers,
+	isSettable,
+	kindPatch,
+	optionIds,
+	setsOf,
+	statusProp,
+	TODAY,
+} from "@orbis/core/traits";
 import { previewTagToType, typeUsage } from "@orbis/core/typeops";
 import {
 	followKindChange,
@@ -45,6 +59,7 @@ import type {
 	UpdateTypeInput,
 } from "../schemas";
 import { cut } from "./text";
+import { propNamed, toValue } from "./values";
 import { toTabs, viewInfo } from "./views";
 
 export function schema(ops: Ops) {
@@ -119,11 +134,27 @@ export function typeInfo(ops: Ops, t: TypeItem) {
 		capabilities: {
 			due_date: due ? `"${due}" (overdue / this week)` : undefined,
 			updates: c.updates ? "dated progress notes via add_update" : undefined,
+			status_sets: statusSets(ops, s),
 		},
 		entries: ix.itemsOfType(t.id).length,
 		list: ix.typePlural(t.id),
 		views: typeTabs(t, ops.store.lang()).map((v) => viewInfo(ops, v)),
 	};
+}
+
+/** {"Editing": {"Editor": "Noah Keller", "Recorded on": "today"}}, for the options that set something. */
+function statusSets(ops: Ops, s: TypeSchema) {
+	const ix = ops.index();
+	const text = (p: PropDef, v: Value) => {
+		if (p.kind === "date" || p.kind === "checkbox") return v;
+		const names = optionIds(v).flatMap((x) => (x === ME ? ME : (valueNames(ix, p, [x]) ?? [])));
+		return names.join(", ");
+	};
+	const sets = (statusProp(s)?.options ?? []).flatMap((o) => {
+		const values = setsOf(s, o, ix).map(({ prop, value }) => [prop.name, text(prop, value)]);
+		return values.length ? [[o.name, Object.fromEntries(values)]] : [];
+	});
+	return sets.length ? Object.fromEntries(sets) : undefined;
 }
 
 function propInfo(ops: Ops, p: PropDef, t: TypeItem) {
@@ -302,6 +333,7 @@ function propPatch(ops: Ops, p: PropInput, was: PropDef | undefined): PropEdit["
 			name: m[1]!.trim(),
 			group: kind === "status" ? group : undefined,
 			color: existing?.color ?? "gray",
+			sets: kind === "status" ? existing?.sets : undefined,
 		};
 	});
 	if (kind === "status" && options?.length === 0)
@@ -419,7 +451,10 @@ function setCapabilities(ops: Ops, type: string, c: CapInput, origin: string) {
 		if (p?.kind !== "date") throw new OpError(`"${name}" must be a date property of ${s.name}.`);
 		return p.id;
 	};
+	const sp = statusProp(s);
+	const options = c.status_sets && withSets(ops, s, c.status_sets);
 	ops.change(type, origin, (doc) => {
+		if (sp && options) upsertProp(doc, sp.id, { options });
 		if (c.due_date !== undefined)
 			setCapability(doc, "due", c.due_date ? dueDate(c.due_date) : null);
 		if (c.updates !== undefined) setCapability(doc, "updates", c.updates || null);
@@ -466,4 +501,49 @@ export function convertPreview(ops: Ops, input: ConvertInput) {
 		land_in_inbox: u.inboxAfterRemove,
 		note: `Run it in the app: type "${t.schema.name}" › … › "Turn into a tag".`,
 	};
+}
+
+/** The options of the type's status with what they set besides, as given by name. */
+function withSets(
+	ops: Ops,
+	s: TypeSchema,
+	given: NonNullable<CapInput["status_sets"]>,
+): OptionDef[] {
+	const sp = statusProp(s);
+	if (!sp) throw new OpError(`${s.name} has no status.`);
+	const sets = new Map(
+		Object.entries(given).map(([option, values]) => [
+			matchOption(sp, option).id,
+			Object.fromEntries(
+				Object.entries(values ?? {}).map(([name, raw]) => {
+					const p = propNamed(s, name);
+					return [p.id, setValue(ops, p, raw)];
+				}),
+			),
+		]),
+	);
+	return (sp.options ?? []).map((o) => {
+		const next = sets.get(o.id);
+		return next ? { ...o, sets: Object.keys(next).length ? next : undefined } : o;
+	});
+}
+
+/** A value a status sets: as for an entry, but "today" and "me" keep their meaning. */
+function setValue(ops: Ops, p: PropDef, raw: string | boolean | string[]): Value {
+	if (!isSettable(p))
+		throw new OpError(
+			`A status cannot set "${p.name}" (${p.kind}), only dates, people, selects and checkboxes.`,
+		);
+	if (p.kind === "date") {
+		if (["today", "heute"].includes(String(raw).trim().toLowerCase())) return TODAY;
+		throw new OpError(`A status sets "${p.name}" to "today", nothing else.`);
+	}
+	if (p.kind === "person") {
+		const names = Array.isArray(raw) ? raw : String(raw).split(",");
+		if (names.length > 1 && !p.multiple) throw new OpError(`"${p.name}" takes one person.`);
+		return names.map((x) => (isMe(x) ? ME : matchPerson(ops.ix, x)));
+	}
+	const { value } = toValue(ops, p, raw, undefined);
+	if (value === undefined || value === null) throw new OpError(`"${p.name}" needs a value.`);
+	return value;
 }

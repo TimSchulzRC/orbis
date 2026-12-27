@@ -77,8 +77,10 @@ type FreeKind = "text" | "number" | "date" | "checkbox" | "url" | "select" | "li
 export interface OptionDef {
 	id: string;
 	name: string;
-	group?: StatusGroup; // status options only
 	color?: string;
+	// status options only:
+	group?: StatusGroup;
+	sets?: Record<string, Value>; // property id -> what an entry gets with this status (read only through traits.ts)
 }
 
 export interface ComputedDef {
@@ -420,7 +422,13 @@ const freeValue = needs(shape<FreeValue>({ k: text as Reader<FreeKind>, v: value
 const storedPlace = needs(shape<StoredPlace>({ sort: text, at: number }), "sort", "at");
 
 const option = needs(
-	shape<OptionDef>({ id: text, name: text, group: text as Reader<StatusGroup>, color: text }),
+	shape<OptionDef>({
+		id: text,
+		name: text,
+		group: text as Reader<StatusGroup>,
+		color: text,
+		sets: values,
+	}),
 	"id",
 	"name",
 );
@@ -574,7 +582,7 @@ function readSchema(doc: Y.Doc): TypeSchema {
  * Bump when readItem returns something else for the same document. Server and devices store
  * readItem's result next to each document's state, and read every document again once this changes.
  */
-export const RECORD_VERSION = 9;
+export const RECORD_VERSION = 10;
 
 function placeOf(doc: Y.Doc): Place | undefined {
 	const home = text(metaMap(doc).get("home"));

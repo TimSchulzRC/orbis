@@ -95,6 +95,15 @@ export const capInput = z
 		due_date: z.string().nullable().optional().describe("name of a date property"),
 		updates: z.boolean().optional(),
 		template: z.string().nullable().optional(),
+		status_sets: z
+			.record(
+				z.string(),
+				z.record(z.string(), z.union([z.string(), z.boolean(), z.array(z.string())])).nullable(),
+			)
+			.optional()
+			.describe(
+				'what entries get when their status changes to an option, by option name: {"Editing": {"Editor": "Noah", "Recorded on": "today"}}. Date properties take "today", people a member or "me" (whoever changes the status), selects an option, checkboxes true/false. Also for entries created in that status; it overwrites, but a value given in the same call wins. Replaces what the named options set before, null clears; other options stay as they are',
+			),
 	})
 	// unknown keys fail loudly instead of being dropped
 	.strict();

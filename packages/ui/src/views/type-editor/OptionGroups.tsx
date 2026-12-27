@@ -1,5 +1,5 @@
 // The options of a select in one card; those of a status under its three groups, each a card with a
-// sentence on what the group does.
+// sentence on what the group does, and each option with what it sets besides.
 
 import {
 	type OptionDef,
@@ -7,6 +7,7 @@ import {
 	STATUS_GROUPS,
 	type StatusGroup,
 	shortId,
+	type TypeSchema,
 } from "@orbis/core/model";
 import { GripVertical, Plus, X } from "lucide-react";
 import { Input } from "../../components/ui/input";
@@ -17,6 +18,7 @@ import { pal } from "../../ui/item-look";
 import { Button, IconButton, Popover, Seg } from "../../ui/primitives";
 import { EmptyGroup, SettingsGroup } from "../../ui/SettingRows";
 import { ColorDots, type PropPatch } from "./parts";
+import { AddSet, SetChips } from "./StatusSets";
 
 const groupOf = (o: OptionDef) => o.group ?? "todo";
 
@@ -29,7 +31,15 @@ function insert(list: OptionDef[], o: OptionDef) {
 	return [...list.slice(0, at), o, ...list.slice(at)];
 }
 
-export function OptionGroups({ prop, set }: { prop: PropDef; set: (patch: PropPatch) => void }) {
+export function OptionGroups({
+	prop,
+	schema,
+	set,
+}: {
+	prop: PropDef;
+	schema: TypeSchema;
+	set: (patch: PropPatch) => void;
+}) {
 	const { t } = useT();
 	const isStatus = prop.kind === "status";
 	const options = prop.options ?? [];
@@ -55,52 +65,60 @@ export function OptionGroups({ prop, set }: { prop: PropDef; set: (patch: PropPa
 		const at = rest.findIndex((o) => o.id === to) + (a < b ? 1 : 0);
 		save([...rest.slice(0, at), moved, ...rest.slice(at)]);
 	});
-	const optionRow = (o: OptionDef) => (
-		<div
-			key={o.id}
-			{...order.source(o.id)}
-			{...order.target(o.id)}
-			className={cn(
-				"flex items-center gap-2.5 px-2 py-1.5 pr-3",
-				order.landing(o.id) && "bg-hover",
-				order.dragged === o.id && "opacity-50",
-			)}
-		>
-			<GripVertical aria-hidden className="shrink-0 cursor-grab text-faint" size={14} />
-			<OptionLook
-				onColor={(color) => change(o.id, { color })}
-				onGroup={isStatus ? (group) => save(insert(without(o.id), { ...o, group })) : undefined}
-				option={o}
-			/>
-			<Input
-				aria-label={t("type.optionName")}
-				className="field min-w-0 flex-1 rounded-md bg-transparent px-1 py-0.5 text-sm hover:bg-hover"
-				defaultValue={o.name}
-				onBlur={(e) =>
-					e.target.value.trim() &&
-					e.target.value !== o.name &&
-					change(o.id, { name: e.target.value.trim() })
-				}
-				variant="bare"
-			/>
-			{prop.default === o.id && (
-				<span className="shrink-0 rounded-full border border-line px-1.5 text-xs text-muted-foreground">
-					{t("type.default")}
-				</span>
-			)}
-			{/* a status keeps at least one option */}
-			{!(isStatus && options.length === 1) && (
-				<IconButton
-					className="text-muted-foreground"
-					icon={X}
-					iconSize={13}
-					label={t("type.removeOption")}
-					onClick={() => save(without(o.id))}
-					size="xs"
-				/>
-			)}
-		</div>
-	);
+	const optionRow = (o: OptionDef) => {
+		const sets = {
+			schema,
+			option: o,
+			onChange: (x: NonNullable<OptionDef["sets"]>) =>
+				change(o.id, { sets: Object.keys(x).length ? x : undefined }),
+		};
+		return (
+			<div
+				key={o.id}
+				{...order.source(o.id)}
+				{...order.target(o.id)}
+				className={cn(order.landing(o.id) && "bg-hover", order.dragged === o.id && "opacity-50")}
+			>
+				<div className="flex items-center gap-2.5 px-2 py-1.5 pr-3">
+					<GripVertical aria-hidden className="shrink-0 cursor-grab text-faint" size={14} />
+					<OptionLook
+						onColor={(color) => change(o.id, { color })}
+						onGroup={isStatus ? (group) => save(insert(without(o.id), { ...o, group })) : undefined}
+						option={o}
+					/>
+					<Input
+						aria-label={t("type.optionName")}
+						className="field min-w-0 flex-1 rounded-md bg-transparent px-1 py-0.5 text-sm hover:bg-hover"
+						defaultValue={o.name}
+						onBlur={(e) =>
+							e.target.value.trim() &&
+							e.target.value !== o.name &&
+							change(o.id, { name: e.target.value.trim() })
+						}
+						variant="bare"
+					/>
+					{prop.default === o.id && (
+						<span className="shrink-0 rounded-full border border-line px-1.5 text-xs text-muted-foreground">
+							{t("type.default")}
+						</span>
+					)}
+					{isStatus && <AddSet {...sets} />}
+					{/* a status keeps at least one option */}
+					{!(isStatus && options.length === 1) && (
+						<IconButton
+							className="text-muted-foreground"
+							icon={X}
+							iconSize={13}
+							label={t("type.removeOption")}
+							onClick={() => save(without(o.id))}
+							size="xs"
+						/>
+					)}
+				</div>
+				{isStatus && <SetChips {...sets} />}
+			</div>
+		);
+	};
 	const card = (title: string, list: OptionDef[], group?: StatusGroup) => (
 		<SettingsGroup
 			action={

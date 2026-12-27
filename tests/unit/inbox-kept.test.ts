@@ -15,7 +15,7 @@ import {
 } from "@orbis/core/placement";
 import { runQuery } from "@orbis/core/query";
 import { NOTES_WHERE, runSetup, SYS } from "@orbis/core/setup";
-import { writeProp } from "@orbis/core/traits";
+import { putBack, writeProp } from "@orbis/core/traits";
 import { copyToWorkspace } from "@orbis/core/transfer";
 import { wouldBeInInbox } from "@orbis/core/typeops";
 import { find, type MemRepo, setupRepo } from "../support/helpers";
@@ -117,7 +117,7 @@ test("in a team everyone has their own inbox, and being assigned puts an entry i
 			.map((i) => i.title)
 			.sort();
 	const assign = (id: string, to: string[], by: string) =>
-		m.change(id, (d) => writeProp(d, as().schemaOf(as().get(id)), "p_editor", to, by));
+		m.change(id, (d) => writeProp(d, as().schemaOf(as().get(id)), "p_editor", to, as(by)));
 
 	const thought = m.add({ title: "Thought", createdBy: personOrigin(mia, "Mac") });
 	m.add({ title: "From before", inbox: 1000 });
@@ -210,6 +210,37 @@ test("a loose note moved to a team is in the inbox of who moved it, nobody else'
 	// what a dialog says lands in the inbox counts, whosever it is
 	const file = to.add({ title: "Draft", type: SYS.task, createdBy: personOrigin(noah) });
 	expect(wouldBeInInbox(as(mia.id), [file], (i) => ({ ...i, type: null }))).toBe(1);
+});
+
+test("undo gives everybody back what the entry was to their inbox", () => {
+	const m = setupRepo();
+	const [mia, noah] = [
+		{ id: "u-mia", name: "Mia Bergmann" },
+		{ id: "u-noah", name: "Noah Keller" },
+	];
+	m.change(PEOPLE_ID, (d) => setPeople(d, [mia, noah]));
+	const type = m.addType("t-video", {
+		name: "Video",
+		properties: [{ id: "p_editor", name: "Editor", kind: "person" }],
+	});
+	const as = (me: string) => new Index(m.records(), undefined, me);
+	const lies = (me: string) => isInInbox(as(me).get(id)!, as(me));
+	const id = m.add({ title: "Intro", type });
+	const { schema } = m.get(type)!;
+	m.change(id, (d) => writeProp(d, schema, "p_editor", [mia.id], as(noah.id)));
+	const was = m.get(id)!;
+	m.change(id, (d) => writeProp(d, schema, "p_editor", [noah.id], as(mia.id)));
+	expect([lies(mia.id), lies(noah.id)]).toEqual([false, true]);
+	const undo = () =>
+		m.change(id, (d) => putBack(d, schema, was, { p_editor: [noah.id] }, as(mia.id)));
+	undo();
+	expect([lies(mia.id), lies(noah.id)]).toEqual([true, false]);
+	expect(m.get(id)!.inboxes).toEqual(was.inboxes);
+	// somebody chose anew since: that stays
+	m.change(id, (d) => writeProp(d, schema, "p_editor", [mia.id, noah.id], as(mia.id)));
+	undo();
+	expect(m.get(id)!.props.p_editor).toEqual([mia.id, noah.id]);
+	expect(lies(noah.id)).toBe(true);
 });
 
 async function device() {

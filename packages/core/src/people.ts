@@ -10,6 +10,8 @@ import { firstWord, foldUmlauts } from "./text";
 export const ME = "me";
 const ME_WORDS = ["me", "myself", "ich", "mich", "mir"];
 
+export const isMe = (name: string) => ME_WORDS.includes(name.trim().toLowerCase());
+
 type People = Pick<Index, "members" | "former" | "peopleIn" | "me">;
 
 /** Whom a name means: by account id, full name or else first name. Former members come last. */
@@ -22,7 +24,7 @@ export function peopleNamed(ix: People, name: string): KnownPerson[] {
 
 /** The member a name or "me" means. Throws InputError if unclear. */
 export function matchPerson(ix: People, name: string): string {
-	const mine = ME_WORDS.includes(name.trim().toLowerCase()) && ix.me;
+	const mine = isMe(name) && ix.me;
 	const [hit, ...more] = peopleNamed(ix, mine || name).filter((p) => !p.left);
 	if (hit && !more.length) return hit.id;
 	const list = (people: KnownPerson[]) => people.map((p) => `${p.name} (id ${p.id})`).join(", ");

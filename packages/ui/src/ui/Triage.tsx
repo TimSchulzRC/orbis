@@ -370,8 +370,9 @@ function Detail({ item, onPlaced }: { item: Item; onPlaced: (p: string) => void 
 	const dismissSuggestion = () => repo.change(item.id, (doc) => setMeta(doc, { suggestion: null }));
 	const applySuggestion = () => {
 		if (!sug) return;
-		if (sug.type && ix.types.has(sug.type)) repo.setType(item.id, sug.type);
-		for (const [prop, value] of Object.entries(sug.props ?? {})) repo.setProp(item.id, prop, value);
+		const type = sug.type && ix.types.has(sug.type) ? sug.type : item.type;
+		if (type !== item.type) repo.setType(item.id, type, sug.props);
+		else if (sug.props) repo.setProps(item.id, sug.props);
 		if (sug.parent && ix.get(sug.parent)) onPlaced(sug.parent);
 		dismissSuggestion();
 	};
