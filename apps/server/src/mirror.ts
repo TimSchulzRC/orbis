@@ -81,18 +81,24 @@ export class Mirror {
 	/** Brings the files on disk in line with the notes. */
 	sync() {
 		const want = this.wanted();
+		let failed: unknown;
 		for (const [rel, w] of want) {
 			const sig = w.content ?? `blob:${w.blob}`;
 			if (this.files.get(rel) === sig) continue;
 			if (w.blob !== undefined && !this.blobs.has(w.blob)) continue; // content not on the server yet
-			const abs = this.onDisk(rel);
-			mkdirSync(dirname(abs), { recursive: true });
-			// never written in place: the old file may be a link to a blob
-			if (existsSync(abs)) unlinkSync(abs);
-			if (w.content !== undefined) writeFileSync(abs, w.content);
-			else this.linkBlob(w.blob!, abs);
-			this.files.set(rel, sig);
+			try {
+				const abs = this.onDisk(rel);
+				mkdirSync(dirname(abs), { recursive: true });
+				// never written in place: the old file may be a link to a blob
+				if (existsSync(abs)) unlinkSync(abs);
+				if (w.content !== undefined) writeFileSync(abs, w.content);
+				else this.linkBlob(w.blob!, abs);
+				this.files.set(rel, sig);
+			} catch (e) {
+				failed ??= e; // e.g. a name too long for the disk: the others are still written
+			}
 		}
+		if (failed) console.error("[mirror] not every file could be written, the first:", failed);
 		for (const rel of [...this.files.keys()]) {
 			if (want.has(rel)) continue;
 			const abs = this.onDisk(rel);

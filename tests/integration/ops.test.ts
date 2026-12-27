@@ -392,6 +392,14 @@ test("a note that takes a file's place in the mirror leaves the file's content a
 	expect(readFileSync(ops.blobs.path(file.hash), "utf8")).toBe("original");
 });
 
+test("a title too long for the disk does not keep the others out of the mirror", () => {
+	const m = new Mirror(s, join(dir, "vault"), ops.blobs);
+	agent.create({ title: "漢".repeat(100), pin: true });
+	agent.create({ title: "Work", pin: true });
+	m.sync();
+	expect(existsSync(join(dir, "vault", "Work.md"))).toBe(true);
+});
+
 test("a note's drawing: agents read its text, the mirror writes it as .excalidraw next to the note", () => {
 	const m = new Mirror(s, join(dir, "vault"), ops.blobs);
 	const work = agent.create({ title: "Work", pin: true });
