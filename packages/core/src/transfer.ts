@@ -230,11 +230,14 @@ export function copyToWorkspace(
 				if (place.parent) setPlace(doc, place.parent, undefined, now);
 				if (place.pinned) setMeta(doc, { pinned: place.pinned }, now);
 				// waiting in the inbox here, it waits there too, also with a type or set aside until tomorrow
-				if (!place.parent && !place.pinned && liesInInbox(r, src))
+				if (!place.parent && !place.pinned && liesInInbox(r, src)) {
+					// in one's own only: whoever made it may be nobody there, and it would be everybody's
+					if (dst.ix.me) setInboxMark(doc, undefined, { since: 0 });
 					setInboxMark(doc, dst.ix.me, {
 						since: inboxSince(r, src.me),
 						later: inboxMark(r, src.me).later,
 					});
+				}
 			} else if (r.place) setPlace(doc, ids.get(r.place.parent) ?? null, r.place.sort, r.place.at);
 			if (r.file) {
 				const { history: _h, ...file } = r.file;

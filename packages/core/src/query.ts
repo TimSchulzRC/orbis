@@ -393,9 +393,12 @@ export function isLoose(item: Item, ix: Index): boolean {
 	return isUntyped(item, ix);
 }
 
+/** The account that made it, also one no longer here. */
+const madeBy = (item: Item) => parseOrigin(item.createdBy ?? "").person?.id;
+
 /** Whose inbox a loose entry lies in by itself: its maker's. Undefined, everybody's: made by nobody who is here. */
 export function makerOf(item: Item, ix: Index): string | undefined {
-	const maker = item.createdBy && parseOrigin(item.createdBy).person?.id;
+	const maker = madeBy(item);
 	return maker && ix.peopleIn([maker]).some((p) => !p.left) ? maker : undefined;
 }
 
@@ -407,7 +410,10 @@ export function liesInInbox(item: Item, ix: Index, me = ix.me): boolean {
 	if (isDone(item, ix.schemaOf(item))) return false;
 	const { since, by } = inboxMark(item, me);
 	if (since !== undefined && (!by || assignerOf(item, ix, me))) return since > 0;
-	return isLoose(item, ix) && [undefined, me].includes(makerOf(item, ix));
+	if (!isLoose(item, ix)) return false;
+	const maker = makerOf(item, ix);
+	// checked off by its maker before they left, it does not come to everybody
+	return maker ? maker === me : inboxMark(item, madeBy(item)).since !== 0;
 }
 
 export function matches(item: Item, c: Cond, ctx: EvalCtx): boolean {

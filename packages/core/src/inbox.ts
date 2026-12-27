@@ -10,7 +10,11 @@ import type { InboxMark, Item } from "./model";
 
 /** What the entry is to the inbox of `me`; without one (a workspace on this device alone) to the only one. */
 export function inboxMark(item: Item, me: string | undefined): InboxMark {
-	return (me && item.inboxes?.[me]) || { since: item.inbox, later: item.later };
+	const own = me && item.inboxes?.[me];
+	// "Back tomorrow" alone does not say whether it is kept: what counts for everybody does
+	return own
+		? { ...own, since: own.since ?? item.inbox }
+		: { since: item.inbox, later: item.later };
 }
 
 /** Out of the inbox until tomorrow ("Back tomorrow"). */

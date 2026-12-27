@@ -16,6 +16,8 @@ import {
 import { runQuery } from "@orbis/core/query";
 import { NOTES_WHERE, runSetup, SYS } from "@orbis/core/setup";
 import { writeProp } from "@orbis/core/traits";
+import { copyToWorkspace } from "@orbis/core/transfer";
+import { wouldBeInInbox } from "@orbis/core/typeops";
 import { find, type MemRepo, setupRepo } from "../support/helpers";
 import { startDevice } from "../support/replica";
 
@@ -155,8 +157,59 @@ test("in a team everyone has their own inbox, and being assigned puts an entry i
 	m.change(idea, (d) => setPinned(d, as().get(idea)!, "a0", as(noah.id)));
 	expect(mine(mia.id)).toEqual(["From before", "Idea", "Loose"]);
 	expect(mine(noah.id)).toEqual([]);
+	// but not what she had checked off
+	const seen = m.add({ title: "Seen", createdBy: personOrigin(mia), inbox: 1 });
+	m.change(seen, (d) => checkOff(d, as().get(seen)!, as(mia.id)));
 	m.change(PEOPLE_ID, (d) => setPeople(d, [noah]));
 	expect(mine(noah.id)).toEqual(["Loose"]);
+});
+
+test("sorting an entry that counts for everybody keeps what one decided about it", () => {
+	const m = setupRepo();
+	const tim = { id: "u-tim", name: "Tim" };
+	m.change(PEOPLE_ID, (d) => setPeople(d, [tim]));
+	const index = () => new Index(m.records(), undefined, tim.id);
+	const sort = (id: string) =>
+		m.change(id, (d) => {
+			keepInInbox(d, index().get(id), index());
+			setMeta(d, { type: SYS.task });
+		});
+	const mine = () => inbox(index()).map((i) => i.title);
+
+	// put off until tomorrow and given a type: it comes back
+	const imported = m.add({ title: "Imported", createdBy: "import:csv" });
+	m.change(imported, (d) => setInboxMark(d, tim.id, { later: Date.now() + 60_000 }));
+	sort(imported);
+	expect(laterItems(index()).map((i) => i.title)).toEqual(["Imported"]);
+	m.change(imported, (d) => setInboxMark(d, tim.id, { later: Date.now() - 1 }));
+	expect(mine()).toEqual(["Imported"]);
+
+	// checked off and given a type: it stays out
+	const kept = m.add({ title: "Kept", createdBy: personOrigin(tim) });
+	m.change(kept, (d) => setInboxMark(d, undefined, { since: 1000 }));
+	m.change(kept, (d) => checkOff(d, index().get(kept)!, index()));
+	sort(kept);
+	expect(mine()).toEqual(["Imported"]);
+});
+
+test("a loose note moved to a team is in the inbox of who moved it, nobody else's", () => {
+	const from = setupRepo();
+	const note = from.add({
+		title: "Moved",
+		createdBy: personOrigin({ id: "u-local", name: "Mia" }),
+	});
+	const to = setupRepo();
+	const mia = { id: "u-mia", name: "Mia" };
+	const noah = { id: "u-noah", name: "Noah" };
+	to.change(PEOPLE_ID, (d) => setPeople(d, [mia, noah]));
+	const as = (me: string) => new Index(to.records(), undefined, me);
+	const there = { w: to.writer, ix: as(mia.id) };
+	copyToWorkspace(from.index(), note, there, {}, personOrigin(mia));
+	expect(inbox(as(mia.id)).map((i) => i.title)).toEqual(["Moved"]);
+	expect(inbox(as(noah.id))).toEqual([]);
+	// what a dialog says lands in the inbox counts, whosever it is
+	const file = to.add({ title: "Draft", type: SYS.task, createdBy: personOrigin(noah) });
+	expect(wouldBeInInbox(as(mia.id), [file], (i) => ({ ...i, type: null }))).toBe(1);
 });
 
 async function device() {

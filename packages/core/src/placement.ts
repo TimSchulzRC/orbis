@@ -55,7 +55,8 @@ export function keepInInbox(doc: Y.Doc, item: Item | undefined, ix: Index) {
 	const mark = inboxMark(item, maker);
 	if (mark.since === undefined) setInboxMark(doc, maker, { ...mark, since: item.created });
 	else if (mark.since === 0) {
-		setInboxMark(doc, maker, null);
+		// kept for everybody, it would be back at once without its maker's own mark
+		if (!item.inbox) setInboxMark(doc, maker, null);
 		if (item.inbox === 0) setInboxMark(doc, undefined, null);
 	}
 }
