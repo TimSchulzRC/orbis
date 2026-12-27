@@ -71,9 +71,13 @@ export function detectLang(pref?: string | null): Lang {
 
 const locale = (lang: Lang) => (lang === "de" ? "de-DE" : "en-US");
 
-/** By time zone too: a formatter keeps the one it was made in, and a laptop travels. */
+/**
+ * By time zone too: a formatter keeps the one it was made in, and a laptop travels. Its offsets in
+ * winter and in summer tell the zone: two with the same one today may differ in half a year.
+ */
 function dateFormat(lang: Lang, opts: Intl.DateTimeFormatOptions) {
-	const zone = new Date().getTimezoneOffset();
+	const year = new Date().getFullYear();
+	const zone = [0, 6].map((month) => new Date(year, month, 1).getTimezoneOffset()).join();
 	return once(
 		`date ${lang} ${zone} ${JSON.stringify(opts)}`,
 		() => new Intl.DateTimeFormat(locale(lang), opts),

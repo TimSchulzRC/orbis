@@ -1,5 +1,5 @@
 import { describe, expect, jest, test } from "bun:test";
-import { fmtRecent } from "@orbis/core/i18n";
+import { fmtRecent, fmtTime } from "@orbis/core/i18n";
 import { setAside, tomorrow } from "@orbis/core/inbox";
 import {
 	initItem,
@@ -412,6 +412,22 @@ describe("i18n", () => {
 		// shortly after midnight: two days back is a date, though only 25 hours ago
 		expect(fmtRecent("de", at(23, 23), at(25, 0, 30))).toBeUndefined();
 	});
+});
+
+test("a time follows the zone the device is in, also to one that differs only in summer", () => {
+	const zone = process.env.TZ;
+	jest.useFakeTimers({ now: Date.UTC(2026, 0, 15) });
+	try {
+		const summer = Date.UTC(2026, 6, 15, 18);
+		process.env.TZ = "America/Phoenix";
+		expect(fmtTime("de", summer)).toBe("11:00");
+		process.env.TZ = "America/Denver";
+		expect(fmtTime("de", summer)).toBe("12:00");
+	} finally {
+		jest.useRealTimers();
+		if (zone === undefined) delete process.env.TZ;
+		else process.env.TZ = zone;
+	}
 });
 
 test("readItem ignores uninitialised documents", () => {
