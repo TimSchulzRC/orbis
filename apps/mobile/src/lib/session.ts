@@ -219,7 +219,7 @@ function host(w: Workspace, user: User, onReload: () => void): Host {
 			);
 		},
 		tooNew() {
-			Alert.alert(t("format.tooNew"));
+			Alert.alert(t("format.tooNewDesktop"));
 		},
 		reload: onReload,
 		suspend() {

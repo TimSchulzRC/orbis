@@ -1,8 +1,9 @@
-// Above the lists: a server no longer takes this phone's sign-in (sign in again), or the first sync
-// still runs.
+// Above the lists: a server no longer takes this phone's sign-in (sign in again), a workspace's data
+// are newer than the app (reading only), or the first sync still runs.
 
+import type { Repo } from "@orbis/sync";
 import { router } from "expo-router";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { hostOf } from "../lib/api";
 import type { Space } from "../lib/hooks";
 import { t } from "../lib/i18n";
@@ -21,7 +22,30 @@ function waitingFor(spaces: Space[]) {
 	return spaces.some((s) => s.repo.status.online) ? "sync.catchingUp" : "sync.reconnecting";
 }
 
+/**
+ * A newer app wrote data in one of these workspaces, or its server speaks a newer format: this app
+ * reads them and writes nothing (Repo.change) until it is updated.
+ */
+export function TooNew({ repos, style }: { repos: Repo[]; style?: ViewStyle }) {
+	if (!repos.some((r) => r.readOnly)) return null;
+	return (
+		<View style={[styles.card, style]}>
+			<Icon color={C.warn} name="lock.fill" size={20} />
+			<Text style={[styles.text, styles.texts]}>{t("format.tooNewDesktop")}</Text>
+		</View>
+	);
+}
+
 export function SessionNotice({ spaces }: { spaces: Space[] }) {
+	return (
+		<>
+			<TooNew repos={spaces.map((s) => s.repo)} />
+			<SyncNotice spaces={spaces} />
+		</>
+	);
+}
+
+function SyncNotice({ spaces }: { spaces: Space[] }) {
 	const session = useSession();
 	const lost = session?.accounts.filter((a) => a.lost) ?? [];
 	if (lost.length)

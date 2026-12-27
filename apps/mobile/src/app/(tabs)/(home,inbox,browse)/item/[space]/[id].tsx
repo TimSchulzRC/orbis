@@ -29,7 +29,7 @@ import { lookOf, typeSymbol } from "../../../../../ui/look";
 import { Markdown } from "../../../../../ui/markdown";
 import { Below, Mentions, Path, Updates } from "../../../../../ui/page";
 import { Properties } from "../../../../../ui/props";
-import { SpaceGone } from "../../../../../ui/status";
+import { SpaceGone, TooNew } from "../../../../../ui/status";
 import { C, GUTTER } from "../../../../../ui/theme";
 
 const SAVE_MS = 600;
@@ -65,6 +65,7 @@ function Page({ space, id, edit, repo }: { space: string; id: string; edit?: str
 	const props = { item, ix, repo, space, tab };
 	const types = ix.typesByName();
 	const isType = item.type === META_TYPE;
+	const canWrite = !repo.readOnly;
 	const inbox = inboxAction(item, ix);
 	return (
 		<>
@@ -72,7 +73,7 @@ function Page({ space, id, edit, repo }: { space: string; id: string; edit?: str
 				<>
 					<Stack.Screen options={{ title: scrolled ? titleOf(item) : "" }} />
 					<Stack.Toolbar placement="right">
-						{item.kind === "note" && !isType && (
+						{item.kind === "note" && !isType && canWrite && (
 							<Stack.Toolbar.Button icon="square.and.pencil" onPress={() => setEditing(true)}>
 								{t("mobile.editText")}
 							</Stack.Toolbar.Button>
@@ -155,6 +156,7 @@ function Page({ space, id, edit, repo }: { space: string; id: string; edit?: str
 				onScroll={(e) => setScrolled(e.nativeEvent.contentOffset.y > 40)}
 				scrollEventThrottle={64}
 			>
+				<TooNew repos={[repo]} />
 				<View style={styles.head}>
 					<Path {...props} />
 					<View style={styles.kind}>
@@ -174,7 +176,9 @@ function Page({ space, id, edit, repo }: { space: string; id: string; edit?: str
 						/>
 					</Section>
 				)}
-				<Properties {...props} />
+				<View pointerEvents={canWrite ? "auto" : "none"}>
+					<Properties {...props} />
+				</View>
 				{item.file && (
 					<Section>
 						<Row detail={item.file.name} title={t("kind.file")} />
@@ -182,11 +186,13 @@ function Page({ space, id, edit, repo }: { space: string; id: string; edit?: str
 					</Section>
 				)}
 				{item.kind === "note" && (
-					<Pressable onPress={() => !isType && setEditing(true)} style={styles.body}>
+					<Pressable onPress={() => !isType && canWrite && setEditing(true)} style={styles.body}>
 						{item.body.trim() ? (
 							<Markdown body={item.body} item={item} ix={ix} repo={repo} space={space} tab={tab} />
 						) : (
-							!isType && !preview && <Text style={styles.placeholder}>{t("mobile.writeHere")}</Text>
+							!isType &&
+							!preview &&
+							canWrite && <Text style={styles.placeholder}>{t("mobile.writeHere")}</Text>
 						)}
 					</Pressable>
 				)}
@@ -235,6 +241,7 @@ function TitleField({ id, title, repo }: { id: string; title: string; repo: Repo
 		<TextInput
 			autoFocus={!title}
 			blurOnSubmit
+			editable={!repo.readOnly}
 			multiline
 			onBlur={() => {
 				focused.current = false;
@@ -293,7 +300,7 @@ function BodyEditor({ id, repo, onDone }: { id: string; repo: Repo; onDone: () =
 	const save = (next: string) => {
 		if (timer.current) clearTimeout(timer.current);
 		timer.current = null;
-		if (next === saved.current || asking.current) return;
+		if (next === saved.current || asking.current || repo.readOnly) return;
 		const current = repo.get(id)?.body ?? "";
 		const merged = mergeText(saved.current, next, current);
 		if (merged === undefined) return choose(next, current);
@@ -334,8 +341,15 @@ function BodyEditor({ id, repo, onDone }: { id: string; repo: Repo; onDone: () =
 			{/* The text view scrolls itself and keeps the caret in view, as in Notes. In a ScrollView
 			    with keyboard insets the focus pushed the text up under the navigation bar. */}
 			<KeyboardAvoidingView behavior="padding" style={styles.editor}>
+				{/* the server was updated while writing: the text can still be copied */}
+				{repo.readOnly && (
+					<View style={{ marginTop: top }}>
+						<TooNew repos={[repo]} />
+					</View>
+				)}
 				<TextInput
 					autoFocus
+					editable={!repo.readOnly}
 					multiline
 					onChangeText={(v) => {
 						setText(v);
@@ -345,7 +359,10 @@ function BodyEditor({ id, repo, onDone }: { id: string; repo: Repo; onDone: () =
 					placeholder={t("mobile.writeHere")}
 					placeholderTextColor={C.placeholder}
 					selectionColor={C.accent}
-					style={[styles.editorInput, { paddingTop: top + 8, paddingBottom: bottom + 24 }]}
+					style={[
+						styles.editorInput,
+						{ paddingTop: repo.readOnly ? 8 : top + 8, paddingBottom: bottom + 24 },
+					]}
 					value={text}
 				/>
 			</KeyboardAvoidingView>

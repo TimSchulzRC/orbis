@@ -116,12 +116,14 @@ export function Below(props: PageProps) {
 						title={t("mobile.showDone", { count: done.length })}
 					/>
 				))}
-			<Row
-				icon={<Icon color={C.accent} name="plus.circle.fill" />}
-				key="add"
-				onPress={() => addBelow(props)}
-				title={<Text style={{ color: C.accent }}>{t("below.add")}</Text>}
-			/>
+			{!repo.readOnly && (
+				<Row
+					icon={<Icon color={C.accent} name="plus.circle.fill" />}
+					key="add"
+					onPress={() => addBelow(props)}
+					title={<Text style={{ color: C.accent }}>{t("below.add")}</Text>}
+				/>
+			)}
 		</Section>
 	);
 }

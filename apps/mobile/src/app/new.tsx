@@ -14,7 +14,7 @@ import { useRepo, useSpaces } from "../lib/hooks";
 import { t, titleOf } from "../lib/i18n";
 import { useSession, writeFailures } from "../lib/session";
 import { useKeyboardHeight } from "../ui/list";
-import { SpaceGone } from "../ui/status";
+import { SpaceGone, TooNew } from "../ui/status";
 import { C, GUTTER, RADIUS } from "../ui/theme";
 
 const ACCENT = { light: "#be780a", dark: "#f0b040" };
@@ -117,8 +117,9 @@ function NewNote() {
 	const [type, setType] = useState(INBOX);
 	const ix = space?.ix;
 	const types = ix ? ix.typesByName().map((x) => x.id) : [];
-	// the copy on this phone must be open first: what is written before would not be kept
-	const canSave = !!space?.repo.status.loaded && !!(title.trim() || body.trim());
+	// the copy on this phone must be open first, and one this app may write to: else nothing is kept
+	const canSave =
+		!!space?.repo.status.loaded && !space.repo.readOnly && !!(title.trim() || body.trim());
 	const keyboard = useKeyboardHeight();
 	const saving = useRef(false);
 	const done = useDone();
@@ -147,6 +148,7 @@ function NewNote() {
 				keyboardShouldPersistTaps="handled"
 				style={styles.sheet}
 			>
+				{space && <TooNew repos={[space.repo]} style={styles.notice} />}
 				<View style={styles.card}>
 					<TextInput
 						autoFocus
@@ -221,10 +223,11 @@ function Update({ id, repo, space }: { id: string; repo: Repo; space: string }) 
 	const prop = statusProp(schema);
 	const current = item ? statusOf(item, schema)?.option.id : undefined;
 	const keyboard = useKeyboardHeight();
+	const canSave = !!text.trim() && !repo.readOnly;
 	const saving = useRef(false);
 	const done = useDone();
 	const save = async () => {
-		if (!item || !text.trim() || saving.current) return;
+		if (!item || !canSave || saving.current) return;
 		saving.current = true;
 		const failures = writeFailures(space);
 		const option = status !== KEEP && status !== current ? status : undefined;
@@ -241,7 +244,7 @@ function Update({ id, repo, space }: { id: string; repo: Repo; space: string }) 
 					title: item ? t("updates.titleOf", { title: titleOf(item) }) : t("updates.title"),
 				}}
 			/>
-			<Toolbar canSave={!!text.trim()} onSave={() => void save()} />
+			<Toolbar canSave={canSave} onSave={() => void save()} />
 			<ScrollView
 				contentContainerStyle={styles.content}
 				contentInset={{ bottom: keyboard }}
@@ -249,6 +252,7 @@ function Update({ id, repo, space }: { id: string; repo: Repo; space: string }) 
 				keyboardShouldPersistTaps="handled"
 				style={styles.sheet}
 			>
+				<TooNew repos={[repo]} style={styles.notice} />
 				<View style={styles.card}>
 					<TextInput
 						autoFocus
@@ -285,6 +289,7 @@ function Update({ id, repo, space }: { id: string; repo: Repo; space: string }) 
 const styles = StyleSheet.create({
 	sheet: { backgroundColor: C.background },
 	content: { gap: 16, padding: GUTTER },
+	notice: { marginHorizontal: 0, marginTop: 0 },
 	card: {
 		backgroundColor: C.card,
 		borderCurve: "continuous",

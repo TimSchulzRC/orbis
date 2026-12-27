@@ -11,7 +11,7 @@ import { useRepo } from "../../../../../lib/hooks";
 import { t, titleOf } from "../../../../../lib/i18n";
 import { DueText, ItemRow, itemHref, placeOf, useTab } from "../../../../../ui/item";
 import { Empty, Row, Screen, Section } from "../../../../../ui/list";
-import { SpaceGone } from "../../../../../ui/status";
+import { SpaceGone, TooNew } from "../../../../../ui/status";
 
 const GROUPS = ["active", "todo", "done"] as const;
 
@@ -60,11 +60,13 @@ function Entries({ space, id, repo }: { space: string; id: string; repo: Repo })
 	return (
 		<>
 			<Stack.Screen options={{ title: ix.typePlural(id) }} />
-			<Stack.Toolbar placement="right">
-				<Stack.Toolbar.Button icon="plus" onPress={add}>
-					{t("type.addNew")}
-				</Stack.Toolbar.Button>
-			</Stack.Toolbar>
+			{!repo.readOnly && (
+				<Stack.Toolbar placement="right">
+					<Stack.Toolbar.Button icon="plus" onPress={add}>
+						{t("type.addNew")}
+					</Stack.Toolbar.Button>
+				</Stack.Toolbar>
+			)}
 			<Stack.SearchBar
 				hideWhenScrolling
 				onCancelButtonPress={() => setFilter("")}
@@ -72,6 +74,7 @@ function Entries({ space, id, repo }: { space: string; id: string; repo: Repo })
 				placeholder={t("nav.searchPlaceholder")}
 			/>
 			<Screen>
+				<TooNew repos={[repo]} />
 				{!entries.length && (
 					<Empty symbol={q ? "magnifyingglass" : "tray"} title={t("view.emptyFiltered")} />
 				)}
