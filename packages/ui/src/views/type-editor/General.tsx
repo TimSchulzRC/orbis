@@ -11,10 +11,11 @@ import { Button, Popover } from "../../ui/primitives";
 import { ActionRow, SettingRow, SettingsGroup } from "../../ui/SettingRows";
 import { DeleteTypeDialog } from "./DeleteTypeDialog";
 import { FromTagDialog } from "./FromTagDialog";
-import { ColorDots, TextArea, TextRow } from "./parts";
+import { ColorDots, TextArea, TextRow, useTypeChange } from "./parts";
 
 export function General({ item }: { item: Item }) {
 	const repo = useRepo();
+	const change = useTypeChange(item.id);
 	const { t } = useT();
 	const ix = useIndex();
 	const [dialog, setDialog] = useState<"delete" | "toTag" | "fromTag">();
@@ -22,10 +23,10 @@ export function General({ item }: { item: Item }) {
 	const schema = item.schema!;
 	const plural = ix.typePlural(item.id);
 	const set = (field: "plural" | "description", value: string) =>
-		repo.change(item.id, (d) => setSchemaField(d, field, value));
+		change((d) => setSchemaField(d, field, value));
 	const rename = (name: string) => {
 		if (!name || name === schema.name) return;
-		repo.change(item.id, (d) => {
+		change((d) => {
 			setSchemaField(d, "name", name);
 			setMeta(d, { title: name });
 		});
@@ -87,11 +88,11 @@ export function General({ item }: { item: Item }) {
 }
 
 function LookPicker({ item }: { item: Item }) {
-	const repo = useRepo();
+	const change = useTypeChange(item.id);
 	const { t } = useT();
 	const schema = item.schema!;
 	const set = (field: "icon" | "color", value: string) =>
-		repo.change(item.id, (d) => setSchemaField(d, field, value));
+		change((d) => setSchemaField(d, field, value));
 	return (
 		<Popover
 			align="right"

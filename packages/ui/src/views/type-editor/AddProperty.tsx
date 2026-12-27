@@ -12,11 +12,11 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 import { Input } from "../../components/ui/input";
 import { NativeSelect } from "../../components/ui/native-select";
-import { useIndex, useRepo } from "../../hooks";
+import { useIndex } from "../../hooks";
 import { useT } from "../../i18n";
 import { TypeGlyph } from "../../ui/item-look";
 import { Button, Popover } from "../../ui/primitives";
-import { kindLabel } from "./parts";
+import { kindLabel, useTypeChange } from "./parts";
 
 export function AddProperty({
 	item,
@@ -27,7 +27,7 @@ export function AddProperty({
 	onAdded: (id: string) => void;
 	align?: "right" | "center";
 }) {
-	const repo = useRepo();
+	const change = useTypeChange(item.id);
 	const { t } = useT();
 	const ix = useIndex();
 	const [open, setOpen] = useState(false);
@@ -56,7 +56,7 @@ export function AddProperty({
 			options: kind === "select" ? [] : undefined,
 			inverseName: kind === "relation" ? t("type.inverseOf", { name }) : undefined,
 		};
-		repo.change(item.id, (d) => {
+		change((d) => {
 			upsertProp(d, id, { ...settings, name });
 			if (settings.kind !== "status") return;
 			// a type has one status: a copied one becomes a select
