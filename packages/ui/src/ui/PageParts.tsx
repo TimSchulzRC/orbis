@@ -8,10 +8,10 @@ import { ChevronRight, Pin, RotateCcw } from "lucide-react";
 import { createContext, use } from "react";
 import { createPortal } from "react-dom";
 import { rememberPlace } from "../actions";
-import { itemHref, useIndex, usePhone } from "../hooks";
+import { itemHref, useIndex, usePhone, useRepo } from "../hooks";
 import { titleOf, tr, useT } from "../i18n";
 import { cn } from "../lib/utils";
-import { repo } from "../repo";
+import type { repo } from "../repo";
 import { PlacePicker } from "./Picker";
 import { Button } from "./primitives";
 import { notify } from "./toasts";
@@ -33,6 +33,7 @@ export function placeWithUndo(store: typeof repo, item: Item, parent: string | n
 /** Picks the place of the page. */
 export function PlaceDialog({ item, onClose }: { item: Item; onClose: () => void }) {
 	const { t } = useT();
+	const repo = useRepo();
 	return (
 		<PlacePicker
 			list={[item]}
@@ -42,7 +43,7 @@ export function PlaceDialog({ item, onClose }: { item: Item; onClose: () => void
 				rememberPlace(parent);
 				onClose();
 			}}
-			title={useIndex().parentOf(item.id) ? t("place.change") : t("place.add")}
+			title={repo.index().parentOf(item.id) ? t("place.change") : t("place.add")}
 		/>
 	);
 }

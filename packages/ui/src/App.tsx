@@ -22,6 +22,7 @@ import { globalPage } from "./scope";
 import { AgentNotice } from "./ui/AgentNotice";
 import { SignedOut, TooNew } from "./ui/Banners";
 import { PaletteHost } from "./ui/CommandPalette";
+import { EntryMenuHost, onEntryContextMenu } from "./ui/EntryMenu";
 import { PageBoundary } from "./ui/ErrorBoundary";
 import { ConfirmHost } from "./ui/feedback";
 import { HistoryButtons } from "./ui/HistoryButtons";
@@ -153,6 +154,7 @@ function Main() {
 						// room for the inbox below the last line: instead of the page's own, not on top of it
 						setUp && wide && !isGraph && "tray-room",
 					)}
+					onContextMenu={onEntryContextMenu}
 					ref={main}
 					tabIndex={-1}
 				>
@@ -166,6 +168,7 @@ function Main() {
 				{!wide && <MobileNav />}
 			</div>
 
+			<EntryMenuHost />
 			<PaletteHost />
 			<SettingsHost />
 			<NewTypeHost />

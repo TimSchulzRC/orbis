@@ -116,6 +116,9 @@ export const useRoute = () => useSyncExternalStore(onRoute, () => route);
 export const useRouteIs = (test: (route: Route) => boolean) =>
 	useSyncExternalStore(onRoute, () => test(route));
 
+/** Whether the open page is this item's, for what a click does. */
+export const isOpenItem = (id: string) => route.parts[0] === "i" && route.parts[1] === id;
+
 function replaceHash(hash: string) {
 	history.replaceState(history.state, "", `#${hash}`);
 	reroute();
