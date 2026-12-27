@@ -11,11 +11,11 @@ import {
 	Settings,
 	Waypoints,
 } from "lucide-react";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { moveSpace, placeOf, type Space, setShown, useAccounts } from "../accounts";
 import { createAndOpen } from "../actions";
 import { Tip } from "../components/ui/tooltip";
-import { navigate, useLocalStorage, useRepo } from "../hooks";
+import { navigate, useIndexValue, useLocalStorage, useRepoValue, useScopedRepo } from "../hooks";
 import { useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { moveTo } from "../move";
@@ -32,19 +32,24 @@ import { notify } from "./toasts";
  * A workspace's block in the sidebar. `touch` (phone menu): taller rows, no drag and drop, no hover
  * buttons.
  */
-export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
+export const SpaceTree = memo(function SpaceTree({
+	space,
+	touch,
+}: {
+	space: Space;
+	touch?: boolean;
+}) {
 	const { t } = useT();
-	const repo = useRepo();
+	const repo = useScopedRepo();
 	const { active, shown } = useAccounts();
 	const here = active?.id === space.id;
 	const [open, setOpen] = useLocalStorage<boolean>(KEYS.sidebarSpace(space.id), true);
 	const [over, setOver] = useState(false);
 	const menu = useContextMenu();
 	useLinkDrags(space.id, here, !touch);
-	const ix = repo.index();
-	const roots = sidebarRoots(ix);
-	const ready = !!repo.get(SETTINGS_ID);
-	const Icon = spaceIcon(repo.get(SETTINGS_ID)?.settings?.icon);
+	const pins = useIndexValue((ix) => sidebarRoots(ix).length > 0);
+	const ready = useRepoValue((repo) => !!repo.get(SETTINGS_ID));
+	const Icon = spaceIcon(useRepoValue((repo) => repo.get(SETTINGS_ID)?.settings?.icon));
 	const chevron = (
 		<ChevronRight
 			className={cn("shrink-0 text-faint transition-transform", open && "rotate-90")}
@@ -130,13 +135,10 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 							icon={Plus}
 							iconSize={14}
 							label={t("nav.newPinned")}
-							onClick={() =>
-								createAndOpen(
-									{ pinned: keyBetween(roots.at(-1)?.pinned ?? null, null) },
-									repo,
-									space.id,
-								)
-							}
+							onClick={() => {
+								const last = sidebarRoots(repo.index()).at(-1);
+								createAndOpen({ pinned: keyBetween(last?.pinned ?? null, null) }, repo, space.id);
+							}}
 							size="xs"
 						/>
 					)}
@@ -161,14 +163,14 @@ export function SpaceTree({ space, touch }: { space: Space; touch?: boolean }) {
 			)}
 			{open && ready && (
 				<div className={cn("flex flex-col gap-2.5", !touch && "px-2")}>
-					<TypeTiles divided={roots.length > 0} here={here} touch={touch} />
+					<TypeTiles divided={pins} here={here} touch={touch} />
 					<PinnedTree here={here} touch={touch} />
 					<TypeNav here={here} touch={touch} />
 				</div>
 			)}
 		</section>
 	);
-}
+});
 
 function SpaceMenu({ space, close }: { space: Space; close: () => void }) {
 	const { t } = useT();

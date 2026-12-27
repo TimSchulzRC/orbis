@@ -2,16 +2,18 @@ import type { Item } from "@orbis/core/model";
 import { FILES, NOTES, sidebarGroups, sidebarRoots, treeGroupOf } from "@orbis/core/placement";
 import { filesBelow } from "@orbis/core/zip";
 import { ChevronDown, ChevronRight, Plus } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { createAndOpen } from "../actions";
 import { Input } from "../components/ui/input";
 import {
 	itemPath,
 	spaceHref,
 	useFiles,
+	useIndexValue,
 	useLocalStorage,
 	useRepo,
 	useRoute,
+	useScopedRepo,
 	useSpaceId,
 } from "../hooks";
 import { useT } from "../i18n";
@@ -38,13 +40,16 @@ import { notify } from "./toasts";
 import { useTreeDrag } from "./tree-drag";
 import { useTreeLines } from "./tree-lines";
 
+const NOTHING_OPEN: Record<string, boolean> = {};
+const NO_WAY: string[] = [];
+
 /** The path to the open page unfolds by itself; nothing closes by itself. `here`: the open workspace. */
 export function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) {
 	const repo = useRepo();
 	const ix = repo.index();
-	const route = useRoute();
-	const [open, setOpen] = useLocalStorage<Record<string, boolean>>(KEYS.sidebarTree, {});
-	const activeId = here && route.parts[0] === "i" ? route.parts[1] : undefined;
+	const { parts } = useRoute();
+	const [open, setOpen] = useLocalStorage<Record<string, boolean>>(KEYS.sidebarTree, NOTHING_OPEN);
+	const activeId = here && parts[0] === "i" ? parts[1] : undefined;
 	// unfolds when the open page changes, with the tree as it is then
 	const unfold = useEffectEvent((activeId: string) => {
 		const chain = [...ix.ancestors(activeId), activeId];
@@ -68,24 +73,37 @@ export function PinnedTree({ touch, here }: { touch?: boolean; here: boolean }) 
 		if (activeId) unfold(activeId);
 	}, [activeId]);
 	const roots = sidebarRoots(ix);
-	const isOpen = (key: string, depth: number) => open[key] ?? depth === 0;
-	const toggle = (key: string, depth: number) => setOpen({ ...open, [key]: !isOpen(key, depth) });
+	const isOpen = useCallback((key: string, depth: number) => open[key] ?? depth === 0, [open]);
+	const toggle = useCallback(
+		(key: string, depth: number) => setOpen({ ...open, [key]: !isOpen(key, depth) }),
+		[open, setOpen, isOpen],
+	);
 	// done entries stay out of the tree – except the open page and the way to it
-	const keep = activeId ? [...ix.ancestors(activeId), activeId] : [];
+	const way = useIndexValue((ix) => (activeId ? [...ix.ancestors(activeId), activeId] : NO_WAY));
 	/** The entries of one list of the tree: the pinned, or those of one group below `parent`. */
 	const listOf = (parent: string | null, group: string) =>
 		parent === null
 			? roots
-			: (sidebarGroups(parent, ix, keep).find((g) => g.key === group)?.items ?? []);
+			: (sidebarGroups(parent, ix, way).find((g) => g.key === group)?.items ?? []);
 
-	const { area, ...drag } = useTreeDrag(listOf, (key, depth) => {
+	const { area, drag, arranged, leaving } = useTreeDrag(listOf, (key, depth) => {
 		if (!isOpen(key, depth)) toggle(key, depth);
 	});
-	const tree: Tree = { isOpen, toggle, activeId, keep, touch, ...drag };
+	const tree: Tree = useMemo(
+		() => ({ isOpen, toggle, touch, drag, arranged, leaving }),
+		[isOpen, toggle, touch, drag, arranged, leaving],
+	);
 	return (
 		<div className="min-h-1" {...area}>
-			{drag.arranged(roots, null).map((root) => (
-				<TreeNode depth={0} item={root} key={root.id} parent={null} tree={tree} />
+			{arranged(roots, null).map((root) => (
+				<TreeNode
+					depth={0}
+					item={root}
+					key={root.id}
+					parent={null}
+					tree={tree}
+					way={way.includes(root.id) ? way : NO_WAY}
+				/>
 			))}
 		</div>
 	);
@@ -107,12 +125,7 @@ function distinctLabel(title: string, parentTitle?: string): string {
 }
 
 /** The line of an open row, at `left`, along its entries; `last` where it ends. */
-interface GuideAt {
-	left: number;
-	last: boolean;
-}
-
-function Guide({ left, last }: GuideAt) {
+function Guide({ left, last }: { left: number; last?: boolean }) {
 	return (
 		useTreeLines() && (
 			<span
@@ -129,33 +142,39 @@ function Guide({ left, last }: GuideAt) {
 interface Tree extends Omit<ReturnType<typeof useTreeDrag>, "area"> {
 	isOpen: (key: string, depth: number) => boolean;
 	toggle: (key: string, depth: number) => void;
-	activeId?: string;
-	/** The open page and the way to it: shown even when done. */
-	keep: string[];
 	touch?: boolean;
 }
 
-function TreeNode({
+/** Memoized: another page or a changed entry draws only the rows it concerns, of hundreds. */
+const TreeNode = memo(function TreeNode({
 	item,
 	parent,
 	depth,
 	guide,
+	last,
 	tree,
+	way,
 }: {
 	item: Item;
 	parent: string | null;
 	depth: number;
-	/** The line of the row above, along this entry and its own. */
-	guide?: GuideAt;
+	/** Where the line of the row above runs, along this entry and its own; `last`: it ends here. */
+	guide?: number;
+	last?: boolean;
 	tree: Tree;
+	/** The way to the open page if this row lies on it, else empty. Its entries show even when done. */
+	way: string[];
 }) {
-	const { activeId, touch, drag } = tree;
+	const { touch, drag } = tree;
 	const { t } = useT();
-	const repo = useRepo();
+	const repo = useScopedRepo();
 	const space = useSpaceId()!;
-	const ix = repo.index();
+	const active = way.at(-1) === item.id;
 	const key = `${parent ?? ""}>${item.id}`;
-	const groups = sidebarGroups(item.id, ix, tree.keep);
+	const groups = useIndexValue((ix) => sidebarGroups(item.id, ix, way));
+	const label = useIndexValue((ix) =>
+		distinctLabel(item.title, parent ? ix.get(parent)?.title : undefined),
+	);
 	const held = drag?.id === item.id;
 	const atSlot = held && drag.slot?.parent === parent;
 	const atSource = held && !drag.link && drag.from === parent;
@@ -166,7 +185,7 @@ function TreeNode({
 	// the open page goes back when it goes to the trash; anything else stays where it is
 	const toTrash = () => {
 		const title = item.title || t("untitled");
-		if (deleteOrAsk(repo, item.id, () => setDeleting(true), activeId === item.id))
+		if (deleteOrAsk(repo, item.id, () => setDeleting(true), active))
 			notify.undo(t("item.trashed", { title }), () => repo.restore(item.id));
 	};
 
@@ -204,14 +223,14 @@ function TreeNode({
 
 	return (
 		<div
-			className={cn(guide && "relative", held && parent === tree.leaving && "hidden")}
+			className={cn(guide !== undefined && "relative", held && parent === tree.leaving && "hidden")}
 			data-tree-row={key}
 		>
-			{guide && <Guide {...guide} />}
+			{guide !== undefined && <Guide last={last} left={guide} />}
 			{/* biome-ignore lint/a11y/noStaticElementInteractions: dragging and the right-click menu; the link and the "…" button carry the same for keys */}
 			<div
 				className={cn(
-					rowClass(activeId === item.id, touch),
+					rowClass(active, touch),
 					drag?.inside === key && "ring-2 ring-marker",
 					(atSlot || (atSource && !drag.slot)) && "opacity-40",
 				)}
@@ -228,13 +247,13 @@ function TreeNode({
 				{touch || !fold ? icon : fold}
 				{/* the row is dragged, not the link in it */}
 				<a
-					aria-current={activeId === item.id ? "page" : undefined}
+					aria-current={active ? "page" : undefined}
 					className={ROW_LINK}
 					draggable={false}
 					href={spaceHref(space, itemPath(item.id))}
 					title={item.title}
 				>
-					{distinctLabel(item.title, parent ? ix.get(parent)?.title : undefined) || t("untitled")}
+					{label || t("untitled")}
 				</a>
 				{touch && fold}
 				{/* on a phone there is no hover: no invisible buttons to hit by accident */}
@@ -271,47 +290,21 @@ function TreeNode({
 						size="xs"
 						tabIndex={-1}
 					>
-						{(close) => (
-							<>
-								<MenuItem
-									onClick={() => {
-										close();
-										repo.pin(item.id, !item.pinned);
-									}}
-								>
-									{item.pinned ? t("item.unpin") : t("item.pin")}
-								</MenuItem>
-								<DownloadFilesItem
-									close={close}
-									files={filesBelow(item.id, ix)}
-									title={item.title || t("untitled")}
-								/>
-								<MenuItem
-									danger
-									onClick={() => {
-										close();
-										toTrash();
-									}}
-								>
-									{t("item.delete")}
-								</MenuItem>
-							</>
-						)}
+						{(close) => <RowMenu close={close} item={item} toTrash={toTrash} />}
 					</MoreMenu>
 				)}
 			</div>
-			{deleting && (
-				<DeleteDialog item={item} leave={activeId === item.id} onClose={() => setDeleting(false)} />
-			)}
+			{deleting && <DeleteDialog item={item} leave={active} onClose={() => setDeleting(false)} />}
 			{isOpen &&
 				rows.map((r, i) => {
-					const at = { left: line, last: i === rows.length - 1 };
+					const end = i === rows.length - 1;
 					return "heading" in r ? (
 						<TypeHeading
 							depth={depth + 1}
 							group={r.heading}
-							guide={at}
+							guide={line}
 							key={`#${r.heading}`}
+							last={end}
 							onToggle={() => tree.toggle(r.fold, 0)}
 							open={r.open}
 							parent={item.id}
@@ -320,18 +313,51 @@ function TreeNode({
 					) : (
 						<TreeNode
 							depth={depth + 1}
-							guide={at}
+							guide={line}
 							item={r.item}
 							key={r.item.id}
+							last={end}
 							parent={item.id}
 							tree={tree}
+							way={way.includes(r.item.id) ? way : NO_WAY}
 						/>
 					);
 				})}
 			{/* some room after an open row's entries, before the next row (after the last, the room of
 			    the row above follows) */}
-			{isOpen && rows.length > 0 && !guide?.last && <div className="h-4" data-tree-gap />}
+			{isOpen && rows.length > 0 && !last && <div className="h-4" data-tree-gap />}
 		</div>
+	);
+});
+
+function RowMenu({ item, close, toTrash }: { item: Item; close: () => void; toTrash: () => void }) {
+	const { t } = useT();
+	const repo = useRepo();
+	return (
+		<>
+			<MenuItem
+				onClick={() => {
+					close();
+					repo.pin(item.id, !item.pinned);
+				}}
+			>
+				{item.pinned ? t("item.unpin") : t("item.pin")}
+			</MenuItem>
+			<DownloadFilesItem
+				close={close}
+				files={filesBelow(item.id, repo.index())}
+				title={item.title || t("untitled")}
+			/>
+			<MenuItem
+				danger
+				onClick={() => {
+					close();
+					toTrash();
+				}}
+			>
+				{t("item.delete")}
+			</MenuItem>
+		</>
 	);
 }
 
@@ -349,6 +375,7 @@ function TypeHeading({
 	parent,
 	depth,
 	guide,
+	last,
 	open,
 	onToggle,
 	touch,
@@ -357,18 +384,20 @@ function TypeHeading({
 	/** The item the entries lie below. */
 	parent: string;
 	depth: number;
-	/** The line of the row above. */
-	guide: GuideAt;
+	/** Where the line of the row above runs; `last`: it ends here. */
+	guide: number;
+	last: boolean;
 	open: boolean;
 	onToggle: () => void;
 	touch?: boolean;
 }) {
 	const { t } = useT();
-	const repo = useRepo();
+	const repo = useScopedRepo();
 	const files = useFiles();
 	const space = useSpaceId()!;
 	const picker = useRef<HTMLInputElement>(null);
 	const label = useTypeLabel(group);
+	const name = useIndexValue((ix) => ix.typeName(group));
 	const indent = rowIndent(depth, touch);
 	const lines = useTreeLines();
 	return (
@@ -382,7 +411,7 @@ function TypeHeading({
 				tabIndex={-1}
 				variant="plain"
 			>
-				<Guide {...guide} />
+				<Guide last={last} left={guide} />
 				{/* a short branch from the line, curving into the height of the name (without lines it
 				    still holds the name's place) */}
 				<span
@@ -392,7 +421,7 @@ function TypeHeading({
 						!lines && "invisible",
 					)}
 					data-tree-branch
-					style={{ marginLeft: guide.left - indent, width: indent - guide.left - 4 }}
+					style={{ marginLeft: guide - indent, width: indent - guide - 4 }}
 				/>
 				<span className="min-w-0 flex-1 truncate">{label}</span>
 				{/* the margin is the place of the plus */}
@@ -408,11 +437,7 @@ function TypeHeading({
 				)}
 				icon={Plus}
 				iconSize={touch ? 14 : 12}
-				label={
-					group === FILES
-						? t("files.add")
-						: t("view.new", { name: repo.index().typeName(group) ?? t("kind.note") })
-				}
+				label={group === FILES ? t("files.add") : t("view.new", { name: name ?? t("kind.note") })}
 				onClick={() => {
 					if (group === FILES) return picker.current?.click();
 					if (!open) onToggle();

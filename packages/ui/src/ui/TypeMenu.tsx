@@ -22,6 +22,10 @@ export function TypeMenu({
 	id,
 	...rest
 }: { id: string } & Omit<ComponentProps<typeof MoreMenu>, "children">) {
+	return <MoreMenu {...rest}>{(close) => <Items close={close} id={id} />}</MoreMenu>;
+}
+
+function Items({ id, close }: { id: string; close: () => void }) {
 	const { t } = useT();
 	const repo = useRepo();
 	const space = useSpaceId();
@@ -33,41 +37,37 @@ export function TypeMenu({
 			? repo.change(SETTINGS_ID, (d) => setSettings(d, { [`${id}Tree`]: hidden ? null : "hide" }))
 			: repo.change(id, (d) => setSchemaField(d, "tree", hidden ? "" : "hide"));
 	return (
-		<MoreMenu {...rest}>
-			{(close) => (
-				<>
-					<MenuItem
-						icon={pinned ? <PinOff size={14} /> : <Pin size={14} />}
-						onClick={() => {
-							close();
-							pinType(repo, id, !pinned);
-						}}
-					>
-						{pinned ? t("item.unpin") : t("item.pin")}
-					</MenuItem>
-					{!isFixedRow(id) && (
-						<MenuItem
-							icon={<Pencil size={14} />}
-							onClick={() => {
-								close();
-								editType(id, space);
-							}}
-						>
-							{t("type.edit")}
-						</MenuItem>
-					)}
-					<MenuItem
-						active={hidden}
-						icon={<EyeOff size={14} />}
-						onClick={() => {
-							close();
-							toggleHidden();
-						}}
-					>
-						{t("tree.hide")}
-					</MenuItem>
-				</>
+		<>
+			<MenuItem
+				icon={pinned ? <PinOff size={14} /> : <Pin size={14} />}
+				onClick={() => {
+					close();
+					pinType(repo, id, !pinned);
+				}}
+			>
+				{pinned ? t("item.unpin") : t("item.pin")}
+			</MenuItem>
+			{!isFixedRow(id) && (
+				<MenuItem
+					icon={<Pencil size={14} />}
+					onClick={() => {
+						close();
+						editType(id, space);
+					}}
+				>
+					{t("type.edit")}
+				</MenuItem>
 			)}
-		</MoreMenu>
+			<MenuItem
+				active={hidden}
+				icon={<EyeOff size={14} />}
+				onClick={() => {
+					close();
+					toggleHidden();
+				}}
+			>
+				{t("tree.hide")}
+			</MenuItem>
+		</>
 	);
 }

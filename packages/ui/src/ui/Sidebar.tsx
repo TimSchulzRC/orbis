@@ -2,7 +2,7 @@ import { ArrowLeft, History, House, Search, Settings, Trash2 } from "lucide-reac
 import { useState } from "react";
 import { moveSpace, type Space, useAccounts } from "../accounts";
 import { Tip } from "../components/ui/tooltip";
-import { leavePage, useLocalStorage, useRoute } from "../hooks";
+import { leavePage, useLocalStorage, useRouteIs } from "../hooks";
 import { useT } from "../i18n";
 import { left } from "../lib/drag";
 import { shortcut } from "../lib/platform";
@@ -25,7 +25,8 @@ export const SIDEBAR_WIDTH = { initial: 256, min: 200 };
 /** `toggle`: the button that closes it, at the end of its top row. */
 export function Sidebar({ onSearch, toggle }: { onSearch: () => void; toggle: React.ReactNode }) {
 	const { t, lang } = useT();
-	const route = useRoute();
+	const home = useRouteIs((route) => route.path === "/");
+	const listing = useRouteIs(({ parts }) => parts[0] === "activity" || parts[0] === "trash");
 	const { shown } = useAccounts();
 	const [creating, setCreating] = useState(false);
 	const [storedWidth, setStoredWidth] = useLocalStorage<number>(
@@ -82,7 +83,7 @@ export function Sidebar({ onSearch, toggle }: { onSearch: () => void; toggle: Re
 						<Kbd>{shortcut("K", lang)}</Kbd>
 					</span>
 				</Button>
-				<a className={navCls(route.path === "/")} href="#/">
+				<a className={navCls(home)} href="#/">
 					<House size={16} /> {t("nav.home")}
 				</a>
 			</nav>
@@ -121,7 +122,7 @@ export function Sidebar({ onSearch, toggle }: { onSearch: () => void; toggle: Re
 			{/* below, as icons: the settings and the pages about all workspaces seen (activity, trash) –
           on those pages the way back instead; at the right how sync and version stand */}
 			<div className="flex items-center gap-1 p-2">
-				{route.parts[0] === "activity" || route.parts[0] === "trash" ? (
+				{listing ? (
 					<Button
 						className={cn(navCls(false), "min-w-0 flex-1")}
 						onClick={leavePage}
