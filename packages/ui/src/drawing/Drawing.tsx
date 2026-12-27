@@ -5,7 +5,7 @@
 
 import type { DrawingInfo } from "@orbis/core/drawing";
 import type { Repo } from "@orbis/sync";
-import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { replica, spaceById } from "../accounts";
 import { files as currentFiles } from "../files";
 import { setParams, useRoute } from "../hooks";
@@ -13,34 +13,17 @@ import { tr, useT } from "../i18n";
 import { repo as current } from "../repo";
 import { ScopeContext } from "../scope";
 import { notify } from "../ui/feedback";
+import { later, whenIdle } from "../ui/later";
 import { escapeHtml } from "../ui/text";
 import { onLibraryLink } from "./library-link";
 import { getLiveLibrary } from "./live-library";
 import { drawingSvg, forgetDrawingSvg, loadExcalidraw, readLibrary, saveLibrary } from "./scene";
 
-/**
- * The editor's code, fetched ahead (a note with a drawing shows, the pointer is on one) so opening
- * waits for nothing. No Suspense: React would hold its placeholder for at least 300 ms.
- */
-type EditorModule = typeof import("./DrawingEditor");
-let editorModule: Promise<EditorModule> | undefined;
-let Editor: EditorModule["default"] | null = null;
-function loadEditor(): Promise<EditorModule> {
-	editorModule ??= import("./DrawingEditor").then(
-		(m) => {
-			Editor = m.default;
-			return m;
-		},
-		(e) => {
-			editorModule = undefined;
-			throw e;
-		},
-	);
-	return editorModule;
-}
-
-/** May fail quietly: opening the drawing tries again and reports it. */
-const loadEditorAhead = () => void loadEditor().catch(() => undefined);
+/** Fetched when a note with a drawing shows or the pointer is on one, so opening waits for nothing. */
+const Editor = later(() => import("./DrawingEditor").then((m) => m.default), {
+	Waiting: Loading,
+	idle: false,
+});
 
 const OPEN = "d";
 const openId = () => new URLSearchParams(location.hash.split("?")[1] ?? "").get(OPEN);
@@ -58,7 +41,7 @@ function openDrawing(note: string, drawing: string, space?: string) {
 	const id = key(note, drawing, space);
 	// keys go to the drawing, not to the note's text the click came from
 	if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-	loadEditorAhead();
+	void Editor.ahead();
 	const [path, qs] = location.hash.replace(/^#/, "").split("?");
 	const query = new URLSearchParams(qs ?? "");
 	query.set(OPEN, id);
@@ -112,17 +95,6 @@ const isOpen = (id: string) => openId() === id;
 export const DrawingHost = memo(function DrawingHost() {
 	const id = useRoute().query.get(OPEN);
 	const open = parseKey(id);
-	const [, loaded] = useState(0);
-	useEffect(() => {
-		if (id && !Editor)
-			loadEditor().then(
-				() => loaded((n) => n + 1),
-				(e) => {
-					console.warn("drawing editor not loaded", e);
-					closeDrawing();
-				},
-			);
-	}, [id]);
 	const shown = useRef<string | null>(null);
 	useEffect(() => {
 		const was = shown.current;
@@ -140,7 +112,7 @@ export const DrawingHost = memo(function DrawingHost() {
 	const repo = scope?.repo ?? current;
 	const ready = useSyncExternalStore(repo.subscribe, () => repo.status.loaded);
 	if (!open || gone) return null;
-	if (!Editor || !ready) return <Loading />;
+	if (!ready) return <Loading />;
 	const editor = <Editor id={open.id} key={id} note={open.note} onClose={closeDrawing} />;
 	return scope ? <ScopeContext.Provider value={scope}>{editor}</ScopeContext.Provider> : editor;
 });
@@ -168,10 +140,7 @@ export function drawingEmbedHTML(
 export function hydrateDrawings(root: HTMLElement, repo: Repo = current, files = currentFiles) {
 	const dark = document.documentElement.dataset.theme === "dark";
 	// a drawing on the page: its editor is fetched while nothing else happens, so a tap opens it at once
-	if (!editorModule && root.querySelector("[data-drawing]")) {
-		const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 200));
-		idle(loadEditorAhead, { timeout: 3000 });
-	}
+	if (root.querySelector("[data-drawing]")) whenIdle(Editor.ahead, 3000);
 	for (const fig of root.querySelectorAll<HTMLElement>("[data-drawing]"))
 		hydrateDrawing(fig, repo, files, dark);
 }
@@ -197,7 +166,7 @@ function hydrateDrawing(
 		openDrawing(note, fig.dataset.drawing!, space);
 	};
 	box.addEventListener("click", show);
-	box.addEventListener("pointerenter", loadEditorAhead, { once: true });
+	box.addEventListener("pointerenter", Editor.ahead, { once: true });
 	box.addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && show(e));
 	if (!info?.count) return;
 	let waiting = false;

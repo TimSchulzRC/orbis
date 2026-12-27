@@ -10,9 +10,11 @@ import { Backdrop } from "../components/ui/dialog";
 import { Tip } from "../components/ui/tooltip";
 import { useT } from "../i18n";
 import { cn } from "../lib/utils";
-import { InboxPanel } from "../views/Review";
 import { dismissShelf, newNote, openShelf, useInboxItems, useShelf } from "./inbox";
+import { later } from "./later";
 import { Button } from "./primitives";
+
+const InboxPanel = later(() => import("../views/Review").then((m) => m.InboxPanel));
 
 /** One part of the desktop bar's button group: its own frame, joined to the next. */
 const SEGMENT = "rounded-xl border border-line bg-surface";
