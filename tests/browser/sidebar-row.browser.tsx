@@ -3,10 +3,13 @@
 
 import { sidebarChildren } from "@orbis/core/placement";
 import { SYS } from "@orbis/core/setup";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { cleanup } from "vitest-browser-react";
+import type { Space } from "../../packages/ui/src/accounts";
+import { SpaceTree } from "../../packages/ui/src/ui/SpaceTree";
 import { closeSettings, settingsOpen } from "../../packages/ui/src/ui/settings-open";
+import { rowClass } from "../../packages/ui/src/ui/sidebar-row";
 import {
 	closeNewType,
 	closeTypeEditor,
@@ -14,7 +17,9 @@ import {
 	typeEditing,
 } from "../../packages/ui/src/ui/type-edit";
 import { openTypes, renderTree, typeRow } from "./sidebar";
-import { workspace } from "./workspace";
+import { renderIn, workspace } from "./workspace";
+
+vi.mock("../../packages/ui/src/ui/sidebar-row", { spy: true });
 
 afterEach(() => {
 	cleanup();
@@ -175,4 +180,29 @@ test("a pinned type is a tile above the notes and stays in Types; a right click 
 	await menu.click({ force: true });
 	await page.getByRole("button", { name: "Alle lösen", exact: true }).click();
 	await expect.poll(() => tiles().length).toBe(0);
+});
+
+test("another page or a change draws only the rows it concerns", async () => {
+	const repo = await workspace(false);
+	const loose = repo.create({ title: "Loose" });
+	const top = repo.create({ title: "Top", pinned: "a" });
+	const below = Array.from({ length: 30 }, (_, i) => repo.create({ title: `n${i}`, parent: top }));
+	// the open workspace, so its tree marks the open page
+	await renderIn(repo, <SpaceTree space={{ id: "ws", name: "Test" } as Space} />, "ws");
+	await openTypes();
+	const row = (title: string) => page.getByRole("link", { name: title, exact: true });
+	location.hash = `#/i/${below[4]}`;
+	await expect.element(row("n4")).toHaveAttribute("aria-current", "page");
+	/** How many rows `change` drew. */
+	const drawn = async (change: () => void) => {
+		vi.mocked(rowClass).mockClear();
+		change();
+		await new Promise((r) => setTimeout(r, 100));
+		return vi.mocked(rowClass).mock.calls.length;
+	};
+	expect(await drawn(() => repo.setBody(loose, "Text"))).toBe(0);
+	expect(await drawn(() => repo.setTitle(below[3]!, "Renamed"))).toBeLessThan(5);
+	await expect.element(row("Renamed")).toBeVisible();
+	expect(await drawn(() => (location.hash = `#/i/${below[5]}`))).toBeLessThan(5);
+	await expect.element(row("n5")).toHaveAttribute("aria-current", "page");
 });
