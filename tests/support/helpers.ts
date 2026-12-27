@@ -117,13 +117,15 @@ export function sync(a: MemRepo, b: MemRepo) {
 export function docUpdate({
 	id,
 	title,
+	body,
 	area,
 }: {
 	id?: string;
 	title: string;
+	body?: string;
 	area?: string;
 }): Uint8Array {
 	const d = new Y.Doc(id ? { guid: id } : undefined);
-	d.transact(() => initItem(d, { title, area }));
+	d.transact(() => initItem(d, { title, body, area }));
 	return Y.encodeStateAsUpdate(d);
 }

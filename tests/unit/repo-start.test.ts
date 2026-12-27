@@ -1,5 +1,5 @@
 // A device's start: documents compacted with their record are not decoded until used.
-import { expect, test } from "bun:test";
+import { expect, jest, test } from "bun:test";
 import { PERSONAL, RECORD_VERSION } from "@orbis/core/model";
 import type { ServerMsg } from "@orbis/core/protocol";
 import type { SyncSocket } from "@orbis/sync";
@@ -73,4 +73,20 @@ test("a connection lost while the device catches up does not hold back the next 
 	await Bun.sleep(0);
 	expect(told).toBe(1);
 	expect(repo.status.synced).toBe(false);
+});
+
+test("a server that closes each connection before it stored anything is asked less and less often", async () => {
+	const repo = await startDevice();
+	repo.create({ title: "A" });
+	const socket = () => (repo as unknown as { ws: SyncSocket | null }).ws;
+	jest.useFakeTimers();
+	for (const wait of [1000, 2000, 4000]) {
+		socket()!.onopen!();
+		socket()!.onclose!();
+		jest.advanceTimersByTime(wait - 1);
+		expect(socket()).toBeNull();
+		jest.advanceTimersByTime(1);
+		expect(socket()).not.toBeNull();
+	}
+	jest.useRealTimers();
 });
