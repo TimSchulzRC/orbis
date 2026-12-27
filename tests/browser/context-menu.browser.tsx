@@ -1,7 +1,7 @@
 // A right click opens the "…" menu of a row at the mouse, with the same entries; the "…" button
 // still opens it below itself.
 import { afterEach, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import { MenuItem, MoreMenu, useContextMenu } from "../../packages/ui/src/ui/primitives";
 
@@ -89,4 +89,21 @@ test("a right click on the next row opens its menu, while the first one fades ou
 	// left of that, right below: where the fading menu would sit if it went back to its "…" button
 	await page.getByText("Why offline").click({ button: "right", position: { x: width - 45, y: 8 } });
 	await expect.element(page.getByRole("button", { name: "Make main place" })).toBeVisible();
+});
+
+test("the arrow keys and first letters move through a menu", async () => {
+	await render(<Row extra="Pin to sidebar" />);
+	const more = page.getByRole("button", { name: "Mehr" });
+	const pin = page.getByRole("button", { name: "Pin to sidebar" });
+	const trash = page.getByRole("button", { name: "Move to trash" });
+	await more.click();
+	await userEvent.keyboard("{ArrowDown}");
+	await expect.element(pin).toHaveFocus();
+	await userEvent.keyboard("{ArrowDown}");
+	await expect.element(trash).toHaveFocus();
+	await userEvent.keyboard("{ArrowDown}");
+	await expect.element(pin).toHaveFocus();
+	await userEvent.keyboard("mo{Enter}");
+	expect(onTrash).toHaveBeenCalledOnce();
+	await expect.element(more).toHaveFocus();
 });
