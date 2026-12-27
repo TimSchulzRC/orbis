@@ -74,7 +74,7 @@ export function typeUsage(ix: Index, typeId: string): TypeUsage {
 	return { items, inboxAfterRemove, queries, relations, progress };
 }
 
-/** How many of `ids` would lie in the inbox after `change`. `also` are further changed records, e.g. a parent about to be deleted. */
+/** How many of `ids` would lie in somebody's inbox after `change`. `also` are further changed records, e.g. a parent about to be deleted. */
 export function wouldBeInInbox(
 	ix: Index,
 	ids: string[],
@@ -84,7 +84,7 @@ export function wouldBeInInbox(
 	const next = new Map(ix.all);
 	for (const id of ids) next.set(id, change(ix.get(id)!));
 	for (const i of also) next.set(i.id, i);
-	const after = new Index(next, undefined, ix.me);
+	const after = new Index(next);
 	return ids.filter((id) => isInInbox(after.get(id)!, after)).length;
 }
 

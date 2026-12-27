@@ -246,6 +246,7 @@ const FIELDS: Record<string, string> = {
 	op: "action label payload",
 	settings: "setupLang format icon filesPos",
 	people: "u1 u2",
+	inboxes: "u1 u2",
 };
 /** A document of that kind with `v` in every field, or in every field of what a field holds. */
 function junkDoc(kind: Item["kind"], type: string | undefined, v: unknown) {
