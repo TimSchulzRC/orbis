@@ -252,7 +252,8 @@ test("every file type is accepted; none runs in the app's origin: images show sa
 	const html = "<html><script>alert(1)</script></html>";
 	const svg = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>';
 	for (const name of ["x.html", "x.htm", "x.xhtml", "x.js", "x.svg", "x.jar", "x.seexsd", "none"]) {
-		const f = await uploaded(name, name === "x.svg" ? svg : html);
+		// a content of its own for each: files with the same one share a hash
+		const f = await uploaded(name, `${name === "x.svg" ? svg : html}<!-- ${name} -->`);
 		const down = (await fetch(`${files()}/${f.id}`, { headers: auth(agent) })).headers;
 		const shown = (await fetch(blob(f.hash), { headers: auth(owner.token) })).headers;
 		for (const h of [down, shown]) {
