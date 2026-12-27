@@ -1,6 +1,9 @@
 // A right click on an entry in a list opens its menu, which acts on that entry; in a field the
 // browser's own menu stays.
 
+import { todayISO } from "@orbis/core/date";
+import { singleTab } from "@orbis/core/model";
+import { tabDef } from "@orbis/core/query";
 import { SYS } from "@orbis/core/setup";
 import { isDone } from "@orbis/core/traits";
 import { afterEach, expect, test } from "vitest";
@@ -8,6 +11,7 @@ import { page } from "vitest/browser";
 import { cleanup } from "vitest-browser-react";
 import { useIndex } from "../../packages/ui/src/hooks";
 import { EntryMenuHost, onEntryContextMenu } from "../../packages/ui/src/ui/EntryMenu";
+import { Results } from "../../packages/ui/src/ui/Results";
 import { TypeList } from "../../packages/ui/src/views/Lists";
 import { renderIn, workspace } from "./workspace";
 
@@ -39,6 +43,52 @@ test("a right click in a table finishes that entry and moves it to the trash", a
 	expect(page.getByRole("button", { name: "Erledigt", exact: true }).query()).toBeNull();
 	await page.getByRole("button", { name: "In den Papierkorb" }).click();
 	expect(repo.get(id)?.deleted).toBe(true);
+});
+
+test("only a right click on the selected text itself leaves the browser's own menu", async () => {
+	const repo = await workspace(false);
+	const id = repo.create({ title: "Call the printer", type: SYS.task });
+	await renderIn(
+		repo,
+		<>
+			<main onContextMenu={onEntryContextMenu}>
+				<p data-id={id}>Call the printer</p>
+				{/* draggable like the rows of a list: a press on it leaves the selection */}
+				<p data-id={id} draggable>
+					Another row
+				</p>
+			</main>
+			<EntryMenuHost />
+		</>,
+		"ws",
+	);
+	const selected = page.getByText("Call the printer");
+	const menu = page.getByRole("button", { name: "In den Papierkorb" });
+	getSelection()!.selectAllChildren(selected.element());
+	await selected.click({ button: "right" });
+	expect(menu.query()).toBeNull();
+	await page.getByText("Another row").click({ button: "right" });
+	await expect.element(menu).toBeVisible();
+});
+
+test("a right click on a bar of the timeline opens the menu, not the entry", async () => {
+	const repo = await workspace(false);
+	repo.create({ title: "Call the printer", type: SYS.task, props: { p_due: todayISO() } });
+	const tab = singleTab({ display: "timeline" });
+	await renderIn(
+		repo,
+		<>
+			<main onContextMenu={onEntryContextMenu}>
+				<Results def={tabDef({ type: SYS.task }, tab)} look={{ key: "bar", tab }} />
+			</main>
+			<EntryMenuHost />
+		</>,
+		"ws",
+	);
+	const { hash } = location;
+	await page.getByTitle(/^Call the printer/).click({ button: "right" });
+	await expect.element(page.getByRole("button", { name: "In den Papierkorb" })).toBeVisible();
+	expect(location.hash).toBe(hash);
 });
 
 test("in a field the browser's own menu opens", async () => {

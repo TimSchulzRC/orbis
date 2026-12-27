@@ -346,7 +346,7 @@ export function TimelineView({ items, def, ctx, look }: ViewProps) {
 			ticks.push({ day: d, label: String(+d.slice(8, 10)), major: false });
 	}
 	const drag = (item: Item, mode: "move" | "start" | "end", e: React.PointerEvent) => {
-		if (!writable(item, key, ctx)) return;
+		if (e.button !== 0 || !writable(item, key, ctx)) return;
 		e.preventDefault();
 		e.stopPropagation();
 		const span0 = placed.get(item.id)!;
