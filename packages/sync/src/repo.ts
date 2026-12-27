@@ -392,7 +392,6 @@ export class Repo {
 		this.ws = ws;
 		let ping: ReturnType<typeof setInterval> | undefined;
 		ws.onopen = () => {
-			this.retry = 0;
 			this.status.online = true;
 			this.status.synced = false;
 			this.statusChanged();
@@ -536,6 +535,7 @@ export class Repo {
 			this.lastId = msg.lastId;
 		}
 		if (!more) {
+			if (!this.outbox.size) this.retry = 0;
 			this.status.synced = true;
 			this.tell();
 		}
@@ -544,6 +544,8 @@ export class Repo {
 
 	private async onAck(msg: Extract<ServerMsg, { t: "ack" }>) {
 		this.outbox.acked(msg.keys);
+		// not when it opens: a server that can't store closes each connection again
+		if (msg.keys.length) this.retry = 0;
 		let cursor: Cursor | undefined;
 		if (this.status.synced && !this.persistFailed && msg.last > this.status.lastSeq) {
 			this.status.lastSeq = msg.last;
