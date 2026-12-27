@@ -3,7 +3,7 @@
 
 export const KEYS = {
 	account: "orbis.account",
-	/** the desktop app's further servers, each with its account */
+	/** the further servers, each with its account */
 	servers: "orbis.servers",
 	/** while the copies of one server's workspaces are removed: they close without reloading the page */
 	leaving: "orbis.leaving",

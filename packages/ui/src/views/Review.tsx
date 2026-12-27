@@ -12,6 +12,7 @@ import { isBlank } from "../actions";
 import { openItem, useOnChange, useRepo } from "../hooks";
 import { titleOf, useT } from "../i18n";
 import { cn } from "../lib/utils";
+import { moveTo } from "../move";
 import {
 	closeShelf,
 	dismissShelf,
@@ -30,7 +31,7 @@ import { NoteCard } from "../ui/NoteCard";
 import { Button, Empty, IconButton, MenuItem, Popover } from "../ui/primitives";
 import { backNow, HEAD_LINE, InboxHead, InboxList, InboxSpaces } from "../ui/Shelf";
 import { SortChoices } from "../ui/SortChoices";
-import { moveTo, SpaceScope } from "../ui/Spaces";
+import { SpaceScope } from "../ui/Spaces";
 import { KEYS, readJSON, writeJSON } from "../ui/storage";
 import { revert, type Undo, usePickers, useTriageActions } from "../ui/TriageActions";
 

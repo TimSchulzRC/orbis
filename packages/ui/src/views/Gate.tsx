@@ -6,7 +6,7 @@ import { serverName, useAccounts } from "../accounts";
 import { useRoute } from "../hooks";
 import { useT } from "../i18n";
 import { desktop } from "../platform";
-import { NewSpaceForm } from "../ui/Spaces";
+import { NewSpaceForm } from "../ui/NewSpace";
 import { AuthCard, Join, SignIn } from "./Account";
 
 /**

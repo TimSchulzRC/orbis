@@ -12,7 +12,7 @@ import type {
 } from "@orbis/core/dictation";
 import type { ReleaseChanges } from "@orbis/core/release";
 
-export type { DictationEntry, DictationMicrophone, DictationShortcut, DictationWord, InputDevice };
+export type { DictationEntry };
 
 /** What the desktop app's preload hands the page (apps/desktop/src/preload.ts). */
 export interface DesktopBridge {

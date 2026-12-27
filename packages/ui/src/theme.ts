@@ -1,5 +1,5 @@
 // index.html sets <html data-theme> before the first paint to avoid a flash; this keeps it current.
-import { useSyncExternalStore } from "react";
+import { createStore } from "./lib/store";
 import { desktop } from "./platform";
 import { KEYS } from "./ui/storage";
 
@@ -9,45 +9,35 @@ const KEY = KEYS.theme;
 const BAR = { light: "#f7f6f3", dark: "#121212" } as const;
 
 const media = matchMedia("(prefers-color-scheme: dark)");
-const listeners = new Set<() => void>();
 
-function themeChoice(): ThemeChoice {
-	const v = localStorage.getItem(KEY);
-	return v === "light" || v === "dark" ? v : "system";
+function current(): { choice: ThemeChoice; resolved: "light" | "dark" } {
+	const saved = localStorage.getItem(KEY);
+	if (saved === "light" || saved === "dark") return { choice: saved, resolved: saved };
+	return { choice: "system", resolved: media.matches ? "dark" : "light" };
 }
 
-function resolve(c = themeChoice()): "light" | "dark" {
-	return c === "system" ? (media.matches ? "dark" : "light") : c;
-}
+const theme = createStore(current());
+/** `resolved` is for canvas drawings that read colours once. */
+export const useTheme = theme.use;
 
 function apply() {
-	const mode = resolve();
-	document.documentElement.dataset.theme = mode;
-	desktop?.theme(themeChoice());
-	document.querySelector('meta[name="theme-color"]')?.setAttribute("content", BAR[mode]);
+	const now = current();
+	const dark = now.resolved === "dark";
+	document.documentElement.dataset.theme = now.resolved;
+	desktop?.theme(now.choice);
+	document.querySelector('meta[name="theme-color"]')?.setAttribute("content", BAR[now.resolved]);
 	document
 		.querySelector('link[rel="icon"]')
-		?.setAttribute("href", mode === "dark" ? "/icon-dark.svg" : "/icon.svg");
-	for (const l of listeners) l();
+		?.setAttribute("href", dark ? "/icon-dark.svg" : "/icon.svg");
+	theme.set(now);
 }
 
-export function setTheme(c: ThemeChoice) {
-	if (c === "system") localStorage.removeItem(KEY);
-	else localStorage.setItem(KEY, c);
+export function setTheme(choice: ThemeChoice) {
+	if (choice === "system") localStorage.removeItem(KEY);
+	else localStorage.setItem(KEY, choice);
 	apply();
 }
 
-media.addEventListener("change", () => themeChoice() === "system" && apply());
+media.addEventListener("change", () => theme.get().choice === "system" && apply());
 window.addEventListener("storage", (e) => e.key === KEY && apply()); // another tab chose
 apply();
-
-const subscribe = (l: () => void) => {
-	listeners.add(l);
-	return () => void listeners.delete(l);
-};
-/** `resolved` is for canvas drawings that read colours once. */
-export function useTheme(): { choice: ThemeChoice; resolved: "light" | "dark" } {
-	const choice = useSyncExternalStore(subscribe, themeChoice);
-	const resolved = useSyncExternalStore(subscribe, () => resolve());
-	return { choice, resolved };
-}
