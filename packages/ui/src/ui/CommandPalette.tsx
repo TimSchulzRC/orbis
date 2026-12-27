@@ -1,4 +1,3 @@
-import type { Item } from "@orbis/core/model";
 import { snippet } from "@orbis/core/search";
 import { statusOf } from "@orbis/core/traits";
 import {
@@ -34,6 +33,7 @@ import { modName, shortcut } from "../lib/platform";
 import { cn } from "../lib/utils";
 import { setTheme } from "../theme";
 import { moveOnArrow } from "./arrow-keys";
+import { findIn } from "./find-in";
 import { captureSpace, newNote, openShelf } from "./inbox";
 import { InTray, ItemIcon, RelTime, StatusPill, TypeGlyph } from "./item-look";
 import { Button, Kbd } from "./primitives";
@@ -209,29 +209,15 @@ function PaletteBody({
 	const found = `${shown.map((s) => s.id).join()} ${repos.map((r) => r.getVersion()).join()}`;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `found` stands for the workspaces and their data
 	const hits = useMemo(() => {
-		// interleave the workspaces' hits, since each list is ranked by its own search
-		const perSpace = repos.map((spaceRepo, n) =>
-			(query ? spaceRepo.search(query, MAX_HITS) : spaceRepo.live()).map((h) => ({
-				h,
-				space: shown[n]!.id,
-			})),
-		);
-		const best: { h: Item; space: string }[] = query
-			? Array.from({ length: MAX_HITS }, (_, i) => perSpace.map((list) => list[i]))
-					.flat()
-					.filter((x) => !!x)
-					.slice(0, MAX_HITS)
-			: perSpace
-					.flat()
-					.sort((a, b) => b.h.updated - a.h.updated)
-					.slice(0, RECENT_COUNT);
-		return best.map(({ h, space }) => ({
+		return findIn(repos, query, MAX_HITS, RECENT_COUNT).map(({ item, n }) => ({
 			kind: "item" as const,
-			id: h.id,
-			space,
+			id: item.id,
+			space: shown[n]!.id,
 			// shown only for a hit that lies nowhere: the others show their place
 			excerpt:
-				query && h.body && !repoOf(space).index().parentOf(h.id) ? snippet(h.body, query, 90) : "",
+				query && item.body && !repos[n]!.index().parentOf(item.id)
+					? snippet(item.body, query, 90)
+					: "",
 		}));
 	}, [query, found]);
 

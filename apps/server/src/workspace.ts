@@ -19,6 +19,7 @@ import { body, fail, json } from "./http";
 import { handleMcp } from "./mcp";
 import { Mirror } from "./mirror";
 import { OpError, Ops } from "./ops";
+import { subtree } from "./ops/activity";
 import { purge } from "./ops/items";
 import { AreaError, Store } from "./store";
 import { UndoError, undoStep } from "./undo";
@@ -218,7 +219,9 @@ export class Workspace {
 			const limit = Number(url.searchParams.get("limit") ?? 60);
 			if (!Number.isInteger(limit) || limit < 1 || limit > MAX_ACTIVITY)
 				return fail(400, `limit must be a whole number from 1 to ${MAX_ACTIVITY}`);
-			return json(store.events.list({ before, doc, limit }));
+			const under = url.searchParams.get("under");
+			const docs = under ? [...subtree(ops, under)] : undefined;
+			return json(store.events.list({ before, doc, docs, limit }));
 		}
 
 		// what an activity entry did to an item's text, from the kept versions
