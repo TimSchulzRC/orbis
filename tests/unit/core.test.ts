@@ -6,6 +6,7 @@ import {
 	META_TYPE,
 	type PropDef,
 	readItem,
+	replaceBody,
 	SETTINGS_ID,
 	setMeta,
 	setPlace,
@@ -422,6 +423,24 @@ test("readItem ignores uninitialised documents", () => {
 	expect(readItem("x", d)!.schema).toBeDefined();
 	d.transact(() => setProp(d, "p", ""));
 	expect(readItem("x", d)!.props).toEqual({});
+});
+
+test("replacing a text never cuts an emoji in half, also when the old and the new one share a half", () => {
+	const signs = ["🟢", "🔴", "👍", "👎", "a", "ä", "\n"];
+	let seed = 7;
+	const random = (n: number) => {
+		seed = (seed * 48271) % 2147483647;
+		return seed % n;
+	};
+	const text = () => Array.from({ length: random(6) }, () => signs[random(signs.length)]).join("");
+	const doc = new Y.Doc();
+	const synced = new Y.Doc();
+	doc.on("update", (u) => Y.applyUpdate(synced, u));
+	for (let i = 0; i < 2000; i++) {
+		const next = text();
+		replaceBody(doc, next);
+		expect(synced.getText("body").toString()).toBe(next);
+	}
 });
 
 test("typing moves the change time: local text edits touch meta.updated, edits from elsewhere don't", () => {
