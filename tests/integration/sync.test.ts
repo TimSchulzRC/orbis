@@ -1,11 +1,13 @@
-import { afterAll, expect, spyOn, test } from "bun:test";
+import { afterAll, expect, jest, spyOn, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { drawingFence } from "@orbis/core/drawing";
 import { initItem, initType, META_TYPE, PERSONAL as P, SETTINGS_ID } from "@orbis/core/model";
+import { type ServerMsg, toB64 } from "@orbis/core/protocol";
 import { searchIds } from "@orbis/core/search";
 import { AreaError, COMPACT_AFTER_ROWS, Store } from "@orbis/server/store";
-import { Workspace } from "@orbis/server/workspace";
+import { type Conn, Workspace } from "@orbis/server/workspace";
+import type { ServerWebSocket } from "bun";
 import * as Y from "yjs";
 import { docUpdate, removeTempDirs, tempDir } from "../support/helpers";
 
@@ -281,4 +283,69 @@ test("a title too long for a file name does not keep the workspace from opening"
 	expect(log).toHaveBeenCalledTimes(1);
 	log.mockRestore();
 	again.shut();
+});
+
+/** The database may not grow any more, as on a full disk. Returns what makes room again. */
+function fillDisk({ db }: Store): () => void {
+	const { page_count } = db.query("PRAGMA page_count").get() as { page_count: number };
+	db.exec(`PRAGMA max_page_count = ${page_count}`);
+	const log = spyOn(console, "error").mockImplementation(() => undefined);
+	return () => {
+		db.exec("PRAGMA max_page_count = 1000000");
+		log.mockRestore();
+	};
+}
+const LONG = "long ".repeat(20_000);
+
+test("an edit a full disk can't take is not acked, and is there once the device sends it again", () => {
+	const dir = tmp();
+	const w = new Workspace(dir);
+	const connect = () => {
+		const got: ServerMsg[] = [];
+		const close = jest.fn();
+		const data = { origin: "web:x", areas: new Set() };
+		const ws = { data, close, send: (m: string) => got.push(JSON.parse(m)) };
+		w.conns.add(ws as unknown as ServerWebSocket<Conn>);
+		w.message(ws as unknown as ServerWebSocket<Conn>, { t: "hello", area: P, since: 0 });
+		return { ws: ws as unknown as ServerWebSocket<Conn>, close, last: () => got.at(-1) };
+	};
+	const phone = connect();
+	const laptop = connect();
+	const u = toB64(docUpdate({ title: "A", body: LONG }));
+	const push = () => w.message(phone.ws, { t: "push", area: P, items: [{ k: "k1", d: "a", u }] });
+	const makeRoom = fillDisk(w.store);
+	push();
+	expect(phone.last()).toMatchObject({ t: "ack", keys: [] });
+	expect(phone.close).toHaveBeenCalled(); // it connects again and sends what was not acked
+	makeRoom();
+	push();
+	expect(phone.last()).toMatchObject({ t: "ack", keys: ["k1"] });
+	expect(laptop.last()).toMatchObject({ t: "updates", items: [{ d: "a", u }] });
+	w.shut();
+	const again = new Store(dir);
+	expect(again.records.get("a")?.body).toBe(LONG);
+	again.db.close();
+});
+
+test("a call a full disk can't take leaves nothing behind, and later edits are kept", () => {
+	const dir = tmp();
+	const s = new Store(dir);
+	s.create({ title: "A" }, "agent:x", { id: "a" });
+	const write = (id: string, text: string) =>
+		s.change(id, "agent:x", (d) => d.getText("body").insert(0, text));
+	const makeRoom = fillDisk(s);
+	const call = () =>
+		s.atomic(() => {
+			write("a", "first ");
+			write("a", LONG);
+		});
+	expect(call).toThrow("full");
+	expect(() => write("a", LONG)).toThrow("full");
+	expect(s.records.get("a")?.body).toBe("");
+	makeRoom();
+	write("a", "later");
+	s.close(); // before the flush: the next start reads the log
+	const again = new Store(dir);
+	expect(again.records.get("a")?.body).toBe("later");
+	again.db.close();
 });

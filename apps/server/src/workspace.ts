@@ -1,4 +1,5 @@
 // Everything below a Workspace sees only its own folder, so workspaces cannot reach each other's data.
+import { SQLiteError } from "bun:sqlite";
 import { join } from "node:path";
 import type { EventText, PurgeResult } from "@orbis/core/api";
 import { FORMAT, PERSONAL } from "@orbis/core/model";
@@ -126,7 +127,7 @@ export class Workspace {
 		for (const ws of this.conns) ws.close(4404, "workspace deleted");
 		this.close();
 		this.blobs.stop();
-		this.store.db.close();
+		this.store.close();
 	}
 
 	hello(ws: ServerWebSocket<Conn>, msg: Extract<ClientMsg, { t: "hello" }>) {
@@ -188,18 +189,26 @@ export class Workspace {
 			const area = msg.area;
 			if (!ws.data.areas.has(area)) return;
 			const keys: string[] = [];
+			let failed = false;
 			for (const it of msg.items) {
-				keys.push(it.k); // also malformed or misplaced updates: dropped instead of retried forever
 				try {
 					const step = it.s && /^[\w-]{1,40}$/.test(it.s) ? it.s : undefined;
 					this.store.applyRemote(it.d, fromB64(it.u), ws.data.origin, ws, step, area);
 				} catch (e) {
+					if (e instanceof SQLiteError) {
+						console.error("[sync] not stored", it.d, e);
+						failed = true;
+						break; // what follows may build on it
+					}
 					if (e instanceof AreaError) console.error(`[sync] refused: ${e.message}`);
 					else console.error("[sync] bad update", it.d, e);
 				}
+				keys.push(it.k); // also malformed or misplaced updates: dropped instead of retried forever
 			}
 			const last = this.store.log.last(area);
 			send(ws, { t: "ack", area, keys, last: last.seq, lastId: last.uid || undefined });
+			// no ack for the rest: its outbox resends it after the next hello
+			if (failed) ws.close(1013, "not stored");
 		}
 	}
 

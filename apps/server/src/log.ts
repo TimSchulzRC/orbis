@@ -28,7 +28,10 @@ export interface LogRow extends NewRow {
 const WINDOW_MS = 14 * 24 * 60 * 60_000;
 
 export class Log {
-	/** The position of the newest row ever written, also when it is purged by now. */
+	/**
+	 * The position of the newest row ever written, also when it is purged by now. Whoever appends
+	 * sets it after the commit: a row that was rolled back leaves its number to the next.
+	 */
 	seq: number;
 	/** Documents deleted for good: updates for them are dropped. */
 	readonly purged: Set<string>;
@@ -51,7 +54,6 @@ export class Log {
 			.get(row.doc, row.data, row.origin, Date.now(), uid, row.step ?? null, row.area) as {
 			seq: number;
 		};
-		this.seq = seq;
 		return { ...row, seq, uid };
 	}
 

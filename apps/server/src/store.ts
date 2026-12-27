@@ -287,7 +287,7 @@ export class Store {
 		const parked = doc.store.pendingStructs !== null || doc.store.pendingDs !== null;
 		const same = Buffer.compare(before, Y.encodeStateVector(doc)) === 0;
 		if (!parked && same && !deletes(data)) return;
-		this.write({ doc: id, data, origin, step, area }, conn);
+		this.write([{ doc: id, data, origin, step, area }], conn);
 		capFuture(this, id);
 	}
 
@@ -318,7 +318,7 @@ export class Store {
 		if (data.length <= 2) return; // an empty Yjs update is 2 bytes
 		const change = { doc: id, data, origin, step: this.stepCtx?.id, quiet };
 		if (this.held) this.hold(change);
-		else this.write(change);
+		else this.write([change]);
 	}
 
 	create(init: ItemInit, origin: string, opts: { id?: string; quiet?: boolean } = {}): string {
@@ -336,21 +336,25 @@ export class Store {
 		if (this.held) return fn(); // nested: part of the outer call
 		const { changes, before }: Held = { changes: [], before: new Map() };
 		this.held = { changes, before };
+		const end = () => {
+			this.held = null;
+			// records as before the call, so the activity sees what really changed
+			for (const [id, prev] of before) {
+				if (prev) this.records.set(id, prev);
+				else this.records.delete(id);
+			}
+			resolveCascade(this.records);
+		};
 		let res: T;
 		try {
 			res = fn();
 		} catch (e) {
-			this.held = null;
-			this.reload([...before.keys()]);
+			end();
+			this.reload(before.keys());
 			throw e;
 		}
-		this.held = null;
-		// records as before the call, so the activity sees what really changed
-		for (const [id, prev] of before) {
-			if (prev) this.records.set(id, prev);
-			else this.records.delete(id);
-		}
-		for (const c of changes) this.write(c);
+		end();
+		this.write(changes);
 		this.flush();
 		return res;
 	}
@@ -367,40 +371,58 @@ export class Store {
 		this.stale = true;
 	}
 
-	/** Drops changes that never reached the log. Changes logged before stay pending, so the next flush saves them. */
-	private reload(ids: string[]) {
+	/**
+	 * Drops changes that never reached the log: the next use reads the documents from the database.
+	 * Their records are already those from before.
+	 */
+	private reload(ids: Iterable<string>) {
 		for (const id of ids) {
 			this.loaded.delete(id);
 			const doc = this.read(id);
-			const rec = doc && readItem(id, doc);
-			if (rec) this.records.set(id, rec);
-			else this.forget(id);
 			if (doc) this.noteArea(id, doc);
-		}
-		resolveCascade(this.records);
-		for (const id of ids) {
+			else this.areas.delete(id);
 			const rec = this.records.get(id);
 			if (rec) this.indexForSearch(rec);
+			else if (this._search?.has(id)) this._search.discard(id);
 		}
 		this.stale = true;
 	}
 
-	/** Logs a change, sends it to the devices and marks the document for the next flush. */
-	private write(change: Change, conn?: unknown) {
-		const { doc, data, origin, step, quiet = false } = change;
-		const area = change.area ?? this.areaOf(doc) ?? PERSONAL;
-		const row = this.log.append({ doc, area, data, origin, step });
-		// on the next tick: not inside the caller's step or transaction
-		if (++this.appended === COMPACT_AFTER_ROWS) setTimeout(() => this.compact(), 0);
-		if (step)
-			this.steps.add(step, origin, this.stepCtx?.id === step ? this.stepCtx.undoes : undefined);
-		for (const l of this.listeners) l.update?.(row, conn);
-		const p = this.pending.get(doc) ?? { origins: new Set<string>(), quiet };
-		p.origins.add(origin);
-		if (step) p.step = step;
-		p.quiet = p.quiet && quiet;
-		this.pending.set(doc, p);
-		if (!this.timer) this.timer = setTimeout(() => this.flush(), FLUSH_DELAY_MS);
+	/**
+	 * Logs changes, all or none, sends them to the devices and marks the documents for the next
+	 * flush. Throws if the log can't take them (a full disk), and the documents are as before.
+	 */
+	private write(changes: Change[], conn?: unknown) {
+		let rows: LogRow[];
+		try {
+			rows = this.db.transaction(() =>
+				changes.map(({ doc, data, origin, step, area = this.areaOf(doc) ?? PERSONAL }) => {
+					if (step)
+						this.steps.add(
+							step,
+							origin,
+							this.stepCtx?.id === step ? this.stepCtx.undoes : undefined,
+						);
+					return this.log.append({ doc, area, data, origin, step });
+				}),
+			)();
+		} catch (e) {
+			this.reload(changes.map((c) => c.doc));
+			throw e;
+		}
+		for (const [i, row] of rows.entries()) {
+			const { doc, origin, step, quiet = false } = changes[i]!;
+			this.log.seq = row.seq;
+			// on the next tick: not inside the caller's step or transaction
+			if (++this.appended === COMPACT_AFTER_ROWS) setTimeout(() => this.compact(), 0);
+			const p = this.pending.get(doc) ?? { origins: new Set<string>(), quiet };
+			p.origins.add(origin);
+			if (step) p.step = step;
+			p.quiet = p.quiet && quiet;
+			this.pending.set(doc, p);
+			for (const l of this.listeners) l.update?.(row, conn);
+		}
+		if (rows.length) this.timer ??= setTimeout(() => this.flush(), FLUSH_DELAY_MS);
 	}
 
 	/** Saves the changed documents: snapshot, record, search index, activity, versions. */
@@ -510,6 +532,12 @@ export class Store {
 	lang(): Lang {
 		const lang = this.records.get(SETTINGS_ID)?.settings?.setupLang;
 		return LANGS.find((l) => l === lang) ?? "de";
+	}
+
+	/** What still waits for a flush is in the log. */
+	close() {
+		if (this.timer) clearTimeout(this.timer);
+		this.db.close();
 	}
 
 	private kvGet(key: string): string | undefined {
