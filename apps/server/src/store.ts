@@ -166,16 +166,17 @@ export class Store {
 	/** Built by the first search: only agents search here, the app searches its own copy. */
 	get searchIndex(): SearchIndex {
 		if (!this._search) {
-			this._search = createIndex();
-			for (const rec of this.records.values()) this.indexForSearch(rec);
+			const index = createIndex();
+			for (const rec of this.records.values()) this.indexForSearch(rec, index);
+			this._search = index; // only once it is whole: a file's text may fail to read
 		}
 		return this._search;
 	}
 
-	private indexForSearch(rec: Item) {
-		if (!this._search) return;
+	private indexForSearch(rec: Item, index = this._search) {
+		if (!index) return;
 		const text = rec.file && this.fileText?.(rec.file);
-		indexRecord(this._search, text ? { ...rec, file: { ...rec.file!, text } } : rec);
+		indexRecord(index, text ? { ...rec, file: { ...rec.file!, text } } : rec);
 	}
 
 	// ---------- documents ----------
