@@ -221,8 +221,8 @@ export function SpaceFilter({
 	);
 }
 
-/** The replicas of these workspaces, re-rendering when any of them changes. */
-export function useReplicas(ids: string[]): Repo[] {
+/** The replicas of these workspaces, re-rendering when any of them changes (with `status` also its sync status). */
+export function useReplicas(ids: string[], { status = false } = {}): Repo[] {
 	const repos = ids.map((id) => replica(id).repo);
 	// a new subscription only when the list of workspaces changes, not with every new array
 	const key = ids.join("\n");
@@ -235,7 +235,9 @@ export function useReplicas(ids: string[]): Repo[] {
 			};
 		};
 	}, [key]);
-	useSyncExternalStore(subscribe, () => repos.map((r) => r.getVersion()).join());
+	useSyncExternalStore(subscribe, () =>
+		repos.map((r) => `${r.getVersion()}.${status ? r.getStatusVersion() : ""}`).join(),
+	);
 	return repos;
 }
 

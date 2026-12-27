@@ -1,3 +1,4 @@
+import type { Repo } from "@orbis/sync";
 import {
 	type KeyboardEvent as ReactKeyboardEvent,
 	useContext,
@@ -15,11 +16,26 @@ import { repo } from "./repo";
 import { ScopeContext } from "./scope";
 import { readJSON, writeJSON } from "./ui/storage";
 
-/** Re-renders on changes to the replica of this part of the page (it may be another workspace's). */
+const useScopedRepo = () => useContext(ScopeContext)?.repo ?? repo;
+
+/** Re-renders on changes to the entries of this part of the page (it may be another workspace's). */
 export function useRepo() {
-	const scoped = useContext(ScopeContext)?.repo ?? repo;
+	const scoped = useScopedRepo();
 	useSyncExternalStore(scoped.subscribe, scoped.getVersion);
 	return scoped;
+}
+
+/** Re-renders on changes to the sync status and the live activity, too. */
+export function useSyncedRepo() {
+	const scoped = useRepo();
+	useSyncExternalStore(scoped.subscribe, scoped.getStatusVersion);
+	return scoped;
+}
+
+/** One value read from the replica: re-renders only when it changes. */
+export function useRepoValue<T>(read: (repo: Repo) => T): T {
+	const scoped = useScopedRepo();
+	return useSyncExternalStore(scoped.subscribe, () => read(scoped));
 }
 
 export { navigate, parseHash, spaceHref };

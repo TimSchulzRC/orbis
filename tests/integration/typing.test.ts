@@ -116,13 +116,16 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const rows = (s: Store) =>
 	(s.db.query("SELECT count(*) AS n FROM updates").get() as { n: number }).n;
 
+const EDITOR = {};
+
 /** One keystroke: a character at the end of the body, the change date with it (like the editor). */
 function type(repo: Repo, id: string, ch: string) {
-	repo.change(id, (doc) => {
+	const doc = repo.getDoc(id);
+	doc.transact(() => {
 		const body = doc.getText("body");
 		body.insert(body.length, ch);
 		touch(doc);
-	});
+	}, EDITOR);
 }
 
 async function settle(repo: Repo) {
@@ -153,6 +156,29 @@ test("typing is pushed as one item per push delay; every keystroke is stored at 
 	store.flush();
 	expect(store.records.get(id)!.body).toBe(text);
 	expect(mem.outbox.size).toBe(0);
+});
+
+test("the app renders typing once, after a pause; the server's answers change no entries", async () => {
+	const { repo } = await device(new Store(tempDir("orbis-typing-")));
+	const id = repo.create({ title: "Notiz" });
+	await settle(repo);
+	const shown = repo.getVersion();
+	for (const ch of "Hallo") {
+		type(repo, id, ch);
+		await sleep(1);
+		expect(repo.getVersion()).toBe(shown);
+	}
+	// whoever asks meanwhile gets the current text
+	expect(repo.index().get(id)!.body).toBe("Hallo");
+	while (repo.getVersion() === shown) await sleep(5);
+	const after = repo.getVersion();
+	await settle(repo); // pushed and acked
+	expect(repo.getVersion()).toBe(after);
+
+	// anything but typing shows at once
+	repo.setTitle(id, "Neu");
+	await sleep(1);
+	expect(repo.getVersion()).toBeGreaterThan(after);
 });
 
 test("updates of different steps or documents are never merged; undo pushes what is unsent", async () => {
