@@ -2,6 +2,7 @@
 // connection and questions to the user come from the RepoHost.
 
 import type { PurgeRequest, PurgeResult, UndoRequest } from "@orbis/core/api";
+import { MINUTE_MS, quarterHour } from "@orbis/core/date";
 import { Index } from "@orbis/core/graph";
 import { renameLinksIn } from "@orbis/core/links";
 import {
@@ -117,6 +118,8 @@ export class Repo {
 	private steps = new Steps();
 	private searchIndex = createIndex();
 	private ix: { v: number; index: Index } | null = null;
+	/** The quarter of an hour the app last showed the data in. */
+	private quarter = quarterHour();
 
 	private dirty = new Set<string>();
 	private searchDirty = new Set<string>();
@@ -211,8 +214,22 @@ export class Repo {
 		this.host.tabs?.listen((msg) => this.applyFromTab(msg));
 		this.connect();
 		this.host.onWake?.(() => {
+			this.timePassed();
 			if (!this.status.online) this.connect();
 		});
+		// not one timer up to the next quarter: timers stand still while the computer sleeps
+		setInterval(() => this.timePassed(), MINUTE_MS);
+	}
+
+	/**
+	 * The app shows the data anew each quarter of an hour, also offline and with no change: what is
+	 * due or overdue and what is back in the inbox depends on the day.
+	 */
+	private timePassed() {
+		const now = quarterHour();
+		if (now === this.quarter) return;
+		this.quarter = now;
+		this.recordsChanged();
 	}
 
 	/** Replaces the stored rows of each decoded document by one row with its record. */
