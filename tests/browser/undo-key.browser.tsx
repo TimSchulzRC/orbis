@@ -19,3 +19,16 @@ test("undoes the newest step first and only what a notice still offers", async (
 	expect(undone).toEqual(["third", "second", "first"]);
 	expect(undoLast()).toBe(false);
 });
+
+test("leaves an agent's step to the button of its notice", async () => {
+	await render(<AppToaster />);
+	const undone: string[] = [];
+	notify.undo("mine", () => undone.push("mine"));
+	notify.undo("the agent's", () => undone.push("agent"), "step");
+	await expect.element(page.getByText("the agent's", { exact: true })).toBeVisible();
+	expect(undoLast()).toBe(true);
+	expect(undoLast()).toBe(false);
+	expect(undone).toEqual(["mine"]);
+	await page.getByRole("button", { name: "Rückgängig" }).first().click();
+	expect(undone).toEqual(["mine", "agent"]);
+});
