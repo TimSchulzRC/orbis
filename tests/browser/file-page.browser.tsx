@@ -6,7 +6,7 @@ import { type FileMeta, initItem, newId, setFileMeta } from "@orbis/core/model";
 import { zipStore } from "@orbis/core/zip";
 import type { Repo } from "@orbis/sync";
 import { afterEach, expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import { type DeviceFiles, setFiles } from "../../packages/ui/src/files";
 import { FilePage } from "../../packages/ui/src/views/FilePage";
@@ -195,6 +195,11 @@ test("an Excel workbook: its cells as Excel shows them, sheets as tabs, the whol
 	await page.getByRole("searchbox", { name: "In der Tabelle suchen" }).fill("müll");
 	await expect.element(page.getByText("1 von 1")).toBeVisible();
 	await expect.element(page.getByTestId("sheet-value")).toHaveTextContent("Müller");
+	// also in a row whose first cell is empty
+	await page.getByRole("searchbox", { name: "In der Tabelle suchen" }).fill("1.234,50 €");
+	await expect.element(page.getByText("1 von 2")).toBeVisible();
+	await userEvent.keyboard("{Enter}");
+	await expect.element(page.getByTestId("sheet-value")).toHaveTextContent("1.234,50 €=SUM(B2)");
 	// the other sheet
 	await page.getByRole("tab", { name: "Notizen" }).click();
 	await expect.element(grid.getByText("Zweites Blatt")).toBeVisible();
