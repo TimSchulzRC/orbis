@@ -133,6 +133,20 @@ body {
 }
 
 /*
+ * An open dialog sets both on the body, where every element of the page would inherit them: opening
+ * and closing one would work out the styles of the whole page again, a tenth of a second for a long
+ * list. The dialog's backdrop keeps clicks off the page as it is.
+ */
+#root {
+	pointer-events: auto;
+}
+@property --removed-body-scroll-bar-size {
+	syntax: "<length>";
+	inherits: false;
+	initial-value: 0px;
+}
+
+/*
  * Touch: every control gets a 44 × 44 px tap area; desktop stays dense.
  * .tap – buttons; .tap-row – full-width rows (height only);
  * .tap-edge – a small icon in a row, .tap-y – a link or chip inside text (height only): an

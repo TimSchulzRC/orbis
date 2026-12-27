@@ -1,6 +1,7 @@
 import type { Group } from "@orbis/core/groups";
 import type { Item } from "@orbis/core/model";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useStable } from "../hooks";
 import { titleOf, useT } from "../i18n";
 import { type DropZone, dropZone, left } from "../lib/drag";
 import { repo } from "../repo";
@@ -8,6 +9,9 @@ import { notify } from "./feedback";
 import { groupSetter } from "./group-value";
 import { treeOrder } from "./Row";
 import type { ViewProps } from "./view-props";
+
+/** The row a drag is over, the key of its group, and whether its sub-items show below it. */
+type RowTarget = [item: Item, group: string, openKids: boolean];
 
 /**
  * The rows of a table, dragged by their title. On another row's middle: below that entry. Between
@@ -25,34 +29,34 @@ export function useRowDrag(
 	// the group the row comes from, and the entry it is listed below there
 	const dragged = useRef<{ id: string; group: string; from?: string } | null>(null);
 	const [aim, setAim] = useState<{ row: string; zone: DropZone } | { group: string } | null>(null);
-	const end = () => {
+	const end = useStable(() => {
 		dragged.current = null;
 		setAim(null);
-	};
-	const onDragLeave = (e: React.DragEvent) => {
+	});
+	const leave = useStable((e: React.DragEvent) => {
 		if (left(e)) setAim(null);
-	};
+	});
 	/** The entry of this group the row is shown below (as `treeOrder` nests them). */
 	const listedParent = (g: Group, id: string) => {
 		const parent = ix.parentOf(id);
 		return g.items.find((x) => x.id === parent)?.id;
 	};
 	/** What a drop at this point of a row does, unless it is the dragged one or lies below it. */
-	const landing = (e: React.DragEvent, g: Group, target: Item, openKids: boolean) => {
+	const landing = (e: React.DragEvent, target: Item, group: string, openKids: boolean) => {
 		const d = dragged.current;
-		if (!d || d.id === target.id) return;
+		const g = groups.find((x) => x.key === group);
+		if (!d || !g || d.id === target.id) return;
 		const box = e.currentTarget.getBoundingClientRect();
 		const zone = dropZone(e.clientY - box.top, box.height);
 		// below an open row with sub-items is the place of its first one
 		const into = zone === "inside" || (zone === "after" && openKids);
 		const parent = into ? target.id : listedParent(g, target.id);
 		if (parent && ix.wouldCycle(d.id, parent)) return;
-		return { ...d, zone, parent };
+		return { ...d, g, zone, parent };
 	};
-	const drop = (
-		g: Group,
+	const land = (
 		target: Item,
-		{ id, group, from, zone, parent }: NonNullable<ReturnType<typeof landing>>,
+		{ id, group, from, g, zone, parent }: NonNullable<ReturnType<typeof landing>>,
 	) => {
 		const item = ix.get(id);
 		if (!item) return;
@@ -91,37 +95,33 @@ export function useRowDrag(
 		const item = d && d.group !== g.key && ix.get(d.id);
 		return by && item ? groupSetter(item, by, g) : undefined;
 	};
+	const start = useStable((e: React.DragEvent, item: Item, group: string) => {
+		const g = groups.find((x) => x.key === group);
+		dragged.current = { id: item.id, group, from: g && listedParent(g, item.id) };
+		e.dataTransfer.setData("text/plain", titleOf(item, t));
+		e.dataTransfer.effectAllowed = "copyMove";
+	});
+	const over = useStable((e: React.DragEvent, ...target: RowTarget) => {
+		const at = landing(e, ...target);
+		if (!at) return;
+		e.preventDefault();
+		e.stopPropagation();
+		setAim({ row: target[0].id, zone: at.zone });
+	});
+	const drop = useStable((e: React.DragEvent, ...target: RowTarget) => {
+		const at = landing(e, ...target);
+		if (!at) return;
+		e.preventDefault();
+		e.stopPropagation();
+		end();
+		land(target[0], at);
+	});
 	return {
 		aim,
-		source: (g: Group, item: Item) => ({
-			draggable: true,
-			onDragEnd: end,
-			onDragStart: (e: React.DragEvent) => {
-				dragged.current = { id: item.id, group: g.key, from: listedParent(g, item.id) };
-				e.dataTransfer.setData("text/plain", titleOf(item, t));
-				e.dataTransfer.effectAllowed = "copyMove";
-			},
-		}),
-		row: (g: Group, item: Item, openKids: boolean) => ({
-			onDragLeave,
-			onDragOver: (e: React.DragEvent) => {
-				const at = landing(e, g, item, openKids);
-				if (!at) return;
-				e.preventDefault();
-				e.stopPropagation();
-				setAim({ row: item.id, zone: at.zone });
-			},
-			onDrop: (e: React.DragEvent) => {
-				const at = landing(e, g, item, openKids);
-				if (!at) return;
-				e.preventDefault();
-				e.stopPropagation();
-				end();
-				drop(g, item, at);
-			},
-		}),
+		/** What the rows call. It stays the same, so a row renders again only for what it shows. */
+		rows: useMemo(() => ({ start, end, leave, over, drop }), [start, end, leave, over, drop]),
 		group: (g: Group) => ({
-			onDragLeave,
+			onDragLeave: leave,
 			onDragOver: (e: React.DragEvent) => {
 				if (!intoGroup(g)) return;
 				e.preventDefault();

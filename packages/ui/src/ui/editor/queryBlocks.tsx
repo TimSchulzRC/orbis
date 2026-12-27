@@ -15,12 +15,13 @@ import {
 	ViewPlugin,
 	WidgetType,
 } from "@codemirror/view";
-import { type QueryDef, runQuery } from "@orbis/core/query";
+import type { QueryDef } from "@orbis/core/query";
 import { blockSource, findBlocks, queryFence, readBlock } from "@orbis/core/query-blocks";
 import { StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { repo } from "../../repo";
 import { QueryBlockView } from "../QueryBlock";
+import { findEntries } from "../queries";
 
 /** The `n`th query block in the editor's current text. */
 const blockAt = (view: EditorView, n: number) => findBlocks(view.state.doc.toString())[n];
@@ -123,7 +124,7 @@ function emptySections(state: EditorState, thisId?: string): DecorationSet {
 	const ix = repo.index();
 	const empty = (src: string) => {
 		const { def } = readBlock(src, ix);
-		return !!def.hideEmpty && runQuery(def, { ix, thisId }).total === 0;
+		return !!def.hideEmpty && findEntries(def, ix, thisId).total === 0;
 	};
 	const doc = state.doc;
 	for (let n = 1; n <= doc.lines; n++) {

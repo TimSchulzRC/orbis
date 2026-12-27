@@ -3,6 +3,7 @@
 
 import { addDays, dayOf, diffDays, timeOf, todayISO, withTime } from "@orbis/core/date";
 import { groupItems, orderGroups } from "@orbis/core/groups";
+import { fmtDate } from "@orbis/core/i18n";
 import { formatRange, type Item, type PropDef, parseRange, propByName } from "@orbis/core/model";
 import { type EvalCtx, fieldOf, type QueryDef, viewTypeIds } from "@orbis/core/query";
 import { dueProp } from "@orbis/core/traits";
@@ -107,7 +108,8 @@ export function CalendarView({ items, def, ctx, look }: ViewProps) {
 				.map((i) => ({ item: i, span: spanOf(i, key, ctx) }))
 				.filter((x): x is { item: Item; span: Span } => !!x.span)
 		: [];
-	const undated = items.filter((i) => !placed.some((p) => p.item.id === i.id));
+	const dated = new Set(placed.map((p) => p.item));
+	const undated = items.filter((i) => !dated.has(i));
 	const first = startOfWeek(month, lang);
 	const nextMonth = iso(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 1));
 	const weeks: string[] = [];
@@ -115,9 +117,7 @@ export function CalendarView({ items, def, ctx, look }: ViewProps) {
 	const shift = (n: number) =>
 		setMonth(iso(Date.UTC(+month.slice(0, 4), +month.slice(5, 7) - 1 + n, 1)));
 	const dayNames = Array.from({ length: 7 }, (_, n) =>
-		new Intl.DateTimeFormat(lang, { weekday: "short", timeZone: "UTC" }).format(
-			new Date(ms(addDays(first, n))),
-		),
+		fmtDate(lang, addDays(first, n), { weekday: "short" }),
 	);
 	const drop = (day: string) => {
 		if (!drag || !key) return;
@@ -131,11 +131,7 @@ export function CalendarView({ items, def, ctx, look }: ViewProps) {
 		<div className="text-sm">
 			<div className="mb-2 flex items-center gap-1">
 				<h3 className="mr-2 text-base font-semibold capitalize">
-					{new Intl.DateTimeFormat(lang, {
-						month: "long",
-						year: "numeric",
-						timeZone: "UTC",
-					}).format(new Date(ms(month)))}
+					{fmtDate(lang, month, { month: "long", year: "numeric" })}
 				</h3>
 				<IconButton icon={ChevronLeft} label={t("cal.prev")} onClick={() => shift(-1)} size="sm" />
 				<Button
@@ -316,7 +312,6 @@ export function TimelineView({ items, def, ctx, look }: ViewProps) {
 	const days = diffDays(from, to) + 1;
 	const width = days * px;
 	const scroller = useRef<HTMLDivElement>(null);
-	const [scrollX, setScrollX] = useState(0);
 	const narrow = useNarrow();
 	// today in view, a bit from the left
 	const todayScroll = Math.max(0, diffDays(from, today) * px - 160);
@@ -340,11 +335,10 @@ export function TimelineView({ items, def, ctx, look }: ViewProps) {
 		if (d.endsWith("-01"))
 			ticks.push({
 				day: d,
-				label: new Intl.DateTimeFormat(lang, {
+				label: fmtDate(lang, d, {
 					month: scale === "week" ? "long" : "short",
 					year: d.slice(5, 7) === "01" || scale === "week" ? "numeric" : undefined,
-					timeZone: "UTC",
-				}).format(new Date(ms(d))),
+				}),
 				major: true,
 			});
 		// week starts, not right next to a month name
@@ -400,7 +394,7 @@ export function TimelineView({ items, def, ctx, look }: ViewProps) {
 				<div className="relative h-full" style={{ width }}>
 					<div
 						className={cn(
-							"absolute top-1.5 flex h-6 items-center overflow-hidden whitespace-nowrap rounded-md border px-2 text-xs touch-none",
+							"absolute top-1.5 flex h-6 items-center overflow-clip whitespace-nowrap rounded-md border px-2 text-xs touch-none",
 							SPAN,
 							canEdit ? "cursor-grab active:cursor-grabbing" : "cursor-pointer",
 						)}
@@ -416,10 +410,7 @@ export function TimelineView({ items, def, ctx, look }: ViewProps) {
 							/>
 						)}
 						{/* a long bar keeps its name in view while scrolling */}
-						<span
-							className="truncate"
-							style={{ paddingLeft: Math.max(0, Math.min(scrollX - left, barWidth - 120)) }}
-						>
+						<span className="sticky truncate" style={{ left: LEFT + 8 }}>
 							{titleOf(i, t)}
 						</span>
 						{canEdit && (
@@ -456,11 +447,7 @@ export function TimelineView({ items, def, ctx, look }: ViewProps) {
 					{t("time.today")}
 				</Button>
 			</div>
-			<div
-				className="relative overflow-x-auto rounded-xl border border-line"
-				onScroll={(e) => setScrollX(e.currentTarget.scrollLeft)}
-				ref={scroller}
-			>
+			<div className="relative overflow-x-auto rounded-xl border border-line" ref={scroller}>
 				<div className="relative" style={{ width: width + LEFT }}>
 					<div className="sticky top-0 z-[3] flex h-8 border-b border-line bg-surface-2/60 text-xs text-muted-foreground">
 						<div

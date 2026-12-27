@@ -1,7 +1,7 @@
 import { type Item, META_TYPE, titleKey } from "@orbis/core/model";
-import { belowOf, canPlaceIn } from "@orbis/core/placement";
+import { canPlaceIn } from "@orbis/core/placement";
 import { Plus, Sparkles } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Input } from "../components/ui/input";
 import { useIndex, useRepo } from "../hooks";
 import { titleOf, useT } from "../i18n";
@@ -13,6 +13,7 @@ import { type PickReason, placeSuggestions } from "./suggest";
 
 const SEARCH_HITS = 60;
 const MAX_ROWS = 12;
+const NONE: { id: string; reason: PickReason }[] = [];
 
 /** Suggestions first, then search as you type. */
 export function ItemPicker({
@@ -20,7 +21,7 @@ export function ItemPicker({
 	onPick,
 	onClose,
 	filter,
-	suggestions = [],
+	suggestions = NONE,
 	onCreate,
 }: {
 	title: string;
@@ -34,19 +35,20 @@ export function ItemPicker({
 	const repo = useRepo();
 	const [q, setQ] = useState("");
 	const [sel, setSel] = useState(0);
-	const allowed = (i: Item) => filter(i) && i.type !== META_TYPE;
-	const suggested = q.trim()
-		? []
-		: suggestions.filter((s) => repo.get(s.id) && allowed(repo.get(s.id)!));
-	// items with entries below first: they are the usual places
 	const ix = repo.index();
-	const found = (
-		q.trim() ? repo.search(q, SEARCH_HITS) : [...repo.live()].sort((a, b) => b.updated - a.updated)
-	)
-		.filter(allowed)
-		.sort((a, b) => Number(belowOf(b.id, ix).length > 0) - Number(belowOf(a.id, ix).length > 0))
-		.filter((i) => !suggested.some((s) => s.id === i.id))
-		.slice(0, MAX_ROWS);
+	// moving over the rows changes neither: what fits is looked up once per search
+	const { suggested, found } = useMemo(() => {
+		const allowed = (i?: Item) => !!i && i.type !== META_TYPE && filter(i);
+		const suggested = q.trim() ? [] : suggestions.filter((s) => allowed(ix.get(s.id)));
+		const hits = q.trim()
+			? repo.search(q, SEARCH_HITS)
+			: ix.live.toSorted((a, b) => b.updated - a.updated);
+		const fits = hits.filter((i) => allowed(i) && !suggested.some((s) => s.id === i.id));
+		// items with entries below first: they are the usual places
+		const isPlace = (i: Item) => ix.childrenOf(i.id).length > 0;
+		const found = [...fits.filter(isPlace), ...fits.filter((i) => !isPlace(i))];
+		return { suggested, found: found.slice(0, MAX_ROWS) };
+	}, [q, ix, repo, filter, suggestions]);
 	const rows: { id?: string; reason?: PickReason; create?: string }[] = [
 		...suggested,
 		...found.map((i) => ({ id: i.id })),

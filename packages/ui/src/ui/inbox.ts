@@ -3,10 +3,10 @@
 import type { Index } from "@orbis/core/graph";
 import { type Item, SETTINGS_ID } from "@orbis/core/model";
 import { laterItems } from "@orbis/core/placement";
-import { runQuery } from "@orbis/core/query";
 import { replica, type Space, shownSpaces, useAccounts } from "../accounts";
 import { isBlank } from "../actions";
 import { createStore } from "../lib/store";
+import { findEntries } from "./queries";
 import { useReplicas } from "./Spaces";
 import { narrow } from "./space-choice";
 import { KEYS, readJSON, writeJSON } from "./storage";
@@ -40,7 +40,7 @@ function reveal(at?: string) {
 
 /** What waits in the workspaces shown, or in `spaces`. */
 export function useInboxItems(spaces?: Space[]): InboxEntry[] {
-	return useEntries((ix) => runQuery({ where: { inbox: true } }, { ix }).items, spaces);
+	return useEntries((ix) => findEntries({ where: { inbox: true } }, ix).items, spaces);
 }
 
 /** Set aside with "Back tomorrow", out of the inbox until tomorrow. */

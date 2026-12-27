@@ -1,4 +1,4 @@
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { startPointerDrag } from "../lib/drag";
 import { cn } from "../lib/utils";
 
@@ -16,15 +16,16 @@ export function ScrollX({ children, className }: { children: ReactNode; classNam
 	/** Scrolled sideways a moment ago, or the bar is being dragged: the bar shows without hover. */
 	const [scrolling, setScrolling] = useState(false);
 	const [dragging, setDragging] = useState(false);
-	useLayoutEffect(() => {
+	useEffect(() => {
 		const el = box.current;
 		if (!el) return;
-		const page = scrollParent(el);
 		const measure = () => {
+			const { clientWidth: client, scrollWidth: scroll, scrollLeft: left } = el;
+			const page = scroll > client ? scrollParent(el) : null;
 			const next = {
-				client: el.clientWidth,
-				scroll: el.scrollWidth,
-				left: el.scrollLeft,
+				client,
+				scroll,
+				left,
 				// a sticky box stops this far above the page's bottom edge (the room for the inbox)
 				pad: page ? Number.parseFloat(getComputedStyle(page).paddingBottom) || 0 : 0,
 			};
@@ -37,8 +38,7 @@ export function ScrollX({ children, className }: { children: ReactNode; classNam
 					: next,
 			);
 		};
-		measure();
-		let left = el.scrollLeft;
+		let left = 0;
 		let quiet: ReturnType<typeof setTimeout> | undefined;
 		const scrolled = () => {
 			measure();
@@ -50,7 +50,8 @@ export function ScrollX({ children, className }: { children: ReactNode; classNam
 			quiet = setTimeout(() => setScrolling(false), 1000);
 		};
 		el.addEventListener("scroll", scrolled, { passive: true });
-		// the box's width and its content's (a column resized, rows with wider values)
+		// The box's width and its content's (a column resized, rows with wider values). It measures first
+		// once the box is laid out: to ask for that here would lay out every table of a page by itself.
 		const ro = new ResizeObserver(measure);
 		ro.observe(el);
 		for (const child of el.children) ro.observe(child);

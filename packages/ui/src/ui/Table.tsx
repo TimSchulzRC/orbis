@@ -1,13 +1,14 @@
 import { type Group, groupId } from "@orbis/core/groups";
 import type { EvalCtx } from "@orbis/core/query";
 import { ChevronDown, ChevronRight } from "lucide-react";
+import { memo } from "react";
 import {
 	Table as ShadcnTable,
 	TableCell as ShadcnTableCell,
 	TableBody,
 	TableRow,
 } from "../components/ui/table";
-import { itemHref, useStoredSet } from "../hooks";
+import { itemHref, useSame, useStable, useStoredSet } from "../hooks";
 import { titleOf, useT } from "../i18n";
 import type { DropZone } from "../lib/drag";
 import { cn } from "../lib/utils";
@@ -48,9 +49,11 @@ export function GroupedTable(props: ViewProps) {
 	const heads = !!by && !(by === "path" && all.length === 1 && !all[0]!.key);
 	const byLabel = by ? fieldLabel(by, t, [{ key: by, label: label(by) }]) : "";
 	const [folded, fold, setFolded] = useStoredSet(KEYS.fold(key));
-	const [opened, open] = useStoredSet(KEYS.open(key));
+	const [opened, setOpened] = useStoredSet(KEYS.open(key));
+	const open = useStable(setOpened);
 	const rowDrag = useRowDrag(all, props, (id) => open(id, true));
 	const aim = rowDrag.aim;
+	const shownCols = useSame(cols);
 	const groupMenu = (g: Group, n: number) => (close: () => void) => {
 		const entry = (text: string, action: () => void, active?: boolean) => (
 			<MenuItem
@@ -96,6 +99,7 @@ export function GroupedTable(props: ViewProps) {
 					<section
 						aria-label={heads ? g.label || g.key || byLabel : undefined}
 						className={cn(
+							"[content-visibility:auto] [contain-intrinsic-size:auto_300px]",
 							heads && (isFolded ? "mb-0.5" : "mb-3"),
 							aim && "group" in aim && aim.group === g.key && "rounded-lg ring-2 ring-marker",
 							landing && LANDING_LINE[landing],
@@ -139,14 +143,17 @@ export function GroupedTable(props: ViewProps) {
 								<TableBody>
 									{shownRows(treeOrder(g.items, ctx.ix), opened).map((row) => (
 										<Row
-											cols={cols}
+											{...row}
+											cols={shownCols}
 											ctx={ctx}
-											drag={rowDrag}
-											g={g}
+											drag={rowDrag.rows}
+											group={g.key}
 											isOpen={opened.has(row.item.id)}
 											key={row.item.id}
+											landing={
+												aim && "row" in aim && aim.row === row.item.id ? aim.zone : undefined
+											}
 											onOpen={open}
-											row={row}
 										/>
 									))}
 								</TableBody>
@@ -189,39 +196,45 @@ const AIM: Record<DropZone, string> = {
 	),
 };
 
-function Row({
-	row: { item, depth, kids },
-	g,
+/** Memoized: dragging a row or a column's border renders the table with every move of the pointer. */
+const Row = memo(function Row({
+	item,
+	depth,
+	kids,
+	group,
 	cols,
 	ctx,
 	isOpen,
 	onOpen,
 	drag,
-}: {
-	row: TreeRow;
-	g: Group;
+	landing,
+}: TreeRow & {
+	group: string;
 	cols: string[];
 	ctx: EvalCtx;
 	isOpen: boolean;
 	onOpen: (id: string, open: boolean) => void;
-	drag: ReturnType<typeof useRowDrag>;
+	drag: ReturnType<typeof useRowDrag>["rows"];
+	landing?: DropZone;
 }) {
 	const { t } = useT();
-	const { aim } = drag;
+	const openKids = kids > 0 && isOpen;
 	return (
 		<TableRow
-			className={cn(
-				"group/row hover:bg-hover",
-				aim && "row" in aim && aim.row === item.id && AIM[aim.zone],
-			)}
+			className={cn("group/row hover:bg-hover", landing && AIM[landing])}
 			data-id={item.id}
-			{...drag.row(g, item, kids > 0 && isOpen)}
+			onDragLeave={drag.leave}
+			onDragOver={(e) => drag.over(e, item, group, openKids)}
+			onDrop={(e) => drag.drop(e, item, group, openKids)}
 		>
 			<ShadcnTableCell className="border-b border-line px-2 py-1 align-middle">
+				{/* biome-ignore lint/a11y/noStaticElementInteractions: only starts a drag; the entry's page and the cells change its place and values by keyboard */}
 				<span
 					className="flex min-w-0 items-center gap-1"
+					draggable
+					onDragEnd={drag.end}
+					onDragStart={(e) => drag.start(e, item, group)}
 					style={{ paddingLeft: depth * 20 }}
-					{...drag.source(g, item)}
 				>
 					{kids ? (
 						<IconButton
@@ -260,4 +273,4 @@ function Row({
 			<ShadcnTableCell aria-hidden className={FILLER} />
 		</TableRow>
 	);
-}
+});

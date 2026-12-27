@@ -1,7 +1,6 @@
 // What a relation points to, and how it shows from there.
 
 import type { Item, PropDef } from "@orbis/core/model";
-import { runQuery } from "@orbis/core/query";
 import { parseQuery, printQuery } from "@orbis/core/query-text";
 import { mirrorsOf, setMirror } from "@orbis/core/typerefs";
 import { useState } from "react";
@@ -9,6 +8,7 @@ import { Input } from "../../components/ui/input";
 import { NativeSelect } from "../../components/ui/native-select";
 import { useIndex, useRepo } from "../../hooks";
 import { useT } from "../../i18n";
+import { findEntries } from "../../ui/queries";
 import { SelectRow, SettingRow, SettingsGroup, SwitchRow } from "../../ui/SettingRows";
 import { NewTypeDialog } from "../Types";
 import { ManyRow, type PropPatch, TextRow, typeChoices } from "./parts";
@@ -166,7 +166,7 @@ function TargetField({
 				<span className="shrink-0 text-xs text-muted-foreground">
 					{t("type.hits", {
 						count: query
-							? runQuery(query, { ix }).total
+							? findEntries(query, ix).total
 							: ix.live.filter((i) => i.kind === "note").length,
 					})}
 				</span>
