@@ -23,7 +23,16 @@ import Svg, { Circle } from "react-native-svg";
 import type { SFSymbol } from "sf-symbols-typescript";
 import { nearDate, t, titleOf } from "../lib/i18n";
 import { inboxMove } from "../lib/inbox";
-import { askDue, chooseDate, moveInbox, quickDates, setDue, toggleDone, trash } from "./actions";
+import {
+	askDue,
+	chooseDate,
+	moveInbox,
+	quickDates,
+	setDue,
+	toggleDone,
+	trash,
+	write,
+} from "./actions";
 import { Icon, Row } from "./list";
 import { lookOf } from "./look";
 import { Swipe, type SwipeAction } from "./swipe";
@@ -86,11 +95,11 @@ export function StatusCircle({ item, repo, ix }: { item: Item; repo: Repo; ix: I
 	const group = status.group;
 	const set = (option?: string) => {
 		if (!option || option === status.option.id) return;
+		if (!write(repo, () => repo.setProp(item.id, prop.id, option))) return;
 		const done = prop.options?.find((o) => o.id === option)?.group === "done";
 		void Haptics.notificationAsync(
 			done ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning,
 		);
-		repo.ownStep(() => repo.setProp(item.id, prop.id, option));
 	};
 	const toggle = () => set(firstOfGroup(schema, group === "done" ? "todo" : "done")?.id);
 	const choose = () => {
@@ -300,7 +309,7 @@ export function ItemRow({
 				)}
 				<Link.MenuAction
 					icon={item.pinned ? "pin.slash" : "pin"}
-					onPress={() => repo.ownStep(() => repo.pin(item.id, !item.pinned))}
+					onPress={() => write(repo, () => repo.pin(item.id, !item.pinned))}
 					title={item.pinned ? t("item.unpin") : t("item.pin")}
 				/>
 				{canDelete(repo, item) && (

@@ -23,7 +23,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRepo } from "../../../../../lib/hooks";
 import { lang, t, titleOf } from "../../../../../lib/i18n";
-import { moveInbox, trash } from "../../../../../ui/actions";
+import { moveInbox, trash, write } from "../../../../../ui/actions";
 import { BodyEditor } from "../../../../../ui/editor";
 import { Facts } from "../../../../../ui/facts";
 import { FileImage, openFile } from "../../../../../ui/image";
@@ -173,7 +173,7 @@ function Page({ space, id, edit, repo }: { space: string; id: string; edit?: str
 					<Section>
 						<Row
 							icon={<Icon color={C.red} name="trash" />}
-							onPress={() => repo.ownStep(() => repo.restore(item.id))}
+							onPress={() => write(repo, () => repo.restore(item.id))}
 							subtitle={t("item.inTrash")}
 							title={<Text style={{ color: C.accent }}>{t("item.restore")}</Text>}
 						/>
@@ -252,7 +252,7 @@ function PageMenu({ item, ix, repo, space, tab }: PartProps) {
 						<Stack.Toolbar.MenuAction
 							icon="doc.text"
 							isOn={!item.type}
-							onPress={() => repo.ownStep(() => repo.setType(item.id, null))}
+							onPress={() => write(repo, () => repo.setType(item.id, null))}
 						>
 							{t("kind.note")}
 						</Stack.Toolbar.MenuAction>
@@ -261,7 +261,7 @@ function PageMenu({ item, ix, repo, space, tab }: PartProps) {
 								icon={typeSymbol(type.schema)}
 								isOn={item.type === type.id}
 								key={type.id}
-								onPress={() => repo.ownStep(() => repo.setType(item.id, type.id))}
+								onPress={() => write(repo, () => repo.setType(item.id, type.id))}
 							>
 								{type.schema.name}
 							</Stack.Toolbar.MenuAction>
@@ -276,7 +276,7 @@ function PageMenu({ item, ix, repo, space, tab }: PartProps) {
 				</Stack.Toolbar.MenuAction>
 				<Stack.Toolbar.MenuAction
 					icon={item.pinned ? "pin.slash" : "pin"}
-					onPress={() => repo.ownStep(() => repo.pin(item.id, !item.pinned))}
+					onPress={() => write(repo, () => repo.pin(item.id, !item.pinned))}
 				>
 					{item.pinned ? t("item.unpin") : t("item.pin")}
 				</Stack.Toolbar.MenuAction>

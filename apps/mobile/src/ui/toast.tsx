@@ -61,7 +61,7 @@ export function ToastHost() {
 				},
 			]}
 		>
-			<Text numberOfLines={2} style={styles.text}>
+			<Text numberOfLines={shown.undo && 2} style={styles.text}>
 				{shown.text}
 			</Text>
 			{shown.undo && (
@@ -70,8 +70,8 @@ export function ToastHost() {
 					hitSlop={14}
 					onPress={() => {
 						void Haptics.selectionAsync();
-						shown.undo?.();
 						show(null);
+						shown.undo?.();
 					}}
 				>
 					<Text style={styles.undo}>{t("triage.undo")}</Text>

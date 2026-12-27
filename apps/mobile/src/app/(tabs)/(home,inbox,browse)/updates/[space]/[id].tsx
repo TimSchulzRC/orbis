@@ -6,6 +6,7 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import { ActionSheetIOS, FlatList, Pressable, StyleSheet, View } from "react-native";
 import { useRepo } from "../../../../../lib/hooks";
 import { t, titleOf } from "../../../../../lib/i18n";
+import { write } from "../../../../../ui/actions";
 import { useTab } from "../../../../../ui/item";
 import { Empty } from "../../../../../ui/list";
 import { UpdateText } from "../../../../../ui/page";
@@ -28,15 +29,17 @@ function Feed({ space, id, repo }: { space: string; id: string; repo: Repo }) {
 	return (
 		<>
 			<Stack.Screen options={{ title: titleOf(item) }} />
-			<Stack.Toolbar placement="bottom">
-				<Stack.Toolbar.Spacer />
-				<Stack.Toolbar.Button
-					onPress={() => router.push({ pathname: "/new", params: { mode: "update", space, id } })}
-					variant="prominent"
-				>
-					{t("updates.newOne")}
-				</Stack.Toolbar.Button>
-			</Stack.Toolbar>
+			{!repo.readOnly && (
+				<Stack.Toolbar placement="bottom">
+					<Stack.Toolbar.Spacer />
+					<Stack.Toolbar.Button
+						onPress={() => router.push({ pathname: "/new", params: { mode: "update", space, id } })}
+						variant="prominent"
+					>
+						{t("updates.newOne")}
+					</Stack.Toolbar.Button>
+				</Stack.Toolbar>
+			)}
 			<FlatList
 				contentContainerStyle={styles.content}
 				contentInsetAdjustmentBehavior="automatic"
@@ -56,10 +59,10 @@ function Feed({ space, id, repo }: { space: string; id: string; repo: Repo }) {
 								(i) => {
 									if (i !== 0) return;
 									let back: (() => void) | undefined;
-									repo.ownStep(() => {
+									const gone = write(repo, () => {
 										back = repo.removeUpdate(entry.from.id, entry.u.id);
 									});
-									toast(t("updates.deleted"), back && (() => repo.ownStep(back!)));
+									if (gone) toast(t("updates.deleted"), back && (() => write(repo, back!)));
 								},
 							)
 						}

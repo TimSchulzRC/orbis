@@ -114,7 +114,7 @@ function Group({ entries, type, ...props }: PageProps & { entries: Item[]; type:
 	return (
 		<Section
 			action={
-				type === FILES
+				type === FILES || repo.readOnly
 					? undefined
 					: {
 							icon: "plus",

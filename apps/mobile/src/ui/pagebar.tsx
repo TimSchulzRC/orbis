@@ -9,7 +9,7 @@ import { hasUpdates, isDone, statusProp } from "@orbis/core/traits";
 import * as Haptics from "expo-haptics";
 import { router, Stack } from "expo-router";
 import { t } from "../lib/i18n";
-import { later, moveInbox, toggleDone } from "./actions";
+import { later, moveInbox, toggleDone, write } from "./actions";
 import { typeSymbol } from "./look";
 import type { HeadingAt } from "./markdown";
 import { addBelow, type PageProps, typesBelow } from "./page";
@@ -46,7 +46,8 @@ export function PageBar({
 	const { item, ix, repo, space } = props;
 	const isNote = item.kind === "note";
 	const inboxed = isInInbox(item, ix);
-	const next = nextStep(props);
+	const canWrite = !repo.readOnly;
+	const next = canWrite ? nextStep(props) : null;
 	const leave = () => router.back();
 	const act: Record<Exclude<Next, null>, { label: string; run: () => void }> = {
 		place: {
@@ -67,13 +68,13 @@ export function PageBar({
 	const top = Math.min(...headings.map((h) => h.level));
 	const listed = headings.length > MENU ? headings.filter((h) => h.level <= top + 1) : headings;
 	const giveType = (type: string | null) => {
-		void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-		repo.ownStep(() => repo.setType(item.id, type));
+		if (write(repo, () => repo.setType(item.id, type)))
+			void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 	};
 	// the native toolbar takes its elements directly: arrays, no fragments or components
 	return (
 		<Stack.Toolbar placement="bottom">
-			{inboxed && isNote && (
+			{canWrite && inboxed && isNote && (
 				<Stack.Toolbar.Menu
 					accessibilityLabel={t("triage.type")}
 					icon="tag"
@@ -100,7 +101,7 @@ export function PageBar({
 					))}
 				</Stack.Toolbar.Menu>
 			)}
-			{inboxed && (
+			{canWrite && inboxed && (
 				<Stack.Toolbar.Button
 					accessibilityLabel={t("review.later")}
 					disabled={(item.later ?? 0) >= tomorrow()}
@@ -109,7 +110,7 @@ export function PageBar({
 					onPress={() => later(repo, item, leave)}
 				/>
 			)}
-			{!inboxed && isNote && (
+			{canWrite && !inboxed && isNote && (
 				<Stack.Toolbar.Menu
 					accessibilityLabel={t("below.add")}
 					icon="plus"
@@ -162,7 +163,7 @@ export function PageBar({
 					{t("review.open")}
 				</Stack.Toolbar.Button>
 			)}
-			{isNote && (
+			{canWrite && isNote && (
 				<Stack.Toolbar.Button
 					accessibilityLabel={t("mobile.editText")}
 					icon="square.and.pencil"

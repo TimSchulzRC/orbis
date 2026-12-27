@@ -20,16 +20,26 @@ function short(item: Item): string {
 	return title.length > TITLE ? `${title.slice(0, TITLE - 1).trimEnd()}…` : title;
 }
 
+/**
+ * What a tap changes, as one step. False while this app may only read (TooNew): nothing changes, and
+ * the line at the bottom says why.
+ */
+export function write(repo: Repo, change: () => void): boolean {
+	if (repo.readOnly) toast(t("format.tooNewDesktop"));
+	else repo.ownStep(change);
+	return !repo.readOnly;
+}
+
 const ok = () => void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 
 /** Into the trash. Asks only when entries lie below it, which go with it. */
 export function trash(repo: Repo, item: Item, after?: () => void) {
 	const go = () => {
-		repo.ownStep(() => repo.remove(item.id));
+		if (!write(repo, () => repo.remove(item.id))) return;
 		ok();
 		after?.();
 		toast(t("item.trashed", { title: short(item) }), () =>
-			repo.ownStep(() => repo.restore(item.id)),
+			write(repo, () => repo.restore(item.id)),
 		);
 	};
 	const below = repo.index().descendants(item.id).size;
@@ -43,9 +53,9 @@ export function trash(repo: Repo, item: Item, after?: () => void) {
 /** Out of the inbox until tomorrow. */
 export function later(repo: Repo, item: Item, after?: () => void) {
 	const set = (ts: number | null) =>
-		repo.ownStep(() => repo.change(item.id, (doc) => setMeta(doc, { later: ts })));
+		write(repo, () => repo.change(item.id, (doc) => setMeta(doc, { later: ts })));
 	const before = item.later ?? null;
-	set(tomorrow());
+	if (!set(tomorrow())) return;
 	ok();
 	after?.();
 	toast(t("mobile.backTomorrow", { title: short(item) }), () => set(before));
@@ -54,12 +64,12 @@ export function later(repo: Repo, item: Item, after?: () => void) {
 /** Into the inbox, or done with it there. */
 export function moveInbox(repo: Repo, item: Item, on: boolean, after?: () => void) {
 	const before = item.inbox ?? null;
-	repo.ownStep(() => repo.setInbox(item.id, on));
+	if (!write(repo, () => repo.setInbox(item.id, on))) return;
 	ok();
 	after?.();
 	if (!on)
 		toast(t("mobile.checkedOff", { title: short(item) }), () =>
-			repo.ownStep(() => repo.change(item.id, (doc) => setMeta(doc, { inbox: before }))),
+			write(repo, () => repo.change(item.id, (doc) => setMeta(doc, { inbox: before }))),
 		);
 }
 
@@ -67,13 +77,13 @@ export function moveInbox(repo: Repo, item: Item, on: boolean, after?: () => voi
 export function place(repo: Repo, item: Item, parent: Item): boolean {
 	const before = item.place;
 	let placed = false;
-	repo.ownStep(() => {
+	write(repo, () => {
 		placed = repo.place(item.id, parent.id);
 	});
 	if (!placed) return false;
 	ok();
 	toast(t("triage.placedOne", { title: short(item), place: titleOf(parent) }), () =>
-		repo.ownStep(() => repo.place(item.id, before?.parent ?? null, before?.sort)),
+		write(repo, () => repo.place(item.id, before?.parent ?? null, before?.sort)),
 	);
 	return true;
 }
@@ -86,11 +96,11 @@ export function toggleDone(repo: Repo, item: Item, ix: Index) {
 	const done = isDone(item, schema);
 	const option = firstOfGroup(schema, done ? "todo" : "done")?.id;
 	if (!prop || !option) return;
-	repo.ownStep(() => repo.setProp(item.id, prop.id, option));
+	if (!write(repo, () => repo.setProp(item.id, prop.id, option))) return;
 	ok();
 	if (!done && before)
 		toast(t("mobile.checkedOff", { title: short(item) }), () =>
-			repo.ownStep(() => repo.setProp(item.id, prop.id, before)),
+			write(repo, () => repo.setProp(item.id, prop.id, before)),
 		);
 }
 
@@ -108,8 +118,8 @@ export function quickDates(): { label: string; day: string }[] {
 export function setDue(repo: Repo, item: Item, propId: string, day: string | null) {
 	const old = item.props[propId];
 	const time = typeof old === "string" ? timeOf(old) : undefined;
-	void Haptics.selectionAsync();
-	repo.ownStep(() => repo.setProp(item.id, propId, day && withTime(day, time)));
+	if (write(repo, () => repo.setProp(item.id, propId, day && withTime(day, time))))
+		void Haptics.selectionAsync();
 }
 
 /** The sheet with a month to choose any other day in. */

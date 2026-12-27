@@ -11,7 +11,7 @@ import * as Haptics from "expo-haptics";
 import { Link, router, Stack } from "expo-router";
 import { useShownSpaces } from "../../../lib/hooks";
 import { lang, t } from "../../../lib/i18n";
-import { later, moveInbox } from "../../../ui/actions";
+import { later, moveInbox, write } from "../../../ui/actions";
 import { ItemRow, searchHref, useTab } from "../../../ui/item";
 import { Empty, Screen, Section } from "../../../ui/list";
 import { typeSymbol } from "../../../ui/look";
@@ -46,8 +46,8 @@ export default function Inbox() {
 						const repo = space.repo;
 						const text = plainText(item.body).replace(/\s+/g, " ").trim().slice(0, EXCERPT);
 						const give = (type: string) => {
-							void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-							repo.ownStep(() => repo.setType(item.id, type));
+							if (write(repo, () => repo.setType(item.id, type)))
+								void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 						};
 						const sort = () =>
 							router.push({

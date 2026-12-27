@@ -25,6 +25,7 @@ import {
 } from "react-native";
 import { t, titleOf } from "../lib/i18n";
 import { toggleTask, writeBody } from "../lib/text";
+import { write } from "./actions";
 import { FileImage } from "./image";
 import { DueText, itemHref, StatusCircle } from "./item";
 import { Icon } from "./list";
@@ -382,8 +383,8 @@ function List({ list, ctx }: { list: Tokens.List; ctx: Ctx }) {
 								if (now !== ctx.body || !at) return;
 								const next = tickIn(now, ctx.tokens, at, li.raw);
 								if (next === now) return;
-								void Haptics.selectionAsync();
-								ctx.repo.ownStep(() => writeBody(ctx.repo, ctx.item.id, next));
+								if (write(ctx.repo, () => writeBody(ctx.repo, ctx.item.id, next)))
+									void Haptics.selectionAsync();
 							}}
 						>
 							<Icon

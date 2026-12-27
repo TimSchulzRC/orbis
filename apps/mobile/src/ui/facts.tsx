@@ -33,7 +33,7 @@ import { type ReactNode, useState } from "react";
 import { Pressable, StyleSheet, Text, useColorScheme, View } from "react-native";
 import type { SFSymbol } from "sf-symbols-typescript";
 import { nearDate, t, titleOf } from "../lib/i18n";
-import { chooseDate, quickDates, setDue } from "./actions";
+import { chooseDate, quickDates, setDue, write } from "./actions";
 import { itemHref, Ring, StatusSymbol } from "./item";
 import { Icon } from "./list";
 import { ACCENT, C, palPlain } from "./theme";
@@ -117,8 +117,7 @@ export function Facts({ item, ix, repo, space, tab, open, onOpen }: FactsProps) 
 	const schema = ix.schemaOf(item);
 	if (!schema) return null;
 	const set = (p: PropDef, value: Value | null) => {
-		void Haptics.selectionAsync();
-		repo.ownStep(() => repo.setProp(item.id, p.id, value));
+		if (write(repo, () => repo.setProp(item.id, p.id, value))) void Haptics.selectionAsync();
 	};
 	const status = statusOf(item, schema);
 	const statusDef = statusProp(schema);
