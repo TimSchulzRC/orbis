@@ -15,6 +15,21 @@ updates:
     groups:
       dependencies:
         update-types: [minor, patch]
+  # the iPhone app has its own dependencies and lockfile
+  - package-ecosystem: bun
+    directory: /apps/mobile
+    schedule:
+      interval: daily
+    groups:
+      mobile:
+        update-types: [minor, patch]
+    ignore:
+      # each Expo SDK works with one version of these: they come with the next SDK
+      - dependency-name: react
+      - dependency-name: react-native
+      - dependency-name: "react-native-*"
+      # carries a patch for its exact version (apps/mobile/patches): updated by hand
+      - dependency-name: expo-sqlite
   - package-ecosystem: github-actions
     directory: /
     schedule:
