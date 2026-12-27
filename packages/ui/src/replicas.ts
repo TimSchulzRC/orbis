@@ -72,18 +72,18 @@ async function setUp(repo: Repo, files: DeviceFiles, examples: boolean) {
 export async function deleteReplica(id: string) {
 	const names = storageNames(id);
 	open.delete(id);
-	await Promise.all(
-		[names.replica, names.files].map(
-			(db) =>
-				new Promise<void>((resolve, reject) => {
-					const request = indexedDB.deleteDatabase(db);
-					request.onsuccess = () => resolve();
-					request.onerror = () => reject(request.error);
-				}),
-		),
-	);
+	await deleteDatabase(names.files);
 	const root = await navigator.storage?.getDirectory?.().catch(() => undefined);
 	await root?.removeEntry(names.blobs, { recursive: true }).catch(() => {
 		// no stored files to remove
 	});
+	// last: the page reloads on it, and nothing would remove the rest later
+	await deleteDatabase(names.replica);
 }
+
+const deleteDatabase = (name: string) =>
+	new Promise<void>((resolve, reject) => {
+		const request = indexedDB.deleteDatabase(name);
+		request.onsuccess = () => resolve();
+		request.onerror = () => reject(request.error);
+	});
