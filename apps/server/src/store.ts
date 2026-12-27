@@ -463,11 +463,15 @@ export class Store {
 					.run(JSON.stringify(ids));
 			this.steps.dropUnused();
 		})();
-		this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-		for (const id of ids) this.forget(id);
+		// not before the commit: a purge that failed must leave the documents as they were
+		for (const id of ids) {
+			this.log.purged.add(id);
+			this.forget(id);
+		}
 		resolveCascade(this.records);
 		this.stale = true;
 		for (const [area, of] of byArea) for (const l of this.listeners) l.purge?.(of, area);
+		this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
 	}
 
 	/** Folds the log's old rows and forgets their steps. Runs by itself after every COMPACT_AFTER_ROWS rows. Returns the rows removed. */

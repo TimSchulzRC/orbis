@@ -103,7 +103,7 @@ export class Log {
 		return rows.map((r) => r.id);
 	}
 
-	/** Deletes the rows of these documents of an area for good and drops later updates for them. */
+	/** Deletes the rows of these documents of an area for good. Once that is committed they go into `purged`. */
 	purge(area: string, ids: string[]) {
 		const list = JSON.stringify(ids);
 		const mine = "doc IN (SELECT value FROM json_each(?))";
@@ -113,10 +113,7 @@ export class Log {
 			.run(list);
 		this.db.query(`DELETE FROM updates WHERE ${mine}`).run(list);
 		const add = this.db.query("INSERT OR REPLACE INTO purged (id, area, seq) VALUES (?, ?, ?)");
-		for (const id of ids) {
-			add.run(id, area, this.seq);
-			this.purged.add(id);
-		}
+		for (const id of ids) add.run(id, area, this.seq);
 	}
 
 	/**
