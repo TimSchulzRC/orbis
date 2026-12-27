@@ -57,7 +57,7 @@ import { nextPinKey } from "@orbis/core/sortkey";
 import { initialProps, template, writeProp } from "@orbis/core/traits";
 import { deleteItem, resolveCascade, restoreItem } from "@orbis/core/trash";
 import * as Y from "yjs";
-import type { Cursor, RepoHost, StoredRow, SyncSocket, TabMsg } from "./host";
+import type { Cursor, NewRow, RepoHost, StoredRow, SyncSocket, TabMsg } from "./host";
 import { Outbox } from "./outbox";
 import { Peers } from "./presence";
 import { Steps } from "./steps";
@@ -79,8 +79,14 @@ const TYPING_PAUSE_MS = 300;
 /** How often the app shows what has come in while the device catches up. */
 const CATCH_UP_MS = 300;
 const SEARCH_DEBOUNCE_MS = 400;
+/** After a start the app shows its pages and syncs first, then the texts are indexed. */
+const SEARCH_START_MS = 1000;
 /** The search index is built in slices of this length, so it never holds up the app. */
 const SEARCH_SLICE_MS = 8;
+/** A search waits this long for texts not indexed yet, then answers with what is there. */
+const SEARCH_WAIT_MS = 50;
+/** How often a search that ran too early hears of newly indexed texts. */
+const SEARCH_NEWS_MS = 500;
 const PING_MS = 25_000;
 const FIRST_RETRY_MS = 1000;
 const MAX_RETRY_MS = 30_000;
@@ -103,7 +109,8 @@ type Listener = () => void;
 export class Repo {
 	/** Decoded documents. The others wait in `stored` until first use (getDoc). */
 	docs = new Map<string, Y.Doc>();
-	private stored = new Map<string, Uint8Array>();
+	/** undefined: only in the storage (ReplicaStorage.state). */
+	private stored = new Map<string, Uint8Array | undefined>();
 	records = new Map<string, Item>();
 	/** Counts the changes of `records`. */
 	version = 0;
@@ -128,7 +135,11 @@ export class Repo {
 	private quarter = quarterHour();
 
 	private dirty = new Set<string>();
+	/** Not in the search index yet, in the order they get there. */
 	private searchDirty = new Set<string>();
+	/** A search ran before every text was indexed: its page wants to hear of the rest. */
+	private searchedEarly = false;
+	private searchNews = 0;
 	private flushScheduled = false;
 	/** All changes since the last flush were typed into a text, here or in another tab. */
 	private onlyTyped = true;
@@ -184,34 +195,38 @@ export class Repo {
 		await this.db.open();
 		this.host.persist?.();
 		const { rows, outbox, lastSeq, lastId } = await this.db.load();
-		const byDoc = new Map<string, { keys: unknown[]; updates: Uint8Array[]; r?: StoredRow["r"] }>();
+		const byDoc = new Map<string, { row: StoredRow; keys: unknown[]; updates: Uint8Array[] }>();
 		for (const row of rows) {
-			const e = byDoc.get(row.d) ?? { keys: [], updates: [] };
+			const e = byDoc.get(row.d) ?? { row, keys: [], updates: [] };
 			e.keys.push(row.key);
-			e.updates.push(row.u);
-			e.r = row.r;
+			if (row.u) e.updates.push(row.u);
 			byDoc.set(row.d, e);
 		}
 		const toCompact: [string, unknown[]][] = [];
-		for (const [id, e] of byDoc) {
+		for (const [id, { row, keys, updates }] of byDoc) {
+			if (keys.length === 1) this.stored.set(id, row.u);
 			// one compacted row with a current record: no need to decode the document now
-			if (e.updates.length === 1 && e.r?.v === RECORD_VERSION) {
-				this.stored.set(id, e.updates[0]!);
-				if (e.r.item) this.records.set(id, e.r.item);
-				this.searchDirty.add(id);
+			if (keys.length === 1 && row.r?.v === RECORD_VERSION) {
+				if (row.r.item) this.records.set(id, row.r.item);
 				continue;
 			}
 			const doc = this.getDoc(id);
-			Y.applyUpdate(doc, e.updates.length === 1 ? e.updates[0]! : Y.mergeUpdates(e.updates), LOAD);
+			if (keys.length > 1) Y.applyUpdate(doc, Y.mergeUpdates(updates), LOAD);
 			this.dirty.add(id);
-			this.searchDirty.add(id);
-			toCompact.push([id, e.keys]);
+			toCompact.push([id, keys]);
 		}
 		this.outbox.load(outbox);
 		this.status.lastSeq = lastSeq ?? 0;
 		this.lastId = lastId;
 		this.materialize();
-		this.reindexSoon();
+		// Notes come first, then the texts of files, each from the last changed on.
+		const files = (i: Item) => Number(i.kind === "file");
+		this.searchDirty = new Set(
+			[...this.records.values()]
+				.sort((a, b) => files(a) - files(b) || b.updated - a.updated)
+				.map((i) => i.id),
+		);
+		this.reindexSoon(SEARCH_START_MS);
 		this.status.loaded = true;
 		this.statusVersion++;
 		this.tell();
@@ -294,13 +309,12 @@ export class Repo {
 	getDoc(id: string): Y.Doc {
 		let doc = this.docs.get(id);
 		if (doc) return doc;
+		// read before anything changes: a state that cannot be read must not become an empty document
+		const state = this.stored.has(id) ? (this.stored.get(id) ?? this.readState(id)) : undefined;
 		doc = new Y.Doc({ guid: id });
 		this.docs.set(id, doc);
-		const stored = this.stored.get(id);
-		if (stored) {
-			this.stored.delete(id);
-			Y.applyUpdate(doc, stored, LOAD);
-		}
+		if (state) Y.applyUpdate(doc, state, LOAD);
+		this.stored.delete(id);
 		doc.on("update", (update: Uint8Array, origin: unknown, _doc: Y.Doc, tr: Y.Transaction) => {
 			if (origin === LOAD) return;
 			// remote updates are persisted in bulk by the sync handler
@@ -309,6 +323,16 @@ export class Repo {
 			this.touch(id, origin !== REMOTE && origin !== null);
 		});
 		return doc;
+	}
+
+	private readState(id: string): Uint8Array {
+		try {
+			return this.db.state!(id);
+		} catch (e) {
+			// what came for it from the server is lost here: fetch it again on the next connect
+			this.persistFailed = true;
+			throw e;
+		}
 	}
 
 	private touch(id: string, typed: boolean) {
@@ -340,22 +364,36 @@ export class Repo {
 		for (const id of resolveCascade(this.records)) this.searchDirty.add(id);
 	}
 
+	/** Every text on this device is in the search index. */
+	get searchReady(): boolean {
+		return this.status.loaded && !this.searchDirty.size;
+	}
+
 	private reindexSoon(wait = SEARCH_DEBOUNCE_MS) {
 		this.searchTimer ??= setTimeout(() => {
 			this.searchTimer = null;
 			this.reindex(SEARCH_SLICE_MS);
+			const now = Date.now();
+			if (
+				this.searchedEarly &&
+				(!this.searchDirty.size || now > this.searchNews + SEARCH_NEWS_MS)
+			) {
+				this.searchedEarly = this.searchDirty.size > 0;
+				this.searchNews = now;
+				this.recordsChanged();
+			}
 			if (this.searchDirty.size) this.reindexSoon(0);
 		}, wait);
 	}
 
 	/** Brings the search index up to date, or as far as it gets in `ms`. */
-	private reindex(ms = Number.POSITIVE_INFINITY) {
+	private reindex(ms: number) {
 		const end = Date.now() + ms;
 		for (const id of this.searchDirty) {
+			this.searchDirty.delete(id);
 			const r = this.records.get(id);
 			if (r) indexRecord(this.searchIndex, r);
-			this.searchDirty.delete(id);
-			if (Date.now() > end) return;
+			if (Date.now() >= end) return;
 		}
 	}
 
@@ -510,12 +548,19 @@ export class Repo {
 			await this.uploadAll();
 			await this.outbox.flush(AREAS);
 		}
-		const rows: StoredRow[] = [];
+		const rows: NewRow[] = [];
 		for (const it of msg.items) {
 			if (this.purged.has(it.d)) continue;
 			const u = fromB64(it.u);
-			Y.applyUpdate(this.getDoc(it.d), u, REMOTE);
-			rows.push({ d: it.d, u });
+			// new here: the server sent all of it, so the next start needs no decoding either
+			const whole = msg.initial && !this.docs.has(it.d) && !this.stored.has(it.d);
+			const doc = this.getDoc(it.d);
+			Y.applyUpdate(doc, u, REMOTE);
+			rows.push({
+				d: it.d,
+				u,
+				r: whole ? { v: RECORD_VERSION, item: readItem(it.d, doc) } : undefined,
+			});
 		}
 		try {
 			await this.db.write({
@@ -636,8 +681,10 @@ export class Repo {
 
 	resolveTitle = (title: string) => this.index().resolveTitle(title);
 
+	/** Right after a start some texts may be missing (searchReady); listeners hear when more are in. */
 	search(q: string, limit = 30): Item[] {
-		this.reindex();
+		this.reindex(SEARCH_WAIT_MS);
+		if (this.searchDirty.size) this.searchedEarly = true;
 		return searchIds(this.searchIndex, q, limit)
 			.map((id) => this.records.get(id)!)
 			.filter((r) => r && isContent(r));

@@ -1,7 +1,7 @@
 import { newId } from "@orbis/core/model";
 import { type ClientMsg, fromB64, toB64 } from "@orbis/core/protocol";
 import * as Y from "yjs";
-import type { OutItem, ReplicaStorage, StoredRow } from "./host";
+import type { NewRow, OutItem, ReplicaStorage } from "./host";
 
 /**
  * How long typing collects before it goes to the server. It is one update per keystroke;
@@ -26,7 +26,7 @@ export class Outbox {
 	private pushSoon = false;
 	/** Pushes run one after the other: a flush reads the stored outbox, which a merge changes. */
 	private pushing: Promise<void> = Promise.resolve();
-	private toStore: { rows?: StoredRow[]; outbox: OutItem[]; acked?: string[] }[] = [];
+	private toStore: { rows?: NewRow[]; outbox: OutItem[]; acked?: string[] }[] = [];
 	private storing: Promise<void> | null = null;
 
 	constructor(
