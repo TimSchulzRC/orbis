@@ -1,6 +1,8 @@
 // A device's start: documents compacted with their record are not decoded until used.
 import { expect, test } from "bun:test";
-import { RECORD_VERSION } from "@orbis/core/model";
+import { PERSONAL, RECORD_VERSION } from "@orbis/core/model";
+import type { ServerMsg } from "@orbis/core/protocol";
+import type { SyncSocket } from "@orbis/sync";
 import { memoryStorage, startDevice } from "../support/replica";
 
 test("a start decodes only documents changed since the last one", async () => {
@@ -56,4 +58,19 @@ test("a purge drops a document that was never decoded, and it stays gone", async
 	expect(repo.get(a)).toBeUndefined();
 	expect(repo.getDoc(a).getText("body").toString()).toBe("");
 	expect(mem.rows.some((r) => r.d === a)).toBe(false);
+});
+
+test("a connection lost while the device catches up does not hold back the next change", async () => {
+	const repo = await startDevice();
+	const { ws } = repo as unknown as { ws: SyncSocket };
+	const part: ServerMsg = { t: "updates", area: PERSONAL, items: [], last: 0, initial: true };
+	ws.onmessage!({ data: JSON.stringify(part) });
+	await Bun.sleep(0);
+	ws.onclose!();
+	let told = 0;
+	repo.subscribe(() => told++);
+	repo.create({ title: "A" });
+	await Bun.sleep(0);
+	expect(told).toBe(1);
+	expect(repo.status.synced).toBe(false);
 });

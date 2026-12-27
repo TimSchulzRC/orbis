@@ -394,6 +394,7 @@ export class Repo {
 		ws.onclose = () => {
 			clearInterval(ping);
 			if (this.ws === ws) this.ws = null;
+			this.catchingUp = false; // the next connection starts it again
 			this.status.online = false;
 			this.statusChanged();
 			const delay = Math.min(MAX_RETRY_MS, FIRST_RETRY_MS * 2 ** this.retry++);
@@ -476,12 +477,13 @@ export class Repo {
 	}
 
 	private async onUpdates(msg: Extract<ServerMsg, { t: "updates" }>) {
+		const more = !!msg.initial && !msg.done;
+		this.catchingUp = more; // before the first wait: the socket may close meanwhile
 		if (msg.reset) {
 			// the server lost data (restored from a backup?)
 			await this.uploadAll();
 			await this.outbox.flush(AREAS);
 		}
-		this.catchingUp = !!msg.initial && !msg.done;
 		const rows: StoredRow[] = [];
 		for (const it of msg.items) {
 			if (this.purged.has(it.d)) continue;
@@ -506,7 +508,7 @@ export class Repo {
 			this.status.lastSeq = msg.last;
 			this.lastId = msg.lastId;
 		}
-		if (!this.catchingUp) {
+		if (!more) {
 			this.status.synced = true;
 			this.tell();
 		}
