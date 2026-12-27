@@ -40,6 +40,8 @@ export const KEYS = {
 	updatesSeen: (item: string) => `orbis.updates.seen.${item}`,
 	/** an update being written on a page, until it is posted */
 	updatesDraft: (item: string) => `orbis.updates.draft.${item}`,
+	/** a comment being written, on a page or in a conversation */
+	commentDraft: (id: string) => `orbis.comments.draft.${id}`,
 	/** whether the updates panel shows those of the pages below too (this device) */
 	updatesWithBelow: "orbis.updates.withBelow",
 	/** opened rows: sub-items of a table, parts of a page */

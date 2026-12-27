@@ -4,7 +4,7 @@
 // page. The card keeps the height it is given; a long note scrolls inside.
 
 import type { EditorView } from "@codemirror/view";
-import { assignedBy } from "@orbis/core/inbox";
+import { inboxReason } from "@orbis/core/inbox";
 import type { Item } from "@orbis/core/model";
 import { belowOf } from "@orbis/core/placement";
 import { plainText } from "@orbis/core/search";
@@ -17,7 +17,7 @@ import { cn } from "../lib/utils";
 import { BelowList, ItemIcon, itemLook, kindLabel, RelTime, Tag } from "./item-look";
 import { Markdown } from "./Markdown";
 import { NoteEditor } from "./NoteEditor";
-import { AssignedBy } from "./People";
+import { InboxWhy } from "./People";
 import { PropertyBlock } from "./Properties";
 import { TitleField } from "./TitleField";
 
@@ -47,7 +47,7 @@ export function NoteCard({
 	const kind = kindLabel(itemLook(item, ix), t, { inboxAsNote: true });
 	const schema = ix.schemaOf(item);
 	const place = ix.get(ix.parentOf(item.id));
-	const by = assignedBy(item, ix);
+	const reason = inboxReason(item, ix);
 	const image = useBlobUrl(
 		item.file?.filetype === "image" ? (item.file.display ?? item.file.hash) : item.file?.thumb,
 		true,
@@ -101,7 +101,17 @@ export function NoteCard({
 									</a>
 								)}
 								{meta}
-								{by && <AssignedBy person={by} />}
+								{reason?.comment ? (
+									// to the conversation, to answer there
+									<a
+										className="inline-flex min-w-0 max-w-full hover:text-fg hover:underline"
+										href={`${hrefOf(item.id)}?comment=${reason.comment.id}`}
+									>
+										<InboxWhy reason={reason} />
+									</a>
+								) : (
+									reason && <InboxWhy reason={reason} />
+								)}
 								<span>
 									{t("triage.captured")} <RelTime ts={item.created} />
 								</span>

@@ -10,6 +10,7 @@ import {
 	Globe,
 	Italic,
 	Link2,
+	MessageCircle,
 	Scissors,
 	Strikethrough,
 } from "lucide-react";
@@ -23,6 +24,7 @@ import { kindHint, placeHint, webHref } from "../text";
 import { KINDS, kindName, kindOfRange, markActive, setKindRange, toggleMark } from "./blocks";
 import { el, iconButton, svgIcon } from "./dom";
 import { type MenuEntry, menuRow, showMenu } from "./menu";
+import { commentSelection, onTopic } from "./passages";
 
 const EXTRACT_MENU_ROWS = 10;
 const LINK_HITS = 6;
@@ -70,6 +72,7 @@ class Toolbar {
 	linkSep = el("span", "cm-tb-sep");
 	extractBtn = iconButton(Scissors, tr("editor.fmt.extract"), "cm-tb wide extract");
 	extractSep = el("span", "cm-tb-sep");
+	commentBtn = iconButton(MessageCircle, tr("comments.selection"), "cm-tb");
 	marks = MARKS.map(({ icon, name, keys, chars }) => {
 		const button = iconButton(icon, tr(`editor.fmt.${name}`) + key(keys), "cm-tb");
 		button.setAttribute("aria-pressed", "false");
@@ -89,6 +92,7 @@ class Toolbar {
 			this.linkBtn,
 			this.linkSep,
 			...this.marks.map((m) => m.button),
+			this.commentBtn,
 			this.extractSep,
 			this.extractBtn,
 		),
@@ -109,6 +113,8 @@ class Toolbar {
 		this.kindBtn.addEventListener("click", () => this.openKinds());
 		this.linkBtn.append(el("span", "", tr("editor.fmt.linkShort")));
 		this.linkBtn.addEventListener("click", () => this.openLink());
+		this.commentBtn.hidden = !view.state.facet(onTopic).length;
+		this.commentBtn.addEventListener("click", () => commentSelection(view));
 		this.extractBtn.append(el("span", "", tr("editor.fmt.extract")), svgIcon(ChevronDown, 14));
 		this.extractBtn.addEventListener("click", () => this.openExtract());
 		this.input.placeholder = tr("editor.fmt.linkPlaceholder");

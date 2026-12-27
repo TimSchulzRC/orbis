@@ -5,6 +5,7 @@ import { runSetup } from "@orbis/core/setup";
 import { Blobs } from "@orbis/server/blobs";
 import { handleMcp } from "@orbis/server/mcp";
 import { Ops } from "@orbis/server/ops";
+import { comment } from "@orbis/server/ops/comments";
 import {
 	addUpdate,
 	create,
@@ -60,6 +61,7 @@ function agentOn(ops: Ops) {
 		update: as(update),
 		place: as(place),
 		addUpdate: as(addUpdate),
+		comment: as(comment),
 		suggest: (ref: string, input: Parameters<typeof suggest>[2]) =>
 			suggest(ops, ref, input, AG, AG),
 		remove: as(remove),

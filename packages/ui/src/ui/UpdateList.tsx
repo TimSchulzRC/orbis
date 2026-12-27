@@ -1,8 +1,11 @@
 // A page's updates by day, and what one says of itself: who wrote it, where, and the status it set.
 
 import { addDays, dateOf, todayISO } from "@orbis/core/date";
+import type { Index } from "@orbis/core/graph";
 import { fmtDate, fmtTime, type T } from "@orbis/core/i18n";
 import type { Item } from "@orbis/core/model";
+import { originText } from "@orbis/core/origin";
+import { authorOf } from "@orbis/core/people";
 import { statusProp } from "@orbis/core/traits";
 import { byAgent, type FeedEntry } from "@orbis/core/updates";
 import { Bot, Trash2 } from "lucide-react";
@@ -10,7 +13,7 @@ import { useId } from "react";
 import { itemHref, useIndex } from "../hooks";
 import { useT } from "../i18n";
 import { cn } from "../lib/utils";
-import { agentLabel, agentName } from "./actor";
+import { agentLabel } from "./actor";
 import { ItemIcon, statusColor } from "./item-look";
 import { IconButton, REVEAL } from "./primitives";
 
@@ -18,11 +21,15 @@ import { IconButton, REVEAL } from "./primitives";
 export const META =
 	"flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground [&>*+*]:before:mr-1.5 [&>*+*]:before:content-['·']";
 
-/** Who wrote an update: "Du", an import, or the agent's name. */
-export function authorLabel(by: string, t: T): string {
-	if (by === "you") return t("updates.you");
+/** Who wrote an update or a comment: "Du", somebody's name, an import, or an agent and for whom. */
+export function authorLabel(by: string, t: T, ix: Index): string {
 	if (by.startsWith("import:")) return t("updates.import");
-	return agentLabel(agentName(by) ?? by, t);
+	const { person, agent } = authorOf(ix, by);
+	const mine = by === "you" || person?.id === ix.me;
+	if (by === "you" || (person && agent === undefined))
+		return mine ? t("updates.you") : person!.name;
+	const name = agentLabel(agent ?? by, t);
+	return person && !mine ? t("activity.agentFor", { agent: name, name: person.name }) : name;
 }
 
 /** The status an update set, in the type of the page it was written on. */
@@ -111,6 +118,7 @@ export function UpdateList({
 	onRemove: (e: FeedEntry) => void;
 }) {
 	const { t, lang } = useT();
+	const ix = useIndex();
 	const dayLabel = useDayLabel();
 	const statusOf = useStatusOption();
 	const id = useId();
@@ -147,10 +155,10 @@ export function UpdateList({
 								/>
 								<div className={cn(META, "pr-7")}>
 									<time dateTime={new Date(e.u.at).toISOString()}>{fmtTime(lang, e.u.at)}</time>
-									<span title={e.u.by}>
+									<span title={e.u.by === "you" ? undefined : originText(e.u.by)}>
 										<span className="inline-flex items-center gap-1">
 											{byAgent(e.u.by) && <Bot aria-hidden size={12} />}
-											{authorLabel(e.u.by, t)}
+											{authorLabel(e.u.by, t, ix)}
 										</span>
 									</span>
 									<Origin e={e} item={item} onLeave={onLeave} />

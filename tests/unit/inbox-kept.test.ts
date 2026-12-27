@@ -2,7 +2,7 @@
 // off, pinned or done; sorting one that lies there by the rule alone keeps it too.
 import { describe, expect, test } from "bun:test";
 import { Index } from "@orbis/core/graph";
-import { assignedBy, inboxSince } from "@orbis/core/inbox";
+import { inboxReason, inboxSince } from "@orbis/core/inbox";
 import { PEOPLE_ID, setInboxMark, setMeta, setPeople, setPlace, setProp } from "@orbis/core/model";
 import { personOrigin } from "@orbis/core/origin";
 import {
@@ -126,7 +126,7 @@ test("in a team everyone has their own inbox, and being assigned puts an entry i
 	expect(mine(mia.id)).toEqual(["From before", "Intro", "Thought"]);
 	expect(mine(noah.id)).toEqual(["From before"]);
 	expect(mine()).toEqual(["From before", "Intro", "Thought"]); // the server's own index
-	expect(assignedBy(as(mia.id).get(video)!, as(mia.id))?.name).toBe("Noah Keller");
+	expect(inboxReason(as(mia.id).get(video)!, as(mia.id))?.person?.name).toBe("Noah Keller");
 
 	// Noah sorts Mia's note: it stays in her inbox, and does not come into his
 	m.change(thought, (d) => {
@@ -203,7 +203,7 @@ test("a loose note moved to a team is in the inbox of who moved it, nobody else'
 	const noah = { id: "u-noah", name: "Noah" };
 	to.change(PEOPLE_ID, (d) => setPeople(d, [mia, noah]));
 	const as = (me: string) => new Index(to.records(), undefined, me);
-	const there = { w: to.writer, ix: as(mia.id) };
+	const there = { w: to.writer, ix: as(mia.id), author: personOrigin(mia) };
 	copyToWorkspace(from.index(), note, there, {}, personOrigin(mia));
 	expect(inbox(as(mia.id)).map((i) => i.title)).toEqual(["Moved"]);
 	expect(inbox(as(noah.id))).toEqual([]);

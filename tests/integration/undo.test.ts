@@ -34,7 +34,7 @@ test("one agent step with several changes is taken back as a whole, across items
 	// "Nordlicht: mapping done, review on Friday" (the German workspace takes "erledigt" and "Freitag")
 	const step = agent.step(() => {
 		agent.update("Mapping", { properties: { Status: "erledigt" } });
-		agent.addUpdate("Nordlicht · France", "Mapping done, review on Friday", "In Bearbeitung", AG);
+		agent.addUpdate("Nordlicht · France", "Mapping done, review on Friday", "In Bearbeitung");
 		agent.create({
 			title: "Review",
 			type: "Task",

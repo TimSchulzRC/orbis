@@ -56,7 +56,7 @@ test("the history of this page: rows as on the activity page, live ones join at 
 	});
 	await render(<ItemPage id={project} isNew={false} />);
 	await page.getByRole("button", { name: "Verlauf" }).click();
-	const panel = page.getByRole("dialog", { name: /^Updates zu / });
+	const panel = page.getByRole("dialog", { name: "Verlauf von „Relaunch“" });
 	await expect.element(panel.getByRole("radio", { name: "Verlauf" })).toBeChecked();
 	// writing belongs to the updates
 	expect(panel.getByRole("textbox").query()).toBeNull();
@@ -85,7 +85,7 @@ test("every page has its history, also one whose type has no updates", async () 
 	await page.getByRole("button", { name: "Verlauf" }).click();
 	const panel = page.getByRole("dialog", { name: "Verlauf von „Notiz“" });
 	await expect.element(panel.getByText("hat angelegt")).toBeVisible();
-	expect(panel.getByRole("radio").query()).toBeNull();
+	expect(panel.getByRole("radio", { name: /^Updates/ }).query()).toBeNull();
 	expect(panel.getByRole("textbox").query()).toBeNull();
 	await panel.getByRole("button", { name: "Schließen" }).click();
 });
@@ -130,7 +130,7 @@ test("not loaded: says so, and asks again for the same", async () => {
 		.mockResolvedValue([event(1, project, { kind: "created" })] as never);
 	await render(<ItemPage id={project} isNew={false} />);
 	await page.getByRole("button", { name: "Erstes Update schreiben" }).click();
-	const panel = page.getByRole("dialog", { name: /^Updates zu / });
+	const panel = page.getByRole("dialog");
 	await panel.getByRole("radio", { name: "Verlauf" }).click();
 	await expect
 		.element(panel.getByText("Die Änderungen liegen auf deinem Server.", { exact: false }))
@@ -160,7 +160,7 @@ test("older changes load below, until the log ends; a failed load is asked for a
 	});
 	await render(<ItemPage id={project} isNew={false} />);
 	await page.getByRole("button", { name: "Erstes Update schreiben" }).click();
-	const panel = page.getByRole("dialog", { name: /^Updates zu / });
+	const panel = page.getByRole("dialog");
 	await panel.getByRole("radio", { name: "Verlauf" }).click();
 	await expect.element(panel.getByText("getaggt #t200")).toBeInTheDocument();
 	await panel.getByRole("button", { name: "Ältere laden" }).click();

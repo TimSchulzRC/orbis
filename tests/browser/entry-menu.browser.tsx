@@ -1,8 +1,12 @@
 // A right click on an entry in a list opens its menu, which acts on that entry; in a field the
 // browser's own menu stays.
 
+import { addComment } from "@orbis/core/comments";
 import { todayISO } from "@orbis/core/date";
+import { mentionOf } from "@orbis/core/mentions";
 import { singleTab } from "@orbis/core/model";
+import { personOrigin } from "@orbis/core/origin";
+import { isInInbox } from "@orbis/core/placement";
 import { tabDef } from "@orbis/core/query";
 import { SYS } from "@orbis/core/setup";
 import { isDone } from "@orbis/core/traits";
@@ -27,7 +31,9 @@ const Tasks = () => (
 );
 
 test("a right click in a table finishes that entry and moves it to the trash", async () => {
-	const repo = await workspace();
+	const mia = { id: "u-mia", name: "Mia Bergmann" };
+	const noah = { id: "u-noah", name: "Noah Keller" };
+	const repo = await workspace(true, [mia, noah]);
 	const id = repo.create({ title: "Call the printer", type: SYS.task });
 	await renderIn(repo, <Tasks />, "ws");
 	await page.getByRole("tab", { name: "Alle" }).click();
@@ -36,6 +42,14 @@ test("a right click in a table finishes that entry and moves it to the trash", a
 	await row.click({ button: "right" });
 	await page.getByRole("button", { name: "Erledigt", exact: true }).click();
 	expect(isDone(repo.get(id)!, repo.index().schemaOf(repo.get(id)!))).toBe(true);
+
+	// done, but asked about since: that can be checked off
+	const inInbox = () => isInInbox(repo.get(id)!, repo.index());
+	repo.change(id, (d) => addComment(d, { by: personOrigin(noah), text: `${mentionOf(mia)}?` }));
+	await expect.poll(inInbox).toBe(true);
+	await row.click({ button: "right" });
+	await page.getByRole("button", { name: "Im Eingang erledigt" }).click();
+	await expect.poll(inInbox).toBe(false);
 
 	await row.click({ button: "right" });
 	// done: nothing left to finish
