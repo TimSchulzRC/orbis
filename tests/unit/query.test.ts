@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { addDaysISO } from "@orbis/core/date";
 import { groupItems } from "@orbis/core/groups";
-import { setMember } from "@orbis/core/model";
+import { setMember, setProp, setRel } from "@orbis/core/model";
 import { runQuery, tabDef } from "@orbis/core/query";
 import { blocksAsText, findBlocks, normalizeBlocks, readBlock } from "@orbis/core/query-blocks";
 import { parseQuery, printQuery } from "@orbis/core/query-text";
@@ -301,4 +301,46 @@ test("a comparison without a value (a filter just added) lets everything through
 	expect(count({ prop: "Status", op: ":" })).toBe(3);
 	expect(count({ prop: "Status", op: "!=", value: "" })).toBe(3);
 	expect(count({ prop: "Status", op: ":", value: "Planung" })).toBe(1);
+});
+
+test("Project.status: a condition on a field of the entries another field points to", () => {
+	const w = world();
+	const id = (title: string) => w.m.index().resolveTitle(title)!;
+	const [mockups, colours, kickoff] = ["Create mockups", "Pick colours", "Kick-off"].map(id);
+	w.m.change(w.nordFr, (d) => setProp(d, "p_status", "st_paused"));
+	w.m.change(colours!, (d) => setRel(d, "p_blocked", mockups!, true));
+	w.m.change(colours!, (d) => setRel(d, "p_blocked", kickoff!, true));
+	const ix = w.m.index();
+	const tasks = (q: string) => find(ix, `typ:Task ${q}`).sort();
+	const inNord = ["Kick-off", "Pick colours"];
+	const inFrance = ["Check required fields", "Create mockups"];
+
+	expect(tasks("Projekt.status:Pausiert")).toEqual(inNord);
+	expect(tasks("Projekt.status!=Pausiert")).toEqual(inFrance);
+	expect(tasks("darüber.status:aktiv")).toEqual([...inFrance, ...inNord].sort());
+	expect(tasks('darüber.darüber.titel:"Relaunch France"')).toEqual([
+		"Check required fields",
+		...inNord,
+	]);
+	// several entries: one that fits is enough, "is not" means none of them; without any it holds
+	expect(tasks('"Blockiert durch".status:offen')).toEqual(["Pick colours"]);
+	expect(tasks('"Blockiert durch".status:erledigt')).toEqual(["Pick colours"]);
+	expect(tasks('"Blockiert durch".status!=erledigt')).toEqual([...inFrance, "Kick-off"].sort());
+	expect(tasks('-"Blockiert durch".fällig:leer')).toEqual(["Pick colours"]);
+
+	// stored like any other field, so an app that does not know it finds nothing instead of failing
+	const where = { prop: "Blockiert durch.status", op: ":" as const, value: "open" };
+	expect(parseQuery('"Blockiert durch".status:offen', ix)).toEqual({ def: { where }, errors: [] });
+	const text = printQuery({ where }, "de", ix);
+	expect(text).toBe('"Blockiert durch.status":offen');
+	expect(parseQuery(text, ix).def).toEqual({ where });
+});
+
+test("a name with a dot of its own stays one field", () => {
+	const m = setupRepo();
+	m.addType("t_a", { name: "Akte", properties: [{ id: "p_nr", name: "Nr.Titel", kind: "text" }] });
+	m.add({ title: "A", type: "t_a", props: { p_nr: "7" } });
+	const ix = m.index();
+	expect(find(ix, "Nr.Titel:7")).toEqual(["A"]);
+	expect(printQuery(parseQuery("Nr.Titel:7", ix).def, "en", ix)).toBe("Nr.Titel:7");
 });

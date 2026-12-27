@@ -3,13 +3,14 @@
 //   type:Task status:open under:[[Relaunch]] due<=+7d sort:due group:path
 //   (type:Person | #people) #author
 //   type:Project in:this -status:done view:board group:status
+//   type:Task Project.status:active "Blocked by".status:open
 //
 // Space = AND, | = OR, - = NOT, parentheses group.
 import { FILE_TYPES, type FileType } from "./filetype";
 import type { Index } from "./graph";
 import { LANGS, type Lang, words } from "./i18n";
 import { statusGroupOf } from "./input";
-import { META_TYPE, titleKey, VIEW_KINDS, type ViewKind } from "./model";
+import { META_TYPE, propByName, titleKey, VIEW_KINDS, type ViewKind } from "./model";
 import {
 	type Cond,
 	conjuncts,
@@ -17,6 +18,7 @@ import {
 	type Op,
 	type QueryDef,
 	type Ref,
+	STATUS_KEYS,
 	type StatusKey,
 	type Without,
 } from "./query";
@@ -24,7 +26,6 @@ import { foldUmlauts as fold } from "./text";
 import { statusProp } from "./traits";
 
 const GROUPS = ["path", "status", "statusGroup", "type"] as const;
-const STATUS_KEYS: StatusKey[] = ["open", "new", "active", "done"];
 const WITHOUT: Without[] = ["type", "parents", "children", "usage", "openChildren"];
 
 type KwTable = Map<string, string>; // word -> neutral key
@@ -156,6 +157,22 @@ export function parseQuery(src: string, ix: Index): ParseResult {
 		return id ? { id } : { unresolved: title };
 	};
 
+	/** A field as it is stored: built-in ones neutral, also in "Blocked by".status, step by step. */
+	const fieldName = (raw: string): string => {
+		const field = kw("field", raw);
+		const own = () => [...ix.types.values()].some((t) => propByName(t.schema, raw));
+		if (field || !raw.includes(".") || own()) return field ?? raw;
+		const step = (s: string) => kw("field", s) ?? (kw("key", s) === "status" ? "status" : s);
+		return raw.replaceAll('"', "").split(".").map(step).join(".");
+	};
+
+	/** A synonym of a whole group ("in Arbeit", "fertig") is the group; option names stay names. */
+	const statusKey = (value: string): StatusKey | undefined => {
+		const s = kw("status", value) as StatusKey | undefined;
+		const g = s || isStatusOptionName(ix, value) ? undefined : statusGroupOf(value);
+		return s ?? (g === "todo" ? "new" : g);
+	};
+
 	/** An unknown link target is reported and becomes an `unresolved` condition. */
 	const linkCond = (raw: string, cond: (r: Ref) => Cond): Cond => {
 		const r = ref(raw);
@@ -222,12 +239,8 @@ export function parseQuery(src: string, ix: Index): ParseResult {
 					: linkCond(value, (r) => ({ linked: r }));
 			}
 			case "status": {
-				const s = kw("status", value) as StatusKey | undefined;
-				if (s) return { status: s };
-				// a synonym of a whole group ("in Arbeit", "fertig") is the group; option names stay names
-				const g = statusGroupOf(value);
-				if (g && !isStatusOptionName(ix, value)) return { status: g === "todo" ? "new" : g };
-				return { prop: "status", op: ":", value };
+				const s = statusKey(value);
+				return s ? { status: s } : { prop: "status", op: ":", value };
 			}
 			case "without": {
 				const w = kw("without", value) as Without | undefined;
@@ -260,11 +273,12 @@ export function parseQuery(src: string, ix: Index): ParseResult {
 		const value = unquote(m[3]!);
 		const key = op === ":" ? kw("key", keyRaw) : undefined;
 		if (key) return setting(key, value) ? null : keyCond(key, value);
-		const prop = kw("field", keyRaw) ?? keyRaw;
+		const prop = fieldName(keyRaw);
 		const valueKw = kw("value", value);
 		if (valueKw === "empty") return { prop, op: "empty" };
 		if (value.startsWith("[[") || valueKw === "this")
 			return linkCond(value, (r) => ({ prop, op, value: { ref: r } }));
+		if (prop.endsWith(".status")) return { prop, op, value: statusKey(value) ?? value };
 		return { prop, op, value: valueKw === "today" ? "+0d" : value };
 	};
 
@@ -342,8 +356,17 @@ export function printQuery(def: QueryDef, lang: Lang, ix: Index): string {
 	return parts.filter(Boolean).join(" ");
 }
 
+const isField = (f: string) => (FIELDS as readonly string[]).includes(f);
+
 function printField(f: string, lang: Lang) {
-	return (FIELDS as readonly string[]).includes(f) ? say(lang, "field", f) : quoteIf(f);
+	return isField(f) ? say(lang, "field", f) : quoteIf(f);
+}
+
+/** A field of a condition: "above.status" step by step in the language's words. */
+function printPath(f: string, lang: Lang) {
+	const step = (s: string) =>
+		s === "status" ? say(lang, "key", s) : isField(s) ? say(lang, "field", s) : s;
+	return quoteIf(f.split(".").map(step).join("."));
 }
 
 function quoteIf(s: string) {
@@ -389,11 +412,13 @@ function printCond(c: Cond, lang: Lang, ix: Index, top = false): string {
 	if ("filetype" in c) return `${k("filetype")}:${say(lang, "filetype", c.filetype)}`;
 	if ("text" in c) return quoteIf(c.text);
 	if ("unresolved" in c) return `[[${c.unresolved}]]`;
-	const name = printField(c.prop, lang);
+	const name = printPath(c.prop, lang);
 	if (c.op === "empty") return `${name}:${say(lang, "value", "empty")}`;
 	const v = c.value;
 	let vs = typeof v === "object" && v ? printRef(v.ref, lang, ix) : String(v ?? "");
 	if (vs === "+0d") vs = say(lang, "value", "today");
+	else if (c.prop.endsWith(".status") && STATUS_KEYS.some((s) => s === v))
+		vs = say(lang, "status", vs);
 	else if (typeof v === "string") vs = quoteIf(vs);
 	return `${name}${c.op}${vs}`;
 }

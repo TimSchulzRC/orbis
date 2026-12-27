@@ -86,3 +86,10 @@ test("a type rename reaches relation targets, in any language and quoted", () =>
 	expect(renameTypeIn("typ:Taskforce #task", "Task", "Job")).toBeNull();
 	expect(renameTypeIn("status:Task", "Task", "Job")).toBeNull();
 });
+
+test("a filter on linked entries follows the relation it starts at, not a namesake on their side", () => {
+	const on = (prop: string) => ({ prop, op: ":" as const, value: "active" });
+	expect(mapCond(on("priority.status"), rename)).toEqual(on("Importance.status"));
+	expect(mapCond(on("priority.status"), remove)).toBeUndefined();
+	expect(mapCond(on("Project.Priority"), rename)).toEqual(on("Project.Priority"));
+});

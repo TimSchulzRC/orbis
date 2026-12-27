@@ -26,7 +26,8 @@ import { dateEnd, dateStart, doneAt, dueOf, isDone, statusOf, statusProp } from 
 
 export type Ref = { id: string } | { this: true };
 export type Op = ":" | "!=" | "<" | ">" | "<=" | ">=" | "empty";
-export type StatusKey = "open" | "new" | "active" | "done";
+export const STATUS_KEYS = ["open", "new", "active", "done"] as const;
+export type StatusKey = (typeof STATUS_KEYS)[number];
 export type Without = "type" | "parents" | "children" | "usage" | "openChildren";
 export type FieldValue = string | { ref: Ref };
 
@@ -41,7 +42,7 @@ export type Cond =
 	| { in: Ref }
 	| { linked: Ref }
 	| { linkedUnder: Ref } // linked:under:[[X]] – connected to X or a descendant of X
-	| { prop: string; op: Op; value?: FieldValue }
+	| { prop: string; op: Op; value?: FieldValue } // prop: a field, or "Project.status" (see `fieldPaths`)
 	| { status: StatusKey }
 	| { inbox: true } // what lies in the inbox, minus what is set aside
 	| { pinned: true }
@@ -171,6 +172,27 @@ function computedValue(item: Item, c: ComputedDef | undefined, ix: Index): numbe
 	return pr.total ? percent(pr) : undefined;
 }
 
+/**
+ * The ways to read "Project.status" as a field and a field of the entries it points to. A name may
+ * hold a dot of its own ("Nr. 1"), so there is one for each dot.
+ */
+export function fieldPaths(name: string): [field: string, rest: string][] {
+	const steps = name.split(".");
+	return steps
+		.slice(1)
+		.map((_, n) => [steps.slice(0, n + 1).join("."), steps.slice(n + 1).join(".")]);
+}
+
+/** The entries that the first field of "Project.status" points to, and the field to read there. */
+function linkedField(item: Item, name: string, ix: Index) {
+	for (const [field, rest] of fieldPaths(name)) {
+		const hit = fieldOf(item, field, ix);
+		if (hit?.kind !== "relation" && hit?.kind !== "item") continue;
+		return { entries: isEmpty(hit.value) ? [] : ix.items(asIds(hit.value)), field: rest };
+	}
+	return;
+}
+
 /** The other side of a relation, by its inverse name ("Blockiert diese"). */
 function inverseRelationHit(item: Item, key: string, ix: Index): FieldHit | undefined {
 	for (const t of ix.types.values())
@@ -245,11 +267,13 @@ function matchField(
 	c: { prop: string; op: Op; value?: FieldValue },
 	ctx: EvalCtx,
 ): boolean {
-	const hit = fieldOf(item, c.prop, ctx.ix);
-	if (c.op === "empty") return !hit || isEmpty(hit.value);
 	const v = c.value;
 	// a comparison that has no value yet (a filter just added) lets everything through
-	if (v === undefined || v === "") return true;
+	if (c.op !== "empty" && (v === undefined || v === "")) return true;
+	const hit = fieldOf(item, c.prop, ctx.ix);
+	const linked = hit ? undefined : linkedField(item, c.prop, ctx.ix);
+	if (linked) return matchLinked(linked.entries, { ...c, prop: linked.field }, ctx);
+	if (c.op === "empty") return !hit || isEmpty(hit.value);
 	if (!hit || isEmpty(hit.value)) return c.op === "!=";
 	if (typeof v === "object" && v && "ref" in v) {
 		const target = resolveRef(v.ref, ctx);
@@ -312,6 +336,20 @@ function matchField(
 			return cmp(a, b, c.op);
 		}
 	}
+}
+
+/** Like a field with several values: one that fits is enough, "is not" and "is empty" ask for all. */
+function matchLinked(
+	entries: Item[],
+	c: { prop: string; op: Op; value?: FieldValue },
+	ctx: EvalCtx,
+): boolean {
+	if (c.op === "empty") return entries.every((x) => matchField(x, c, ctx));
+	const not = c.op === "!=";
+	const op = not ? ":" : c.op;
+	const group = op === ":" && c.prop === "status" && STATUS_KEYS.find((s) => s === c.value);
+	const one: Cond = group ? { status: group } : { ...c, op };
+	return entries.some((x) => matches(x, one, ctx)) !== not;
 }
 
 /** The status groups that `status:open` (or new, active, done) covers. */
