@@ -13,7 +13,6 @@ export const COLORS = [
 	"olive",
 	"gray",
 ] as const;
-export type Color = (typeof COLORS)[number];
 
 export const ICONS = [
 	"sticky-note",

@@ -4,7 +4,7 @@ import { afterAll, beforeEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SETTINGS_ID, setRules } from "@orbis/core/model";
-import { rulesFor } from "@orbis/core/rules";
+import { rulesForAll } from "@orbis/core/rules";
 import { Mirror } from "@orbis/server/mirror";
 import type { Ops } from "@orbis/server/ops";
 import { RULE_CAP } from "@orbis/server/ops";
@@ -45,15 +45,15 @@ test("rules apply from all ancestors, root first; the workspace's first", () => 
 	const { root, a, b, client, task } = tree();
 	const ix = s.index();
 	expect(ix.ancestors(task.id)).toEqual([root.id, a.id, client.id]);
-	expect(rulesFor(ix, task.id).map((r) => r.text)).toEqual([
+	expect(rulesForAll(ix, [task.id]).map((r) => r.text)).toEqual([
 		"Rule root",
 		"Rule country A",
 		"Rule client",
 	]);
 	// a sibling sees only its own line
-	expect(rulesFor(ix, b.id).map((r) => r.text)).toEqual(["Rule root", "Rule country B"]);
+	expect(rulesForAll(ix, [b.id]).map((r) => r.text)).toEqual(["Rule root", "Rule country B"]);
 	setWorkspaceRules("Rule workspace");
-	expect(rulesFor(s.index(), task.id).map((r) => [r.owner, r.text])).toEqual([
+	expect(rulesForAll(s.index(), [task.id]).map((r) => [r.owner, r.text])).toEqual([
 		[null, "Rule workspace"],
 		[root.id, "Rule root"],
 		[a.id, "Rule country A"],

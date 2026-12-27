@@ -1,7 +1,8 @@
 // A query block is a card in the text: the timeline's names, which stay put while the bars scroll,
 // take the card's colour, not the page's.
 
-import { blockSource, parseQuery, queryFence } from "@orbis/core/query";
+import { blockSource, queryFence } from "@orbis/core/query-blocks";
+import { parseQuery } from "@orbis/core/query-text";
 import type { Repo } from "@orbis/sync";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { cleanup, render } from "vitest-browser-react";

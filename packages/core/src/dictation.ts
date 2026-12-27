@@ -1,14 +1,13 @@
 // Dictation in any app (apps/desktop: the settings, native/meeting: the helper): the shortcut that
 // dictates while held, the microphone, and the dictionary of words the speech recognition gets
-// wrong otherwise.
-// Here what both sides and the page share: the shapes, reading them tolerantly, and a shortcut as
-// the keys on the keyboard show it.
+// wrong otherwise. Here is what both sides and the page share: the shapes, reading them
+// tolerantly, and a shortcut as the keys on the keyboard show it.
 
 import type { T } from "./i18n";
 
 /** A modifier that has to be held with a shortcut's key. fn never is: arrows and F keys carry it. */
-export type DictationMod = "ctrl" | "opt" | "shift" | "cmd";
-export const DICTATION_MODS: DictationMod[] = ["ctrl", "opt", "shift", "cmd"];
+type DictationMod = "ctrl" | "opt" | "shift" | "cmd";
+const DICTATION_MODS: DictationMod[] = ["ctrl", "opt", "shift", "cmd"];
 
 /**
  * The keys that dictate while held: a key (its macOS key code) with modifiers. The key may be a
@@ -89,21 +88,25 @@ export function microphoneChoices(
 }
 
 /** The modifier keys by key code: which one, and on which side. */
-export const MODIFIER_KEYS: Record<number, { mod: DictationMod | "fn"; side?: "left" | "right" }> =
-	{
-		55: { mod: "cmd", side: "left" },
-		54: { mod: "cmd", side: "right" },
-		56: { mod: "shift", side: "left" },
-		60: { mod: "shift", side: "right" },
-		58: { mod: "opt", side: "left" },
-		61: { mod: "opt", side: "right" },
-		59: { mod: "ctrl", side: "left" },
-		62: { mod: "ctrl", side: "right" },
-		63: { mod: "fn" },
-		179: { mod: "fn" },
-	};
+const MODIFIER_KEYS: Record<number, { mod: DictationMod | "fn"; side?: "left" | "right" }> = {
+	55: { mod: "cmd", side: "left" },
+	54: { mod: "cmd", side: "right" },
+	56: { mod: "shift", side: "left" },
+	60: { mod: "shift", side: "right" },
+	58: { mod: "opt", side: "left" },
+	61: { mod: "opt", side: "right" },
+	59: { mod: "ctrl", side: "left" },
+	62: { mod: "ctrl", side: "right" },
+	63: { mod: "fn" },
+	179: { mod: "fn" },
+};
 
 const SYMBOL: Record<DictationMod, string> = { ctrl: "⌃", opt: "⌥", shift: "⇧", cmd: "⌘" };
+/** Always in the order the Mac shows them. */
+const symbols = (mods: DictationMod[]) =>
+	DICTATION_MODS.filter((m) => mods.includes(m))
+		.map((m) => SYMBOL[m])
+		.join("");
 
 /** Keys whose label is not what they type. */
 const NAMED: Record<number, string> = {
@@ -146,21 +149,13 @@ const NAMED: Record<number, string> = {
 
 /** The shortcut as the keys show it: "fn", "right ⌘", "⌃⌥", "fn ⌃", "⌃⌥D", "F5", "⌥ Space". */
 export function shortcutLabel(s: DictationShortcut, t: T): string {
-	const mods = DICTATION_MODS.filter((m) => s.mods.includes(m))
-		.map((m) => SYMBOL[m])
-		.join("");
+	const mods = symbols(s.mods);
 	const modifier = MODIFIER_KEYS[s.key];
 	if (modifier) {
+		const { mod, side } = modifier;
+		if (mod === "fn") return mods ? `fn ${mods}` : "fn";
 		// modifiers together: either side counts, so none is named
-		if (s.mods.length) {
-			const all = DICTATION_MODS.filter((m) => s.mods.includes(m) || m === modifier.mod)
-				.map((m) => SYMBOL[m])
-				.join("");
-			return modifier.mod === "fn" ? `fn ${all}` : all;
-		}
-		return modifier.mod === "fn"
-			? "fn"
-			: t(`dictation.side.${modifier.side}`, { key: SYMBOL[modifier.mod] });
+		return mods ? symbols([...s.mods, mod]) : t(`dictation.side.${side}`, { key: SYMBOL[mod] });
 	}
 	const key =
 		s.key === 49
@@ -198,6 +193,9 @@ export function readShortcut(value: unknown): DictationShortcut | null {
 	};
 }
 
+const oneLine = (v: unknown) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ") : "");
+const sameWord = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
 /**
  * The dictionary from stored JSON or the page: trimmed, without empty entries, each word once
  * (a later entry's spellings join the first one's).
@@ -208,32 +206,22 @@ export function readWords(value: unknown): DictationWord[] {
 	for (const entry of value) {
 		if (!entry || typeof entry !== "object") continue;
 		const e = entry as Record<string, unknown>;
-		const word = typeof e.word === "string" ? e.word.trim().replace(/\s+/g, " ") : "";
+		const word = oneLine(e.word);
 		if (!word) continue;
-		const heard = (Array.isArray(e.heard) ? e.heard : [])
-			.filter((h): h is string => typeof h === "string")
-			.map((h) => h.trim().replace(/\s+/g, " "))
-			.filter((h) => h && h.toLowerCase() !== word.toLowerCase());
-		const same = out.find((w) => w.word.toLowerCase() === word.toLowerCase());
-		if (same) {
-			for (const h of heard)
-				if (!same.heard.some((x) => x.toLowerCase() === h.toLowerCase())) same.heard.push(h);
-			continue;
+		let known = out.find((w) => sameWord(w.word, word));
+		if (!known) {
+			known = { word, heard: [], ...(e.learned === true ? { learned: true } : {}) };
+			out.push(known);
 		}
-		out.push({
-			word,
-			heard: heard.filter(
-				(h, i) => heard.findIndex((x) => x.toLowerCase() === h.toLowerCase()) === i,
-			),
-			...(e.learned === true ? { learned: true } : {}),
-		});
+		for (const h of (Array.isArray(e.heard) ? e.heard : []).map(oneLine))
+			if (h && ![word, ...known.heard].some((x) => sameWord(x, h))) known.heard.push(h);
 	}
 	return out;
 }
 
 /** The dictionary with what was learned from a correction: `heard` was written `word`. */
 export function learnWord(words: DictationWord[], word: string, heard: string): DictationWord[] {
-	const known = words.find((w) => w.word.toLowerCase() === word.toLowerCase());
+	const known = words.find((w) => sameWord(w.word, word));
 	if (known)
 		return readWords(
 			words.map((w) => (w === known ? { ...w, word, heard: [...w.heard, heard] } : w)),

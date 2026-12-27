@@ -6,7 +6,7 @@ import type { Index } from "./graph";
 import type { Item } from "./model";
 
 export const ZIP_MAX_BYTES = 1024 * 1024 * 1024;
-export const ZIP_MAX_ENTRIES = 10_000;
+const ZIP_MAX_ENTRIES = 10_000;
 
 /** A file for the archive: the item and the folders it lies in there. */
 export interface ArchiveFile {

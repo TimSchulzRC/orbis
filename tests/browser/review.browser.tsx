@@ -3,7 +3,8 @@
 // under "Erledigt", with its undo back up; the entry is edited right in the card.
 
 import { setMeta } from "@orbis/core/model";
-import { queryFence, runQuery } from "@orbis/core/query";
+import { runQuery } from "@orbis/core/query";
+import { queryFence } from "@orbis/core/query-blocks";
 import { NOTES_WHERE } from "@orbis/core/setup";
 import type { Repo } from "@orbis/sync";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";

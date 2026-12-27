@@ -1,3 +1,4 @@
+import { type Group, groupId, groupItems, orderGroups } from "@orbis/core/groups";
 import { fmtDate } from "@orbis/core/i18n";
 import {
 	type Item,
@@ -12,10 +13,6 @@ import {
 	type EvalCtx,
 	FIELDS,
 	fieldOf,
-	type Group,
-	groupId,
-	groupItems,
-	orderGroups,
 	pathBase,
 	type QueryDef,
 	viewTypeIds,

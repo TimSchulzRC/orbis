@@ -3,6 +3,7 @@
 
 import type { PurgeRequest, PurgeResult, UndoRequest } from "@orbis/core/api";
 import { Index } from "@orbis/core/graph";
+import { renameLinksIn } from "@orbis/core/links";
 import {
 	addRef,
 	appendUpdate,
@@ -22,7 +23,6 @@ import {
 	RECORD_VERSION,
 	readItem,
 	removeUpdate,
-	renameLinksIn,
 	replaceBody,
 	SETTINGS_ID,
 	setExtra,

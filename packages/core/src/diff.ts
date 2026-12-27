@@ -8,7 +8,7 @@ export interface DiffLine {
 	text: string;
 }
 
-export interface Hunk {
+interface Hunk {
 	/** first line of the hunk in the old and in the new text, counted from 1 */
 	oldStart: number;
 	oldLines: number;
@@ -74,7 +74,7 @@ function replacedAll(a: string, b: string): Hunk {
 	};
 }
 
-export interface Unified {
+interface Unified {
 	text: string;
 	/** lines of the full diff (hunk headers included) and how many of them are in `text` */
 	total: number;

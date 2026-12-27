@@ -4,6 +4,7 @@
 
 import type * as Y from "yjs";
 import type { Index } from "./graph";
+import { setAside } from "./inbox";
 import {
 	type Item,
 	isContent,
@@ -23,7 +24,7 @@ export function hasPlace(item: Item, ix: Index): boolean {
 	return !!item.pinned || !!ix.parentOf(item.id);
 }
 
-/** Can be in the inbox at all. A drawing is part of the note it is drawn in, never sorted on its own. */
+/** Can be in the inbox at all. */
 function inboxable(item: Item): boolean {
 	return isContent(item) && item.type !== META_TYPE;
 }
@@ -37,8 +38,8 @@ export function inbox(ix: Index): Item[] {
 }
 
 /** Inbox items set aside with "Back tomorrow" that are not back yet. */
-export function laterItems(ix: Index, now = Date.now()): Item[] {
-	return ix.live.filter((i) => inboxable(i) && (i.later ?? 0) > now && liesInInbox(i, ix));
+export function laterItems(ix: Index): Item[] {
+	return ix.live.filter((i) => inboxable(i) && setAside(i) && liesInInbox(i, ix));
 }
 
 /**
@@ -94,7 +95,7 @@ export function planAbove(
 		return parent === ix.above(id, of) ? { parent: null } : { error: "via", via: parent };
 	}
 	const to = ix.get(target);
-	if (!to || to.deleted || to.kind !== "note" || to.type !== of) return { error: "type" };
+	if (to?.kind !== "note" || to.type !== of) return { error: "type" };
 	return ix.wouldCycle(id, target) ? { error: "cycle" } : { parent: target };
 }
 
@@ -165,15 +166,12 @@ export function sidebarRoots(ix: Index): Item[] {
 
 /** "Below": what sits below an item. */
 export function belowOf(id: string, ix: Index): Item[] {
-	return ix.items(ix.childrenOf(id)).filter((c) => !c.deleted);
+	return ix.items(ix.childrenOf(id));
 }
 
 /** Done children are hidden, except those in `keep` (the path to the open page). */
 export function sidebarChildren(id: string, ix: Index, keep: string[] = []): Item[] {
-	return ix
-		.childrenOf(id)
-		.map((c) => ix.get(c)!)
-		.filter((c) => keep.includes(c.id) || !isDone(c, ix.schemaOf(c)));
+	return belowOf(id, ix).filter((c) => keep.includes(c.id) || !isDone(c, ix.schemaOf(c)));
 }
 
 /** The files' row among the types in the sidebar, and their group in the tree. */
@@ -220,7 +218,7 @@ export function treeModeOf(group: string, ix: Index): TreeMode | undefined {
 	return ix.get(group)?.schema?.tree;
 }
 
-export interface TreeGroup {
+interface TreeGroup {
 	key: string;
 	items: Item[];
 }

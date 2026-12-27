@@ -34,5 +34,5 @@ test("separators in a name cannot break the format", () => {
 test("a bare name and several origins read", () => {
 	expect(parseOrigin("web:Tim")).toMatchObject({ person: { name: "Tim" }, device: undefined });
 	expect(parseOrigin("agent:claude, web:Tim")).toMatchObject({ kind: "agent", name: "claude" });
-	expect(originText("import:notion")).toBe("import:notion");
+	expect(originText("import:csv")).toBe("import:csv");
 });

@@ -17,7 +17,7 @@ import type { Index } from "@orbis/core/graph";
 import { type Lang, translate } from "@orbis/core/i18n";
 import { type Item, META_TYPE, optionNames } from "@orbis/core/model";
 import { isInInbox } from "@orbis/core/placement";
-import { blocksAsText } from "@orbis/core/query";
+import { blocksAsText } from "@orbis/core/query-blocks";
 import { workspaceRules } from "@orbis/core/rules";
 import type { Blobs } from "./blobs";
 import type { Store } from "./store";

@@ -35,7 +35,7 @@ function world() {
 		);
 		return id;
 	};
-	const customer = m.add({ title: "Etimex", pinned: "V" });
+	const customer = m.add({ title: "Nordlicht", pinned: "V" });
 	const invoices = m.add({ title: "E-Rechnungen", parent: customer });
 	const tests = m.add({ title: "Tests", parent: customer });
 	const run = m.add({ title: "Lauf 29.10. / Postfach", parent: tests });

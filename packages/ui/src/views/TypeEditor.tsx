@@ -21,7 +21,8 @@ import {
 	upsertProp,
 } from "@orbis/core/model";
 import { COLORS } from "@orbis/core/palette";
-import { parseQuery, printQuery, runQuery } from "@orbis/core/query";
+import { runQuery } from "@orbis/core/query";
+import { parseQuery, printQuery } from "@orbis/core/query-text";
 import { keyBetween } from "@orbis/core/sortkey";
 import {
 	defaultStatusOptions,

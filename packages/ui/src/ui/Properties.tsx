@@ -14,7 +14,8 @@ import {
 	type Value,
 } from "@orbis/core/model";
 import { planAbove } from "@orbis/core/placement";
-import { matches, parseQuery } from "@orbis/core/query";
+import { matches } from "@orbis/core/query";
+import { parseQuery } from "@orbis/core/query-text";
 import {
 	defaultOption,
 	doneAt,

@@ -1,9 +1,9 @@
 // Tolerant input for agents and queries, in German and English. Unclear input throws an
 // InputError with an explanation instead of being guessed.
 
-import { dayOf, timeOf, withTime } from "./date";
+import { addDaysISO, dayOf, timeOf, withTime } from "./date";
 import { LANGS, type Lang } from "./i18n";
-import { addDaysISO, type OptionDef, type PropDef, type StatusGroup } from "./model";
+import type { OptionDef, PropDef, StatusGroup } from "./model";
 import { defaultTypes } from "./setup";
 import { foldUmlauts } from "./text";
 
@@ -106,7 +106,7 @@ export function parseDate(input: string, today: string): string | undefined {
 const TIME_TAIL =
 	/^(.*?)(?:T|[\s,]+(?:um\s+|at\s+)?)(\d{1,2})(?:[:.](\d{2}))?(?::\d{2}(?:\.\d+)?)?\s*(?:Z|[+-]\d{2}:?\d{2})?\s*(uhr|h|am|pm)?$/i;
 
-/** "HH:MM" from hours, minutes and an am/pm mark; undefined when it is no time of day. */
+/** "HH:MM" from hours, minutes and a mark ("am", "pm", "Uhr"); undefined when it is no time of day. */
 function clock(hour: number, m: number, mark?: string): string | undefined {
 	const k = mark?.toLowerCase();
 	let h = hour;
@@ -137,7 +137,7 @@ export function parseDateTime(input: string, today: string): string | undefined 
 	if (!m || (m[3] === undefined && !m[4])) return whole;
 	// parseDate also takes "2026-10-30 9:30" as the day alone, so the time is looked at first
 	const day = parseDate(m[1]!, today);
-	const t = clock(+m[2]!, +(m[3] ?? 0), m[4] && /^(am|pm)$/i.test(m[4]) ? m[4] : undefined);
+	const t = clock(+m[2]!, +(m[3] ?? 0), m[4]);
 	return day && t ? withTime(day, t) : whole;
 }
 

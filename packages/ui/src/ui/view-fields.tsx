@@ -2,7 +2,8 @@
 // the built-in ones.
 
 import { type PropDef, type PropKind, titleKey, type ViewTab } from "@orbis/core/model";
-import { type Cond, parseQuery, typesIn, viewTypeIds } from "@orbis/core/query";
+import { type Cond, typesIn, viewTypeIds } from "@orbis/core/query";
+import { parseQuery } from "@orbis/core/query-text";
 import { dueProp } from "@orbis/core/traits";
 import {
 	Calendar,

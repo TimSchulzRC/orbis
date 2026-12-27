@@ -1,6 +1,5 @@
-import { dayOf, timeOf, withTime } from "@orbis/core/date";
+import { dayOf, timeOf, todayISO, withTime } from "@orbis/core/date";
 import { dateText, parseDateTime } from "@orbis/core/input";
-import { todayISO } from "@orbis/core/model";
 import { CalendarDays } from "lucide-react";
 import { useRef, useState } from "react";
 import { Input } from "../components/ui/input";

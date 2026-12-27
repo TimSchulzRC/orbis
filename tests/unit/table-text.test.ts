@@ -1,7 +1,7 @@
 // GFM tables as text (packages/ui/src/ui/editor/tableText.ts): the cells of a row, and the edits
 // to a row that keep every other cell's spacing as it is.
 import { describe, expect, test } from "bun:test";
-import { parseWikiLinks, renameLinksIn } from "@orbis/core/model";
+import { parseWikiLinks, renameLinksIn } from "@orbis/core/links";
 import { plainText } from "@orbis/core/search";
 import {
 	alignments,

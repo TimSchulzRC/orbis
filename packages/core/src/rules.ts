@@ -1,5 +1,6 @@
 // "Rules for agents": Markdown on an item (its `rules` text) or on the workspace (the settings
-// doc's). They bind agents for the item and everything below it over "Part of". The MCP server hands them out with every answer that touches items.
+// doc's). They bind agents for the item and everything below it over "Part of". The MCP server
+// hands them out with every answer that touches items.
 
 import type { Index } from "./graph";
 import { type Item, SETTINGS_ID } from "./model";
@@ -16,12 +17,10 @@ export function workspaceRules(ix: Index): AgentRule | undefined {
 	return text ? { owner: null, text } : undefined;
 }
 
-/** The rules that apply to one item: the workspace's, then its ancestors' from the top down, then its own. */
-export function rulesFor(ix: Index, id: string): AgentRule[] {
-	return rulesForAll(ix, [id]);
-}
-
-/** The rules that apply to several items, each once (by owner and by text), in the order of rulesFor. */
+/**
+ * The rules that apply to the items, each once (by owner and by text): the workspace's, then for
+ * each item its ancestors' from the top down and its own.
+ */
 export function rulesForAll(ix: Index, ids: Iterable<string>): AgentRule[] {
 	const out: AgentRule[] = [];
 	const owners = new Set<string>();
@@ -52,10 +51,7 @@ function above(ix: Index, id: string): string[] {
 
 /** The items above `id` whose rules apply to it (not the workspace), top down. */
 export function inheritedOwners(ix: Index, id: string): Item[] {
-	return ix
-		.ancestors(id)
-		.map((a) => ix.get(a))
-		.filter((a): a is Item => !!a?.rules.trim());
+	return ix.items(ix.ancestors(id)).filter((a) => a.rules.trim());
 }
 
 /** Every live item that holds rules. */

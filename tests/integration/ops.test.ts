@@ -1,8 +1,9 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { addDaysISO, todayISO } from "@orbis/core/date";
 import { addDrawing, drawingFence, writeElements } from "@orbis/core/drawing";
-import { addDaysISO, replaceBody, setExtra, todayISO } from "@orbis/core/model";
+import { replaceBody, setExtra } from "@orbis/core/model";
 import { SYS } from "@orbis/core/setup";
 import { deleteItem } from "@orbis/core/trash";
 import { Mirror } from "@orbis/server/mirror";

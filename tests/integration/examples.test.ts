@@ -13,7 +13,8 @@ import {
 import type { Lang } from "@orbis/core/i18n";
 import { touch } from "@orbis/core/model";
 import { inbox } from "@orbis/core/placement";
-import { findBlocks, readBlock, runQuery } from "@orbis/core/query";
+import { runQuery } from "@orbis/core/query";
+import { findBlocks, readBlock } from "@orbis/core/query-blocks";
 import { runSetup, SYS } from "@orbis/core/setup";
 import { Blobs, sha256 } from "@orbis/server/blobs";
 import { setUp } from "@orbis/server/setup";

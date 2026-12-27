@@ -8,19 +8,13 @@ import {
 	writeElements,
 } from "@orbis/core/drawing";
 import { initItem, newId, setMeta } from "@orbis/core/model";
-import { runSetup, SYS } from "@orbis/core/setup";
+import { SYS } from "@orbis/core/setup";
 import { copyToWorkspace, movedItems, planMove } from "@orbis/core/transfer";
-import { MemRepo } from "../support/helpers";
-
-function workspace(lang: "de" | "en" = "de") {
-	const m = new MemRepo();
-	runSetup(m.writer, lang);
-	return m;
-}
+import { MemRepo, setupRepo } from "../support/helpers";
 
 test("a move takes what lies below; the parent, refs and relations outside stay behind", () => {
-	const a = workspace();
-	const b = workspace();
+	const a = setupRepo();
+	const b = setupRepo();
 	const work = a.add({ title: "Work", pinned: "a" });
 	const other = a.add({ title: "Elsewhere", pinned: "b" });
 	const relaunch = a.add({
@@ -84,8 +78,8 @@ test("a move takes what lies below; the parent, refs and relations outside stay 
 });
 
 test("types: same name maps property by property and option by name; a missing type is copied; leftovers become free properties", () => {
-	const a = workspace();
-	const b = workspace("en"); // other ids for nothing, other names for everything
+	const a = setupRepo();
+	const b = setupRepo("en"); // other ids for nothing, other names for everything
 	const book = a.addType(newId(), {
 		name: "Book",
 		icon: "book",
@@ -140,8 +134,8 @@ test("types: same name maps property by property and option by name; a missing t
 });
 
 test("files bring their contents' hashes; status updates keep their status where it maps", () => {
-	const a = workspace();
-	const b = workspace();
+	const a = setupRepo();
+	const b = setupRepo();
 	const p = a.add({ title: "P", type: SYS.project });
 	a.change(p, (d) =>
 		d
@@ -172,8 +166,8 @@ test("files bring their contents' hashes; status updates keep their status where
 });
 
 test("a move keeps the rules for agents", () => {
-	const a = workspace();
-	const b = workspace();
+	const a = setupRepo();
+	const b = setupRepo();
 	const room = a.add({ title: "Project room", pinned: "a", rules: "Ask first." });
 	a.add({ title: "Below", parent: room, rules: "Read only." });
 	const moved = copyToWorkspace(a.index(), room, { w: b.writer, ix: b.index() }, {}, "web:test");
@@ -186,8 +180,8 @@ test("a move keeps the rules for agents", () => {
 });
 
 test("a note's drawings move with it, images included", () => {
-	const a = workspace();
-	const b = workspace();
+	const a = setupRepo();
+	const b = setupRepo();
 	const note = a.add({ title: "Sketch", body: `Before\n${drawingFence("d1")}\n` });
 	a.change(note, (d) => {
 		addDrawing(d, "d1");
@@ -215,8 +209,8 @@ test("a note's drawings move with it, images included", () => {
 });
 
 test("what waits in the inbox waits there after a move too, with a type or set aside; the rest does not", () => {
-	const a = workspace();
-	const b = workspace();
+	const a = setupRepo();
+	const b = setupRepo();
 	const move = (id: string) => {
 		const place = { w: b.writer, ix: b.index() };
 		const moved = copyToWorkspace(a.index(), id, place, {}, "web:test");

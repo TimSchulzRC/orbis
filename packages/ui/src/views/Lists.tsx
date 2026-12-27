@@ -1,7 +1,6 @@
 import { sameValue } from "@orbis/core/equal";
+import { FILE_TYPES, type FileType } from "@orbis/core/filetype";
 import {
-	FILE_TYPES,
-	type FileType,
 	type Item,
 	type ItemInit,
 	NOTES_TABS,

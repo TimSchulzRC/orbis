@@ -7,9 +7,11 @@ import {
 	type FreeValue,
 	type Item,
 	initItem,
+	isEmpty,
 	META_TYPE,
 	newId,
 	normalizeTag,
+	optionNames,
 	type PropDef,
 	setExtra,
 	setMember,
@@ -22,7 +24,8 @@ import {
 	type Value,
 } from "./model";
 import { isInInbox } from "./placement";
-import { findBlocks, readBlock, typesIn } from "./query";
+import { typesIn } from "./query";
+import { findBlocks, readBlock } from "./query-blocks";
 import type { Writer } from "./setup";
 import { escapeRe } from "./text";
 import { initialProps, isMulti, isSingle, optionIds, progressSpec } from "./traits";
@@ -32,7 +35,7 @@ export type DeleteMode =
 	| { mode: "type"; target: string }
 	| { mode: "remove" };
 
-export interface TypeUsage {
+interface TypeUsage {
 	items: string[];
 	inboxAfterRemove: number;
 	queries: { id: string; title: string }[]; // pages whose query blocks use the type
@@ -41,7 +44,7 @@ export interface TypeUsage {
 }
 
 export function typeUsage(ix: Index, typeId: string): TypeUsage {
-	const items = ix.live.filter((i) => i.type === typeId).map((i) => i.id);
+	const items = ix.itemsOfType(typeId).map((i) => i.id);
 	const name = ix.typeName(typeId) ?? "";
 	const queries: TypeUsage["queries"] = [];
 	for (const i of ix.all.values()) {
@@ -88,7 +91,7 @@ export function wouldBeInInbox(
 
 /** A typed value as a free property (simple kinds only). */
 export function toFree(p: PropDef, v: Value | undefined): FreeValue | undefined {
-	if (v === undefined || v === null || v === "") return undefined;
+	if (v === undefined || isEmpty(v)) return undefined;
 	switch (p.kind) {
 		case "text":
 		case "number":
@@ -98,7 +101,7 @@ export function toFree(p: PropDef, v: Value | undefined): FreeValue | undefined 
 			return { k: p.kind, v: v as string | number | boolean };
 		case "select":
 		case "status": {
-			const names = optionIds(v).map((id) => p.options?.find((o) => o.id === id)?.name ?? id);
+			const names = optionNames(p, optionIds(v));
 			return p.multiple ? { k: "list", v: names } : { k: "select", v: names[0] ?? String(v) };
 		}
 		default:
@@ -125,10 +128,9 @@ export function mapValue(
 	opts: { byId?: boolean } = {},
 ): Value | undefined {
 	if (from.kind === to.kind && !from.options) return v;
-	const optName = (id: string) => from.options?.find((o) => o.id === id)?.name;
 	const option = (x: string) => {
 		if (opts.byId && to.options?.some((o) => o.id === x)) return x;
-		const name = optName(x) ?? x;
+		const name = optionNames(from, x)[0]!;
 		return to.options?.find((o) => titleKey(o.name) === titleKey(name))?.id;
 	};
 	if (isSingle(to) && typeof v === "string") {
@@ -150,12 +152,7 @@ export function mapValue(
 		const out = ids.filter(Boolean) as string[];
 		return out.length ? out : undefined;
 	}
-	if (["text", "url"].includes(to.kind))
-		return Array.isArray(v)
-			? v.map((x) => optName(x) ?? x).join(", ")
-			: typeof v === "string"
-				? (optName(v) ?? v)
-				: String(v);
+	if (to.kind === "text" || to.kind === "url") return optionNames(from, v).join(", ");
 	if (to.kind === "number" && typeof v === "number") return v;
 	if (to.kind === "date" && typeof v === "string" && /^\d{4}-/.test(v)) return v;
 	if (to.kind === "checkbox" && typeof v === "boolean") return v;
@@ -284,7 +281,7 @@ export function deleteType(
 	const target = m.mode === "type" ? ix.types.get(m.target)?.schema : undefined;
 	if (m.mode === "type" && (!target || m.target === typeId)) throw new Error("Unknown target type");
 	const items: Undo[] = [];
-	for (const item of ix.live.filter((i) => i.type === typeId)) {
+	for (const item of ix.itemsOfType(typeId)) {
 		w.change(item.id, (doc) => {
 			items.push(
 				convertItem(doc, item, from, {
@@ -299,8 +296,7 @@ export function deleteType(
 	return recordOp(w, label, "deleteType", { typeDeleted: typeId, items }, origin);
 }
 
-export interface TagTakeoverPreview {
-	candidates: string[]; // items with the tag
+interface TagTakeoverPreview {
 	untyped: string[];
 	typedOther: string[]; // already have another type (conflict)
 	already: string[];
@@ -312,7 +308,6 @@ export function previewTagToType(ix: Index, tag: string, typeId: string): TagTak
 		(i) => i.kind === "note" && i.tags.includes(t) && i.type !== META_TYPE,
 	);
 	return {
-		candidates: candidates.map((i) => i.id),
 		untyped: candidates.filter((i) => !ix.typeOf(i)).map((i) => i.id),
 		typedOther: candidates.filter((i) => ix.typeOf(i) && i.type !== typeId).map((i) => i.id),
 		already: candidates.filter((i) => i.type === typeId).map((i) => i.id),

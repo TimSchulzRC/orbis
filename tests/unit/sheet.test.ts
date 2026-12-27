@@ -1,7 +1,6 @@
 // The Excel viewer's reading (sheet/workbook.ts) and number formats (sheet/numfmt.ts): values as
 // Excel shows them, sheets, styles, merges and frozen panes from a workbook built here.
 import { describe, expect, test } from "bun:test";
-import { deflateRawSync } from "node:zlib";
 import { zipStore } from "@orbis/core/zip";
 import {
 	builtinFormat,
@@ -17,6 +16,7 @@ import {
 	readWorkbook,
 	shiftFormula,
 } from "../../packages/ui/src/sheet/workbook";
+import { zip } from "../support/fixtures";
 
 const de: FormatOptions = { lang: "de" };
 const en: FormatOptions = { lang: "en" };
@@ -112,10 +112,17 @@ describe("references and formulas", () => {
 });
 
 const enc = new TextEncoder();
+/** A ZIP with the files as they are; `zip` deflates them, as Excel does. */
+const stored = (files: Record<string, string>) =>
+	new Blob(
+		zipStore(
+			Object.entries(files).map(([path, text]) => ({ path, data: enc.encode(text) })),
+		) as BlobPart[],
+	).bytes();
 
 /** A small workbook: two sheets (one hidden), shared strings, styles, a merge, a frozen row. */
-function workbook(compress: boolean): Uint8Array {
-	const files: Record<string, string> = {
+function workbook(): Record<string, string> {
+	return {
 		"[Content_Types].xml": "<Types/>",
 		"_rels/.rels":
 			'<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
@@ -133,75 +140,13 @@ function workbook(compress: boolean): Uint8Array {
 		"xl/worksheets/sheet3.xml":
 			"<worksheet><sheetData><row><c><v>1</v></c><c><v>2</v></c></row></sheetData></worksheet>",
 	};
-	const entries = Object.entries(files).map(([path, text]) => ({ path, data: enc.encode(text) }));
-	const parts = zipStore(entries);
-	let bytes: Uint8Array = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-	let at = 0;
-	for (const p of parts) {
-		bytes.set(p, at);
-		at += p.length;
-	}
-	if (compress) bytes = deflated(entries);
-	return bytes;
-}
-
-/** The same entries as a ZIP with deflated data, as Excel writes it. */
-function deflated(entries: { path: string; data: Uint8Array }[]): Uint8Array {
-	const out: number[] = [];
-	const dir: number[] = [];
-	const u16 = (a: number[], n: number) => a.push(n & 255, (n >> 8) & 255);
-	const u32 = (a: number[], n: number) =>
-		a.push(n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255);
-	for (const e of entries) {
-		const name = enc.encode(e.path);
-		const data = deflateRawSync(e.data);
-		const offset = out.length;
-		u32(out, 0x04034b50);
-		u16(out, 20);
-		u16(out, 0x800);
-		u16(out, 8);
-		u32(out, 0);
-		u32(out, 0); // crc: not checked
-		u32(out, data.length);
-		u32(out, e.data.length);
-		u16(out, name.length);
-		u16(out, 0);
-		out.push(...name, ...data);
-		u32(dir, 0x02014b50);
-		u16(dir, 20);
-		u16(dir, 20);
-		u16(dir, 0x800);
-		u16(dir, 8);
-		u32(dir, 0);
-		u32(dir, 0);
-		u32(dir, data.length);
-		u32(dir, e.data.length);
-		u16(dir, name.length);
-		u16(dir, 0);
-		u16(dir, 0);
-		u16(dir, 0);
-		u16(dir, 0);
-		u32(dir, 0);
-		u32(dir, offset);
-		dir.push(...name);
-	}
-	const dirAt = out.length;
-	out.push(...dir);
-	u32(out, 0x06054b50);
-	u16(out, 0);
-	u16(out, 0);
-	u16(out, entries.length);
-	u16(out, entries.length);
-	u32(out, dir.length);
-	u32(out, dirAt);
-	u16(out, 0);
-	return new Uint8Array(out);
 }
 
 describe("reading a workbook", () => {
 	for (const compress of [false, true]) {
 		test(`sheets, values, styles and layout (${compress ? "deflated" : "stored"})`, async () => {
-			const book = (await readWorkbook(workbook(compress), (id) => builtinFormat(id, "de")))!;
+			const bytes = compress ? zip(workbook()) : await stored(workbook());
+			const book = (await readWorkbook(bytes, (id) => builtinFormat(id, "de")))!;
 			expect(book.sheets.map((s) => [s.name, s.hidden])).toEqual([
 				["Umsatz & Kosten", false],
 				["Notizen", false],
@@ -254,11 +199,7 @@ describe("reading a workbook", () => {
 				'<Relationships><Relationship Id="rId1" Type="w" Target="worksheets/gone.xml"/><Relationship Id="rId3" Type="w" Target="worksheets/other.xml"/></Relationships>',
 			"xl/worksheets/other.xml": "<other><worksheet/></other>",
 		};
-		const parts = zipStore(
-			Object.entries(files).map(([path, text]) => ({ path, data: enc.encode(text) })),
-		);
-		const bytes = new Uint8Array(await new Blob(parts as BlobPart[]).arrayBuffer());
-		const book = (await readWorkbook(bytes, () => "General"))!;
+		const book = (await readWorkbook(await stored(files), () => "General"))!;
 		expect(book.sheets.map((s) => s.name)).toEqual(["Weg", "Ohne", "Fremd"]);
 		expect(await book.sheet(0)).toBeUndefined(); // the part is missing
 		expect(await book.sheet(1)).toBeUndefined(); // no relationship
@@ -267,13 +208,6 @@ describe("reading a workbook", () => {
 
 	test("not a workbook: undefined", async () => {
 		expect(await readWorkbook(enc.encode("hello"), () => "General")).toBeUndefined();
-		const zip = zipStore([{ path: "a.txt", data: enc.encode("x") }]);
-		const bytes = new Uint8Array(zip.reduce((n, p) => n + p.length, 0));
-		let at = 0;
-		for (const p of zip) {
-			bytes.set(p, at);
-			at += p.length;
-		}
-		expect(await readWorkbook(bytes, () => "General")).toBeUndefined();
+		expect(await readWorkbook(await stored({ "a.txt": "x" }), () => "General")).toBeUndefined();
 	});
 });

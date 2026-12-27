@@ -4,15 +4,8 @@
 // upload outbox.
 
 import { drawingImages } from "@orbis/core/drawing";
-import {
-	type FileMeta,
-	fileTypeOf,
-	type Item,
-	initItem,
-	mimeOf,
-	newId,
-	setFileMeta,
-} from "@orbis/core/model";
+import { fileTypeOf, mimeOf } from "@orbis/core/filetype";
+import { type FileMeta, type Item, initItem, newId, setFileMeta } from "@orbis/core/model";
 import { toB64 } from "@orbis/core/protocol";
 import { type ArchiveFile, archivePaths, type ZipEntry, zipStore } from "@orbis/core/zip";
 import type { Repo } from "@orbis/sync";

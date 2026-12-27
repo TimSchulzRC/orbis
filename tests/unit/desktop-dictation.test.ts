@@ -1,16 +1,7 @@
 // The desktop app's side of dictation (apps/desktop/src/dictation.ts, login.ts, tray.ts) with a
 // stand-in for the Swift helper: a shell script that answers like `orbis-meeting dictate`.
 import { afterAll, expect, test } from "bun:test";
-import {
-	chmodSync,
-	existsSync,
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeT } from "@orbis/core/i18n";
 import type { DictationStatus } from "@orbis/ui/platform";
@@ -25,9 +16,10 @@ import {
 } from "../../apps/desktop/src/dictation";
 import { HIDDEN, LaunchAgent, launchAgent } from "../../apps/desktop/src/login";
 import { trayMenu, trayStatus } from "../../apps/desktop/src/tray";
+import { removeTempDirs, tempDir } from "../support/helpers";
 
-const dir = mkdtempSync(join(tmpdir(), "orbis-dictation-"));
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
+const dir = tempDir("orbis-dictation-");
+afterAll(removeTempDirs);
 
 function helper(name: string, script: string) {
 	const path = join(dir, name);
@@ -151,6 +143,8 @@ test("turned on: the helper runs, is asked for permissions and gets the app's la
 		active: "de",
 		canClean: true,
 	});
+	// the answer to "ask": by then the helper has logged both lines
+	await until(() => d.status().accessibility === true);
 	const sent = readFileSync(log, "utf8")
 		.trim()
 		.split("\n")
@@ -168,7 +162,6 @@ test("turned on: the helper runs, is asked for permissions and gets the app's la
 	expect(sent[1]).toEqual({ type: "ask" });
 	// kept for the next start of the app
 	expect(readDictationSettings(file).enabled).toBe(true);
-	await until(() => d.status().accessibility === true);
 
 	// the microphones the helper reports; the one picked goes to it, and is kept with its name
 	expect(d.status().microphones).toEqual([

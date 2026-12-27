@@ -8,6 +8,7 @@ import {
 	type Capabilities,
 	type ComputedDef,
 	type Item,
+	isEmpty,
 	metaMap,
 	type OptionDef,
 	type Patch,
@@ -16,6 +17,7 @@ import {
 	type StatusGroup,
 	setProp,
 	shortId,
+	statusParts,
 	type TypeSchema,
 	type Value,
 } from "./model";
@@ -57,11 +59,6 @@ export function optionIds(v: Value | undefined | null): string[] {
 	return typeof v === "string" && v ? [v] : [];
 }
 
-/**
- * What to write when a property changes its kind. A status is single, never empty (its default or
- * the first option) and every option sits in a group; `fresh` is used if it has no options. Leaving
- * the status drops the groups. Values stay as they are.
- */
 /** What a new status starts with: one option per group. */
 export function defaultStatusOptions(t: T): OptionDef[] {
 	return [
@@ -71,18 +68,18 @@ export function defaultStatusOptions(t: T): OptionDef[] {
 	];
 }
 
+/**
+ * What to write when a property changes its kind. A status is single, `fresh` is used if it has no
+ * options. Leaving the status drops the groups. Values stay as they are.
+ */
 export function kindPatch(
 	p: Pick<PropDef, "options" | "default">,
 	kind: PropKind,
 	fresh: OptionDef[] = [],
 ): Patch<Omit<PropDef, "id">> {
 	if (kind === "status") {
-		const options = (p.options?.length ? p.options : fresh).map((o) => ({
-			...o,
-			group: o.group ?? ("todo" as const),
-		}));
-		const keeps = p.default && options.some((o) => o.id === p.default);
-		return { kind, multiple: null, options, default: keeps ? p.default : (options[0]?.id ?? null) };
+		const parts = statusParts({ ...p, options: p.options?.length ? p.options : fresh });
+		return { kind, multiple: null, options: parts.options, default: parts.default ?? null };
 	}
 	if (kind === "select") return { kind, options: (p.options ?? []).map(({ group: _, ...o }) => o) };
 	return { kind };
@@ -101,11 +98,7 @@ export function dueProp(schema?: TypeSchema): PropDef | undefined {
 	return p?.kind === "date" ? p : undefined;
 }
 
-function statusOptions(schema?: TypeSchema): OptionDef[] {
-	return statusProp(schema)?.options ?? [];
-}
-
-export interface StatusValue {
+interface StatusValue {
 	option: OptionDef;
 	group: StatusGroup;
 }
@@ -113,7 +106,7 @@ export interface StatusValue {
 export function statusOf(item: Item, schema?: TypeSchema): StatusValue | undefined {
 	const p = statusProp(schema);
 	if (!p) return undefined;
-	// no value (the status came later) or a removed option: the default, as in Notion
+	// no value (the status came later) or a removed option: the default
 	const id = item.props[p.id];
 	const option =
 		p.options?.find((o) => o.id === id) ?? p.options?.find((o) => o.id === defaultOption(p));
@@ -165,7 +158,7 @@ export function firstOfGroup(
 	schema: TypeSchema | undefined,
 	group: StatusGroup,
 ): OptionDef | undefined {
-	return statusOptions(schema).find((o) => (o.group ?? "todo") === group);
+	return statusProp(schema)?.options?.find((o) => (o.group ?? "todo") === group);
 }
 
 /** End of a date range. */
@@ -260,8 +253,7 @@ export function hasValue(
 	if (p.kind === "relation") return ix.relValues(item, p).length > 0;
 	if (p.kind === "computed")
 		return p.computed?.fn === "count" || ix.progressFor(item, p.computed).total > 0;
-	const v = item.props[p.id];
-	return v !== undefined && v !== null && v !== "" && !(Array.isArray(v) && !v.length);
+	return !isEmpty(item.props[p.id]);
 }
 
 /** What a page can show: every property, a computed one only once it has a value. The page folds the empty ones away. */
