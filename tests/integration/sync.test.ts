@@ -250,6 +250,7 @@ test("whatever a device stores, the server goes on and opens the workspace again
 	s.applyRemote("good", docUpdate({ title: "Good" }), "web:x");
 	const type = new Y.Doc();
 	const p = { id: "p", name: "P", kind: "text" as const };
+	const log = spyOn(console, "error"); // a flush that fails only logs it
 	type.transact(() => initType(type, { name: "Card", properties: [p] }));
 	s.applyRemote("card", Y.encodeStateAsUpdate(type), "web:x");
 	for (const [n, one] of JUNK.entries()) {
@@ -266,6 +267,8 @@ test("whatever a device stores, the server goes on and opens the workspace again
 		}
 	}
 	w.shut();
+	expect(log).not.toHaveBeenCalled();
+	log.mockRestore();
 	const again = new Workspace(dir);
 	expect(searchIds(again.store.searchIndex, "good")).toContain("good");
 	expect(existsSync(join(dir, "vault/Eingang/Good.md"))).toBe(true); // the mirror read every document
@@ -347,5 +350,28 @@ test("a call a full disk can't take leaves nothing behind, and later edits are k
 	s.close(); // before the flush: the next start reads the log
 	const again = new Store(dir);
 	expect(again.records.get("a")?.body).toBe("later");
+	again.db.close();
+});
+
+test("what a full disk keeps from being saved is saved later, once", () => {
+	jest.useFakeTimers();
+	const dir = tmp();
+	const s = new Store(dir);
+	const told: string[] = [];
+	s.on({ event: (e) => told.push(`${e.kind} ${e.title}`) });
+	s.applyRemote("a", docUpdate({ title: "A", body: LONG }), "web:x");
+	const makeRoom = fillDisk(s);
+	jest.advanceTimersByTime(1000);
+	expect(s.records.get("a")?.title).toBe("A"); // reads see it
+	expect(told).toEqual([]);
+	makeRoom();
+	s.applyRemote("b", docUpdate({ title: "B" }), "web:x");
+	jest.advanceTimersByTime(10_000);
+	jest.useRealTimers();
+	expect(told).toEqual(["created A", "created B"]);
+	expect(s.events.list()).toHaveLength(2);
+	s.db.close();
+	const again = new Store(dir);
+	expect([...again.records.keys()].sort()).toEqual(["a", "b"]);
 	again.db.close();
 });

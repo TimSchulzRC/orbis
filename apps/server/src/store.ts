@@ -52,6 +52,15 @@ interface Change {
 	quiet?: boolean;
 }
 
+/** What the next flush saves for a document. */
+interface Pending {
+	/** its record before the changes */
+	prev?: Item;
+	origins: Set<string>;
+	quiet: boolean;
+	step?: string;
+}
+
 /** While an atomic call runs: its changes, and the records it changed as they were before. */
 interface Held {
 	changes: Change[];
@@ -61,6 +70,8 @@ interface Held {
 /** How many documents stay in memory when not in use (least recently used go first). */
 const CACHE_SIZE = 200;
 const FLUSH_DELAY_MS = 250;
+/** Until a flush that failed is tried again. */
+const FLUSH_RETRY_MS = 5000;
 /** Rows appended between two compactions: no timer, a server that writes nothing needs none. */
 export const COMPACT_AFTER_ROWS = 10_000;
 
@@ -78,8 +89,8 @@ export class Store {
 	/** A file's whole text where it is kept apart from its facts (Blobs.text); the search reads that. */
 	fileText?: (f: FileMeta) => string | undefined;
 	private listeners = new Set<Listener>();
-	/** Documents changed since the last flush. */
-	private pending = new Map<string, { origins: Set<string>; quiet: boolean; step?: string }>();
+	/** Documents changed since the last flush that worked. */
+	private pending = new Map<string, Pending>();
 	private stepCtx: { id: string; actor: string; undoes?: string } | null = null;
 	private timer: ReturnType<typeof setTimeout> | null = null;
 	private trimTimer: ReturnType<typeof setTimeout> | null = null;
@@ -157,6 +168,7 @@ export class Store {
 
 	/** Drops a document from memory. */
 	private forget(id: string) {
+		this.pending.delete(id);
 		this.loaded.delete(id);
 		this.areas.delete(id);
 		this.records.delete(id);
@@ -415,17 +427,29 @@ export class Store {
 			this.log.seq = row.seq;
 			// on the next tick: not inside the caller's step or transaction
 			if (++this.appended === COMPACT_AFTER_ROWS) setTimeout(() => this.compact(), 0);
-			const p = this.pending.get(doc) ?? { origins: new Set<string>(), quiet };
+			const p = this.pending.get(doc) ?? {
+				prev: this.records.get(doc),
+				origins: new Set<string>(),
+				quiet,
+			};
 			p.origins.add(origin);
 			if (step) p.step = step;
 			p.quiet = p.quiet && quiet;
 			this.pending.set(doc, p);
 			for (const l of this.listeners) l.update?.(row, conn);
 		}
-		if (rows.length) this.timer ??= setTimeout(() => this.flush(), FLUSH_DELAY_MS);
+		if (rows.length) this.flushIn(FLUSH_DELAY_MS);
 	}
 
-	/** Saves the changed documents: snapshot, record, search index, activity, versions. */
+	private flushIn(ms: number) {
+		this.timer ??= setTimeout(() => this.flush(), ms);
+	}
+
+	/**
+	 * Saves the changed documents: snapshot, record, search index, activity, versions. If the
+	 * database can't take them now, it tries again later. Nobody who made a change needs to know:
+	 * the log has it, and a start without the flush reads it from there.
+	 */
 	flush() {
 		if (this.held) return; // saved when the atomic call ends
 		if (this.timer) clearTimeout(this.timer);
@@ -435,14 +459,13 @@ export class Store {
 			...p,
 			id,
 			rec: readItem(id, this.getDoc(id)),
-			prev: this.records.get(id),
 		}));
-		this.pending.clear();
 		for (const { id, rec } of pending) if (rec) this.records.set(id, rec);
 		// deleted with their root, or back with it: they change without an edit of their own
 		const changed = new Set(resolveCascade(this.records));
-		const events: ActivityEvent[] = [];
-		this.db.transaction(() => {
+		for (const { id, rec } of pending) if (rec) changed.add(id);
+		const save = this.db.transaction(() => {
+			const events: ActivityEvent[] = [];
 			for (const { id, rec, prev, origins, step, quiet } of pending) {
 				this.save(id, this.getDoc(id), rec);
 				if (!rec) continue;
@@ -452,11 +475,19 @@ export class Store {
 				const saved = quiet ? undefined : this.events.save(edit);
 				if (saved) events.push(saved.event);
 				this.versions.save(edit, saved);
-				changed.add(id);
 			}
 			// every log row so far is in a snapshot and a record: write() marks the document pending
 			this.kvSet("flushed", String(this.log.seq));
-		})();
+			return events;
+		});
+		let events: ActivityEvent[] = [];
+		try {
+			events = save();
+			this.pending.clear();
+		} catch (e) {
+			console.error("[store] could not save, trying again:", e);
+			this.flushIn(FLUSH_RETRY_MS);
+		}
 		this.stale = true;
 		this.scheduleTrim();
 		const records = [...changed].map((id) => this.records.get(id)!);
