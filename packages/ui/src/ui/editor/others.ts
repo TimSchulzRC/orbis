@@ -87,7 +87,11 @@ export function othersInText(peers: Peers, id: string): Extension {
 			}
 			update(u: ViewUpdate) {
 				if (u.focusChanged || u.selectionSet || u.docChanged) this.tell();
-				if (!movesOthers(u) || !(this.others.length || peers.on(id).length)) return;
+				if (!movesOthers(u)) return;
+				if (!this.others.length && !peers.on(id).length) {
+					this.seen = []; // one who comes back to the same place is news again
+					return;
+				}
 				// what is typed here only moves them along; to look their places up takes long in a long
 				// text, and one where the typing is would run ahead with it
 				const news = u.transactions.some((tr) => tr.annotation(ySyncAnnotation) || told(tr));
