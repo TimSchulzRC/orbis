@@ -180,7 +180,9 @@ function EntryList({
 		/>
 	);
 	const setTabFilter = (where: QueryDef["where"]) =>
-		!sameValue(where, tabWhere) && setDraft(tab.id, { where });
+		!sameValue(where, tabWhere) &&
+		// back at what is saved: no draft, so the view follows what other devices save
+		setDraft(tab.id, sameValue(where, tab.where) ? null : { where });
 	const saveDraft = () => {
 		writeTab(tab.id, { where: tabWhere ?? null });
 		setDraft(tab.id, null);

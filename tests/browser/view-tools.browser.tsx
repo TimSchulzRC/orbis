@@ -1,7 +1,7 @@
 // A type's view is filtered and sorted from its toolbar: the filter's menu has a line per field with
 // its choices beside it, the sort's menu lists the fields. A click on a column's head sorts too.
 
-import type { ViewTab } from "@orbis/core/model";
+import { setTab, type ViewTab } from "@orbis/core/model";
 import type { Cond } from "@orbis/core/query";
 import { SYS } from "@orbis/core/setup";
 import { useState } from "react";
@@ -203,6 +203,22 @@ test("the arrow keys lead through the menus of a view, page by page", async () =
 	await expect.element(button("Ohne")).toHaveFocus();
 	await userEvent.keyboard("{ArrowDown}{Enter}");
 	expect(tab().group).toBe("status");
+});
+
+test("a filter set and taken back is no draft: the view follows what is saved elsewhere", async () => {
+	const repo = await workspace();
+	repo.change(SYS.task, (d) => setTab(d, "v_byproject", { where: null }));
+	await renderIn(repo, <Tasks />);
+	await button("Filter").click();
+	await line(/^Priorität/).click();
+	await choice("Hoch").click();
+	await expect.element(page.getByText("Verwerfen")).toBeInTheDocument();
+	await choice("Hoch").click();
+	await expect.element(page.getByText("Verwerfen")).not.toBeInTheDocument();
+	await userEvent.keyboard("{Escape}{Escape}");
+	repo.change(SYS.task, (d) => setTab(d, "v_byproject", { where: { status: "open" } }));
+	await expect.element(button("Filter, 1 aktiv")).toBeVisible();
+	await expect.element(page.getByText("Verwerfen")).not.toBeInTheDocument();
 });
 
 test("a click on a column's head sorts by it: ascending, descending, not at all", async () => {
