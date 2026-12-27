@@ -252,7 +252,11 @@ function Page() {
 /** "#/create?title=…": a link to an entry that doesn't exist yet makes it. */
 function CreateFromLink({ title }: { title: string }) {
 	const repo = useRepo();
+	const done = useRef<string>(undefined);
 	useOnChange(title, () => {
+		// StrictMode runs this twice, and the replica reads the new entry only a moment later
+		if (done.current === title) return;
+		done.current = title;
 		const existing = title ? repo.resolveTitle(title) : undefined;
 		if (existing) openItem(existing, { replace: true });
 		else openItem(repo.create({ title }), { replace: true, query: "?new=1" });
