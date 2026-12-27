@@ -1371,7 +1371,6 @@
 	"view.desc": "descending",
 	"view.discard": "Discard",
 	"view.draft": "Filter changed – not saved yet",
-	"view.draftDropped": "Filter draft discarded (not saved)",
 	"view.duplicate": "Duplicate",
 	"view.emptyFiltered": "No entries with this filter",
 	"view.gallery": "Gallery",

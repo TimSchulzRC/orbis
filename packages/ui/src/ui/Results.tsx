@@ -3,10 +3,10 @@ import { type Group, groupId, groupItems, orderGroups } from "@orbis/core/groups
 import type { ViewKind } from "@orbis/core/model";
 import { pathBase, type QueryDef } from "@orbis/core/query";
 import { AlertTriangle } from "lucide-react";
-import { useState } from "react";
 import { useIndex } from "../hooks";
 import { titleOf, useT } from "../i18n";
 import { cn } from "../lib/utils";
+import { usePageState } from "../page-place";
 import { BoardView } from "./Board";
 import { GalleryView } from "./Gallery";
 import { fieldLabel, HiddenGroups, LANDING_LINE, useGroups } from "./groups";
@@ -77,7 +77,7 @@ export function Results({
 	const res = useQuery(def, thisId);
 	const { total, missingTypes, ctx } = res;
 	// long results render in pages, so a collection of hundreds stays responsive
-	const [shown, setShown] = useState(FIRST_PAGE);
+	const [shown, setShown] = usePageState(`shown ${look?.key ?? JSON.stringify(def)}`, FIRST_PAGE);
 	const view = display ?? def.view ?? "list";
 	const items = res.items.slice(0, UNPAGED.includes(view) ? undefined : shown);
 	const props: ViewProps = { items, def, ctx, look };

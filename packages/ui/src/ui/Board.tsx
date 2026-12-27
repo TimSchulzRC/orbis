@@ -66,6 +66,7 @@ export function BoardView({ items, def, ctx, look }: ViewProps) {
 				"-mx-2 overflow-x-auto pb-2",
 				more && "[mask-image:linear-gradient(to_right,black_88%,transparent)]",
 			)}
+			data-sideways
 			ref={scroller}
 		>
 			{lanes.map((lane) => {

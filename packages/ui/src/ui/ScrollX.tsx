@@ -93,6 +93,7 @@ export function ScrollX({ children, className }: { children: ReactNode; classNam
 		<div className={cn("group/scroll-x relative", className)}>
 			<div
 				className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+				data-sideways
 				data-slot="scroll-x"
 				ref={box}
 			>
