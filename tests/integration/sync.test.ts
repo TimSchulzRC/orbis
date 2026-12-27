@@ -2,7 +2,16 @@ import { afterAll, expect, jest, spyOn, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { drawingFence } from "@orbis/core/drawing";
-import { initItem, initType, META_TYPE, PERSONAL as P, SETTINGS_ID } from "@orbis/core/model";
+import {
+	type Item,
+	initItem,
+	initType,
+	META_TYPE,
+	metaMap,
+	PERSONAL as P,
+	PEOPLE_ID,
+	SETTINGS_ID,
+} from "@orbis/core/model";
 import { type ServerMsg, toB64 } from "@orbis/core/protocol";
 import { searchIds } from "@orbis/core/search";
 import { AreaError, COMPACT_AFTER_ROWS, Store } from "@orbis/server/store";
@@ -46,6 +55,21 @@ test("a server restored from an older backup is detected even after another devi
 	// A cursor beyond the log is a reset as before; a fresh replica (0) never is.
 	expect(restored.log.knowsCursor(P, 5, "x")).toBe(false);
 	expect(restored.log.knowsCursor(P, 0)).toBe(true);
+});
+
+test("a change that changes nothing is not logged, also in a document where values were replaced", () => {
+	const s = new Store(tmp());
+	const id = s.create({ title: "A" }, "web:x");
+	const title = (to: string) =>
+		s.change(id, "web:x", (d) => {
+			if (metaMap(d).get("title") !== to) metaMap(d).set("title", to);
+		});
+	title("B");
+	const { seq } = s.log;
+	title("B");
+	expect(s.log.seq).toBe(seq);
+	title("C");
+	expect(s.log.seq).toBe(seq + 1);
 });
 
 test("log rows keep their ids across restarts", () => {
@@ -221,9 +245,10 @@ const FIELDS: Record<string, string> = {
 	file: "hash name mime filetype size text thumb extracted history",
 	op: "action label payload",
 	settings: "setupLang format icon filesPos",
+	people: "u1 u2",
 };
 /** A document of that kind with `v` in every field, or in every field of what a field holds. */
-function junkDoc(kind: "note" | "file" | "op" | "settings", type: string | undefined, v: unknown) {
+function junkDoc(kind: Item["kind"], type: string | undefined, v: unknown) {
 	const d = new Y.Doc();
 	d.transact(() => {
 		initItem(d, { kind, type, body: drawingFence("d") });
@@ -245,7 +270,8 @@ function junkDoc(kind: "note" | "file" | "op" | "settings", type: string | undef
 
 test("whatever a device stores, the server goes on and opens the workspace again", () => {
 	const dir = tmp();
-	const w = new Workspace(dir);
+	const members = () => [{ id: "u1", name: "Mia" }];
+	const w = new Workspace(dir, members);
 	const s = w.store;
 	s.applyRemote("good", docUpdate({ title: "Good" }), "web:x");
 	const type = new Y.Doc();
@@ -262,26 +288,30 @@ test("whatever a device stores, the server goes on and opens the workspace again
 			s.applyRemote(`file${n}${m}`, junkDoc("file", undefined, v), "web:x");
 			s.applyRemote(`op${n}${m}`, junkDoc("op", undefined, v), "web:x");
 			s.applyRemote(SETTINGS_ID, junkDoc("settings", undefined, v), "web:x");
+			s.applyRemote(PEOPLE_ID, junkDoc("people", undefined, v), "web:x");
 			s.flush();
 			s.index().backlinks("good");
+			s.index().members();
 		}
 	}
 	w.shut();
 	expect(log).not.toHaveBeenCalled();
 	log.mockRestore();
-	const again = new Workspace(dir);
+	const again = new Workspace(dir, members);
+	again.store.flush();
+	expect(again.store.index().members()).toEqual(members());
 	expect(searchIds(again.store.searchIndex, "good")).toContain("good");
 	expect(existsSync(join(dir, "vault/Eingang/Good.md"))).toBe(true); // the mirror read every document
 	again.shut();
-});
+}, 20_000); // hundreds of documents: about two seconds here, more on a busy machine
 
 test("a title too long for a file name does not keep the workspace from opening", () => {
 	const dir = tmp();
-	const w = new Workspace(dir);
+	const w = new Workspace(dir, () => []);
 	w.store.applyRemote("long", docUpdate({ title: "\u6f22".repeat(120) }), "web:x");
 	w.shut();
 	const log = spyOn(console, "error").mockImplementation(() => undefined);
-	const again = new Workspace(dir);
+	const again = new Workspace(dir, () => []);
 	expect(again.store.records.has("long")).toBe(true);
 	expect(log).toHaveBeenCalledTimes(1);
 	log.mockRestore();
@@ -302,7 +332,7 @@ const LONG = "long ".repeat(20_000);
 
 test("an edit a full disk can't take is not acked, and is there once the device sends it again", () => {
 	const dir = tmp();
-	const w = new Workspace(dir);
+	const w = new Workspace(dir, () => []);
 	const connect = () => {
 		const got: ServerMsg[] = [];
 		const close = jest.fn();

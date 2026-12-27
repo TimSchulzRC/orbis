@@ -65,6 +65,9 @@ export function schema(ops: Ops) {
 					}
 				: {}),
 		types,
+		members: types.some((t) => t.properties.some((p) => p.kind === "person"))
+			? ix.members().map((p) => (p.id === ops.me ? `${p.name} (me)` : p.name))
+			: undefined,
 		rules_for_agents: {
 			workspace: workspaceRules(ix)?.text,
 			owners: ruleOwners(ix).map((i) => ({
@@ -80,7 +83,7 @@ export function schema(ops: Ops) {
 			"Every type has its page: a list of its entries with views as tabs (see views; change them with update_type).",
 			"Belonging comes from children (part of); [[links]] are only mentions.",
 			"Pinned items form the top of the sidebar and count as a place.",
-			"Property values are given by property name; options by name; relations by title or id.",
+			'Property values are given by property name; options by name; relations by title or id; people by name, or "me" for the user you work for.',
 		],
 	};
 }
@@ -107,7 +110,7 @@ export function typeInfo(ops: Ops, t: TypeItem) {
 	const s = t.schema;
 	const c = caps(s);
 	const due = s.properties.find((p) => p.id === c.due)?.name;
-	const ix = ops.store.index();
+	const ix = ops.index();
 	return {
 		id: t.id,
 		name: s.name,
@@ -124,7 +127,7 @@ export function typeInfo(ops: Ops, t: TypeItem) {
 }
 
 function propInfo(ops: Ops, p: PropDef, t: TypeItem) {
-	const ix = ops.store.index();
+	const ix = ops.index();
 	return {
 		id: p.id,
 		name: p.name,
@@ -148,7 +151,7 @@ function propInfo(ops: Ops, p: PropDef, t: TypeItem) {
 
 /** "Project › Tasks" */
 function otherSide(ops: Ops, p: PropDef, type: string): string | undefined {
-	const ix = ops.store.index();
+	const ix = ops.index();
 	const text = (on: string, prop: PropDef) => `${ix.typeName(on)} › ${prop.name}`;
 	if (p.mirror) {
 		const source = ix.mirrored(p);
@@ -164,7 +167,7 @@ function computedText(ops: Ops, c: ComputedDef, s: TypeSchema): string {
 		const name = (id?: string) => s.properties.find((p) => p.id === id)?.name ?? "(none)";
 		return `progress: ${name(c.value)} of ${name(c.total)}`;
 	}
-	return `${c.fn}${c.of ? ` of ${ops.store.index().typeName(c.of)}` : ""}`;
+	return `${c.fn}${c.of ? ` of ${ops.index().typeName(c.of)}` : ""}`;
 }
 
 export function defineType(ops: Ops, input: DefineTypeInput, origin: string) {
@@ -427,7 +430,7 @@ function setCapabilities(ops: Ops, type: string, c: CapInput, origin: string) {
 
 export function deletePreview(ops: Ops, ref: string) {
 	const t = ops.resolveType(ref);
-	const u = typeUsage(ops.store.index(), t.id);
+	const u = typeUsage(ops.index(), t.id);
 	return {
 		type: t.schema.name,
 		entries: u.items.length,

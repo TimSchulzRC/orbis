@@ -21,6 +21,7 @@ import {
 	type ViewKind,
 	type ViewTab,
 } from "./model";
+import { ME, peopleNamed, peopleText } from "./people";
 import { compareNames } from "./text";
 import { dateEnd, dateStart, doneAt, dueOf, isDone, statusOf, statusProp } from "./traits";
 
@@ -29,7 +30,8 @@ export type Op = ":" | "!=" | "<" | ">" | "<=" | ">=" | "empty";
 export const STATUS_KEYS = ["open", "new", "active", "done"] as const;
 export type StatusKey = (typeof STATUS_KEYS)[number];
 export type Without = "type" | "parents" | "children" | "usage" | "openChildren";
-export type FieldValue = string | { ref: Ref };
+/** `person`: an account id or ME. */
+export type FieldValue = string | { ref: Ref } | { person: string };
 
 export type Cond =
 	| { and: Cond[] }
@@ -154,6 +156,8 @@ export function fieldOf(item: Item, name: string, ix: Index): FieldHit | undefin
 	const p = propByName(schema, name);
 	if (p) {
 		if (p.kind === "relation") return { kind: "relation", value: ix.relValues(item, p), prop: p };
+		if (p.kind === "person")
+			return { kind: "person", value: ix.peopleIn(item.props[p.id]).map((x) => x.id), prop: p };
 		if (p.kind === "computed")
 			return { kind: "number", value: computedValue(item, p.computed, ix), prop: p };
 		if (p.kind === "status")
@@ -260,6 +264,13 @@ function membership(has: boolean, op: Op): boolean {
 	return op === "!=" ? !has : op === ":" && has;
 }
 
+/** The names a field's value holds: of options or entries, else as they are written. */
+function namesIn({ kind, prop, value }: FieldHit, ix: Index): string[] {
+	const ids = asIds(value);
+	if (kind === "item" || kind === "relation") return ids.map((id) => ix.get(id)?.title ?? "");
+	return prop?.options ? optionNames(prop, ids) : ids.flatMap((x) => x.split(","));
+}
+
 const TRUE_WORDS = ["ja", "yes", "true", "1", "wahr", "x"];
 
 function matchField(
@@ -279,6 +290,15 @@ function matchField(
 		const target = resolveRef(v.ref, ctx);
 		const has = !!target && asIds(hit.value).includes(target);
 		return membership(has, c.op);
+	}
+	if (typeof v === "object" && v) {
+		const id = v.person === ME ? ctx.ix.me : v.person;
+		// the same field of another type may hold names: an option, a title, a text
+		const ids =
+			hit.kind === "person"
+				? asIds(hit.value)
+				: namesIn(hit, ctx.ix).flatMap((n) => peopleNamed(ctx.ix, n).map((p) => p.id));
+		return membership(!!id && ids.includes(id), c.op);
 	}
 	const want = String(v ?? "");
 	switch (hit.kind) {
@@ -314,14 +334,18 @@ function matchField(
 			if (c.op === "!=") return !has;
 			return names.some((n) => cmp(titleKey(n), titleKey(want), c.op));
 		}
+		case "person": {
+			const ids = asIds(hit.value);
+			return membership(
+				peopleNamed(ctx.ix, want).some((p) => ids.includes(p.id)),
+				c.op,
+			);
+		}
 		case "list":
 		case "relation":
 		case "item": {
-			const ids = asIds(hit.value);
-			// a free list holds texts, the others ids of entries
-			const names = hit.kind === "list" ? ids : ids.map((id) => ctx.ix.get(id)?.title ?? "");
 			return membership(
-				names.some((n) => titleKey(n) === titleKey(want)),
+				namesIn(hit, ctx.ix).some((n) => titleKey(n) === titleKey(want)),
 				c.op,
 			);
 		}
@@ -571,6 +595,7 @@ function sortKey(item: Item, name: string, ix: Index): SortKey {
 				.map((id) => ix.get(id)?.title.toLowerCase() ?? "")
 				.join(",") || undefined
 		);
+	if (hit.kind === "person") return peopleText(ix, asIds(v)).toLowerCase();
 	if (Array.isArray(v)) return v.join(",");
 	if (typeof v === "number") return v;
 	if (typeof v === "boolean") return v ? 1 : 0;

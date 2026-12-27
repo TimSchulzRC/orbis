@@ -248,9 +248,10 @@ export function initialProps(schema?: TypeSchema): Record<string, Value> {
 export function hasValue(
 	item: Item,
 	p: PropDef,
-	ix: Pick<Index, "relValues" | "progressFor">,
+	ix: Pick<Index, "relValues" | "progressFor" | "peopleIn">,
 ): boolean {
 	if (p.kind === "relation") return ix.relValues(item, p).length > 0;
+	if (p.kind === "person") return ix.peopleIn(item.props[p.id]).length > 0;
 	if (p.kind === "computed")
 		return p.computed?.fn === "count" || ix.progressFor(item, p.computed).total > 0;
 	return !isEmpty(item.props[p.id]);
@@ -260,7 +261,7 @@ export function hasValue(
 export function visibleProps(
 	item: Item,
 	schema: TypeSchema,
-	ix: Pick<Index, "relValues" | "progressFor">,
+	ix: Pick<Index, "relValues" | "progressFor" | "peopleIn">,
 ): PropDef[] {
 	return schema.properties.filter((p) => p.kind !== "computed" || hasValue(item, p, ix));
 }

@@ -10,15 +10,20 @@ import {
 	type Item,
 	isContent,
 	META_TYPE,
+	PEOPLE_ID,
+	type PersonRecord,
 	type Progress,
 	type PropDef,
 	SETTINGS_ID,
 	type TypeItem,
 	type TypeSchema,
 	titleKey,
+	type Value,
 } from "./model";
+import type { Person } from "./origin";
 import { pluralOf } from "./plural";
 import { cmpKey } from "./sortkey";
+import { compareNames } from "./text";
 import { blockingProps, dueOf, isDone, progressSpec, statusOf } from "./traits";
 
 export interface Backlink {
@@ -26,6 +31,8 @@ export interface Backlink {
 	kind: "link" | "embed" | "ref" | "rel";
 	prop?: string;
 }
+
+export type KnownPerson = Person & Pick<PersonRecord, "left">;
 
 const linkCache = new WeakMap<Item, { target: string; embed: boolean; size?: number }[]>();
 
@@ -49,8 +56,8 @@ export class Index {
 	readonly all: Map<string, Item>;
 	/** Live notes and files, types included. */
 	readonly live: Item[];
-	readonly byId = new Map<string, Item>();
-	readonly types = new Map<string, TypeItem>();
+	readonly byId: Map<string, Item>;
+	readonly types: Map<string, TypeItem>;
 
 	private _titles?: Map<string, string>;
 	private _files?: Map<string, string>;
@@ -65,11 +72,27 @@ export class Index {
 	private _desc = new Map<string, Set<string>>();
 	private _byType?: Map<string, Item[]>;
 	private _tags?: { tag: string; count: number }[];
+	private _as?: Map<string, Index>;
 
-	/** With `prev`, the index before some of the records changed, only what the changes touch is derived anew. */
-	constructor(records: Map<string, Item> | Item[], prev?: Index) {
+	/**
+	 * With `prev`, the index before some of the records changed, only what the changes touch is derived
+	 * anew. `me`: the account that reads, on a device or through an agent. `source`: the index `as` makes
+	 * this one of. It works things out, once and only when asked, and the next one takes them over.
+	 */
+	constructor(
+		records: Map<string, Item> | Item[],
+		prev?: Index,
+		readonly me?: string,
+		private readonly source?: Index,
+	) {
 		this.all = records instanceof Map ? records : new Map(records.map((r) => [r.id, r]));
-		this.live = [];
+		this.live = source?.live ?? [];
+		this.byId = source?.byId ?? new Map();
+		this.types = source?.types ?? new Map();
+		if (source) {
+			this._desc = source._desc;
+			return;
+		}
 		for (const r of this.all.values()) {
 			if (!isContent(r)) continue;
 			this.live.push(r);
@@ -159,6 +182,18 @@ export class Index {
 		return items.some((i) => (count.get(key(i)) ?? 0) > 1);
 	}
 
+	/** The same entries as `me` reads them. */
+	as(me: string): Index {
+		if (this.me === me) return this;
+		this._as ??= new Map();
+		let ix = this._as.get(me);
+		if (!ix) {
+			ix = new Index(this.all, undefined, me, this);
+			this._as.set(me, ix);
+		}
+		return ix;
+	}
+
 	get(id?: string | null): Item | undefined {
 		return id ? this.byId.get(id) : undefined;
 	}
@@ -221,12 +256,42 @@ export class Index {
 		return undefined;
 	}
 
+	private people(left: boolean): KnownPerson[] {
+		return Object.entries(this.all.get(PEOPLE_ID)?.people ?? {})
+			.filter(([, p]) => !!p.left === left)
+			.map(([id, p]) => ({ id, ...p }))
+			.sort((a, b) => compareNames(a.name, b.name));
+	}
+
+	/** Who is in the workspace, by name. */
+	members(): KnownPerson[] {
+		return this.people(false);
+	}
+
+	/** Who was in it. Values still name them. */
+	former(): KnownPerson[] {
+		return this.people(true);
+	}
+
+	/** The people a stored value names. What is left of another kind of property names nobody. */
+	peopleIn(v: Value | undefined): KnownPerson[] {
+		const known = this.all.get(PEOPLE_ID)?.people ?? {};
+		return Array.isArray(v)
+			? v.flatMap((id) => (Object.hasOwn(known, id) ? [{ id, ...known[id]! }] : []))
+			: [];
+	}
+
 	/** A filter on a deleted type is ignored. */
 	private liveType(of?: string): string | undefined {
 		return of && this.types.has(of) ? of : undefined;
 	}
 
-	private titles() {
+	private titles(): Map<string, string> {
+		if (!this._titles && this.source) {
+			this._titles = this.source.titles();
+			this._files = this.source._files;
+			this._shared = this.source._shared;
+		}
 		if (!this._titles) {
 			const byTitle = new Map<string, string>();
 			const byFileName = new Map<string, string>();
@@ -276,6 +341,13 @@ export class Index {
 
 	private structure() {
 		if (this._parents) return;
+		if (this.source) {
+			this.source.structure();
+			this._parents = this.source._parents;
+			this._children = this.source._children;
+			this._cycles = this.source._cycles;
+			return;
+		}
 		// Oldest first, skipping a place that would close a cycle, so cycles made offline resolve the
 		// same way everywhere: the newest place loses.
 		const placed = this.live
@@ -387,7 +459,11 @@ export class Index {
 			.map((l) => l.target);
 	}
 
-	private backlinkIndex() {
+	private backlinkIndex(): Map<string, Backlink[]> {
+		if (!this._backlinks && this.source) {
+			this._backlinks = this.source.backlinkIndex();
+			this._linked = this.source._linked;
+		}
 		if (!this._backlinks) {
 			const m = new Map<string, Backlink[]>();
 			const linked = new Set<string>();

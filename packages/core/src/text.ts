@@ -6,6 +6,8 @@ export function foldUmlauts(s: string): string {
 	return s.toLowerCase().replace(/[äöüß]/g, (c) => TWO[c]!);
 }
 
+export const firstWord = (s: string) => s.trim().split(/\s+/)[0]!;
+
 export function plainVowels(s: string): string {
 	return s.toLowerCase().replace(/[äöüß]/g, (c) => PLAIN[c]!);
 }

@@ -2,6 +2,8 @@
 // in German with the examples, never connected to a server.
 
 import { writeExamples } from "@orbis/core/examples";
+import { PEOPLE_ID, setPeople } from "@orbis/core/model";
+import type { Person } from "@orbis/core/origin";
 import { runSetup } from "@orbis/core/setup";
 import { type ReplicaStorage, Repo, type SyncSocket } from "@orbis/sync";
 import { createElement, type ReactNode } from "react";
@@ -49,11 +51,12 @@ export const offline = (): SyncSocket => ({
 	onerror: null,
 });
 
-/** A fresh workspace, set as the one the interface works on. */
-export async function workspace(examples = true) {
+/** A fresh workspace, set as the one the interface works on. `members`: who is in it, the first one signed in. */
+export async function workspace(examples = true, members: Person[] = []) {
 	const repo = new Repo({
 		storage,
 		device: "test",
+		person: members[0],
 		connect: offline,
 		post: async () => null,
 		askOtherServer: async () => null,
@@ -63,6 +66,7 @@ export async function workspace(examples = true) {
 	});
 	await repo.init();
 	runSetup(repo.writer, "de", repo.origin);
+	if (members.length) repo.change(PEOPLE_ID, (doc) => setPeople(doc, members));
 	if (examples) writeExamples(repo.writer, "de", {});
 	setRepo(repo);
 	setFiles(noFiles);

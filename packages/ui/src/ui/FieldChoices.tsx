@@ -2,6 +2,7 @@
 // below a pill of the query editor.
 
 import { type Item, titleKey } from "@orbis/core/model";
+import { ME } from "@orbis/core/people";
 import { type Cond, type FieldValue, fieldOf, type Ref } from "@orbis/core/query";
 import { Check, ChevronDown, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -30,6 +31,7 @@ import {
 	writeField,
 } from "./conditions";
 import { ItemIcon, pal } from "./item-look";
+import { PersonName } from "./People";
 import { findEntries } from "./queries";
 import type { ViewField } from "./view-fields";
 
@@ -216,7 +218,7 @@ export function PageChoices<V extends FieldValue>({
 	);
 	// a value typed in the text form is a title
 	const idsOf = (v: FieldValue) => {
-		if (typeof v === "object") return "id" in v.ref ? [v.ref.id] : [];
+		if (typeof v === "object") return "ref" in v && "id" in v.ref ? [v.ref.id] : [];
 		return [...counts.keys()].filter((id) => titleKey(ix.get(id)!.title) === titleKey(v));
 	};
 	const chosen = values.flatMap(idsOf);
@@ -365,6 +367,33 @@ export function FieldChoices({
 							</Choice>
 						);
 					})}
+				</>
+			);
+		}
+		if (shape === "person") {
+			const who = (id: string, name: ReactNode) => {
+				const isWho = (v: FieldValue) => typeof v === "object" && "person" in v && v.person === id;
+				const on = values.some(isWho);
+				return (
+					<Choice
+						key={id}
+						on={on}
+						onPick={() =>
+							setValues(on ? values.filter((v) => !isWho(v)) : [...values, { person: id }])
+						}
+					>
+						{name}
+					</Choice>
+				);
+			};
+			return (
+				<>
+					{all}
+					{who(ME, t("person.me"))}
+					<DropdownMenuSeparator />
+					{[...ix.members(), ...ix.former()].map((p) =>
+						who(p.id, <PersonName person={p} size={16} />),
+					)}
 				</>
 			);
 		}

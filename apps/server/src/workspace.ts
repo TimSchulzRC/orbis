@@ -2,7 +2,7 @@
 import { SQLiteError } from "bun:sqlite";
 import { join } from "node:path";
 import type { EventText, PurgeResult } from "@orbis/core/api";
-import { FORMAT, PERSONAL } from "@orbis/core/model";
+import { FORMAT, PEOPLE_ID, PERSONAL, setPeople } from "@orbis/core/model";
 import { type Person, personOrigin } from "@orbis/core/origin";
 import {
 	type ClientMsg,
@@ -87,7 +87,11 @@ export class Workspace {
 	conns = new Set<ServerWebSocket<Conn>>();
 	private mirror: Mirror;
 
-	constructor(dir: string) {
+	/** `members`: who they are now, by full name. */
+	constructor(
+		dir: string,
+		private members: () => Person[],
+	) {
 		this.store = new Store(dir);
 		this.blobs = new Blobs(join(dir, "blobs"), this.store);
 		this.store.fileText = (f) => this.blobs.text(f);
@@ -109,7 +113,15 @@ export class Workspace {
 			for (const ws of this.conns) if (ws.data.areas.size) send(ws, { t: "blob", hash });
 		};
 		this.blobs.scan();
+		this.syncPeople();
 		this.mirror.start();
+	}
+
+	/** Brings the list of people the devices have in line with the members. */
+	syncPeople() {
+		this.store.change(PEOPLE_ID, "system:members", (doc) => setPeople(doc, this.members()), {
+			quiet: true,
+		});
 	}
 
 	/** To every connection that said hello for the area, but not back to `from`. */
@@ -193,7 +205,9 @@ export class Workspace {
 			for (const it of msg.items) {
 				try {
 					const step = it.s && /^[\w-]{1,40}$/.test(it.s) ? it.s : undefined;
-					this.store.applyRemote(it.d, fromB64(it.u), ws.data.origin, ws, step, area);
+					// the server alone says who is a member
+					if (it.d !== PEOPLE_ID)
+						this.store.applyRemote(it.d, fromB64(it.u), ws.data.origin, ws, step, area);
 				} catch (e) {
 					if (e instanceof SQLiteError) {
 						console.error("[sync] not stored", it.d, e);
@@ -220,7 +234,7 @@ export class Workspace {
 	): Promise<Response> {
 		const url = new URL(req.url);
 		const store = this.store;
-		const ops = new Ops(store, this.blobs, ctx.filesUrl);
+		const ops = new Ops(store, this.blobs, ctx.filesUrl, ctx.user.id);
 
 		if (rest === "/api/activity") {
 			const before = Number(url.searchParams.get("before") ?? 0) || undefined;

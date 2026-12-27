@@ -20,7 +20,7 @@ import type {
 } from "@orbis/core/api";
 import { acceptLang, LANGS, type Lang } from "@orbis/core/i18n";
 import { newId } from "@orbis/core/model";
-import { agentOrigin, firstName, type Person, personOrigin } from "@orbis/core/origin";
+import { agentOrigin, firstName, fullName, type Person, personOrigin } from "@orbis/core/origin";
 import { upgradeSetup } from "@orbis/core/setup";
 import type { Server, ServerWebSocket } from "bun";
 import { AccountError, Accounts, randomToken } from "./accounts";
@@ -73,6 +73,7 @@ const accounts = new Accounts(DATA, {
 	login,
 	// someone else proved the address this user signed up with
 	onRevoke: (user) => closeConnsOf(user, "signed out"),
+	onMembers: (id) => open.get(id)?.syncPeople(),
 });
 
 await accounts.init();
@@ -81,7 +82,9 @@ const open = new Map<string, Workspace>();
 function workspace(id: string): Workspace | undefined {
 	const known = open.get(id);
 	if (known || !accounts.exists(id)) return known;
-	const opened = new Workspace(accounts.dir(id));
+	const opened = new Workspace(accounts.dir(id), () =>
+		accounts.members(id).map((m) => ({ id: m.id, name: fullName(m) })),
+	);
 	upgradeSetup(storeWriter(opened.store, SETUP_ORIGIN));
 	open.set(id, opened);
 	return opened;
@@ -173,7 +176,6 @@ function tokenOf(req: Request): string | undefined {
 		?.slice(5);
 }
 
-const MAX_NAME = 100;
 const personOf = (user: User): Person => ({ id: user.id, name: firstName(user) });
 
 const accountError = (e: unknown) => {
@@ -493,8 +495,7 @@ async function workspaceRoute(
 				origin: personOrigin(person),
 				user: person,
 				userId: user.id,
-				// goes along with each move of their caret
-				name: (user.name.trim() || person.name).slice(0, MAX_NAME),
+				name: fullName(user),
 				session: token,
 			},
 			headers: { "sec-websocket-protocol": "orbis" },

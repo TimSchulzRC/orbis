@@ -18,6 +18,7 @@ import {
 	Sigma,
 	Tag,
 	Type,
+	UserRound,
 } from "lucide-react";
 import type { ComponentType } from "react";
 import { useIndex } from "../hooks";
@@ -47,6 +48,7 @@ const PROP_ICON: Record<PropKind, Icon> = {
 	url: Link,
 	select: ListChecks,
 	status: CircleDashed,
+	person: UserRound,
 	relation: Link2,
 	computed: Sigma,
 };

@@ -54,7 +54,7 @@ The model:
 - A type can have one property of kind "status": its options sit in the groups todo, active and done. Done counts as finished in progress, is never overdue and no longer blocks; active entries show on Today. Capabilities say what else a type can do: a due date (\`due_date\`), dated updates (\`updates\`), a template for new entries (\`template\`). Progress is a computed property ("progress" or "progress:Type" counts done entries below; "progress:Value/Total" is the share of two number properties of the entry itself, like pages read of pages): the first one is the bar on the page. A relation can follow the place ("above": a type): its value is the nearest entry of that type above (a task's project), and setting it moves the entry below the new value. A relation can have an other side, a property on the other type (a project's "Tasks"): both sides always agree, and setting either one writes the link. The app gives no type a special role: what a project or a task is comes from the types the user made.
 - Every type has a page: the list of its entries with views as tabs (\`update_type\` views). Mixed lists are pages with query blocks. Query syntax: ${QUERY_HELP} In bodies, \`\`\`query <text>\`\`\` blocks are live lists.
 
-Values are read tolerantly: a status as option name or group (open, active, done) in German or English, also synonyms like "in Arbeit" or "fertig"; dates as 2026-10-30, 30.10.2026, 10/30/2026, today/heute, tomorrow/morgen, a weekday or +3d, optionally with a time (2026-10-30 14:30); type names in singular or plural. "blocked" is not a status: set a property that holds it up (blocks: true in its type, e.g. "Blockiert durch" or "Wartet auf"). What can't be read is rejected with the reason – nothing is guessed.
+Values are read tolerantly: a status as option name or group (open, active, done) in German or English, also synonyms like "in Arbeit" or "fertig"; dates as 2026-10-30, 30.10.2026, 10/30/2026, today/heute, tomorrow/morgen, a weekday or +3d, optionally with a time (2026-10-30 14:30); type names in singular or plural; people by name, or "me" for the user (\`schema\` lists the members when a type has a property of kind "person"). "blocked" is not a status: set a property that holds it up (blocks: true in its type, e.g. "Blockiert durch" or "Wartet auf"). What can't be read is rejected with the reason – nothing is guessed.
 
 How to work:
 - At the start of a session: call \`activity\` with since = the cursor you got at the end of your last session (keep it in your notes), or an ISO time, and under = the project you work on. It shows what changed since then – especially what people changed by hand in the app (by: "people") – with property changes and text diffs. Use \`history\` for a whole text diff or an older version. Note the new cursor for next time.
@@ -532,7 +532,7 @@ export async function handleMcp(
 	filesUrl: string,
 ): Promise<Response> {
 	const server = buildMcpServer(
-		new Ops(store, blobs, filesUrl),
+		new Ops(store, blobs, filesUrl, person.id),
 		agentOrigin(agentName(req), person),
 		acceptLang(req.headers.get("accept-language")),
 	);

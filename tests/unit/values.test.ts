@@ -65,7 +65,8 @@ describe("free properties hold lists", () => {
 				{ id: "o2", name: "Music" },
 			],
 		};
-		const free = toFree(from, ["o1", "o2"])!;
+		const ix = new MemRepo().index();
+		const free = toFree(from, ["o1", "o2"], ix)!;
 		expect(free).toEqual({ k: "list", v: ["Art", "Music"] });
 		const to = {
 			...from,
@@ -75,12 +76,13 @@ describe("free properties hold lists", () => {
 				{ id: "x1", name: "Art" },
 			],
 		};
-		expect(mapValue(freeDef("Topics", free), to, free.v as string[])).toEqual(["x1", "x2"]);
+		expect(mapValue(freeDef("Topics", free), to, free.v as string[], ix)).toEqual(["x1", "x2"]);
 		expect(
 			mapValue(
 				freeDef("Topics", free),
 				{ id: "t", name: "Topics", kind: "text", sort: "V" },
 				free.v as string[],
+				ix,
 			),
 		).toBe("Art, Music");
 	});

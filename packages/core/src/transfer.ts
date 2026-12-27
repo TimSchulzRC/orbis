@@ -80,7 +80,8 @@ export function planMove(src: Index, root: string, dst: Index): MovePlan {
 		for (const [pid, v] of Object.entries(r.props)) {
 			const p = propOf(from, pid);
 			const q = p && to ? target(p, to) : undefined;
-			if (p && (!q || mapValue(p, q, v, { byId: true }) === undefined)) freeProps.add(p.name);
+			if (p && (!q || mapValue(p, q, v, src, { byId: true, there: dst }) === undefined))
+				freeProps.add(p.name);
 		}
 		const outside = (id: string) => !inside.has(id);
 		droppedLinks +=
@@ -140,17 +141,24 @@ function moveTypes(
 }
 
 /** Values, relations and updates of an entry, as its type in the other workspace knows them. */
-function copyValues(doc: Y.Doc, r: Item, type: MovedType | undefined, ids: Map<string, string>) {
+function copyValues(
+	doc: Y.Doc,
+	r: Item,
+	type: MovedType | undefined,
+	ids: Map<string, string>,
+	src: Index,
+	dst: Index,
+) {
 	/** The property there for one here. */
 	const there = (p: PropDef | undefined) => (p && type ? target(p, type.to) : undefined);
 	for (const [pid, v] of Object.entries(r.props)) {
 		const p = propOf(type?.from, pid);
 		if (!p) continue;
 		const q = there(p);
-		const value = q && mapValue(p, q, v, { byId: true });
+		const value = q && mapValue(p, q, v, src, { byId: true, there: dst });
 		if (q && value !== undefined) setProp(doc, q.id, value);
 		else {
-			const free = toFree(p, v);
+			const free = toFree(p, v, src);
 			if (free && r.extra[p.name] === undefined) setExtra(doc, p.name, free);
 		}
 	}
@@ -162,7 +170,7 @@ function copyValues(doc: Y.Doc, r: Item, type: MovedType | undefined, ids: Map<s
 	const statusThere = there(status);
 	for (const { id: _id, status: was, ...u } of r.updates) {
 		const option =
-			was && status && statusThere && mapValue(status, statusThere, was, { byId: true });
+			was && status && statusThere && mapValue(status, statusThere, was, src, { byId: true });
 		appendUpdate(doc, { ...u, ...(typeof option === "string" ? { status: option } : {}) });
 	}
 }
@@ -228,7 +236,7 @@ export function copyToWorkspace(
 				setFileMeta(doc, file);
 			}
 			if (r.drawings && docOf) copyDrawings(doc, r, docOf(r.id));
-			copyValues(doc, r, type, ids);
+			copyValues(doc, r, type, ids, src, dst.ix);
 		});
 	}
 
