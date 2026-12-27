@@ -25,6 +25,7 @@ import {
 	type Mode,
 	modeLabel,
 	readField,
+	STATUS_FILTERS,
 	shapeOf,
 	writeField,
 } from "./conditions";
@@ -328,7 +329,7 @@ export function FieldChoices({
 					{all}
 					{groups && field.kind === "status" && (
 						<>
-							{(["open", "active", "done"] as const).map((s) => (
+							{STATUS_FILTERS.map((s) => (
 								<Choice
 									key={s}
 									on={group === s}

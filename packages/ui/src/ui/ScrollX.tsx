@@ -1,10 +1,5 @@
-import {
-	type ReactNode,
-	type PointerEvent as ReactPointerEvent,
-	useLayoutEffect,
-	useRef,
-	useState,
-} from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { startPointerDrag } from "../lib/drag";
 import { cn } from "../lib/utils";
 
 /**
@@ -73,7 +68,7 @@ export function ScrollX({ children, className }: { children: ReactNode; classNam
 	/** Content pixels per pixel the thumb moves. */
 	const per = m.client > thumb ? max / (m.client - thumb) : 0;
 
-	const drag = (e: ReactPointerEvent<HTMLDivElement>) => {
+	const drag = (e: React.PointerEvent<HTMLDivElement>) => {
 		const el = box.current;
 		if (!el || e.button !== 0) return;
 		e.preventDefault();
@@ -85,18 +80,12 @@ export function ScrollX({ children, className }: { children: ReactNode; classNam
 		const startLeft = el.scrollLeft;
 		bar.setPointerCapture(e.pointerId);
 		setDragging(true);
-		const move = (ev: PointerEvent) => {
-			el.scrollLeft = startLeft + (ev.clientX - startX) * per;
-		};
-		const up = () => {
-			setDragging(false);
-			bar.removeEventListener("pointermove", move);
-			bar.removeEventListener("pointerup", up);
-			bar.removeEventListener("pointercancel", up);
-		};
-		bar.addEventListener("pointermove", move);
-		bar.addEventListener("pointerup", up);
-		bar.addEventListener("pointercancel", up);
+		startPointerDrag(
+			(ev) => {
+				el.scrollLeft = startLeft + (ev.clientX - startX) * per;
+			},
+			() => setDragging(false),
+		);
 	};
 
 	return (

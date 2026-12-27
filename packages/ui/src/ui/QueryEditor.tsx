@@ -4,7 +4,7 @@
 // Storage is JSON.
 
 import { titleKey } from "@orbis/core/model";
-import { type Cond, type QueryDef, type StatusKey, typesIn } from "@orbis/core/query";
+import { type Cond, conjuncts, type QueryDef, type StatusKey, typesIn } from "@orbis/core/query";
 import { parseQuery, printQuery } from "@orbis/core/query-text";
 import { ChevronDown, ChevronLeft, HelpCircle, Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -27,6 +27,7 @@ import {
 	fieldFor,
 	MODES,
 	readField,
+	STATUS_FILTERS,
 	shapeOf,
 	writeField,
 } from "./conditions";
@@ -87,7 +88,7 @@ function CondPicker({
 		return (
 			<>
 				{back}
-				{(["open", "active", "done"] as const).map((s) => (
+				{STATUS_FILTERS.map((s) => (
 					<MenuItem key={s} onClick={() => pick({ status: s })}>
 						{t(`query.status.${s}`)}
 					</MenuItem>
@@ -297,22 +298,23 @@ function Chip({
 					/>
 				) : (
 					<>
-						{!off &&
-							onStatus &&
-							"status" in cond &&
-							(["open", "active", "done"] as const).map((s) => (
-								<MenuItem
-									active={cond.status === s}
-									key={s}
-									onClick={() => {
-										onStatus(s);
-										close();
-									}}
-								>
-									{t(`query.status.${s}`)}
-								</MenuItem>
-							))}
-						{!off && onStatus && "status" in cond && <div className="my-1 border-t border-line" />}
+						{!off && onStatus && "status" in cond && (
+							<>
+								{STATUS_FILTERS.map((s) => (
+									<MenuItem
+										active={cond.status === s}
+										key={s}
+										onClick={() => {
+											onStatus(s);
+											close();
+										}}
+									>
+										{t(`query.status.${s}`)}
+									</MenuItem>
+								))}
+								<div className="my-1 border-t border-line" />
+							</>
+						)}
 						{onToggle && (
 							<MenuItem
 								onClick={() => {
@@ -388,7 +390,7 @@ export function QueryEditor({
 		setOff([]);
 		onChange(parsed.def);
 	};
-	const parts: Cond[] = def.where ? ("and" in def.where ? def.where.and : [def.where]) : [];
+	const parts = def.where ? conjuncts(def.where) : [];
 	const setParts = (next: Cond[]) => onChange({ ...def, where: combine(next, (and) => ({ and })) });
 	const add = (c: Cond) => {
 		setFresh(parts.length);

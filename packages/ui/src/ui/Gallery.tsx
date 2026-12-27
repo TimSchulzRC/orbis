@@ -9,8 +9,9 @@ import { titleOf, useT } from "../i18n";
 import { repo } from "../repo";
 import { ItemIcon, StatusPill } from "./item-look";
 import { ProgressCount } from "./progress";
+import type { ViewProps } from "./view-props";
 
-export function GalleryView({ items, ctx }: { items: Item[]; ctx: EvalCtx }) {
+export function GalleryView({ items, ctx }: ViewProps) {
 	return (
 		<div className="grid grid-cols-2 gap-3 sm:grid-cols-3 @3xl:grid-cols-4">
 			{items.map((i) => (

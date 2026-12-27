@@ -7,10 +7,9 @@ import { tabDef } from "@orbis/core/query";
 import { SYS } from "@orbis/core/setup";
 import { afterEach, expect, test } from "vitest";
 import { commands } from "vitest/browser";
-import { cleanup, render } from "vitest-browser-react";
-import { ScopeContext } from "../../packages/ui/src/scope";
+import { cleanup } from "vitest-browser-react";
 import { Results } from "../../packages/ui/src/ui/Results";
-import { noFiles, workspace } from "./workspace";
+import { renderIn, workspace } from "./workspace";
 
 afterEach(() => cleanup());
 
@@ -23,15 +22,14 @@ async function setup(rows: number) {
 			props: { p_status: "st_planning" },
 		});
 	const tab: ViewTab = { id: "t", pos: "a", kind: "table" };
-	await render(
-		<ScopeContext.Provider value={{ id: "w1", repo, files: noFiles }}>
-			{/* the app's page: it scrolls up and down and keeps 80px free for the inbox */}
-			<div data-testid="page" style={{ height: 300, overflowY: "auto", paddingBottom: 80 }}>
-				<div style={{ width: 320, margin: "0 40px" }}>
-					<Results def={tabDef({ type: SYS.project }, tab)} look={{ key: "scroll-test", tab }} />
-				</div>
+	await renderIn(
+		repo,
+		// the app's page: it scrolls up and down and keeps 80px free for the inbox
+		<div data-testid="page" style={{ height: 300, overflowY: "auto", paddingBottom: 80 }}>
+			<div style={{ width: 320, margin: "0 40px" }}>
+				<Results def={tabDef({ type: SYS.project }, tab)} look={{ key: "scroll-test", tab }} />
 			</div>
-		</ScopeContext.Provider>,
+		</div>,
 	);
 	await expect.poll(() => document.querySelectorAll("tr[data-id]").length).toBe(rows);
 	const page = document.querySelector<HTMLElement>("[data-testid=page]")!;
@@ -95,12 +93,11 @@ test("a table that fits has no bar", async () => {
 	const repo = await workspace(false);
 	repo.create({ title: "Only", type: SYS.project });
 	const tab: ViewTab = { id: "t", pos: "a", kind: "table" };
-	await render(
-		<ScopeContext.Provider value={{ id: "w1", repo, files: noFiles }}>
-			<div style={{ width: 4000 }}>
-				<Results def={tabDef({ type: SYS.project }, tab)} look={{ key: "scroll-fit", tab }} />
-			</div>
-		</ScopeContext.Provider>,
+	await renderIn(
+		repo,
+		<div style={{ width: 4000 }}>
+			<Results def={tabDef({ type: SYS.project }, tab)} look={{ key: "scroll-fit", tab }} />
+		</div>,
 	);
 	await expect.poll(() => document.querySelectorAll("tr[data-id]").length).toBe(1);
 	expect(document.querySelector("[data-slot=scroll-x-bar]")).toBeNull();

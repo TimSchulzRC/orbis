@@ -8,11 +8,10 @@ import { SYS } from "@orbis/core/setup";
 import { useState } from "react";
 import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { cleanup, render } from "vitest-browser-react";
-import { ScopeContext } from "../../packages/ui/src/scope";
+import { cleanup } from "vitest-browser-react";
 import { Results } from "../../packages/ui/src/ui/Results";
 import { AppToaster } from "../../packages/ui/src/ui/toasts";
-import { noFiles, workspace } from "./workspace";
+import { renderIn, workspace } from "./workspace";
 
 afterEach(() => cleanup());
 
@@ -46,11 +45,12 @@ async function setup(look: Partial<ViewTab> = {}) {
 	const a = project("Alpha", "st_planning");
 	const b = project("Beta", "st_planning");
 	const c = project("Gamma", "st_active");
-	await render(
-		<ScopeContext.Provider value={{ id: "w1", repo, files: noFiles }}>
+	await renderIn(
+		repo,
+		<>
 			<View look={look} />
 			<AppToaster />
-		</ScopeContext.Provider>,
+		</>,
 	);
 	const rowOf = (title: string) =>
 		[...document.querySelectorAll<HTMLElement>("tr[data-id]")].find(

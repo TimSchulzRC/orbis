@@ -9,7 +9,7 @@ import { cleanup, render } from "vitest-browser-react";
 import type { Space } from "../../packages/ui/src/accounts";
 import { DeviceFiles, setFiles, sha256 } from "../../packages/ui/src/files";
 import { ScopeContext } from "../../packages/ui/src/scope";
-import { SpaceTree } from "../../packages/ui/src/ui/Sidebar";
+import { SpaceTree } from "../../packages/ui/src/ui/SpaceTree";
 import { AppToaster } from "../../packages/ui/src/ui/toasts";
 import { ItemPage } from "../../packages/ui/src/views/ItemPage";
 import { noop, workspace } from "./workspace";

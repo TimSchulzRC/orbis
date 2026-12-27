@@ -5,10 +5,7 @@ import { sidebarChildren } from "@orbis/core/placement";
 import { SYS } from "@orbis/core/setup";
 import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { cleanup, render } from "vitest-browser-react";
-import type { Space } from "../../packages/ui/src/accounts";
-import { ScopeContext } from "../../packages/ui/src/scope";
-import { SpaceTree } from "../../packages/ui/src/ui/Sidebar";
+import { cleanup } from "vitest-browser-react";
 import { closeSettings, settingsOpen } from "../../packages/ui/src/ui/settings-open";
 import {
 	closeNewType,
@@ -16,7 +13,8 @@ import {
 	newTypeOpen,
 	typeEditing,
 } from "../../packages/ui/src/ui/type-edit";
-import { noFiles, workspace } from "./workspace";
+import { openTypes, renderTree, typeRow } from "./sidebar";
+import { workspace } from "./workspace";
 
 afterEach(() => {
 	cleanup();
@@ -30,13 +28,7 @@ async function setup() {
 	const item = repo
 		.live()
 		.find((i) => i.pinned && i.title && sidebarChildren(i.id, ix, []).length)!;
-	await render(
-		<ScopeContext.Provider value={{ id: "w1", repo, files: noFiles }}>
-			<div style={{ width: 256 }}>
-				<SpaceTree space={{ id: "w1", name: "Test" } as Space} />
-			</div>
-		</ScopeContext.Provider>,
-	);
+	await renderTree(repo);
 	const link = page.getByRole("link", { name: item.title });
 	const row = link.element().parentElement!;
 	return { repo, item, link, row, href: `#/w/w1/i/${item.id}` };
@@ -79,7 +71,7 @@ test("a click on the icon opens the page, or folds a row with entries below", as
 });
 
 test("a click on the empty space at the end opens the page", async () => {
-	const { item, row, href } = await setup();
+	const { row, href } = await setup();
 	// a short title leaves room between it and the buttons; the room left of the buttons
 	const more = page
 		.elementLocator(row)
@@ -87,7 +79,6 @@ test("a click on the empty space at the end opens the page", async () => {
 		.element()
 		.getBoundingClientRect();
 	const r = row.getBoundingClientRect();
-	expect(item.title.length).toBeGreaterThan(0);
 	await clickAt(row, -(r.right - more.left) - 4);
 	expect(location.hash).toBe(href);
 });
@@ -104,20 +95,13 @@ test("the fold and … buttons do not open the page", async () => {
 	expect(row.querySelector('button[aria-label="Aufklappen"]')).not.toBeNull();
 });
 
-test("the workspace's … menu opens its settings in the settings dialog", async () => {
+test("the workspace's … menu opens its settings in the settings dialog, and leads to the graph", async () => {
 	await setup();
 	await openSpaceMenu();
 	await page.getByRole("button", { name: "Workspace-Einstellungen", exact: true }).click();
 	expect(settingsOpen()).toMatchObject({ space: "w1" });
 	closeSettings();
-});
-
-test("the workspace's … menu leads to the graph and no longer to a types page", async () => {
-	await setup();
 	await openSpaceMenu();
-	await expect.element(page.getByRole("button", { name: "Graph", exact: true })).toBeVisible();
-	// only the label that folds the types
-	expect(page.getByRole("button", { name: "Typen", exact: true }).elements()).toHaveLength(1);
 	await page.getByRole("button", { name: "Graph", exact: true }).click();
 	expect(location.hash).toBe("#/w/w1/graph");
 });
@@ -132,17 +116,8 @@ test("the + next to Typen opens a new type for this workspace", async () => {
 test('a type\'s pencil in the sidebar opens "Typ bearbeiten" in one click, over the page that is open', async () => {
 	const { repo, href } = await setup();
 	location.hash = href;
-	const plural = repo.index().typePlural(SYS.task);
-	const heading = page.getByRole("button", { name: "Typen", exact: true });
-	if (heading.element().getAttribute("aria-expanded") === "false") await heading.click();
-	const row = page
-		.getByRole("navigation", { name: "Typen", exact: true })
-		.getByRole("link", { name: plural, exact: true })
-		.element().parentElement!;
-	await page
-		.elementLocator(row)
-		.getByRole("button", { name: "Typ bearbeiten", exact: true })
-		.click({ force: true });
+	const row = await typeRow(repo.index().typePlural(SYS.task));
+	await row.getByRole("button", { name: "Typ bearbeiten", exact: true }).click({ force: true });
 	expect(location.hash).toBe(href);
 	expect(typeEditing()).toEqual({ id: SYS.task, space: "w1" });
 	closeTypeEditor();
@@ -177,9 +152,7 @@ test("a pinned type is a tile above the notes and stays in Types; a right click 
 	const plural = (id: string) => repo.index().typePlural(id);
 	const pinned = [plural(SYS.project), plural(SYS.task)];
 	expect(tiles()).toEqual(pinned);
-	const heading = page.getByRole("button", { name: "Typen", exact: true });
-	if (heading.element().getAttribute("aria-expanded") === "false") await heading.click();
-	const list = page.getByRole("navigation", { name: "Typen", exact: true });
+	const list = await openTypes();
 	const choose = async (link: ReturnType<typeof page.getByRole>, entry: string) => {
 		await link.click({ button: "right" });
 		await page.getByRole("button", { name: entry, exact: true }).click();

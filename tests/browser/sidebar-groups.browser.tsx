@@ -7,13 +7,11 @@
 
 import { SYS } from "@orbis/core/setup";
 import { afterEach, expect, test } from "vitest";
-import { page, userEvent } from "vitest/browser";
-import { cleanup, render } from "vitest-browser-react";
-import type { Space } from "../../packages/ui/src/accounts";
-import { ScopeContext } from "../../packages/ui/src/scope";
-import { SpaceTree } from "../../packages/ui/src/ui/Sidebar";
+import { page } from "vitest/browser";
+import { cleanup } from "vitest-browser-react";
 import { setTreeLines } from "../../packages/ui/src/ui/tree-lines";
-import { noFiles, workspace } from "./workspace";
+import { dropOn, renderTree, treeRow, typeRow } from "./sidebar";
+import { workspace } from "./workspace";
 
 afterEach(() => {
 	cleanup();
@@ -29,56 +27,29 @@ async function setup() {
 	const ask = repo.create({ title: "Ask the customer", type: SYS.task, parent: work });
 	repo.create({ kind: "file", title: "Report.pdf", parent: work });
 	repo.create({ title: "Rollout", type: SYS.project, parent: work });
-	await render(
-		<ScopeContext.Provider value={{ id: "w1", repo, files: noFiles }}>
-			<div style={{ width: 256 }}>
-				<SpaceTree space={{ id: "w1", name: "Test" } as Space} />
-			</div>
-		</ScopeContext.Provider>,
-	);
+	await renderTree(repo);
 	const tree = page.getByRole("region", { name: "Test" });
 	// the rows of the tree in order, without the type rows
 	const titles = () =>
 		[...tree.element().querySelectorAll("a")]
 			.filter((a) => !a.closest("nav"))
 			.map((a) => a.textContent);
-	const typeRow = (name: string) =>
-		page.elementLocator(
-			page
-				.getByRole("navigation", { name: "Typen", exact: true })
-				.getByRole("link", { name, exact: true })
-				.element().parentElement!,
-		);
-	// "Types" stays as it was left in the test before
-	const openTypes = async () => {
-		if (!page.getByRole("navigation", { name: "Typen", exact: true }).query())
-			await page.getByRole("button", { name: "Typen", exact: true }).click();
-	};
-	/** Clicks an entry of a menu opened by `opener`, and waits for the menu to go. */
-	const choose = async (opener: ReturnType<typeof page.getByRole>, entry: string) => {
-		await opener.click({ force: true });
-		const item = page.getByRole("button", { name: entry, exact: true });
-		await item.click();
-		// gone before the next: a click on "…" while the menu still fades out closes it again
-		await expect.element(item).not.toBeInTheDocument();
-	};
-	const hide = (name: string) =>
-		choose(typeRow(name).getByRole("button", { name: "Mehr" }), "Im Baum ausblenden");
-	return { repo, work, ask, tree, titles, typeRow, hide, openTypes };
+	return { repo, work, ask, tree, titles };
 }
 
-test("notes without a type come first, then the types in the order of Types", async () => {
-	const { titles } = await setup();
-	await expect
-		.poll(titles)
-		.toEqual(["Work", "Status", "Rollout", "Ask the customer", "Offer.pdf", "Report.pdf"]);
-});
-
-test("the notes and each type below a place have a heading, and a line runs along an open row", async () => {
+test("the notes and each type below a place stand under a heading, in the order of Types, along a line", async () => {
 	const { repo, tree, titles } = await setup();
 	const index = repo.index();
 	const headings = () =>
 		[...tree.element().querySelectorAll("[data-tree-heading]")].map((h) => h.textContent);
+	expect(titles()).toEqual([
+		"Work",
+		"Status",
+		"Rollout",
+		"Ask the customer",
+		"Offer.pdf",
+		"Report.pdf",
+	]);
 	// where a line ends: one per open row
 	const guides = () => tree.element().querySelectorAll('[data-tree-guide="end"]').length;
 	await expect
@@ -130,9 +101,8 @@ test("every row of a level starts with its icon, and the line runs to the end of
 	const last = repo.create({ title: "Later", parent: plan });
 	repo.create({ title: "Someday", parent: last });
 	await expect.poll(() => titles().at(-1)).toBe("Later");
-	const row = (name: string) =>
-		tree.getByRole("link", { name, exact: true }).element().parentElement!;
-	await page.elementLocator(row("Later")).getByRole("button", { name: "Aufklappen" }).click();
+	const row = (name: string) => treeRow(name).element();
+	await treeRow("Later").getByRole("button", { name: "Aufklappen" }).click();
 	await expect.poll(() => titles().at(-1)).toBe("Someday");
 	// a row with entries below and one without: their icons stand one above the other
 	const left = (name: string) => row(name).querySelector("svg")!.getBoundingClientRect().left;
@@ -186,12 +156,11 @@ test("the plus in a type's heading adds an entry of that type below the same pla
 });
 
 test("the plus at a row asks for the type, and adds the entry below that row", async () => {
-	const { repo, tree, titles } = await setup();
+	const { repo, titles } = await setup();
 	const status = repo.live().find((i) => i.title === "Status")!;
-	const row = tree.getByRole("link", { name: "Status" }).element().parentElement!;
 	const before = new Set(repo.live().map((i) => i.id));
 	const made = () => repo.live().filter((i) => !before.has(i.id));
-	await page.elementLocator(row).getByRole("button", { name: "Neue Seite darunter" }).click();
+	await treeRow("Status").getByRole("button", { name: "Neue Seite darunter" }).click();
 	const task = page.getByRole("button", { name: repo.index().typeName(SYS.task)!, exact: true });
 	await expect.element(page.getByRole("button", { name: "Notiz", exact: true })).toBeVisible();
 	expect(made()).toHaveLength(0);
@@ -201,37 +170,27 @@ test("the plus at a row asks for the type, and adds the entry below that row", a
 });
 
 test("hidden tasks leave the tree, and the row of Types says so", async () => {
-	const { repo, titles, typeRow, hide, openTypes } = await setup();
-	await openTypes();
+	const { repo, titles } = await setup();
 	const tasks = repo.index().typePlural(SYS.task);
-	await hide(tasks);
+	await (await typeRow(tasks)).getByRole("button", { name: "Mehr" }).click({ force: true });
+	await page.getByRole("button", { name: "Im Baum ausblenden", exact: true }).click();
 	await expect.poll(titles).toEqual(["Work", "Status", "Rollout", "Offer.pdf", "Report.pdf"]);
-	await expect.element(typeRow(tasks).getByLabelText("Im Baum ausgeblendet")).toBeVisible();
+	await expect.element((await typeRow(tasks)).getByLabelText("Im Baum ausgeblendet")).toBeVisible();
 	expect(repo.get(SYS.task)!.schema!.tree).toBe("hide");
 });
 
 test("a task dropped on the edge of a note goes into it, it is not put among the notes", async () => {
-	const { repo, ask, tree } = await setup();
-	const row = (title: string) =>
-		page.elementLocator(tree.getByRole("link", { name: title }).element().parentElement!);
-	const box = row("Status").element().getBoundingClientRect();
-	await userEvent.dragAndDrop(row("Ask the customer"), row("Status"), {
-		targetPosition: { x: 120, y: box.height * 0.1 },
-	});
+	const { repo, ask } = await setup();
+	await dropOn(treeRow("Ask the customer"), "Status", 0.1);
 	const status = repo.live().find((i) => i.title === "Status")!;
 	await expect.poll(() => repo.get(ask)!.place?.parent).toBe(status.id);
 });
 
 test("a note dropped on a file of another group changes nothing", async () => {
-	const { repo, work, tree } = await setup();
-	const row = (title: string) =>
-		page.elementLocator(tree.getByRole("link", { name: title }).element().parentElement!);
+	const { repo, work } = await setup();
 	const status = repo.live().find((i) => i.title === "Status")!;
 	const before = repo.get(status.id)!.place;
-	const box = row("Offer.pdf").element().getBoundingClientRect();
-	await userEvent.dragAndDrop(row("Status"), row("Offer.pdf"), {
-		targetPosition: { x: 120, y: box.height * 0.9 },
-	});
+	await dropOn(treeRow("Status"), "Offer.pdf", 0.9);
 	await new Promise((r) => setTimeout(r, 200));
 	expect(repo.get(status.id)!.place).toEqual(before);
 	expect(before?.parent).toBe(work);
