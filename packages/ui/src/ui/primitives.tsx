@@ -353,12 +353,16 @@ export function Popover({
 	const [inner, setInner] = useState(false);
 	const anchor = useRef<HTMLSpanElement>(null);
 	const previous = useRef<HTMLElement | null>(null);
+	const openedAt = useRef(0);
 	const isOpen = open ?? inner;
 	// stays once it was open, so that it can fade out
 	const [used, setUsed] = useState(isOpen);
 	if (isOpen && !used) setUsed(true);
 	const setOpen = (next: boolean) => {
-		if (next) previous.current = document.activeElement as HTMLElement;
+		if (next) {
+			previous.current = document.activeElement as HTMLElement;
+			openedAt.current = performance.now();
+		}
 		if (open === undefined) setInner(next);
 		onOpenChange?.(next);
 	};
@@ -385,6 +389,10 @@ export function Popover({
 						className="z-50 max-h-[70vh] w-auto min-w-48 overflow-y-auto rounded-xl p-1"
 						data-popover
 						onCloseAutoFocus={restoreFocus}
+						// the click that opens it again while it fades out began outside: it is not to close it
+						onPointerDownOutside={(e) => {
+							if (e.detail.originalEvent.timeStamp < openedAt.current) e.preventDefault();
+						}}
 						sideOffset={4}
 					>
 						<PopoverBody close={() => setOpen(false)}>{children}</PopoverBody>
