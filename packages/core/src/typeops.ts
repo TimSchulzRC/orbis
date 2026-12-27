@@ -31,9 +31,7 @@ import { escapeRe } from "./text";
 import { initialProps, isMulti, isSingle, optionIds, progressSpec } from "./traits";
 
 export type DeleteMode =
-	| { mode: "tag"; tag: string }
-	| { mode: "type"; target: string }
-	| { mode: "remove" };
+	{ mode: "tag"; tag: string } | { mode: "type"; target: string } | { mode: "remove" };
 
 interface TypeUsage {
 	items: string[];

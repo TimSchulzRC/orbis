@@ -9,10 +9,7 @@ import { attr, decode, isOn, quickAttr, unescapeX } from "./xml";
 const CELL_MAX = 2_000_000;
 
 export type CellValue =
-	| { t: "n"; v: number }
-	| { t: "s"; v: string }
-	| { t: "b"; v: boolean }
-	| { t: "e"; v: string };
+	{ t: "n"; v: number } | { t: "s"; v: string } | { t: "b"; v: boolean } | { t: "e"; v: string };
 
 export type Cell = CellValue & {
 	/** Index into the workbook's styles. */

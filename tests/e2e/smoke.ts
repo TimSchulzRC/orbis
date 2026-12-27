@@ -152,7 +152,6 @@ async function check(
 			);
 		const main = page.locator("main");
 		const shown = (await main.count()) ? main : page.locator("#root");
-		// biome-ignore lint/performance/useDomNodeTextContent: a blank page is about what shows; textContent would count hidden text
 		const text = (await shown.innerText()).trim();
 		if (path.includes("graph")) {
 			if (!(await page.locator("canvas").count()) && text.length < 5)
@@ -752,7 +751,6 @@ async function twoWorkspaces(browser: Browser, server: Server) {
 			await p.evaluate((h) => (location.hash = h), hash);
 			await where.waitFor({ timeout: 3000 });
 			await p.waitForTimeout(500);
-			// biome-ignore lint/performance/useDomNodeTextContent: what shows, not hidden text
 			const text = await where.innerText();
 			for (const title of ["Nur persönlich", "Persönlich weg"])
 				if (text.includes(title))

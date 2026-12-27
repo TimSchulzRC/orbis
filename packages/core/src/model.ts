@@ -47,15 +47,7 @@ export const STATUS_GROUPS: StatusGroup[] = ["todo", "active", "done"];
  * a group; a type has at most one.
  */
 export type PropKind =
-	| "text"
-	| "number"
-	| "date"
-	| "checkbox"
-	| "url"
-	| "select"
-	| "status"
-	| "relation"
-	| "computed";
+	"text" | "number" | "date" | "checkbox" | "url" | "select" | "status" | "relation" | "computed";
 export const PROP_KINDS: PropKind[] = [
 	"text",
 	"number",
@@ -673,14 +665,7 @@ export function initItem(doc: Y.Doc, init: ItemInit, now = Date.now()) {
 }
 
 type MetaField =
-	| "title"
-	| "type"
-	| "pinned"
-	| "deleted"
-	| "source"
-	| "suggestion"
-	| "later"
-	| "inbox";
+	"title" | "type" | "pinned" | "deleted" | "source" | "suggestion" | "later" | "inbox";
 
 /** null, "" or false clears a field. */
 export function setMeta(
