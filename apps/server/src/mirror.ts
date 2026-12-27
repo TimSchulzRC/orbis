@@ -81,22 +81,38 @@ export class Mirror {
 	/** Brings the files on disk in line with the notes. */
 	sync() {
 		const want = this.wanted();
+		let failed: unknown;
 		for (const [rel, w] of want) {
 			const sig = w.content ?? `blob:${w.blob}`;
 			if (this.files.get(rel) === sig) continue;
-			const abs = join(this.root, rel);
-			mkdirSync(dirname(abs), { recursive: true });
-			if (w.content !== undefined) writeFileSync(abs, w.content);
-			else if (!this.linkBlob(w.blob!, abs)) continue; // content not on the server yet
-			this.files.set(rel, sig);
+			if (w.blob !== undefined && !this.blobs.has(w.blob)) continue; // content not on the server yet
+			try {
+				const abs = this.onDisk(rel);
+				mkdirSync(dirname(abs), { recursive: true });
+				// never written in place: the old file may be a link to a blob
+				if (existsSync(abs)) unlinkSync(abs);
+				if (w.content !== undefined) writeFileSync(abs, w.content);
+				else this.linkBlob(w.blob!, abs);
+				this.files.set(rel, sig);
+			} catch (e) {
+				failed ??= e; // e.g. a name too long for the disk: the others are still written
+			}
 		}
+		if (failed) console.error("[mirror] not every file could be written, the first:", failed);
 		for (const rel of [...this.files.keys()]) {
 			if (want.has(rel)) continue;
-			const abs = join(this.root, rel);
+			const abs = this.onDisk(rel);
 			if (existsSync(abs)) unlinkSync(abs);
 			this.files.delete(rel);
 			pruneEmpty(dirname(abs), this.root);
 		}
+	}
+
+	/** Where the file at `rel` lies on disk. Throws when that is not below the root. */
+	private onDisk(rel: string): string {
+		const abs = join(this.root, rel);
+		if (!abs.startsWith(join(this.root, "/"))) throw new Error(`not in the mirror: ${rel}`);
+		return abs;
 	}
 
 	/** Every file the mirror should have, by its path below the root. */
@@ -107,7 +123,7 @@ export class Mirror {
 		const used = new Set<string>();
 		const unique = (path: string, id: string) => {
 			let p = path;
-			if (used.has(p.toLowerCase())) p = p.replace(/(\.[^./]+)$/, ` (${id.slice(-6)})$1`);
+			if (used.has(p.toLowerCase())) p = p.replace(/(\.[^./]+)?$/, ` (${id.slice(-6)})$1`);
 			used.add(p.toLowerCase());
 			return p;
 		};
@@ -148,16 +164,12 @@ export class Mirror {
 		return want;
 	}
 
-	/** False if the content is not on the server. */
-	private linkBlob(hash: string, abs: string): boolean {
-		if (!this.blobs.has(hash)) return false;
-		if (existsSync(abs)) unlinkSync(abs);
+	private linkBlob(hash: string, abs: string) {
 		try {
 			linkSync(this.blobs.path(hash), abs);
 		} catch {
 			copyFileSync(this.blobs.path(hash), abs);
 		}
-		return true;
 	}
 }
 
@@ -234,7 +246,8 @@ function safe(title: string) {
 			.replace(/[\\/:*?"<>|#^[\]]/g, "-")
 			.replace(/\s+/g, " ")
 			.trim()
-			.slice(0, 120) || "Untitled"
+			.slice(0, 120)
+			.replace(/^[. ]+$/, "-") || "Untitled"
 	);
 }
 
