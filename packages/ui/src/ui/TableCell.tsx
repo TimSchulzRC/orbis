@@ -5,7 +5,7 @@ import { useT } from "../i18n";
 import { repo } from "../repo";
 import { CellValue } from "./cells";
 import { DateField, InlineText } from "./fields";
-import { OptionSelect, PropertyField, RangeEditor } from "./Properties";
+import { OptionSelect, PropertyField, RangeEditor } from "./PropertyField";
 import { Button, Popover } from "./primitives";
 
 /** A property's value if it is text. */

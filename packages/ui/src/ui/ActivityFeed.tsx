@@ -1,5 +1,5 @@
 // The rows of the activity log, grouped by step: the activity page shows them for all pages, the
-// "Verlauf" tab of the side panel for one page.
+// history in the side panel for one page.
 
 import { META_TYPE, replaceBody, touch } from "@orbis/core/model";
 import type { ActivityEvent } from "@orbis/core/protocol";
@@ -22,8 +22,8 @@ function Entry({
 	here,
 }: {
 	e: ActivityEvent;
-	noVerb?: boolean;
-	space?: string;
+	noVerb: boolean;
+	space: string;
 	here?: string;
 }) {
 	const repo = useRepo();
@@ -73,7 +73,7 @@ function Entry({
 			{changes.length > 0 && (
 				<div className="text-sm text-muted-foreground">{changes.join(" · ")}</div>
 			)}
-			{space && e.changes.some((c) => c.field === "body" && c.diff) && (
+			{e.changes.some((c) => c.field === "body" && c.diff) && (
 				<BodyDiff
 					current={item?.body}
 					e={e}
@@ -114,7 +114,7 @@ export function StepGroup({
 }: {
 	events: ActivityEvent[];
 	spaceName?: string;
-	space?: string;
+	space: string;
 	here?: string;
 }) {
 	const { t } = useT();
@@ -158,10 +158,10 @@ export function mergeEvents(fetched: ActivityEvent[], live: ActivityEvent[]): Ac
 	return [...byId.values()].filter((e) => e.kind !== "updated" || e.changes.length > 0);
 }
 
-/** Consecutive events of the same step (in the same workspace) form one group. */
+/** Newest first; consecutive events of the same step (in the same workspace) form one group. */
 export function groupBySteps<E extends ActivityEvent & { space?: string }>(events: E[]): E[][] {
 	const out: E[][] = [];
-	for (const e of events) {
+	for (const e of events.toSorted((a, b) => b.ts - a.ts || b.id - a.id)) {
 		const last = out.at(-1)?.[0];
 		if (e.step && last && last.step === e.step && last.space === e.space) out.at(-1)!.push(e);
 		else out.push([e]);

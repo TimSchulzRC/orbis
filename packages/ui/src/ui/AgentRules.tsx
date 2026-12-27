@@ -9,7 +9,7 @@ import { Bot } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useAccounts } from "../accounts";
 import { Textarea } from "../components/ui/textarea";
-import { itemHref, useIndex, useRepo } from "../hooks";
+import { itemHref, useFocusDraft, useIndex, useRepo } from "../hooks";
 import { titleOf, useT } from "../i18n";
 import { Button, Dialog } from "./primitives";
 import { openSpaceSettings } from "./settings-open";
@@ -48,43 +48,33 @@ function saveRules(
 export function RulesField({
 	id,
 	value,
-	autoFocus,
-	onBlur,
 	label,
 	placeholder,
 }: {
 	id: string;
 	value: string;
-	autoFocus?: boolean;
-	onBlur?: (text: string) => void;
 	label: string;
 	placeholder: string;
 }) {
 	const repo = useRepo();
-	const [draft, setDraft] = useState(value);
-	const focused = useRef(false);
+	const { draft, setDraft, focused } = useFocusDraft(value);
 	const latest = useRef({ draft, value });
 	latest.current = { draft, value };
-	useEffect(() => {
-		if (!focused.current) setDraft(value);
-	}, [value]);
 	const save = () => saveRules(repo, id, latest.current);
 	// leaving the page while typing keeps what was typed (under the id it was typed for)
 	useEffect(
 		() => () => {
 			if (focused.current) saveRules(repo, id, latest.current);
 		},
-		[repo, id],
+		[repo, id, focused],
 	);
 	return (
 		<Textarea
 			aria-label={label}
-			autoFocus={autoFocus}
 			className="min-h-20 w-full resize-y rounded-lg border-line bg-bg text-sm"
 			onBlur={() => {
 				focused.current = false;
 				save();
-				onBlur?.(latest.current.draft);
 			}}
 			onChange={(e) => setDraft(e.target.value)}
 			onFocus={() => {

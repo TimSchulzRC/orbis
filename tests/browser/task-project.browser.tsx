@@ -8,25 +8,18 @@ import { SYS } from "@orbis/core/setup";
 import { afterEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
-import { useRepo } from "../../packages/ui/src/hooks";
 import { groupSetter } from "../../packages/ui/src/ui/group-value";
-import { PropertyBlock } from "../../packages/ui/src/ui/Properties";
+import { Properties } from "./properties";
 import { workspace } from "./workspace";
 
 afterEach(() => cleanup());
-
-function Host({ id }: { id: string }) {
-	const repo = useRepo();
-	const item = repo.get(id)!;
-	return <PropertyBlock item={item} schema={repo.index().schemaOf(item)} />;
-}
 
 test("an empty Projekt waits behind Mehr; a pick sorts the task in, the x takes it out", async () => {
 	const repo = await workspace(false);
 	repo.create({ title: "Relaunch", type: SYS.project });
 	const website = repo.create({ title: "Website", type: SYS.project });
 	const task = repo.create({ title: "Favicon tauschen", type: SYS.task });
-	await render(<Host id={task} />);
+	await render(<Properties id={task} />);
 	await page.getByRole("button", { name: "Mehr", exact: true }).click();
 	await page.getByRole("button", { name: "Projekt setzen" }).click();
 	const dialog = page.getByRole("dialog");
@@ -45,7 +38,7 @@ test("a project lists its Tasks; a task added there moves below the project", as
 	const relaunch = repo.create({ title: "Relaunch", type: SYS.project });
 	repo.create({ title: "Seiten", type: SYS.task, parent: relaunch });
 	const loose = repo.create({ title: "Favicon tauschen", type: SYS.task });
-	await render(<Host id={relaunch} />);
+	await render(<Properties id={relaunch} />);
 	await expect.element(page.getByRole("link", { name: "Tasks: Task Seiten" })).toBeVisible();
 	await page.getByRole("button", { name: "Tasks setzen" }).click();
 	const dialog = page.getByRole("dialog");
@@ -63,7 +56,7 @@ test("a sub-task names the task its project comes through and offers no x", asyn
 	const relaunch = repo.create({ title: "Relaunch", type: SYS.project });
 	const pages = repo.create({ title: "Seiten", type: SYS.task, parent: relaunch });
 	const home = repo.create({ title: "Startseite", type: SYS.task, parent: pages });
-	await render(<Host id={home} />);
+	await render(<Properties id={home} />);
 	await expect.element(page.getByRole("link", { name: "Projekt: Projekt Relaunch" })).toBeVisible();
 	await expect.element(page.getByText("über Seiten")).toBeVisible();
 	await expect

@@ -1,6 +1,6 @@
 // Sorting actions shared by the sort list and the review, each with one undo.
 
-import type { Values } from "@orbis/core/i18n";
+import type { T } from "@orbis/core/i18n";
 import { tomorrow } from "@orbis/core/inbox";
 import { type Item, type Place, setMeta, titleKey } from "@orbis/core/model";
 import { Check, Plus } from "lucide-react";
@@ -11,6 +11,7 @@ import { Input } from "../components/ui/input";
 import { useRepo } from "../hooks";
 import { titleOf, useT } from "../i18n";
 import { cn } from "../lib/utils";
+import { moveOnArrow } from "./arrow-keys";
 import { chooseAction, notify } from "./feedback";
 import { TypeGlyph } from "./item-look";
 import { PlacePicker } from "./Picker";
@@ -21,7 +22,6 @@ import { SpaceScope } from "./Spaces";
 const TITLE_MAX = 40;
 
 export interface Undo {
-	label: string;
 	steps: {
 		space: string;
 		id: string;
@@ -48,182 +48,147 @@ export function revert(u: Undo) {
 	}
 }
 
-/**
- * Each action returns its undo (or nothing when nothing happened). A place and a type belong to one
- * workspace, so those act on entries of one workspace only (the pickers enforce it). `quiet`: no
- * notice, the caller shows what was done.
- */
-export function useTriageActions(spaceOf: (i: Item) => string, opts: { quiet?: boolean } = {}) {
-	const { t } = useT();
-	const last = useRef<Undo | null>(null);
-	const repoOf = (i: Item) => replica(spaceOf(i)).repo;
-	const done = (u: Undo) => {
-		last.current = u;
-		if (!opts.quiet)
-			notify.undo(u.label, () => {
-				revert(u);
-				last.current = null;
-			});
-		return u;
-	};
-	const short = (i?: Item) => {
-		const name = i ? titleOf(i, t) : t("untitled");
-		return name.length > TITLE_MAX ? `${name.slice(0, TITLE_MAX - 1)}…` : name;
-	};
-	// one entry: its short title, unless `values` brings one
-	const label = (list: Item[], key: string, values: Values = {}) =>
-		list.length > 1
-			? t(`${key}Many`, { count: list.length, ...values })
-			: t(key, { title: short(list[0]), ...values });
-	const giveType = (list: Item[], type: string) => {
-		const notes = list.filter((i) => i.kind === "note");
-		if (!notes.length) return;
-		const repo = repoOf(notes[0]!);
-		const name = repo.index().typeName(type);
-		const u = done({
-			label:
-				list.length > 1
-					? label(notes, "triage.typed", { name })
-					: t("triage.typedOne", { title: short(notes[0]), name }),
-			steps: notes.map((i) => ({ space: spaceOf(i), id: i.id, type: i.type })),
-		});
-		for (const i of notes) repo.setType(i.id, type);
-		return u;
-	};
-	const trash = async (list: Item[]): Promise<Undo | null> => {
-		// entries with notes below: delete those too, or let them back into the inbox?
-		const below = list.reduce((n, i) => n + repoOf(i).index().descendants(i.id).size, 0);
-		let children: "trash" | "inbox" = "trash";
-		if (below) {
-			const c = await chooseAction({
-				title:
-					list.length > 1
-						? t("triage.deleteMany", { count: list.length })
-						: t("delete.title", { title: titleOf(list[0]!, t) }),
-				body: t("delete.children", { count: below }),
-				choices: [
-					{ key: "inbox", label: t("delete.backToInbox") },
-					{
-						key: "trash",
-						label: t("delete.all", { count: below + list.length }),
-						primary: true,
-						danger: true,
-					},
-				],
-			});
-			if (!c) return null;
-			children = c;
-		}
-		const u = done({
-			label: label(list, children === "inbox" && below ? "triage.trashedKeep" : "triage.trashed", {
-				count: below,
-				title: short(list[0]),
-			}),
-			steps: list.map((i) => ({ space: spaceOf(i), id: i.id, deleted: true })),
-		});
-		for (const i of list) repoOf(i).remove(i.id, children);
-		return u;
-	};
-	const place = (list: Item[], parent: string) => {
-		if (!list.length) return;
-		const repo = repoOf(list[0]!);
-		const ok = list.filter((i) => repo.place(i.id, parent));
-		if (!ok.length) return;
-		rememberPlace(parent);
-		const where = repo.index().get(parent)?.title ?? "";
-		return done({
-			label:
-				ok.length > 1
-					? t("triage.placedMany", { count: ok.length, title: where })
-					: t("triage.placedOne", { title: short(ok[0]), place: where }),
-			steps: ok.map((i) => ({ space: spaceOf(i), id: i.id, place: i.place ?? null })),
-		});
-	};
-	// out of the inbox: done with it; it stays where it was sorted to
-	const checkOff = (list: Item[]) => {
-		if (!list.length) return;
-		const u = done({
-			label: label(list, "triage.checkedOff", { title: short(list[0]) }),
-			steps: list.map((i) => ({ space: spaceOf(i), id: i.id, inbox: i.inbox ?? null })),
-		});
-		for (const i of list) repoOf(i).setInbox(i.id, false);
-		return u;
-	};
-	// a place of its own at the top of the sidebar, out of the inbox
-	const pin = (list: Item[]) => {
-		const fresh = list.filter((i) => !i.pinned);
-		if (!fresh.length) return;
-		const u = done({
-			label: label(fresh, "triage.pinned", { title: short(fresh[0]) }),
-			steps: fresh.map((i) => ({ space: spaceOf(i), id: i.id, pinned: true, inbox: i.inbox })),
-		});
-		for (const i of fresh) repoOf(i).pin(i.id, true);
-		return u;
-	};
-	const later = (list: Item[]) => {
-		if (!list.length) return;
-		const u = done({
-			label: label(list, "triage.later", { title: short(list[0]) }),
-			steps: list.map((i) => ({ space: spaceOf(i), id: i.id, later: i.later ?? null })),
-		});
-		for (const i of list) repoOf(i).change(i.id, (doc) => setMeta(doc, { later: tomorrow() }));
-		return u;
-	};
-	// "u": takes back the last one (the notice offers the same)
-	const undo = () => {
-		if (!last.current) return;
-		revert(last.current);
-		last.current = null;
-	};
-	return { giveType, trash, place, pin, later, checkOff, undo };
+/** Out of the inbox: done with it; it stays where it was sorted to. */
+export function checkOff(space: string, item: Item): Undo {
+	replica(space).repo.setInbox(item.id, false);
+	return { steps: [{ space, id: item.id, inbox: item.inbox ?? null }] };
 }
 
+/** A place of its own at the top of the sidebar, out of the inbox. */
+export function pin(space: string, item: Item): Undo | undefined {
+	if (item.pinned) return;
+	replica(space).repo.pin(item.id, true);
+	return { steps: [{ space, id: item.id, pinned: true, inbox: item.inbox }] };
+}
+
+/** Out of the inbox until tomorrow. */
+export function putOff(space: string, item: Item): Undo {
+	replica(space).repo.change(item.id, (doc) => setMeta(doc, { later: tomorrow() }));
+	return { steps: [{ space, id: item.id, later: item.later ?? null }] };
+}
+
+/** Into the trash; of entries with others below it asks first what becomes of those. Null: cancelled. */
+export async function trash(space: string, list: Item[], t: T) {
+	const repo = replica(space).repo;
+	const below = list.reduce((n, i) => n + repo.index().descendants(i.id).size, 0);
+	let children: "trash" | "inbox" | null = "trash";
+	if (below)
+		children = await chooseAction({
+			title:
+				list.length > 1
+					? t("triage.deleteMany", { count: list.length })
+					: t("delete.title", { title: titleOf(list[0]!, t) }),
+			body: t("delete.children", { count: below }),
+			choices: [
+				{ key: "inbox", label: t("delete.backToInbox") },
+				{
+					key: "trash",
+					label: t("delete.all", { count: below + list.length }),
+					primary: true,
+					danger: true,
+				},
+			],
+		});
+	if (!children) return null;
+	for (const i of list) repo.remove(i.id, children);
+	const undo: Undo = { steps: list.map((i) => ({ space, id: i.id, deleted: true })) };
+	return { undo, below, kept: children === "inbox" };
+}
+
+/** Sorting entries of the workspace `space`, each time with a notice that takes it back. */
+export function useTriageActions(space: string) {
+	const { t } = useT();
+	const last = useRef<Undo | null>(null);
+	const repoHere = () => replica(space).repo;
+	const done = (label: string, u: Undo) => {
+		last.current = u;
+		notify.undo(label, () => {
+			revert(u);
+			last.current = null;
+		});
+	};
+	const short = (i: Item) => {
+		const name = titleOf(i, t);
+		return name.length > TITLE_MAX ? `${name.slice(0, TITLE_MAX - 1)}…` : name;
+	};
+	return {
+		giveType(notes: Item[], type: string) {
+			const repo = repoHere();
+			const name = repo.index().typeName(type);
+			for (const i of notes) repo.setType(i.id, type);
+			done(
+				notes.length > 1
+					? t("triage.typedMany", { count: notes.length, name })
+					: t("triage.typedOne", { title: short(notes[0]!), name }),
+				{ steps: notes.map((i) => ({ space, id: i.id, type: i.type })) },
+			);
+		},
+		place(list: Item[], parent: string) {
+			const repo = repoHere();
+			const placed = list.filter((i) => repo.place(i.id, parent));
+			if (!placed.length) return;
+			rememberPlace(parent);
+			const where = repo.index().get(parent)?.title ?? "";
+			done(
+				placed.length > 1
+					? t("triage.placedMany", { count: placed.length, title: where })
+					: t("triage.placedOne", { title: short(placed[0]!), place: where }),
+				{ steps: placed.map((i) => ({ space, id: i.id, place: i.place ?? null })) },
+			);
+		},
+		/** Whether it happened: false when cancelled. */
+		async trash(list: Item[]) {
+			const trashed = await trash(space, list, t);
+			if (!trashed) return false;
+			const key = trashed.kept ? "triage.trashedKeep" : "triage.trashed";
+			done(
+				t(list.length > 1 ? `${key}Many` : key, { count: trashed.below, title: short(list[0]!) }),
+				trashed.undo,
+			);
+			return true;
+		},
+		/** Takes back the last one, as its notice offers. */
+		undo() {
+			if (!last.current) return;
+			revert(last.current);
+			last.current = null;
+		},
+	};
+}
+
+/** The dialogs that ask for a place and a type for entries of the workspace `space`. `after`: one was given. */
 export function usePickers(
-	spaceOf: (i: Item) => string,
-	place: (list: Item[], p: string) => void,
-	giveType: (list: Item[], t: string) => void,
+	space: string,
+	{ place, giveType }: Pick<ReturnType<typeof useTriageActions>, "place" | "giveType">,
 	after?: () => void,
 ) {
-	const { t } = useT();
-	const [placing, setPlacingRaw] = useState<Item[] | null>(null);
-	const [typing, setTypingRaw] = useState<Item[] | null>(null);
-	// a place or a type is one workspace's: entries of several are sorted one workspace at a time
-	const one = (list: Item[]) => {
-		if (new Set(list.map(spaceOf)).size <= 1) return true;
-		notify(t("triage.oneSpace"));
-		return false;
-	};
-	const setPlacing = (list: Item[] | null) => (!list || one(list)) && setPlacingRaw(list);
-	const setTyping = (list: Item[] | null) => (!list || one(list)) && setTypingRaw(list);
-	const node = (
-		<>
-			{placing && placing.length > 0 && (
-				<SpaceScope id={spaceOf(placing[0]!)}>
-					<PlacePicker
-						list={placing}
-						onClose={() => setPlacingRaw(null)}
-						onPick={(p) => {
-							place(placing, p);
-							setPlacingRaw(null);
-							after?.();
-						}}
-					/>
-				</SpaceScope>
+	const [placing, setPlacing] = useState<Item[] | null>(null);
+	const [typing, setTyping] = useState<Item[] | null>(null);
+	const node = (placing || typing) && (
+		<SpaceScope id={space}>
+			{!!placing?.length && (
+				<PlacePicker
+					list={placing}
+					onClose={() => setPlacing(null)}
+					onPick={(p) => {
+						place(placing, p);
+						setPlacing(null);
+						after?.();
+					}}
+				/>
 			)}
-			{typing && typing.length > 0 && (
-				<SpaceScope id={spaceOf(typing[0]!)}>
-					<TypePicker
-						current={typing.length === 1 ? typing[0]!.type : null}
-						onClose={() => setTypingRaw(null)}
-						onPick={(type) => {
-							giveType(typing, type);
-							setTypingRaw(null);
-							after?.();
-						}}
-					/>
-				</SpaceScope>
+			{!!typing?.length && (
+				<TypePicker
+					current={typing.length === 1 ? typing[0]!.type : null}
+					onClose={() => setTyping(null)}
+					onPick={(type) => {
+						giveType(typing, type);
+						setTyping(null);
+						after?.();
+					}}
+				/>
 			)}
-		</>
+		</SpaceScope>
 	);
 	return { node, placing, typing, setPlacing, setTyping };
 }
@@ -274,13 +239,8 @@ function TypePicker({
 					setSel(0);
 				}}
 				onKeyDown={(e) => {
-					if (e.key === "ArrowDown") {
-						e.preventDefault();
-						setSel((s) => Math.min(rows.length - 1, s + 1));
-					} else if (e.key === "ArrowUp") {
-						e.preventDefault();
-						setSel((s) => Math.max(0, s - 1));
-					} else if (e.key === "Enter") {
+					if (moveOnArrow(e, rows.length, setSel)) return;
+					if (e.key === "Enter") {
 						e.preventDefault();
 						pick(naming && q.trim() ? { create: q } : rows[sel]);
 					} else if (!q && /^[1-9]$/.test(e.key) && rows[Number(e.key) - 1]?.id) {

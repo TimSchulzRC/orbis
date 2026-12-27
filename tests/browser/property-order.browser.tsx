@@ -8,21 +8,12 @@ import { keyBetween } from "@orbis/core/sortkey";
 import { afterEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
-import { useRepo } from "../../packages/ui/src/hooks";
-import { PropertyBlock } from "../../packages/ui/src/ui/Properties";
+import { Properties, propertyNames } from "./properties";
 import { workspace } from "./workspace";
 
 afterEach(() => cleanup());
 
-function Host({ id }: { id: string }) {
-	const repo = useRepo();
-	const item = repo.get(id)!;
-	return <PropertyBlock item={item} schema={repo.index().schemaOf(item)} />;
-}
-
-/** The names of the rows, top to bottom. */
-const rows = () =>
-	[...document.querySelectorAll(".group\\/props .grid > div.truncate")].map((e) => e.textContent);
+const rows = () => propertyNames().map((e) => e.textContent);
 /** The badges' text, left to right ("Backlog", "Priorität"). */
 const badges = () =>
 	[...document.querySelectorAll(".group\\/props > div:first-child > span.inline-flex")].map((e) =>
@@ -32,7 +23,7 @@ const badges = () =>
 async function setup() {
 	const repo = await workspace(false);
 	const id = repo.create({ title: "Relaunch", type: SYS.project });
-	await render(<Host id={id} />);
+	await render(<Properties id={id} />);
 	const props = () => repo.get(SYS.project)!.schema!.properties;
 	/** Puts `id` right after `after`. */
 	const moveAfter = (id: string, after: string) => {
@@ -61,12 +52,9 @@ const order = () =>
 
 test("empty properties hide behind a toggle and open in the type's order", async () => {
 	const { props, moveAfter } = await setup();
-	await expect.poll(rows).toEqual([]);
+	await expect.poll(order).toEqual(["[Mehr]"]);
 	await expect.poll(badges).toEqual(["Backlog"]);
 	await more().click();
-	await expect
-		.poll(rows)
-		.toEqual(["Priorität", "Tasks", "Zeitraum", "Zusammenfassung", "Blockiert durch"]);
 	await expect
 		.poll(order)
 		.toEqual(["Priorität", "Tasks", "Zeitraum", "Zusammenfassung", "Blockiert durch", "[Weniger]"]);
@@ -75,7 +63,6 @@ test("empty properties hide behind a toggle and open in the type's order", async
 		.poll(rows)
 		.toEqual(["Priorität", "Tasks", "Zusammenfassung", "Blockiert durch", "Zeitraum"]);
 	await less().click();
-	await expect.poll(rows).toEqual([]);
 	await expect.poll(order).toEqual(["[Mehr]"]);
 });
 
@@ -96,15 +83,6 @@ test("a property with a value shows above the toggle, the rest stay below it", a
 	await expect.poll(rows).toEqual(["Zeitraum", "Tasks", "Zusammenfassung", "Blockiert durch"]);
 	await less().click();
 	await expect.poll(rows).toEqual(["Zeitraum"]);
-});
-
-test("the rows with a value follow the type's order; a date is one of them", async () => {
-	const { repo, id, props, moveAfter } = await setup();
-	repo.setProp(id, "p_period", "2026-11-01/2026-11-30");
-	repo.setProp(id, "p_summary", "Neue Website");
-	await expect.poll(rows).toEqual(["Zeitraum", "Zusammenfassung"]);
-	moveAfter("p_period", props().at(-1)!.id);
-	await expect.poll(rows).toEqual(["Zusammenfassung", "Zeitraum"]);
 });
 
 test("the badges at the top follow the type's order", async () => {

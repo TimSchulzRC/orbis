@@ -7,6 +7,7 @@ import { useIndex } from "../hooks";
 import { useT } from "../i18n";
 import { cn } from "../lib/utils";
 import { repo } from "../repo";
+import { moveOnArrow } from "./arrow-keys";
 import { Tag } from "./item-look";
 import { openPalette } from "./palette-open";
 import { Button } from "./primitives";
@@ -133,13 +134,8 @@ function TagPicker({ item, onClose }: { item: Item; onClose: () => void }) {
 					setText(rest);
 				}}
 				onKeyDown={(e) => {
-					if (e.key === "ArrowDown") {
-						e.preventDefault();
-						setSel(Math.min(options.length - 1, active + 1));
-					} else if (e.key === "ArrowUp") {
-						e.preventDefault();
-						setSel(Math.max(0, active - 1));
-					} else if (e.key === "Enter") {
+					if (moveOnArrow(e, options.length, setSel)) return;
+					if (e.key === "Enter") {
 						e.preventDefault();
 						const option = options[active];
 						// typed: Enter adds (one the page has already just clears the field); picked with

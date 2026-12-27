@@ -36,7 +36,7 @@ export const backNow = (repo: Repo, id: string) =>
 /** Sorted entries shown before "Show all". */
 const SORTED_SHOWN = 5;
 
-export interface SortedRow {
+interface SortedRow {
 	key: string;
 	title: string;
 	what: string;
@@ -63,10 +63,8 @@ export function InboxHead({ count }: { count: number }) {
 			<IconButton
 				className="shrink-0"
 				icon={SquarePen}
-				iconSize={16}
 				label={t("quick.title")}
 				onClick={() => newNote()}
-				title={t("quick.title")}
 			/>
 		</div>
 	);
@@ -98,7 +96,15 @@ export function InboxList({
 	const { t } = useT();
 	const [laterOpen, setLaterOpen] = useState(false);
 	const [allSorted, setAllSorted] = useState(false);
-	const space = (e: InboxEntry) => spaceById(e.space)?.name;
+	const row = (e: InboxEntry, setAside: boolean) => (
+		<Row
+			current={e.key === current}
+			entry={e}
+			key={e.key}
+			onPick={() => onPick(e.key)}
+			waiting={setAside}
+		/>
+	);
 	const newestSorted = [...sorted].reverse();
 	const sortedShown = allSorted ? newestSorted : newestSorted.slice(0, SORTED_SHOWN);
 	const section = "mt-1 border-t border-line pt-1";
@@ -109,18 +115,7 @@ export function InboxList({
 			{head}
 			<section aria-label={t("triage.list")} className="min-h-0 flex-1 overflow-y-auto p-1.5">
 				{waiting.length ? (
-					<ul>
-						{waiting.map((e) => (
-							<Row
-								current={e.key === current}
-								entry={e}
-								key={e.key}
-								onPick={() => onPick(e.key)}
-								space={space(e)}
-								waiting={false}
-							/>
-						))}
-					</ul>
+					<ul>{waiting.map((e) => row(e, false))}</ul>
 				) : (
 					<p className="px-4 py-8 text-center text-[15px] text-muted-foreground">
 						{t("inbox.empty")}
@@ -142,7 +137,6 @@ export function InboxList({
 									setAllSorted(false);
 								}}
 								size="sm"
-								title={t("review.clearSorted")}
 							/>
 						</div>
 						<ul>
@@ -198,20 +192,7 @@ export function InboxList({
 							{laterOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
 							{t("review.later")} <span className="tabular-nums">· {later.length}</span>
 						</Button>
-						{laterOpen && (
-							<ul>
-								{later.map((e) => (
-									<Row
-										current={e.key === current}
-										entry={e}
-										key={e.key}
-										onPick={() => onPick(e.key)}
-										space={space(e)}
-										waiting
-									/>
-								))}
-							</ul>
-						)}
+						{laterOpen && <ul>{later.map((e) => row(e, true))}</ul>}
 					</section>
 				)}
 			</section>
@@ -228,18 +209,21 @@ function preview(e: InboxEntry, t: T, lang: Lang, notes: number): string {
 	return notes ? t("triage.notes", { count: notes }) : "";
 }
 
-/** Hovered, the corner shows the row's buttons instead of the age (on a touch screen always). */
+const iconTap = "tap shrink-0 rounded-md p-1 text-muted-foreground hover:bg-surface hover:text-fg";
+
+/**
+ * Hovered, the corner shows the row's buttons instead of the age (on a touch screen always).
+ * `waiting`: set aside until tomorrow, it can come back now.
+ */
 function Row({
 	entry,
 	current,
 	waiting,
-	space,
 	onPick,
 }: {
 	entry: InboxEntry;
 	current: boolean;
 	waiting: boolean;
-	space?: string;
 	onPick: () => void;
 }) {
 	const { t, lang } = useT();
@@ -264,8 +248,7 @@ function Row({
 			>
 				<span className="flex min-h-6 items-center gap-1.5 text-[13px] text-muted-foreground">
 					<ItemIcon item={item} ix={ix} size={14} />
-					<span className="min-w-0 flex-1 truncate">{space}</span>
-					{/* the buttons take the corner: the age gives way (always on a touch screen, where they always show) */}
+					<span className="min-w-0 flex-1 truncate">{spaceById(entry.space)?.name}</span>
 					<span className="shrink-0 text-xs group-hover/row:invisible pointer-coarse:invisible">
 						<RelTime ts={inboxSince(item)} />
 					</span>
@@ -286,29 +269,16 @@ function Row({
 						</Button>
 					</Tip>
 				)}
-				<OpenFull className="p-1 hover:bg-surface" entry={entry} />
+				<Tip label={t("tray.openFull")}>
+					<a
+						aria-label={t("tray.openFull")}
+						className={iconTap}
+						href={spaceHref(entry.space, itemPath(entry.item.id))}
+					>
+						<Maximize2 size={15} />
+					</a>
+				</Tip>
 			</span>
 		</li>
-	);
-}
-
-const iconTap = "tap shrink-0 rounded-md p-1 text-muted-foreground hover:bg-surface hover:text-fg";
-
-/** The entry's whole page: an icon only, without a frame, as in the review's card. */
-function OpenFull({ entry, className }: { entry: InboxEntry; className?: string }) {
-	const { t } = useT();
-	return (
-		<Tip label={t("tray.openFull")}>
-			<a
-				aria-label={t("tray.openFull")}
-				className={cn(
-					"tap shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-hover hover:text-fg",
-					className,
-				)}
-				href={spaceHref(entry.space, itemPath(entry.item.id))}
-			>
-				<Maximize2 size={15} />
-			</a>
-		</Tip>
 	);
 }

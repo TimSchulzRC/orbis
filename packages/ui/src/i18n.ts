@@ -2,36 +2,37 @@
 
 import { detectLang, LANGS, type Lang, makeT, type T, type Values } from "@orbis/core/i18n";
 import { displayTitle, type Item } from "@orbis/core/model";
-import { useSyncExternalStore } from "react";
+import { createStore } from "./lib/store";
 import { desktop } from "./platform";
 import { KEYS } from "./ui/storage";
 
-const KEY = KEYS.lang;
-function stored(): Lang | undefined {
-	const saved = localStorage.getItem(KEY);
-	return LANGS.find((l) => l === saved);
+function start(): Lang {
+	const saved = localStorage.getItem(KEYS.lang);
+	return LANGS.find((l) => l === saved) ?? detectLang(navigator.language);
 }
 
-let lang: Lang = stored() ?? detectLang(navigator.language);
-let t: T = makeT(lang);
-const listeners = new Set<() => void>();
-document.documentElement.lang = lang;
-desktop?.language(lang);
+function announce(lang: Lang) {
+	document.documentElement.lang = lang;
+	desktop?.language(lang);
+}
+
+const withT = (lang: Lang) => ({ lang, t: makeT(lang) });
+const current = createStore(withT(start()));
+announce(getLang());
 
 export function getLang() {
-	return lang;
+	return current.get().lang;
 }
-export function setLang(l: Lang) {
-	lang = l;
-	t = makeT(l);
-	localStorage.setItem(KEY, l);
-	document.documentElement.lang = l;
-	desktop?.language(l);
-	for (const f of listeners) f();
+export function setLang(lang: Lang) {
+	localStorage.setItem(KEYS.lang, lang);
+	announce(lang);
+	current.set(withT(lang));
 }
+export const useT = current.use;
+
 /** For use outside React (confirm dialogs, editor widgets). */
 export function tr(key: string, values?: Values) {
-	return t(key, values);
+	return current.get().t(key, values);
 }
 
 export function titleOf(
@@ -39,25 +40,4 @@ export function titleOf(
 	translate: T = tr,
 ): string {
 	return displayTitle(item) || translate("untitled");
-}
-
-export function useT(): { t: T; lang: Lang } {
-	const l = useSyncExternalStore(
-		(f) => {
-			listeners.add(f);
-			return () => listeners.delete(f);
-		},
-		() => lang,
-	);
-	return { t: makeTCached(l), lang: l };
-}
-
-const cache = new Map<Lang, T>();
-function makeTCached(l: Lang) {
-	let cached = cache.get(l);
-	if (!cached) {
-		cached = makeT(l);
-		cache.set(l, cached);
-	}
-	return cached;
 }

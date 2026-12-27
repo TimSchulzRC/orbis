@@ -1,11 +1,10 @@
 // Flashes on-screen rows an agent changed and offers undo for that agent step.
 
-import type { T } from "@orbis/core/i18n";
-import { parseOrigin } from "@orbis/core/origin";
 import type { ActivityEvent } from "@orbis/core/protocol";
 import { useEffect, useRef } from "react";
 import { useT } from "../i18n";
 import { repo } from "../repo";
+import { agentLabel, agentName } from "./actor";
 import { notify } from "./feedback";
 
 function visible(id: string): HTMLElement[] {
@@ -18,17 +17,6 @@ function visible(id: string): HTMLElement[] {
 	);
 	if (onPage) rows.push(...[...document.querySelectorAll<HTMLElement>("[data-page-title]")]);
 	return rows;
-}
-
-/** The agent of a change ("agent:claude-code;u=…" → "claude-code"); undefined when no agent made it. */
-export function agentName(origin: string): string | undefined {
-	const a = parseOrigin(origin);
-	return a.kind === "agent" ? a.name : undefined;
-}
-
-/** A readable name for an agent id: "claude-code", "claude" → Claude; anything else → Agent. */
-export function agentLabel(id: string, t: T): string {
-	return /claude/i.test(id) ? "Claude" : t("activity.agent");
 }
 
 export function AgentNotice() {

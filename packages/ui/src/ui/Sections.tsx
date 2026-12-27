@@ -37,10 +37,10 @@ function AddRow({
 	label: string;
 	placeholder: string;
 	onAdd: (title: string) => void;
-	autoFocus?: boolean;
+	autoFocus: boolean;
 	/** Escape. Going elsewhere changes nothing: a line that left then would move what is being clicked. */
-	onCancel?: () => void;
-	inputRef?: (el: HTMLInputElement | null) => void;
+	onCancel: () => void;
+	inputRef: (el: HTMLInputElement | null) => void;
 }) {
 	const [text, setText] = useState("");
 	return (
@@ -67,7 +67,7 @@ function AddRow({
 							if (e.key !== "Escape") return;
 							setText("");
 							e.currentTarget.blur();
-							onCancel?.();
+							onCancel();
 						}}
 						placeholder={placeholder}
 						ref={inputRef}
@@ -101,7 +101,7 @@ function order(ix: Index) {
 }
 
 /**
- * "Below" (design rules § 3.1, zone 4): everything below the page, the same for every type.
+ * "Below": everything below the page, the same for every type.
  * The entries directly below, grouped by type; each one with entries below opens into them, any
  * type, any depth; all start closed. Done ones show at the end of their group. Each group ends
  * with the line that adds an entry of its type; the menu in the head leads there too.
@@ -116,23 +116,19 @@ export function Below({ item }: { item: Item }) {
 	const inputs = useRef(new Map<string, HTMLInputElement>());
 	const cmp = order(ix);
 	const done = (x: Item) => isDone(x, ix.schemaOf(x));
-	// done ones stay, at the end of their group
 	const below = (id: string) => belowOf(id, ix);
 	const direct = below(item.id);
 	const groups = new Map<string, Item[]>();
-	for (const c of direct)
-		(groups.get(groupOf(c)) ?? groups.set(groupOf(c), []).get(groupOf(c))!).push(c);
-	// types by name, then notes, then files
+	for (const x of direct) groups.set(groupOf(x), [...(groups.get(groupOf(x)) ?? []), x]);
 	const label = (g: string) =>
 		g === "notes" ? t("below.untyped") : g === "files" ? t("below.files") : ix.typePlural(g);
+	// types by name, then notes, then files
 	const rankOf = (g: string) => (g === "files" ? 2 : g === "notes" ? 1 : 0);
 	const byGroup = (a: string, b: string) =>
 		rankOf(a) - rankOf(b) || label(a).localeCompare(label(b));
 	const keys = [...new Set([...groups.keys(), ...(pending ? [pending] : [])])].sort(byGroup);
-	const typeOf = (g: string) => (g === "notes" ? undefined : g);
-	const create = (title: string, g: string) =>
-		repo.create({ title, parent: item.id, ...(typeOf(g) ? { type: typeOf(g) } : {}) });
-	const typeName = (g: string) => ix.typeName(typeOf(g) ?? null) ?? t("kind.note");
+	const typeOf = (g: string) => (g === "notes" ? null : g);
+	const typeName = (g: string) => ix.typeName(typeOf(g)) ?? t("kind.note");
 	// the menu leads to the group's own add line, where the new entry will show
 	const startAdding = (g: string) => {
 		// one unused group at a time; a new one takes the keyboard as it shows
@@ -266,7 +262,7 @@ export function Below({ item }: { item: Item }) {
 									else inputs.current.delete(g);
 								}}
 								label={t("below.addOf", { name: typeName(g) })}
-								onAdd={(title) => create(title, g)}
+								onAdd={(title) => repo.create({ title, parent: item.id, type: typeOf(g) })}
 								onCancel={() => pending === g && setPending(undefined)}
 								placeholder={typeName(g)}
 							/>

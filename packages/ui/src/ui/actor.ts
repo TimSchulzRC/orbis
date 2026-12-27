@@ -3,7 +3,17 @@
 import type { T } from "@orbis/core/i18n";
 import { type Person, parseOrigin } from "@orbis/core/origin";
 import { Bot, Cog, Download, type LucideIcon, Sparkles, User } from "lucide-react";
-import { agentLabel } from "./AgentNotice";
+
+/** The agent of a change ("agent:claude-code;u=…" → "claude-code"); undefined when no agent made it. */
+export function agentName(origin: string): string | undefined {
+	const a = parseOrigin(origin);
+	return a.kind === "agent" ? a.name : undefined;
+}
+
+/** A readable name for an agent id: "claude-code", "claude" → Claude; anything else → Agent. */
+export function agentLabel(id: string, t: T): string {
+	return /claude/i.test(id) ? "Claude" : t("activity.agent");
+}
 
 export interface Who {
 	label: string;

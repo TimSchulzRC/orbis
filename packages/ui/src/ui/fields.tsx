@@ -19,7 +19,6 @@ export function InlineText({
 	multiline,
 	autoFocus,
 	label,
-	large,
 }: {
 	value: string;
 	onCommit: (v: string) => void;
@@ -28,8 +27,6 @@ export function InlineText({
 	multiline?: boolean;
 	autoFocus?: boolean;
 	label?: string;
-	/** Heading-sized, keeps its size on phones. */
-	large?: boolean;
 }) {
 	const { draft, setDraft, focused, onKeyDown } = useFocusDraft(value);
 	const commit = () => {
@@ -40,7 +37,6 @@ export function InlineText({
 		value: draft,
 		placeholder,
 		autoFocus,
-		"data-large": large || undefined,
 		"aria-label": label ?? placeholder,
 		onFocus: () => (focused.current = true),
 		onBlur: commit,
@@ -69,14 +65,12 @@ export function DateField({
 	value,
 	onChange,
 	label,
-	className,
 	autoFocus,
 	placeholder = "–",
 }: {
 	value?: string;
 	onChange: (v: string) => void;
 	label: string;
-	className?: string;
 	autoFocus?: boolean;
 	/** Shown while empty and not being edited. */
 	placeholder?: string;
@@ -110,12 +104,7 @@ export function DateField({
 		if (iso !== value) onChange(iso);
 	};
 	return (
-		<span
-			className={cn(
-				"field-within group/date -ml-1 inline-flex items-center rounded-md hover:bg-hover",
-				className,
-			)}
-		>
+		<span className="field-within group/date -ml-1 inline-flex items-center rounded-md hover:bg-hover">
 			<Input
 				aria-invalid={bad || undefined}
 				aria-label={label}

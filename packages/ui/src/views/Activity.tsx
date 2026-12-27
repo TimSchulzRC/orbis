@@ -9,6 +9,7 @@ import { groupBySteps, mergeEvents, StepGroup } from "../ui/ActivityFeed";
 import { byMe, who } from "../ui/actor";
 import { Button, Empty, Seg } from "../ui/primitives";
 import { SpaceFilter, SpaceScope, useReplicas } from "../ui/Spaces";
+import { useSpaceChoice, useSpaceName } from "../ui/space-choice";
 
 /** Rows fetched per page of the log. */
 const PAGE = 60;
@@ -23,15 +24,13 @@ interface Fetched {
 
 export function Activity() {
 	const { t } = useT();
-	const { shown: spaces } = useAccounts();
+	const { shown } = useAccounts();
+	const { spaces, only, setOnly } = useSpaceChoice();
+	const nameOf = useSpaceName();
 	// "you" is the account on the event's server
-	const me = (space: string) => accountOf(spaces.find((s) => s.id === space)?.server)?.user;
+	const me = (space: string) => accountOf(shown.find((s) => s.id === space)?.server)?.user;
 	useDocumentTitle(t("nav.activity"));
-	// null: all
-	const [picked, setOnly] = useState<string[] | null>(null);
-	// a choice whose workspaces were all hidden since is "All" again
-	const only = picked?.some((id) => spaces.some((s) => s.id === id)) ? picked : null;
-	const ids = spaces.map((s) => s.id).filter((id) => !only || only.includes(id));
+	const ids = spaces.map((s) => s.id);
 	const repos = useReplicas(ids, { status: true });
 	const [fetched, setFetched] = useState<Record<string, Fetched>>({});
 	const [filter, setFilter] = useState<"all" | "agent" | "you">("all");
@@ -75,15 +74,12 @@ export function Activity() {
 	);
 	const all: Placed[] = logs
 		.flatMap((l) => l.events.map((e) => ({ ...e, space: l.id })))
-		.filter((e) => e.ts >= cutoff)
 		.filter((e) => {
+			if (e.ts < cutoff) return false;
 			if (filter === "all") return true;
 			const actor = who(e.origin, t);
 			return filter === "agent" ? actor.agent : byMe(actor, me(e.space));
-		})
-		.sort((a, b) => b.ts - a.ts || b.id - a.id);
-	const nameOf = (id: string) =>
-		spaces.length > 1 ? spaces.find((s) => s.id === id)?.name : undefined;
+		});
 	const nothing = logs.every((l) => l.loaded?.error && !l.events.length);
 	return (
 		<div className="page-read">

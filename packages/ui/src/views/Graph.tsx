@@ -2,7 +2,7 @@ import type { Index } from "@orbis/core/graph";
 import { type Item, META_TYPE } from "@orbis/core/model";
 import { isDone, statusProp } from "@orbis/core/traits";
 import ForceGraph from "force-graph";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Checkbox } from "../components/ui/checkbox";
 import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
@@ -14,12 +14,13 @@ import { FILES_ICON, NOTE_ICON } from "../ui/icons";
 import { TypeGlyph } from "../ui/item-look";
 import { Button } from "../ui/primitives";
 
-type EdgeKind = "link" | "part" | "rel";
+const EDGE_KINDS = ["link", "part", "rel"] as const;
+type EdgeKind = (typeof EDGE_KINDS)[number];
 interface GNode {
 	id: string;
 	title: string;
 	color: string;
-	square?: boolean;
+	square: boolean;
 	deg: number;
 	x?: number;
 	y?: number;
@@ -228,9 +229,7 @@ export function GraphView() {
 	const types = ix.typesByName();
 	// "" = without type, "#file" = files
 	const [hidden, setHidden] = useState<Set<string>>(() => new Set(["#file"]));
-	const [kinds, setKinds] = useState<Set<EdgeKind>>(
-		() => new Set<EdgeKind>(["link", "part", "rel"]),
-	);
+	const [kinds, setKinds] = useState<Set<EdgeKind>>(() => new Set(EDGE_KINDS));
 	const [hideOrphans, setHideOrphans] = useState(true);
 	const [hideDone, setHideDone] = useState(true);
 	const [tag, setTag] = useState("");
@@ -255,56 +254,44 @@ export function GraphView() {
 		return new Set((byTitle.length ? byTitle : repo.search(q, 15)).map((n) => n.id));
 	}, [q, ix, repo]);
 	const tags = useMemo(() => ix.tags().slice(0, 80), [ix]);
-	const chip = (on: boolean) =>
-		cn(
-			"flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs",
-			on ? "bg-hover text-fg" : "text-muted-foreground",
+	const chip = (key: string, on: boolean, toggle: () => void, label: ReactNode) => (
+		<Button
+			aria-pressed={on}
+			className={cn(
+				"flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs",
+				on ? "bg-hover text-fg" : "text-muted-foreground",
+			)}
+			key={key}
+			onClick={toggle}
+			variant="plain"
+		>
+			{label}
+		</Button>
+	);
+	const typeChip = (key: string, icon: ReactNode, name: string) =>
+		chip(
+			key,
+			!hidden.has(key),
+			() => setHidden(toggled(hidden, key)),
+			<>
+				{icon} {name}
+			</>,
 		);
 	return (
 		<div className="relative h-full">
 			<GraphCanvas data={data} highlight={highlight} />
 			<div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start gap-2 p-3">
 				<div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-xl border border-line bg-surface/90 p-1 shadow-sm backdrop-blur">
-					{types.map((type) => (
-						<Button
-							aria-pressed={!hidden.has(type.id)}
-							className={chip(!hidden.has(type.id))}
-							key={type.id}
-							onClick={() => setHidden(toggled(hidden, type.id))}
-							variant="plain"
-						>
-							<TypeGlyph schema={type.schema} size={13} /> {type.schema.name}
-						</Button>
-					))}
-					<Button
-						aria-pressed={!hidden.has("")}
-						className={chip(!hidden.has(""))}
-						onClick={() => setHidden(toggled(hidden, ""))}
-						variant="plain"
-					>
-						<NOTE_ICON size={13} /> {t("kind.note")}
-					</Button>
-					<Button
-						aria-pressed={!hidden.has("#file")}
-						className={chip(!hidden.has("#file"))}
-						onClick={() => setHidden(toggled(hidden, "#file"))}
-						variant="plain"
-					>
-						<FILES_ICON size={13} /> {t("graph.files")}
-					</Button>
+					{types.map((x) =>
+						typeChip(x.id, <TypeGlyph schema={x.schema} size={13} />, x.schema.name),
+					)}
+					{typeChip("", <NOTE_ICON size={13} />, t("kind.note"))}
+					{typeChip("#file", <FILES_ICON size={13} />, t("graph.files"))}
 				</div>
 				<div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-xl border border-line bg-surface/90 p-1 shadow-sm backdrop-blur">
-					{(["link", "part", "rel"] as EdgeKind[]).map((k) => (
-						<Button
-							aria-pressed={kinds.has(k)}
-							className={chip(kinds.has(k))}
-							key={k}
-							onClick={() => setKinds(toggled(kinds, k))}
-							variant="plain"
-						>
-							{t(`graph.edge.${k}`)}
-						</Button>
-					))}
+					{EDGE_KINDS.map((k) =>
+						chip(k, kinds.has(k), () => setKinds(toggled(kinds, k)), t(`graph.edge.${k}`)),
+					)}
 				</div>
 				<div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface/90 px-2 py-1 shadow-sm backdrop-blur">
 					<Input

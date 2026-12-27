@@ -16,7 +16,7 @@ import {
 } from "../hooks";
 import { useT } from "../i18n";
 import { cn } from "../lib/utils";
-import { DeleteDialog, deleteOrAsk } from "../views/ItemPage";
+import { DeleteDialog, deleteOrAsk } from "./DeleteDialog";
 import { DownloadFilesItem } from "./DownloadFiles";
 import { ItemIcon } from "./item-look";
 import { placeWithUndo } from "./PageParts";

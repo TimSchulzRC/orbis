@@ -13,7 +13,7 @@ import { useBlobUrl } from "../files";
 import { useItemHref, useRepo } from "../hooks";
 import { titleOf, useT } from "../i18n";
 import { cn } from "../lib/utils";
-import { ItemIcon, itemLook, kindLabel, RelTime, Tag } from "./item-look";
+import { BelowList, ItemIcon, itemLook, kindLabel, RelTime, Tag } from "./item-look";
 import { Markdown } from "./Markdown";
 import { NoteEditor } from "./NoteEditor";
 import { PropertyBlock } from "./Properties";
@@ -43,7 +43,6 @@ export function NoteCard({
 	const ix = useRepo().index();
 	// in the inbox, a loose note is just a note
 	const kind = kindLabel(itemLook(item, ix), t, { inboxAsNote: true });
-	const children = belowOf(item.id, ix);
 	const schema = ix.schemaOf(item);
 	const place = ix.get(ix.parentOf(item.id));
 	const image = useBlobUrl(
@@ -151,23 +150,7 @@ export function NoteCard({
 								))}
 							</div>
 						)}
-						{children.length > 0 && (
-							<div className="mt-5 border-t border-line pt-4">
-								<p className="mb-1.5 text-xs font-semibold text-muted-foreground">
-									{t("below.title")}
-								</p>
-								<ul className="space-y-1 text-sm">
-									{children.map((child) => (
-										<li className="flex items-center gap-2" key={child.id}>
-											<ItemIcon item={child} size={14} />{" "}
-											<a className="truncate hover:underline" href={hrefOf(child.id)}>
-												{titleOf(child, t)}
-											</a>
-										</li>
-									))}
-								</ul>
-							</div>
-						)}
+						<BelowList className="mt-5 border-t border-line pt-4" items={belowOf(item.id, ix)} />
 					</div>
 					{overflows && (
 						<div

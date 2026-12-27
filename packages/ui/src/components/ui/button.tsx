@@ -1,5 +1,4 @@
 import { cva, type VariantProps } from "class-variance-authority";
-import { Slot } from "radix-ui";
 import type * as React from "react";
 import { cn } from "../../lib/utils";
 
@@ -29,10 +28,6 @@ const buttonVariants = cva(
 				sm: "h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5",
 			},
 		},
-		defaultVariants: {
-			variant: "default",
-			size: "sm",
-		},
 	},
 );
 
@@ -40,16 +35,10 @@ function Button({
 	className,
 	variant = "default",
 	size = "sm",
-	asChild = false,
 	...props
-}: React.ComponentProps<"button"> &
-	VariantProps<typeof buttonVariants> & {
-		asChild?: boolean;
-	}) {
-	const Comp = asChild ? Slot.Root : "button";
-
+}: React.ComponentProps<"button"> & VariantProps<typeof buttonVariants>) {
 	return (
-		<Comp
+		<button
 			className={cn(buttonVariants({ variant, size }), className)}
 			data-size={size}
 			data-slot="button"
