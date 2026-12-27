@@ -13,7 +13,7 @@ import { dueProp, hasValue, optionIds, visibleProps } from "@orbis/core/traits";
 import type { Repo } from "@orbis/sync";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
 	ActionSheetIOS,
 	Linking,
@@ -335,7 +335,7 @@ function DateField({
 	);
 }
 
-/** Text that saves when editing ends. */
+/** Text that saves when editing ends, also when the page closes over it. */
 function Field({
 	value,
 	onSave,
@@ -350,16 +350,27 @@ function Field({
 	useEffect(() => {
 		if (!focused) setText(value);
 	}, [value, focused]);
+	/** Typed and not saved yet. */
+	const typed = useRef<string | null>(null);
+	const save = () => {
+		const next = typed.current;
+		typed.current = null;
+		if (next !== null && next !== value) onSave(next);
+	};
+	const latest = useRef(save);
+	latest.current = save;
+	useEffect(() => () => latest.current(), []);
 	return (
 		<TextInput
 			autoCapitalize={keyboardType === "url" ? "none" : "sentences"}
 			autoCorrect={keyboardType !== "url"}
 			keyboardType={keyboardType}
 			onBlur={() => setFocused(false)}
-			onChangeText={setText}
-			onEndEditing={() => {
-				if (text !== value) onSave(text);
+			onChangeText={(next) => {
+				typed.current = next;
+				setText(next);
 			}}
+			onEndEditing={save}
 			onFocus={() => setFocused(true)}
 			placeholder={t("props.empty")}
 			placeholderTextColor={C.placeholder}
