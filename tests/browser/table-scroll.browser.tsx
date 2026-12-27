@@ -1,6 +1,7 @@
 // A table wider than its place scrolls sideways with a bar of its own: it shows while the pointer
 // is over the table and while it scrolls sideways, and it sticks to the bottom of the scrolling
-// page (below the room kept for the inbox) while the table reaches below it.
+// page (below the room kept for the inbox) while the table reaches below it. The column names stay
+// at the top of the page.
 
 import type { ViewTab } from "@orbis/core/model";
 import { tabDef } from "@orbis/core/query";
@@ -86,7 +87,26 @@ test("a long table keeps its bar at the bottom of the page, below the inbox's ro
 	page.scrollTop = page.scrollHeight;
 	await expect
 		.poll(() => bar()!.getBoundingClientRect().top)
-		.toBeCloseTo(document.querySelector("table")!.getBoundingClientRect().bottom, 0);
+		.toBeCloseTo(document.querySelector("[data-slot=table]")!.getBoundingClientRect().bottom, 0);
+});
+
+test("the column names stay at the top of the page and move sideways with the table", async () => {
+	const { page, box } = await setup(20);
+	const head = () => document.querySelector<HTMLElement>("[data-slot=scroll-x-head]");
+	page.scrollTop = 200;
+	await expect
+		.poll(() => head()?.getBoundingClientRect().top)
+		.toBe(page.getBoundingClientRect().top);
+	expect(head()!.textContent).toBe(box.querySelector("thead")!.textContent);
+	box.scrollLeft = 40;
+	await expect.poll(() => head()!.scrollLeft).toBe(40);
+	head()!.scrollLeft = 10;
+	await expect.poll(() => box.scrollLeft).toBe(10);
+	// past the last row they go with the table
+	page.scrollTop = page.scrollHeight;
+	await expect
+		.poll(() => head()?.getBoundingClientRect().bottom ?? 0)
+		.toBeLessThanOrEqual(Math.ceil(box.getBoundingClientRect().bottom));
 });
 
 test("a table that fits has no bar", async () => {

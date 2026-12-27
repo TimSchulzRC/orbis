@@ -2,14 +2,16 @@ import type * as React from "react";
 import { cn } from "../../lib/utils";
 import { ScrollX } from "../../ui/ScrollX";
 
-function Table({ className, ...props }: React.ComponentProps<"table">) {
+/** `head` is a copy of the table's head, which stays at the top of the page while the rows scroll. */
+function Table({
+	className,
+	head,
+	...props
+}: React.ComponentProps<"table"> & { head?: React.ReactNode }) {
+	const table = { ...props, className: cn("w-full caption-bottom text-sm", className) };
 	return (
-		<ScrollX className="w-full">
-			<table
-				className={cn("w-full caption-bottom text-sm", className)}
-				data-slot="table"
-				{...props}
-			/>
+		<ScrollX className="w-full" head={head && <table {...table}>{head}</table>}>
+			<table data-slot="table" {...table} />
 		</ScrollX>
 	);
 }

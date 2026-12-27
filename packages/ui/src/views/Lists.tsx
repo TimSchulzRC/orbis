@@ -27,6 +27,7 @@ import { NOTE_ICON } from "../ui/icons";
 import { Button, DraftBar, Empty, IconButton, Popover } from "../ui/primitives";
 import { useQuery } from "../ui/queries";
 import { Results } from "../ui/Results";
+import { StuckBelow } from "../ui/ScrollX";
 import { SpaceEyebrow } from "../ui/Spaces";
 import { ViewSettings } from "../ui/ViewSettings";
 import { copyTab, newTab, type TabEdit, tabName, useTabChoice, ViewTabs } from "../ui/ViewTabs";
@@ -91,6 +92,9 @@ export function NotesPage() {
 		</div>
 	);
 }
+
+/** How high the bar of an unsaved filter is, in pixels. */
+const DRAFT_BAR = 52;
 
 type Drafts = Record<string, QueryDef["where"]>;
 const keptDrafts = new Map<string, Drafts>();
@@ -233,11 +237,15 @@ function EntryList({
 				tabs={tabs}
 			/>
 			{dirty && (
-				<DraftBar
-					className="sticky top-0 z-10 mb-3 rounded-xl bg-surface px-3 py-2"
-					onDiscard={() => setDraft(tab.id, null)}
-					onSave={saveDraft}
-				/>
+				// as wide as a table, so no rows show beside the bar
+				<div className="sticky top-0 z-10 -mx-2 mb-3 bg-bg px-2">
+					<DraftBar
+						className="flex-nowrap rounded-xl bg-surface px-3 py-2"
+						onDiscard={() => setDraft(tab.id, null)}
+						onSave={saveDraft}
+						style={{ height: DRAFT_BAR }}
+					/>
+				</div>
 			)}
 			{!items.length && tabWhere ? (
 				// empty because of the view's filter: say so, with the way out
@@ -247,16 +255,19 @@ function EntryList({
 					</Button>
 				</Empty>
 			) : (
-				<Results
-					def={def}
-					empty={<Empty title={t("query.empty")} />}
-					look={{
-						key: `${listId}:${tab.id}`,
-						tab: shownTab,
-						onLook: saveLook,
-						add: { type: init.type, init },
-					}}
-				/>
+				// a table's column names stop below the bar
+				<StuckBelow value={dirty ? DRAFT_BAR : 0}>
+					<Results
+						def={def}
+						empty={<Empty title={t("query.empty")} />}
+						look={{
+							key: `${listId}:${tab.id}`,
+							tab: shownTab,
+							onLook: saveLook,
+							add: { type: init.type, init },
+						}}
+					/>
+				</StuckBelow>
 			)}
 		</>
 	);

@@ -57,7 +57,8 @@ export const FILLER = "border-b border-l border-line p-0";
 
 /**
  * The columns of a table: sorted by with a click on the name, put in order by dragging it, made
- * wider at the border. `head` is the same for the table of every group.
+ * wider at the border. `head` is the same for the table of every group; its copy is the one that
+ * stays at the top of the page, out of the keyboard's way.
  */
 export function useColumns({ items, def, ctx, look }: ViewProps) {
 	const { t } = useT();
@@ -106,7 +107,7 @@ export function useColumns({ items, def, ctx, look }: ViewProps) {
 			},
 		);
 	};
-	const headCell = (c: string, props?: React.ComponentProps<typeof TableHead>) => {
+	const headCell = (c: string, copy: boolean, props?: React.ComponentProps<typeof TableHead>) => {
 		const rule = def.sort?.find((s) => sameField(s.key, c, fields));
 		const Arrow = rule?.desc ? ArrowDown : ArrowUp;
 		return (
@@ -127,6 +128,7 @@ export function useColumns({ items, def, ctx, look }: ViewProps) {
 						)}
 						// ascending, descending, not at all
 						onClick={() => look.onLook!({ sort: nextSort(def.sort ?? [], c, fields, true) })}
+						tabIndex={copy ? -1 : undefined}
 						variant="plain"
 					>
 						<span className="truncate">{label(c)}</span>
@@ -150,7 +152,7 @@ export function useColumns({ items, def, ctx, look }: ViewProps) {
 			</TableHead>
 		);
 	};
-	const head = (
+	const head = (copy: boolean) => (
 		<>
 			<colgroup>
 				<col style={{ width: titleWidth }} />
@@ -161,9 +163,9 @@ export function useColumns({ items, def, ctx, look }: ViewProps) {
 			</colgroup>
 			<TableHeader>
 				<TableRow className="text-left text-xs text-muted-foreground">
-					{headCell("title")}
+					{headCell("title", copy)}
 					{cols.map((c) =>
-						headCell(c, {
+						headCell(c, copy, {
 							...(look?.onLook && { ...order.source(c), ...order.target(c) }),
 							className: "border-l",
 						}),
