@@ -76,7 +76,7 @@ export function writeSpan(repo: Repo, item: Item, key: string, span: Span, ctx: 
 	const was = parseRange(item.props[prop.id]);
 	let start = withTime(span.start, timeOf(was.start));
 	let end = withTime(span.end, timeOf(was.end));
-	if (span.start === span.end) {
+	if (prop.range && span.start === span.end) {
 		if (!was.end) end = "";
 		else if (!was.start) start = "";
 	}
@@ -97,10 +97,13 @@ export function dayInit(
 
 /** A span after dragging by `days`: the whole bar, or one edge (never past the other). */
 export function draggedSpan(span: Span, mode: "move" | "start" | "end", days: number): Span {
-	if (mode === "move") return { start: addDays(span.start, days), end: addDays(span.end, days) };
+	// an end in the last year there is ("endless") has no day after it to go to
+	const end = addDays(span.end, days);
+	const to = isDay(end) ? end : span.end;
+	if (mode === "move") return { start: addDays(span.start, days), end: to };
 	if (mode === "start")
 		return { start: earlier(addDays(span.start, days), span.end), end: span.end };
-	return { start: span.start, end: later(addDays(span.end, days), span.start) };
+	return { start: span.start, end: later(to, span.start) };
 }
 
 export const spanDays = (span: Span) => diffDays(span.start, span.end) + 1;

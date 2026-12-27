@@ -293,6 +293,7 @@ function Calendar({ items, def, ctx, look, by }: ViewProps & { by: string }) {
 								? "h-[clamp(20rem,60dvh,34rem)]"
 								: "h-[clamp(24rem,calc(100dvh-19.5rem),64rem)]",
 					)}
+					data-scrolls
 					onKeyDown={onKeyDown}
 					onScroll={track}
 					ref={box}
