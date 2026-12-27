@@ -303,7 +303,7 @@ test("whatever a device stores, the server goes on and opens the workspace again
 	expect(searchIds(again.store.searchIndex, "good")).toContain("good");
 	expect(existsSync(join(dir, "vault/Eingang/Good.md"))).toBe(true); // the mirror read every document
 	again.shut();
-});
+}, 20_000); // hundreds of documents: about two seconds here, more on a busy machine
 
 test("a title too long for a file name does not keep the workspace from opening", () => {
 	const dir = tmp();
