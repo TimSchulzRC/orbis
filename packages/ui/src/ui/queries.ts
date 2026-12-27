@@ -1,4 +1,4 @@
-import { todayISO } from "@orbis/core/date";
+import { quarterHour } from "@orbis/core/date";
 import { type Index, perIndex } from "@orbis/core/graph";
 import type { PropDef } from "@orbis/core/model";
 import { type Cond, type QueryDef, runQuery } from "@orbis/core/query";
@@ -11,7 +11,8 @@ const answers = perIndex(() => new Map<string, ReturnType<typeof runQuery>>());
 /** What a query finds, looked up once until an entry changes: a view, its menus and the inbox ask for the same. */
 export function findEntries(def: QueryDef, ix: Index, thisId?: string) {
 	const known = answers(ix);
-	const key = JSON.stringify([def, thisId, todayISO()]);
+	// what is due and what is back in the inbox changes with the time
+	const key = JSON.stringify([def, thisId, quarterHour()]);
 	const answer = known.get(key) ?? runQuery(def, { ix, thisId });
 	known.set(key, answer);
 	return answer;

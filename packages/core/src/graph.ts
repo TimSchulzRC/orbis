@@ -89,11 +89,10 @@ export class Index {
 			if (!old) return;
 			changed.push({ now, old });
 		}
+		const retitled = changed.filter(({ now, old }) => now.title !== old.title);
 		if (
-			changed.every(
-				({ now, old }) =>
-					sameValue(now.place, old.place) && (now.title === old.title || !prev.sortedByTitle(old)),
-			)
+			changed.every(({ now, old }) => sameValue(now.place, old.place)) &&
+			!prev.sortedByTitle(retitled.map(({ old }) => old))
 		) {
 			this._parents = prev._parents;
 			this._children = prev._children;
@@ -104,8 +103,9 @@ export class Index {
 			({ now, old }) =>
 				now.title !== old.title ||
 				now.file?.name !== old.file?.name ||
-				// where entries share a title, the last changed one has it
-				(now.updated !== old.updated && prev.namesOf(old).some((k) => prev._shared?.has(k))),
+				// where entries share a title, the last changed one has it; not known who does: any may
+				(now.updated !== old.updated &&
+					(!prev._shared || prev.namesOf(old).some((k) => prev._shared!.has(k)))),
 		);
 		this.takeOverNames(prev, renamed);
 		if (
@@ -149,11 +149,14 @@ export class Index {
 		return [...new Set([titleKey(item.title), titleKey(item.file?.name ?? "")])].filter(Boolean);
 	}
 
-	/** Whether its title decides where it lies among its siblings: one has the same place in the order. */
-	private sortedByTitle({ id, place }: Item): boolean {
-		return (this._children?.get(place?.parent ?? "") ?? []).some(
-			(x) => x !== id && this.byId.get(x)?.place?.sort === place!.sort,
-		);
+	/** Whether the title of one of them decides where it lies among its siblings: one has the same place in the order. */
+	private sortedByTitle(items: Item[]): boolean {
+		const key = ({ place }: Item) => `${place?.parent} ${place?.sort}`;
+		const count = new Map<string, number>();
+		for (const parent of new Set(items.map((i) => i.place?.parent ?? "")))
+			for (const x of this.items(this._children?.get(parent) ?? []))
+				count.set(key(x), (count.get(key(x)) ?? 0) + 1);
+		return items.some((i) => (count.get(key(i)) ?? 0) > 1);
 	}
 
 	get(id?: string | null): Item | undefined {

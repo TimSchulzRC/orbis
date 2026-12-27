@@ -46,7 +46,7 @@ export class Mirror {
 	start() {
 		rmSync(this.root, { recursive: true, force: true });
 		mkdirSync(this.root, { recursive: true });
-		this.sync();
+		this.write();
 		this.store.on({ record: () => this.schedule() });
 		const prev = this.blobs.onStored;
 		this.blobs.onStored = (h) => {
@@ -60,16 +60,21 @@ export class Mirror {
 		this.timer = setTimeout(
 			() => {
 				this.timer = null;
-				const start = performance.now();
-				try {
-					this.sync();
-				} catch (e) {
-					console.error("[mirror]", e);
-				}
-				this.took = performance.now() - start;
+				this.write();
 			},
 			Math.max(SYNC_DELAY_MS, this.took / MAX_SHARE),
 		);
+	}
+
+	/** A file that can't be written (a name too long for the disk) must not keep the workspace from opening. */
+	private write() {
+		const start = performance.now();
+		try {
+			this.sync();
+		} catch (e) {
+			console.error("[mirror]", e);
+		}
+		this.took = performance.now() - start;
 	}
 
 	stop() {

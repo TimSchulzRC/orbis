@@ -6,12 +6,17 @@
 /** For durations between timestamps, not for calendar dates. */
 export const DAY_MS = 864e5;
 
-const MINUTE_MS = 60000;
+export const MINUTE_MS = 60000;
 
 /** Local calendar date of a moment. */
 export function todayISO(d = new Date()) {
 	const shifted = new Date(d.getTime() - d.getTimezoneOffset() * MINUTE_MS);
 	return shifted.toISOString().slice(0, 10);
+}
+
+/** Which quarter of an hour it is. In every time zone a day starts with a new one. */
+export function quarterHour() {
+	return Math.floor(Date.now() / (15 * MINUTE_MS));
 }
 
 /** Local calendar date of a timestamp. */

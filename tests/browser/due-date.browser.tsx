@@ -4,16 +4,20 @@ import { addDays, todayISO } from "@orbis/core/date";
 import { singleTab } from "@orbis/core/model";
 import { tabDef } from "@orbis/core/query";
 import { SYS } from "@orbis/core/setup";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import { useIndex } from "../../packages/ui/src/hooks";
 import { Results } from "../../packages/ui/src/ui/Results";
 import { ItemRow } from "../../packages/ui/src/ui/Row";
 import { TypeList } from "../../packages/ui/src/views/Lists";
+import { Today } from "../../packages/ui/src/views/Today";
 import { renderIn, workspace } from "./workspace";
 
-afterEach(() => cleanup());
+afterEach(async () => {
+	await cleanup();
+	vi.useRealTimers();
+});
 
 const yesterday = addDays(todayISO(), -1);
 const Tasks = () => <TypeList type={useIndex().get(SYS.task)!} />;
@@ -102,4 +106,18 @@ test("another day is written once picked, not while paging through the months, a
 	await field.fill("7.2.2030");
 	await userEvent.keyboard("{Enter}");
 	await expect.poll(due).toBe("2030-02-07");
+});
+
+test("Home left open over night shows the new day and what is due then", async () => {
+	vi.useFakeTimers({ toFake: ["Date", "setInterval"], now: new Date(2026, 11, 28, 22, 0) });
+	const repo = await workspace(false);
+	repo.create({ title: "Report", type: SYS.task, props: { p_due: "2026-12-29" } });
+	await render(<Today />);
+	await expect.element(page.getByText("Montag, 28. Dezember")).toBeVisible();
+	expect(page.getByRole("button", { name: /^Fällig/ }).elements()).toHaveLength(0);
+	// the computer slept: hours went by, the timers did not
+	vi.setSystemTime(new Date(2026, 11, 29, 8, 0));
+	vi.advanceTimersByTime(60_000);
+	await expect.element(page.getByText("Dienstag, 29. Dezember")).toBeVisible();
+	await expect.element(page.getByRole("button", { name: /^Fällig/ })).toBeVisible();
 });

@@ -62,12 +62,40 @@ test("after any change the reused index equals a new one", () => {
 		(x) => m.change(x, (d) => touch(d, Date.now() + pick(1e6))),
 	];
 	const records = m.records();
-	for (let n = 0; n < 800; n++) {
+	for (let n = 0; n < 2400; n++) {
 		const x = id();
 		changes[pick(changes.length)]!(x);
 		records.set(x, m.get(x)!); // as a replica does: only the changed record is a new object
 		ix = new Index(records, ix);
-		expect(answers(ix)).toEqual(answers(new Index(records)));
+		// often little of an index is asked for before the next change
+		const asked = pick(3);
+		if (asked === 0) ix.backlinks(x);
+		if (asked === 2) expect(answers(ix)).toEqual(answers(new Index(records)));
 	}
 	expect(ix.types.get("T")?.type).toBe(META_TYPE);
+});
+
+test("backlinks follow the last changed of two entries with one title, also after a rename elsewhere", () => {
+	const m = new MemRepo();
+	for (const [id, title, body] of [
+		["a", "Plan"],
+		["b", "Plan"],
+		["src", "", "[[Plan]]"],
+		["c", "Note"],
+		["d", "Note"],
+	])
+		m.add({ id, title, body, updated: id === "b" ? 2 : 1 });
+	const records = m.records();
+	let ix = new Index(records);
+	const change = (id: string, fn: Parameters<typeof m.change>[1]) => {
+		m.change(id, fn);
+		records.set(id, m.get(id)!);
+		ix = new Index(records, ix);
+	};
+	expect(ix.backlinks("b")).toHaveLength(1);
+	change("c", (d) => setMeta(d, { title: "Other" }));
+	expect(ix.backlinks("b")).toHaveLength(1); // nothing else is asked for
+	change("a", (d) => touch(d));
+	expect(ix.backlinks("b")).toHaveLength(0);
+	expect(ix.backlinks("a")).toHaveLength(1);
 });

@@ -4,6 +4,7 @@ import { afterAll, expect, spyOn, test } from "bun:test";
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { PERSONAL as P, readItem } from "@orbis/core/model";
+import { searchIds } from "@orbis/core/search";
 import { versionOf } from "@orbis/server/ops/version";
 import { AreaError, Store } from "@orbis/server/store";
 import { undoStep } from "@orbis/server/undo";
@@ -233,4 +234,18 @@ test("the WAL file shrinks back after a large write instead of staying that larg
 	s.applyRemote("n0", docUpdate({ title: "Danach" }), "web:laptop");
 	s.flush(); // the first commit after the checkpoint cuts the file back
 	expect(wal()).toBeLessThanOrEqual(8 * 1024 * 1024);
+});
+
+test("the search index is made again when a file's text could not be read", () => {
+	const { s } = setupStore("orbis-search-");
+	s.create({ title: "Invoice" }, "seed");
+	const file = s.create({ kind: "file", title: "Scan" }, "seed");
+	s.create({ title: "Receipt" }, "seed");
+	s.fileText = () => {
+		throw new Error("EACCES");
+	};
+	expect(() => s.searchIndex).toThrow("EACCES");
+	s.fileText = () => "whole text";
+	expect(searchIds(s.searchIndex, "receipt")).toHaveLength(1);
+	expect(searchIds(s.searchIndex, "whole")).toEqual([file]);
 });

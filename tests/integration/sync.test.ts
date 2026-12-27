@@ -1,7 +1,11 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, spyOn, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { initItem, PERSONAL as P } from "@orbis/core/model";
+import { drawingFence } from "@orbis/core/drawing";
+import { initItem, initType, META_TYPE, PERSONAL as P, SETTINGS_ID } from "@orbis/core/model";
+import { searchIds } from "@orbis/core/search";
 import { AreaError, COMPACT_AFTER_ROWS, Store } from "@orbis/server/store";
+import { Workspace } from "@orbis/server/workspace";
 import * as Y from "yjs";
 import { docUpdate, removeTempDirs, tempDir } from "../support/helpers";
 
@@ -198,4 +202,83 @@ test("server log: every row has its area; cursors and catch-up per area; areas n
 			"team-a",
 		),
 	).toThrow(AreaError);
+});
+
+/** Values no field expects. The first can't be made a string or a number. */
+const JUNK = [{ toString: 1, valueOf: 1 }, 10n, Number.NaN, 1e300, null, 5, "x", new Uint8Array(2)];
+const FIELDS: Record<string, string> = {
+	meta: "title pinned home created updated createdBy source done later inbox suggestion",
+	parents: "good",
+	props: "p",
+	extra: "x",
+	rels: "p",
+	tags: "t",
+	refs: "good a b",
+	schema: "name plural pos tree icon color description capabilities properties",
+	tabs: "a b",
+	file: "hash name mime filetype size text thumb extracted history",
+	op: "action label payload",
+	settings: "setupLang format icon filesPos",
+};
+/** A document of that kind with `v` in every field, or in every field of what a field holds. */
+function junkDoc(kind: "note" | "file" | "op" | "settings", type: string | undefined, v: unknown) {
+	const d = new Y.Doc();
+	d.transact(() => {
+		initItem(d, { kind, type, body: drawingFence("d") });
+		for (const [map, keys] of Object.entries(FIELDS))
+			for (const k of keys.split(" ")) d.getMap<unknown>(map).set(k, v);
+		const entry = { id: "u", at: v, text: v, by: v };
+		// a list of Yjs takes no bigint by itself
+		d.getArray<unknown>("updates").push(typeof v === "bigint" ? [entry] : [v, entry]);
+		const part = (fields: Record<string, unknown>) => new Y.Map(Object.entries(fields));
+		const element = { id: "e", type: "text", version: 1, versionNonce: 1, index: "a0", text: v };
+		const elements = { a: element, b: { ...element, version: v }, c: { ...element, index: v } };
+		d.getMap<unknown>("drawings").set(
+			"d",
+			part({ elements: part(elements), files: part({ f: v }), state: part({ gridSize: v }) }),
+		);
+	});
+	return Y.encodeStateAsUpdate(d);
+}
+
+test("whatever a device stores, the server goes on and opens the workspace again", () => {
+	const dir = tmp();
+	const w = new Workspace(dir);
+	const s = w.store;
+	s.applyRemote("good", docUpdate({ title: "Good" }), "web:x");
+	const type = new Y.Doc();
+	const p = { id: "p", name: "P", kind: "text" as const };
+	type.transact(() => initType(type, { name: "Card", properties: [p] }));
+	s.applyRemote("card", Y.encodeStateAsUpdate(type), "web:x");
+	for (const [n, one] of JUNK.entries()) {
+		const all = { id: one, name: one, kind: one, sort: one, at: one, text: one, k: one, v: one };
+		const nested = { a: { ...all, name: "A", options: [one, all], computed: one, mirror: all } };
+		for (const [m, v] of [one, [one], all, nested].entries()) {
+			s.applyRemote(`note${n}${m}`, junkDoc("note", "card", v), "web:x");
+			s.applyRemote(`type${n}${m}`, junkDoc("note", META_TYPE, v), "web:x");
+			s.applyRemote(`file${n}${m}`, junkDoc("file", undefined, v), "web:x");
+			s.applyRemote(`op${n}${m}`, junkDoc("op", undefined, v), "web:x");
+			s.applyRemote(SETTINGS_ID, junkDoc("settings", undefined, v), "web:x");
+			s.flush();
+			s.index().backlinks("good");
+		}
+	}
+	w.shut();
+	const again = new Workspace(dir);
+	expect(searchIds(again.store.searchIndex, "good")).toContain("good");
+	expect(existsSync(join(dir, "vault/Eingang/Good.md"))).toBe(true); // the mirror read every document
+	again.shut();
+});
+
+test("a title too long for a file name does not keep the workspace from opening", () => {
+	const dir = tmp();
+	const w = new Workspace(dir);
+	w.store.applyRemote("long", docUpdate({ title: "\u6f22".repeat(120) }), "web:x");
+	w.shut();
+	const log = spyOn(console, "error").mockImplementation(() => undefined);
+	const again = new Workspace(dir);
+	expect(again.store.records.has("long")).toBe(true);
+	expect(log).toHaveBeenCalledTimes(1);
+	log.mockRestore();
+	again.shut();
 });

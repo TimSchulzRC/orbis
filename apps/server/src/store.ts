@@ -6,7 +6,7 @@
 
 import type { Database } from "bun:sqlite";
 import { Index } from "@orbis/core/graph";
-import type { Lang } from "@orbis/core/i18n";
+import { LANGS, type Lang } from "@orbis/core/i18n";
 import {
 	areaOf,
 	type FileMeta,
@@ -166,16 +166,17 @@ export class Store {
 	/** Built by the first search: only agents search here, the app searches its own copy. */
 	get searchIndex(): SearchIndex {
 		if (!this._search) {
-			this._search = createIndex();
-			for (const rec of this.records.values()) this.indexForSearch(rec);
+			const index = createIndex();
+			for (const rec of this.records.values()) this.indexForSearch(rec, index);
+			this._search = index; // only once it is whole: a file's text may fail to read
 		}
 		return this._search;
 	}
 
-	private indexForSearch(rec: Item) {
-		if (!this._search) return;
+	private indexForSearch(rec: Item, index = this._search) {
+		if (!index) return;
 		const text = rec.file && this.fileText?.(rec.file);
-		indexRecord(this._search, text ? { ...rec, file: { ...rec.file!, text } } : rec);
+		indexRecord(index, text ? { ...rec, file: { ...rec.file!, text } } : rec);
 	}
 
 	// ---------- documents ----------
@@ -463,11 +464,15 @@ export class Store {
 					.run(JSON.stringify(ids));
 			this.steps.dropUnused();
 		})();
-		this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-		for (const id of ids) this.forget(id);
+		// not before the commit: a purge that failed must leave the documents as they were
+		for (const id of ids) {
+			this.log.purged.add(id);
+			this.forget(id);
+		}
 		resolveCascade(this.records);
 		this.stale = true;
 		for (const [area, of] of byArea) for (const l of this.listeners) l.purge?.(of, area);
+		this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
 	}
 
 	/** Folds the log's old rows and forgets their steps. Runs by itself after every COMPACT_AFTER_ROWS rows. Returns the rows removed. */
@@ -501,13 +506,10 @@ export class Store {
 		return this._ix;
 	}
 
-	/** Undefined before the setup. */
-	setupLang(): Lang | undefined {
-		return this.records.get(SETTINGS_ID)?.settings?.setupLang as Lang | undefined;
-	}
-
+	/** The language of the setup. */
 	lang(): Lang {
-		return this.setupLang() ?? "de";
+		const lang = this.records.get(SETTINGS_ID)?.settings?.setupLang;
+		return LANGS.find((l) => l === lang) ?? "de";
 	}
 
 	private kvGet(key: string): string | undefined {

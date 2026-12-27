@@ -259,3 +259,20 @@ test("a purge after a restart still reaches a device whose cursor sat on purged 
 	expect(again.log.knowsCursor(PERSONAL, cursor.seq, cursor.uid)).toBe(true);
 	expect(again.log.purgedSince(PERSONAL, cursor.seq).sort()).toEqual(["b", "c"]);
 });
+
+test("a purge that fails leaves the documents as they were, and later edits are kept", () => {
+	const dir = tempDir("orbis-purge-fail-");
+	const s = new Store(dir);
+	s.applyRemote("a", docUpdate({ id: "a", title: "A" }), "web:x");
+	s.steps.dropUnused = () => {
+		throw new Error("database or disk is full");
+	};
+	expect(() => s.purge(["a"])).toThrow("full");
+	const edited = new Y.Doc({ guid: "a" });
+	Y.applyUpdate(edited, s.stateOf("a"));
+	replaceBody(edited, "written after it");
+	s.applyRemote("a", Y.encodeStateAsUpdate(edited), "web:x");
+	s.flush();
+	s.db.close();
+	expect(new Store(dir).records.get("a")?.body).toBe("written after it");
+});

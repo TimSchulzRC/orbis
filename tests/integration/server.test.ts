@@ -3,7 +3,7 @@
 
 import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DAY_MS } from "@orbis/core/date";
 import { FORMAT, PERSONAL } from "@orbis/core/model";
@@ -43,12 +43,16 @@ async function start(env: Record<string, string>): Promise<string> {
 let plain = "";
 let bare = "";
 let bareDir = "";
+/** A file of the web app that can't be read at first. */
+let script = "";
 beforeAll(async () => {
 	// a built web app of its own: the test does not depend on `bun run build`
 	const dist = tempDir("orbis-dist-");
 	writeFileSync(join(dist, "index.html"), "<!doctype html><title>Orbis under test</title>");
 	mkdirSync(join(dist, "icons/dev"), { recursive: true });
 	writeFileSync(join(dist, "icons/dev/icon.svg"), "<svg>dev</svg>");
+	script = join(dist, "app.js");
+	writeFileSync(script, "run()", { mode: 0o000 });
 	bareDir = tempDir("orbis-server-");
 	[plain, bare] = await Promise.all([
 		start({ ORBIS_DATA: tempDir("orbis-server-"), ORBIS_WEB_DIST: dist }),
@@ -380,6 +384,7 @@ test("the app's files come packed the way the browser takes them", async () => {
 	for (const [accept, encoding] of [
 		["gzip, deflate, br, zstd", "br"],
 		["gzip, deflate", "gzip"],
+		["br;q=0, gzip;q=0.5", "gzip"],
 		["identity", null],
 	] as const) {
 		const app = await fetch(`${plain}/`, { headers: { "accept-encoding": accept } });
@@ -387,6 +392,11 @@ test("the app's files come packed the way the browser takes them", async () => {
 		expect(app.headers.get("content-type")).toContain("text/html");
 		expect(await app.text()).toContain("Orbis under test"); // fetch unpacks it
 	}
+	// a file that could not be read is read again, not refused until a restart
+	const read = () => fetch(`${plain}/app.js`).then((r) => r.text());
+	await read();
+	chmodSync(script, 0o644);
+	expect(await read()).toBe("run()");
 });
 
 test("sync per workspace: members get each other's changes", async () => {

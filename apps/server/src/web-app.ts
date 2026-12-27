@@ -27,8 +27,17 @@ function pack(file: BunFile, encoding: Encoding) {
 	if (known?.modified === file.lastModified) return known.data;
 	const data = file.bytes().then(PACK[encoding]);
 	packed.set(key, { modified: file.lastModified, data });
+	// a read that failed is tried again with the next request
+	data.catch(() => packed.get(key)?.data === data && packed.delete(key));
 	return data;
 }
+
+/** Whether an Accept-Encoding header takes the encoding: "br;q=0" refuses it. */
+const takes = (header: string, encoding: Encoding) =>
+	header.split(",").some((part) => {
+		const [name, ...params] = part.split(";").map((x) => x.trim());
+		return name === encoding && !params.some((x) => /^q=0(\.0*)?$/.test(x));
+	});
 
 const IMMUTABLE = "public, max-age=31536000, immutable";
 
@@ -53,8 +62,8 @@ export async function serveWebApp(req: Request, path: string, version: string): 
 	const headers = new Headers({ "cache-control": cacheControl(clean, isIndex) });
 	if (!TEXT.test(file.name!)) return new Response(file, { headers });
 	headers.set("vary", "accept-encoding");
-	const accepted = (req.headers.get("accept-encoding") ?? "").split(/[\s,;]+/);
-	const encoding = (Object.keys(PACK) as Encoding[]).find((e) => accepted.includes(e));
+	const accepted = req.headers.get("accept-encoding") ?? "";
+	const encoding = (Object.keys(PACK) as Encoding[]).find((e) => takes(accepted, e));
 	if (!encoding) return new Response(file, { headers });
 	headers.set("content-encoding", encoding);
 	headers.set("content-type", file.type);
