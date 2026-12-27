@@ -5,7 +5,7 @@
 # both are made on the build platform; the last stage only copies (no emulation needed).
 # The base images are pinned to a digest: nightly and stable are built again from the commit dev
 # ran, and should differ from it in nothing but the version (Dependabot proposes newer ones).
-FROM --platform=$BUILDPLATFORM oven/bun:1.4@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS build
+FROM --platform=$BUILDPLATFORM oven/bun:1.5@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8 AS build
 WORKDIR /app
 # the manifests first: the install stays cached until a dependency changes, not with every commit
 COPY package.json bun.lock ./
@@ -18,7 +18,7 @@ RUN bun install --frozen-lockfile
 COPY . .
 RUN bun run build
 
-FROM --platform=$BUILDPLATFORM oven/bun:1.4-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS server
+FROM --platform=$BUILDPLATFORM oven/bun:1.5-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d AS server
 WORKDIR /app
 # the workspace's manifests, then only what the server needs at runtime
 COPY package.json bun.lock ./
@@ -37,7 +37,7 @@ COPY apps/server ./apps/server
 COPY --from=build /app/apps/web/dist ./apps/web/dist
 RUN chmod -R a+rX packages/core apps/server apps/web/dist
 
-FROM oven/bun:1.4-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643
+FROM oven/bun:1.5-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d
 WORKDIR /app
 COPY --from=server /app ./
 COPY --from=server --chown=bun:bun /data /data
