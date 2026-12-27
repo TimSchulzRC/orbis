@@ -7,7 +7,7 @@ import {
 	setDrawingState,
 	writeElements,
 } from "@orbis/core/drawing";
-import { initItem, newId, setMeta } from "@orbis/core/model";
+import { initItem, newId, PEOPLE_ID, setMeta, setPeople } from "@orbis/core/model";
 import { SYS } from "@orbis/core/setup";
 import { copyToWorkspace, movedItems, planMove } from "@orbis/core/transfer";
 import { MemRepo, setupRepo } from "../support/helpers";
@@ -173,8 +173,18 @@ test("files bring their contents' hashes; status updates keep their status where
 	const nf = b.index().get(moved.ids.get(f)!)!;
 	expect(nf.file).toMatchObject({ hash: "a".repeat(64), name: "sketch.png" });
 	expect(b.index().get(moved.ids.get(p)!)!.updates).toMatchObject([
-		{ at: 5, text: "running", status: "st_active" },
+		{ at: 5, text: "running", status: "st_active", by: "web:test" },
 	]);
+	// where there are several people, "you" may be any of them
+	a.change(PEOPLE_ID, (d) =>
+		setPeople(d, [
+			{ id: "u-mia", name: "Mia" },
+			{ id: "u-noah", name: "Noah" },
+		]),
+	);
+	const again = { w: b.writer, ix: b.index(), author: "web:test" };
+	const second = copyToWorkspace(a.index(), p, again, {}, "web:test").ids.get(p)!;
+	expect(b.index().get(second)!.updates).toMatchObject([{ by: "you" }]);
 });
 
 test("a move keeps the rules for agents", () => {

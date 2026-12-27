@@ -84,11 +84,11 @@ export function EntryActions({
 			{action(item.pinned ? PinOff : Pin, t(item.pinned ? "item.unpin" : "item.pin"), () =>
 				repo.pin(item.id, !item.pinned),
 			)}
-			{/* the inbox is where one works: put an open entry there, or done with it there */}
-			{open &&
-				(isInInbox(item, ix)
-					? action(Check, t("item.outOfInbox"), () => repo.setInbox(item.id, false))
-					: action(INBOX_ICON, t("item.toInbox"), () => repo.setInbox(item.id, true)))}
+			{/* the inbox is where one works: put an open entry there, or done with it there, also with a
+			    finished one that somebody said something in */}
+			{!item.deleted && isInInbox(item, ix)
+				? action(Check, t("item.outOfInbox"), () => repo.setInbox(item.id, false))
+				: open && action(INBOX_ICON, t("item.toInbox"), () => repo.setInbox(item.id, true))}
 			{listed && (
 				<DownloadFilesItem close={close} files={filesBelow(item.id, ix)} icon title={title} />
 			)}

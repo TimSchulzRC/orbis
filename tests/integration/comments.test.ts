@@ -97,7 +97,8 @@ test("a done entry comes back into the inbox only for what is said after that", 
 	const schema = s.index().schemaOf(s.records.get(id))!;
 	doc((d) => writeProp(d, schema, "p_status", "st_done", s.index().as(ANNA_ID), at + 1));
 	expect(lies(TIM_ID)).toBe(false);
-	say("@Tim is it really done?", at + 2);
+	// an agent sets the status and asks in one call: the same moment
+	say("@Tim is it really done?", at + 1);
 	expect(lies(TIM_ID)).toBe(true);
 });
 
@@ -168,13 +169,17 @@ test("a conversation can be closed when its first comment is gone, and its end c
 
 test("an agent names whom it writes about, not what the text had already", () => {
 	const plain =
-		"Ask @Anna first.\n\n```\nnpm i @anna/ui\n@Anna\n```\n\n[to @Anna](https://example.org)";
+		"- [ ] Ask @Anna first.\n\n```\nnpm i @anna/ui\n@Anna\n```\n\n[to @Anna](https://example.org)";
 	doc((d) => replaceBody(d, `${plain}\n\nEnd.`));
 	agent.update(id, { old_text: "End.", new_text: "The end." });
-	expect(now().body).toBe(`${plain}\n\nThe end.`);
+	agent.update(id, { old_text: "[ ] Ask", new_text: "[x] Ask" });
+	const ticked = plain.replace("[ ]", "[x]");
+	expect(now().body).toBe(`${ticked}\n\nThe end.`);
+	agent.update(id, { old_text: "The end.", new_text: "See @anna/ui and @anna.com. The end." });
+	expect(now().body).toContain("See @anna/ui and @anna.com.");
 	expect(lies(ANNA_ID)).toBe(false);
 	agent.update(id, { old_text: "The end.", new_text: "@Anna, read it. `@Anna`" });
-	expect(now().body).toBe(`${plain}\n\n[@Anna Roth](person:u2), read it. \`@Anna\``);
+	expect(now().body).toEndWith("[@Anna Roth](person:u2), read it. `@Anna`");
 	expect(lies(ANNA_ID)).toBe(true);
 	// named again, after she checked it off
 	doc((d) => checkOff(d, now(), s.index().as(ANNA_ID)));
@@ -203,4 +208,20 @@ test("a passage moves with the text and is gone with its words; an agent names i
 	expect(at()).toBe(about);
 	doc((d) => replaceBody(d, "Nothing of it."));
 	expect(at()).toBeUndefined();
+
+	// a piece of it stands where it was, the whole of it further down
+	const offer = "The offer ends on Friday.";
+	doc((d) => replaceBody(d, `${offer}\n\nBye.`));
+	agent.comment({ ref: id, text: "Which one?", about: offer });
+	doc((d) => replaceBody(d, `Then a new paragraph.\n\n${offer}\n\nSee you.`));
+	expect(at()).toBe(offer);
+
+	// of a long one only the ends are kept, and it is found by them
+	const long = Array.from({ length: 900 }, (_, i) => `word${i} 🟢`).join(" ");
+	doc((d) => replaceBody(d, `${long}\n\nBye.`));
+	agent.comment({ ref: id, text: "Too much", about: long });
+	expect(threadsOf(now())[0]!.first.passage!.words.length).toBeLessThan(2100);
+	expect(at()).toBe(long);
+	doc((d) => replaceBody(d, `Before it. ${long}`));
+	expect(at()).toBe(long);
 });

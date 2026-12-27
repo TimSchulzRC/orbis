@@ -172,7 +172,6 @@ function copyValues(
 	}
 	const status = statusProp(type?.from);
 	const statusThere = there(status);
-	// "you" is one person only where there are no accounts
 	const writer = (x: { by: string }) => (x.by === "you" ? you : x.by);
 	for (const { id: _id, status: was, ...u } of r.updates) {
 		const option =
@@ -219,6 +218,8 @@ export function copyToWorkspace(
 	const ids = new Map(items.map((r) => [r.id, newId()]));
 	const now = Date.now();
 	const { types, created } = moveTypes(src, items, dst, by, now);
+	// "you" is whoever moves it, unless others are or were here too: it can be any of them
+	const you = src.members().length + src.former().length > 1 ? "you" : dst.author;
 
 	for (const r of items) {
 		const type = r.type ? types.get(r.type) : undefined;
@@ -259,7 +260,7 @@ export function copyToWorkspace(
 				setFileMeta(doc, file);
 			}
 			if (r.drawings && docOf) copyDrawings(doc, r, docOf(r.id));
-			copyValues(doc, r, type, ids, src, dst.ix, dst.author);
+			copyValues(doc, r, type, ids, src, dst.ix, you);
 		});
 	}
 

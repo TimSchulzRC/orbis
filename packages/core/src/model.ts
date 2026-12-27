@@ -191,7 +191,7 @@ export interface UpdateEntry {
 
 /** A passage of an entry's text (see comments.ts). */
 export interface Passage {
-	/** As they were when it was commented. */
+	/** As they were when it was commented; of a long one the beginning and the end. */
 	words: string;
 	/** Its ends (see text-place.ts); unset in a copy of the entry. */
 	from?: string;

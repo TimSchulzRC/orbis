@@ -130,10 +130,34 @@ export function tellNamed(doc: Y.Doc, before: string, now: string, by: string) {
 		if (times(is, person) > times(was, person)) tell(doc, person, by);
 }
 
+/** A passage longer than twice this is quoted by its beginning and its end, each this long. */
+const QUOTE = 1000;
+const GAP = "\n…\n";
+
+function quote(words: string): string {
+	if (words.length <= 2 * QUOTE) return words;
+	// never between the two halves of an emoji
+	const head = words.slice(0, QUOTE).replace(/[\ud800-\udbff]$/, "");
+	return head + GAP + words.slice(-QUOTE).replace(/^[\udc00-\udfff]/, "");
+}
+
+/** The one place in the text that such a quote is from. */
+function findQuote(all: string, words: string): { from: number; to: number } | undefined {
+	const only = (part: string, after = 0) => {
+		const at = part ? all.indexOf(part, after) : -1;
+		return at < 0 || all.includes(part, at + 1) ? undefined : { from: at, to: at + part.length };
+	};
+	if (words.length <= 2 * QUOTE) return only(words);
+	const gap = words.indexOf(GAP, QUOTE - 1);
+	const head = only(words.slice(0, gap));
+	const tail = head && only(words.slice(gap + GAP.length), head.to);
+	return tail && { from: head.from, to: tail.to };
+}
+
 /** The passage from `from` to `to`. What is typed at its edges is not part of it. */
 export function passageOf(text: Y.Text, from: number, to: number): Passage {
 	return {
-		words: text.toString().slice(from, to),
+		words: quote(text.toString().slice(from, to)),
 		from: placeIn(text, from),
 		to: placeIn(text, to, true),
 	};
@@ -143,10 +167,12 @@ export function passageOf(text: Y.Text, from: number, to: number): Passage {
 export function findPassage(text: Y.Text, p: Passage): { from: number; to: number } | undefined {
 	const from = p.from && findPlace(text, p.from);
 	const to = p.to && findPlace(text, p.to);
-	if (typeof from === "number" && typeof to === "number" && from < to) return { from, to };
-	// moved, written anew with the text around it, or copied to another document: its words
+	const there = typeof from === "number" && typeof to === "number" && from < to;
+	if (there && to - from >= p.words.length) return { from, to };
 	const all = text.toString();
-	const at = p.words ? all.indexOf(p.words) : -1;
-	if (at < 0 || all.includes(p.words, at + 1)) return undefined;
-	return { from: at, to: at + p.words.length };
+	const left = there ? all.slice(from, to) : "";
+	const cut = p.words.startsWith(left) || p.words.endsWith(left);
+	// moved, written anew with the text around it (a piece may be left), or copied to another
+	// document: its words
+	return (cut && findQuote(all, p.words)) || (there ? { from, to } : undefined);
 }

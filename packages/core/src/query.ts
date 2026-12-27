@@ -409,7 +409,7 @@ export function makerOf(item: Item, ix: Index): string | undefined {
 export function liesInInbox(item: Item, ix: Index, me = ix.me): boolean {
 	const said = saidTo(item, me);
 	const schema = ix.schemaOf(item);
-	if (isDone(item, schema)) return !!said && said.at > (doneAt(item, schema) ?? 0);
+	if (isDone(item, schema)) return !!said && said.at >= (doneAt(item, schema) ?? 0);
 	if (said) return true;
 	const { since, by } = inboxMark(item, me);
 	if (since !== undefined && (!by || assignerOf(item, ix, me))) return since > 0;

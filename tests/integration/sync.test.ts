@@ -247,6 +247,9 @@ const FIELDS: Record<string, string> = {
 	settings: "setupLang format icon filesPos",
 	people: "u1 u2",
 	inboxes: "u1 u2",
+	comments: "a b",
+	closed: "a",
+	said: "a",
 };
 /** A document of that kind with `v` in every field, or in every field of what a field holds. */
 function junkDoc(kind: Item["kind"], type: string | undefined, v: unknown) {
@@ -258,6 +261,9 @@ function junkDoc(kind: Item["kind"], type: string | undefined, v: unknown) {
 		const entry = { id: "u", at: v, text: v, by: v };
 		// a list of Yjs takes no bigint by itself
 		d.getArray<unknown>("updates").push(typeof v === "bigint" ? [entry] : [v, entry]);
+		const remark = { at: 1, by: "x", text: "t", to: "toString", passage: v };
+		d.getMap<unknown>("comments").set("c", remark);
+		d.getMap<unknown>("said").set("c", { ...remark, to: "u1", comment: v });
 		const part = (fields: Record<string, unknown>) => new Y.Map(Object.entries(fields));
 		const element = { id: "e", type: "text", version: 1, versionNonce: 1, index: "a0", text: v };
 		const elements = { a: element, b: { ...element, version: v }, c: { ...element, index: v } };
