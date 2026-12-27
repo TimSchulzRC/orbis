@@ -101,8 +101,7 @@ export function planAbove(
 
 /** One write that sets a relation value: a stored link on entry `id`, or a move of `id` (planAbove). */
 export type RelWrite =
-	| { id: string; prop: string; target: string; on: boolean }
-	| { id: string; parent: string | null };
+	{ id: string; prop: string; target: string; on: boolean } | { id: string; parent: string | null };
 
 export interface RelError {
 	error: "type" | "cycle" | "via" | "gone";
