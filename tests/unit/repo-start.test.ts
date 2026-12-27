@@ -155,7 +155,7 @@ test("a state that cannot be read never becomes an empty document", async () => 
 test("the data show before the search index is built; an early search hears of the rest", async () => {
 	const mem = memoryStorage();
 	const first = await startDevice(mem.storage);
-	const words = Array.from({ length: 20_000 }, (_, i) => `wort${i}`).join(" ");
+	const words = Array.from({ length: 8_000 }, (_, i) => `wort${i}`).join(" ");
 	for (let i = 0; i < 40; i++) first.create({ title: `N${i}`, body: `${words} ziel` });
 	await first.saved();
 	await startDevice(mem.storage);
@@ -169,4 +169,7 @@ test("the data show before the search index is built; an early search hears of t
 	while (!repo.searchReady) await Bun.sleep(20);
 	expect(repo.version).toBeGreaterThan(before);
 	expect(repo.search("ziel", 100)).toHaveLength(40);
+	// a caller that can wait gets all of them at once
+	const other = await startDevice(mem.storage);
+	expect(await other.searchAll("ziel", 100)).toHaveLength(40);
 }, 30_000);

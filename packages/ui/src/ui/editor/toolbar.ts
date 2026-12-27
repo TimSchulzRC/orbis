@@ -257,12 +257,14 @@ class Toolbar {
 		if (refocus) this.view.focus();
 		this.place();
 	}
-	search() {
+	async search() {
 		const query = this.input.value;
 		const sel = this.view.state.selection.main;
 		const text = this.relinkText ?? this.view.state.sliceDoc(sel.from, sel.to);
+		const found = await repo.searchAll(query.trim() ? query : text, LINK_HITS);
+		if (this.input.value !== query) return; // typed on meanwhile
+		const hits = found.filter((hit) => hit.title);
 		const ix = repo.index();
-		const hits = repo.search(query.trim() ? query : text, LINK_HITS).filter((hit) => hit.title);
 		const isWeb = isURL(query);
 		this.picked = 0;
 		this.results.replaceChildren();

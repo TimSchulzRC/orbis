@@ -690,6 +690,16 @@ export class Repo {
 			.filter((r) => r && isContent(r));
 	}
 
+	/** Like search, but also right after a start with every text: for a caller that can wait. */
+	async searchAll(q: string, limit?: number): Promise<Item[]> {
+		this.reindex(SEARCH_WAIT_MS);
+		while (this.searchDirty.size) {
+			await new Promise<void>((next) => setTimeout(next));
+			this.reindex(SEARCH_SLICE_MS);
+		}
+		return this.search(q, limit);
+	}
+
 	change(id: string, fn: (doc: Y.Doc) => void) {
 		if (this.purged.has(id)) return;
 		if (this.readOnly) {

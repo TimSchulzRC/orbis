@@ -46,9 +46,9 @@ const MENTION_HITS = 20;
 const RECENT_MENTIONS = 12;
 
 /** The pages that match, or the ones changed last while nothing is typed; never the text's own page. */
-const pageHits = (query: string, limit: number, recent: number, selfId?: string) =>
+const pageHits = async (query: string, limit: number, recent: number, selfId?: string) =>
 	(query.trim()
-		? repo.search(query, limit)
+		? await repo.searchAll(query, limit)
 		: [...repo.live()].sort((a, b) => b.updated - a.updated).slice(0, recent)
 	).filter((hit) => hit.id !== selfId);
 
@@ -62,12 +62,12 @@ const pageOption = (hit: Item, ix: Index): Option => ({
 
 export const linkCompletion =
 	(selfId?: string) =>
-	(ctx: CompletionContext): CompletionResult | null => {
+	async (ctx: CompletionContext): Promise<CompletionResult | null> => {
 		const match = ctx.matchBefore(/\[\[[^\]\n]*$/);
 		if (!match) return null;
 		const query = match.text.slice(2);
 		const close = ctx.state.sliceDoc(ctx.pos, ctx.pos + 2) === "]]" ? "" : "]]";
-		const hits = pageHits(query, LINK_HITS, LINK_HITS, selfId);
+		const hits = await pageHits(query, LINK_HITS, LINK_HITS, selfId);
 		const ix = repo.index();
 		const options = hits.map(
 			(hit): Option => ({
@@ -90,14 +90,16 @@ export const linkCompletion =
 
 export const mentionCompletion =
 	(selfId?: string) =>
-	(ctx: CompletionContext): CompletionResult | null => {
+	async (ctx: CompletionContext): Promise<CompletionResult | null> => {
 		if (ctx.state.readOnly) return null;
 		const match = ctx.matchBefore(/(?:^|[\s(])@[^@\n[\]]{0,40}$/);
 		if (!match) return null;
 		const from = match.from + match.text.indexOf("@");
 		const query = ctx.state.sliceDoc(from + 1, ctx.pos);
 		if (!query && !ctx.explicit && ctx.state.sliceDoc(from - 1, from).trim()) return null;
-		const hits = pageHits(query, MENTION_HITS, RECENT_MENTIONS, selfId).filter((hit) => hit.title);
+		const hits = (await pageHits(query, MENTION_HITS, RECENT_MENTIONS, selfId)).filter(
+			(hit) => hit.title,
+		);
 		// a space after a word that finds nothing: it was no mention
 		if (!hits.length && /\s/.test(query)) return null;
 		const ix = repo.index();
