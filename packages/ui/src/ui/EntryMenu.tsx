@@ -132,15 +132,22 @@ interface At {
 	point: { x: number; y: number };
 }
 let show: ((at: At) => void) | undefined;
+/** What was selected before the press: Safari selects the word under a right click. */
+let selected = "";
 
 /** Here the browser's own menu is of more use: it pastes, copies what is selected, saves an image. */
 const OWN_MENU = "input, textarea, img, a[target=_blank]";
+
+const onSelection = (target: Node) => {
+	const s = getSelection();
+	return !!selected && s?.toString() === selected && s.containsNode(target, true);
+};
 
 /** For the area with the lists, whose rows carry the entry's id as `data-id`. */
 export function onEntryContextMenu(e: MouseEvent) {
 	const target = e.target as HTMLElement;
 	const row = target.closest<HTMLElement>("[data-id]");
-	if (!row || !show || target.closest(OWN_MENU) || getSelection()?.toString()) return;
+	if (!row || !show || target.closest(OWN_MENU) || onSelection(target)) return;
 	e.preventDefault();
 	show({
 		id: row.dataset.id!,
@@ -159,8 +166,13 @@ export function EntryMenuHost() {
 			setAt(at);
 			setOpen(true);
 		};
+		const press = () => {
+			selected = getSelection()?.toString() ?? "";
+		};
+		addEventListener("pointerdown", press, true);
 		return () => {
 			show = undefined;
+			removeEventListener("pointerdown", press, true);
 		};
 	}, []);
 	if (!at) return null;

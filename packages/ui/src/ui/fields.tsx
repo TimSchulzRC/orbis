@@ -1,7 +1,7 @@
 import { dayOf, timeOf, todayISO, withTime } from "@orbis/core/date";
 import { dateText, parseDateTime } from "@orbis/core/input";
 import { CalendarDays } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Input } from "../components/ui/input";
 import { Textarea } from "../components/ui/textarea";
 import { useFocusDraft } from "../hooks";
@@ -59,7 +59,8 @@ export function InlineText({
 /**
  * Commits only complete, plausible dates. Parses in the app language, not the browser's
  * (30.10.2026, 10/30/2026, morgen, Freitag …), the same way as the agent's input. A time is
- * optional (30.10.2026 14:30); the calendar picker changes the day and keeps the time.
+ * optional (30.10.2026 14:30); another day, picked in the calendar or typed, keeps the time there was,
+ * and the same day typed without it removes it.
  */
 export function DateField({
 	value,
@@ -84,6 +85,22 @@ export function DateField({
 	const [bad, setBad] = useState(false);
 	const [editing, setEditing] = useState(false);
 	const picker = useRef<HTMLInputElement>(null);
+	const openPicker = () => {
+		const el = picker.current;
+		if (!el) return;
+		el.value = value ? dayOf(value) : "";
+		el.showPicker?.();
+	};
+	const pick = useEffectEvent((day: string) => {
+		if (day) onChange(withTime(day, value ? timeOf(value) : undefined));
+	});
+	// React's onChange listens to "input", which Chromium also sends for every month paged through
+	useEffect(() => {
+		const el = picker.current!;
+		const picked = () => pick(el.value);
+		el.addEventListener("change", picked);
+		return () => el.removeEventListener("change", picked);
+	}, []);
 	const commit = () => {
 		focused.current = false;
 		setEditing(false);
@@ -93,7 +110,7 @@ export function DateField({
 			if (value) onChange("");
 			return;
 		}
-		const iso = parseDateTime(raw, todayISO());
+		let iso = parseDateTime(raw, todayISO());
 		if (!iso) {
 			setBad(true);
 			setTimeout(() => {
@@ -103,6 +120,7 @@ export function DateField({
 			return;
 		}
 		setBad(false);
+		if (value && !timeOf(iso) && iso !== dayOf(value)) iso = withTime(iso, timeOf(value));
 		setText(dateText(lang, iso));
 		if (iso !== value) onChange(iso);
 	};
@@ -121,7 +139,7 @@ export function DateField({
 				onBlur={commit}
 				onChange={(e) => setText(e.target.value)}
 				// typing a date on a touch screen is awkward, so an empty one opens the picker
-				onClick={() => !value && isCoarse() && picker.current?.showPicker?.()}
+				onClick={() => !value && isCoarse() && openPicker()}
 				onFocus={() => {
 					focused.current = true;
 					setEditing(true);
@@ -134,7 +152,7 @@ export function DateField({
 			<Button
 				aria-label={t("date.calendar")}
 				className="tap relative rounded p-0.5 text-muted-foreground opacity-60 hover:text-fg focus-visible:opacity-100 group-hover/date:opacity-100"
-				onClick={() => picker.current?.showPicker?.()}
+				onClick={openPicker}
 				type="button"
 				variant="plain"
 			>
@@ -142,13 +160,9 @@ export function DateField({
 				<Input
 					aria-hidden
 					className="pointer-events-none absolute inset-0 opacity-0"
-					onChange={(e) =>
-						e.target.value && onChange(withTime(e.target.value, value ? timeOf(value) : undefined))
-					}
 					ref={picker}
 					tabIndex={-1}
 					type="date"
-					value={value ? dayOf(value) : ""}
 					variant="bare"
 				/>
 			</Button>

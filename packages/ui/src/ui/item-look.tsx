@@ -281,17 +281,18 @@ export function RelTime({ ts }: { ts: number }) {
 	return <time dateTime={new Date(ts).toISOString()}>{fmtRelative(lang, ts)}</time>;
 }
 
-/** How a due date stands out: red once it has passed, amber on its day; nothing on others. */
+/** How a due date stands out: red once it has passed, amber on its day; nothing on others or once done. */
 function dueTone(due: string, done?: boolean): string | undefined {
+	if (done) return undefined;
 	const today = todayISO();
 	if (due === today) return "font-medium text-warn";
-	return !done && due < today ? "font-medium text-danger" : undefined;
+	return due < today ? "font-medium text-danger" : undefined;
 }
 
 /** The same for a property's field, if it is the one that says when the entry is due. */
 export function dueToneOf(item: Item, prop: PropDef, schema?: TypeSchema): string | undefined {
 	const due = dueProp(schema)?.id === prop.id && dueOf(item, schema);
-	return due && !isDone(item, schema) ? dueTone(due) : undefined;
+	return due ? dueTone(due, isDone(item, schema)) : undefined;
 }
 
 export function DueLabel({ due, done }: { due: string; done?: boolean }) {

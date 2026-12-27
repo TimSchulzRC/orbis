@@ -1,6 +1,7 @@
 import { fmtDate, fmtNumber } from "@orbis/core/i18n";
 import { type Item, isEmpty } from "@orbis/core/model";
 import { type EvalCtx, fieldOf } from "@orbis/core/query";
+import { dueProp } from "@orbis/core/traits";
 import { itemHref } from "../hooks";
 import { useT } from "../i18n";
 import { cn } from "../lib/utils";
@@ -77,20 +78,19 @@ export function CellValue({ item, name, ctx }: { item: Item; name: string; ctx: 
 				})}
 			</span>
 		);
-	if (hit.kind === "date")
+	if (hit.kind === "date") {
+		const schema = ctx.ix.schemaOf(item);
+		// the built-in field "due" comes without its property
+		const prop = name === "due" ? dueProp(schema) : hit.prop;
 		return (
-			<span
-				className={cn(
-					"whitespace-nowrap",
-					hit.prop && dueToneOf(item, hit.prop, ctx.ix.schemaOf(item)),
-				)}
-			>
+			<span className={cn("whitespace-nowrap", prop && dueToneOf(item, prop, schema))}>
 				{String(v)
 					.split("/")
 					.map((d) => fmtDate(lang, d))
 					.join(" – ")}
 			</span>
 		);
+	}
 	if (hit.kind === "number")
 		return (
 			<span className="tabular-nums">{typeof v === "number" ? fmtNumber(lang, v) : String(v)}</span>
