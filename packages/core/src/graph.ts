@@ -56,8 +56,8 @@ export class Index {
 	readonly all: Map<string, Item>;
 	/** Live notes and files, types included. */
 	readonly live: Item[];
-	readonly byId = new Map<string, Item>();
-	readonly types = new Map<string, TypeItem>();
+	readonly byId: Map<string, Item>;
+	readonly types: Map<string, TypeItem>;
 
 	private _titles?: Map<string, string>;
 	private _files?: Map<string, string>;
@@ -76,15 +76,23 @@ export class Index {
 
 	/**
 	 * With `prev`, the index before some of the records changed, only what the changes touch is derived
-	 * anew. `me`: the account that reads, on a device or through an agent.
+	 * anew. `me`: the account that reads, on a device or through an agent. `source`: the index `as` makes
+	 * this one of. It works things out, once and only when asked, and the next one takes them over.
 	 */
 	constructor(
 		records: Map<string, Item> | Item[],
 		prev?: Index,
 		readonly me?: string,
+		private readonly source?: Index,
 	) {
 		this.all = records instanceof Map ? records : new Map(records.map((r) => [r.id, r]));
-		this.live = [];
+		this.live = source?.live ?? [];
+		this.byId = source?.byId ?? new Map();
+		this.types = source?.types ?? new Map();
+		if (source) {
+			this._desc = source._desc;
+			return;
+		}
 		for (const r of this.all.values()) {
 			if (!isContent(r)) continue;
 			this.live.push(r);
@@ -177,11 +185,13 @@ export class Index {
 	/** The same entries as `me` reads them. */
 	as(me: string): Index {
 		if (this.me === me) return this;
-		// worked out here, where the next index takes them over
-		this.structure();
-		this.backlinkIndex();
 		this._as ??= new Map();
-		return this._as.get(me) ?? this._as.set(me, new Index(this.all, this, me)).get(me)!;
+		let ix = this._as.get(me);
+		if (!ix) {
+			ix = new Index(this.all, undefined, me, this);
+			this._as.set(me, ix);
+		}
+		return ix;
 	}
 
 	get(id?: string | null): Item | undefined {
@@ -276,7 +286,12 @@ export class Index {
 		return of && this.types.has(of) ? of : undefined;
 	}
 
-	private titles() {
+	private titles(): Map<string, string> {
+		if (!this._titles && this.source) {
+			this._titles = this.source.titles();
+			this._files = this.source._files;
+			this._shared = this.source._shared;
+		}
 		if (!this._titles) {
 			const byTitle = new Map<string, string>();
 			const byFileName = new Map<string, string>();
@@ -326,6 +341,13 @@ export class Index {
 
 	private structure() {
 		if (this._parents) return;
+		if (this.source) {
+			this.source.structure();
+			this._parents = this.source._parents;
+			this._children = this.source._children;
+			this._cycles = this.source._cycles;
+			return;
+		}
 		// Oldest first, skipping a place that would close a cycle, so cycles made offline resolve the
 		// same way everywhere: the newest place loses.
 		const placed = this.live
@@ -437,7 +459,11 @@ export class Index {
 			.map((l) => l.target);
 	}
 
-	private backlinkIndex() {
+	private backlinkIndex(): Map<string, Backlink[]> {
+		if (!this._backlinks && this.source) {
+			this._backlinks = this.source.backlinkIndex();
+			this._linked = this.source._linked;
+		}
 		if (!this._backlinks) {
 			const m = new Map<string, Backlink[]>();
 			const linked = new Set<string>();

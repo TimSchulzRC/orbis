@@ -67,10 +67,12 @@ test("after any change the reused index equals a new one", () => {
 		changes[pick(changes.length)]!(x);
 		records.set(x, m.get(x)!); // as a replica does: only the changed record is a new object
 		ix = new Index(records, ix);
-		// often little of an index is asked for before the next change
-		const asked = pick(3);
-		if (asked === 0) ix.backlinks(x);
-		if (asked === 2) expect(answers(ix)).toEqual(answers(new Index(records)));
+		// often little of an index is asked for before the next change; the server asks for an account
+		const read = pick(2) ? ix.as("u") : ix;
+		const asked = pick(4);
+		if (asked === 0) read.backlinks(x);
+		if (asked === 1) read.resolveTitle(m.get(x)!.title);
+		if (asked === 2) expect(answers(read)).toEqual(answers(new Index(records)));
 	}
 	expect(ix.types.get("T")?.type).toBe(META_TYPE);
 });
@@ -94,8 +96,8 @@ test("backlinks follow the last changed of two entries with one title, also afte
 	};
 	expect(ix.backlinks("b")).toHaveLength(1);
 	change("c", (d) => setMeta(d, { title: "Other" }));
-	expect(ix.backlinks("b")).toHaveLength(1); // nothing else is asked for
+	expect(ix.as("u").backlinks("b")).toHaveLength(1); // nothing else is asked for
 	change("a", (d) => touch(d));
-	expect(ix.backlinks("b")).toHaveLength(0);
-	expect(ix.backlinks("a")).toHaveLength(1);
+	expect(ix.as("u").backlinks("b")).toHaveLength(0);
+	expect(ix.as("u").backlinks("a")).toHaveLength(1);
 });
