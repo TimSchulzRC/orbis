@@ -1098,6 +1098,7 @@
 	"sync.reconnecting": "Connecting to the server …",
 	"sync.unsynced.body": "{count, plural, one {# change on this device is} other {# changes on this device are}} not on the server yet and would be lost.",
 	"sync.unsynced.confirm": "Reload anyway",
+	"sync.unsynced.discard": "Discard changes",
 	"sync.unsynced.title": "Unsynced changes",
 	"table.addIn": "{name}",
 	"table.closeSub": "Hide sub-items",

@@ -1098,6 +1098,7 @@
 	"sync.reconnecting": "Verbinde mit dem Server …",
 	"sync.unsynced.body": "{count, plural, one {# Änderung auf diesem Gerät ist} other {# Änderungen auf diesem Gerät sind}} noch nicht beim Server und {count, plural, one {ginge} other {gingen}} verloren.",
 	"sync.unsynced.confirm": "Trotzdem neu laden",
+	"sync.unsynced.discard": "Änderungen verwerfen",
 	"sync.unsynced.title": "Nicht abgeglichene Änderungen",
 	"table.addIn": "{name}",
 	"table.closeSub": "Unterpunkte verbergen",

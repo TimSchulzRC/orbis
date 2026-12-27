@@ -5,6 +5,7 @@ import { type ExampleFile, exampleFiles, fileFacts, writeExamples } from "@orbis
 import { type FileMeta, SETTINGS_ID } from "@orbis/core/model";
 import { runSetup } from "@orbis/core/setup";
 import { Repo } from "@orbis/sync";
+import { openDB } from "idb";
 import { browserHost, type SpaceLink, storageNames } from "./browser";
 import { DeviceFiles } from "./files";
 import { getLang } from "./i18n";
@@ -33,6 +34,30 @@ export function openReplica(id: string, link: () => SpaceLink): Replica {
 /** Pending local changes while the server is reachable, in any open workspace. */
 export function unsynced(): boolean {
 	return [...open.values()].some(({ repo }) => repo.status.pending > 0 && repo.status.online);
+}
+
+/**
+ * How many changes and files of workspace `id` only this device has. Read from its storage: that also
+ * has those of other tabs, and needs neither the workspace open nor its server.
+ */
+export async function onlyHere(id: string): Promise<number> {
+	const names = storageNames(id);
+	const stored = new Set((await indexedDB.databases()).map((db) => db.name));
+	const count = async (name: string, store: string) => {
+		if (!stored.has(name)) return 0; // opening it would make it
+		const db = await openDB(name);
+		try {
+			return await db.count(store);
+		} finally {
+			db.close();
+		}
+	};
+	const [changes, files] = await Promise.all([
+		count(names.replica, "outbox"),
+		count(names.files, "uploads"),
+	]);
+	// more in memory than stored: the storage took no more
+	return Math.max(changes, open.get(id)?.repo.status.pending ?? 0) + files;
 }
 
 /** Workspaces created on this device and not set up yet; value: with examples. */
