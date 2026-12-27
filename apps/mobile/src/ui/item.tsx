@@ -5,7 +5,7 @@
 import { todayISO } from "@orbis/core/date";
 import type { Index } from "@orbis/core/graph";
 import { type Item, META_TYPE } from "@orbis/core/model";
-import { dueOf, dueProp, firstOfGroup, isDone, statusOf, statusProp } from "@orbis/core/traits";
+import { dueOf, dueProp, isDone, statusOf, statusProp } from "@orbis/core/traits";
 import type { Repo } from "@orbis/sync";
 import * as Haptics from "expo-haptics";
 import { type Href, Link } from "expo-router";
@@ -101,7 +101,6 @@ export function StatusCircle({ item, repo, ix }: { item: Item; repo: Repo; ix: I
 			done ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning,
 		);
 	};
-	const toggle = () => set(firstOfGroup(schema, group === "done" ? "todo" : "done")?.id);
 	const choose = () => {
 		const options = prop.options ?? [];
 		ActionSheetIOS.showActionSheetWithOptions(
@@ -130,7 +129,7 @@ export function StatusCircle({ item, repo, ix }: { item: Item; repo: Repo; ix: I
 			accessibilityRole="button"
 			hitSlop={{ top: 12, bottom: 12, left: 14, right: 8 }}
 			onLongPress={choose}
-			onPress={toggle}
+			onPress={() => toggleDone(repo, item, ix)}
 		>
 			<Icon color={color} name={StatusSymbol[group]} size={24} />
 		</Pressable>

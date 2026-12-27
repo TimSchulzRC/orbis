@@ -4,7 +4,7 @@
 import type { Index } from "@orbis/core/graph";
 import { fmtRelative } from "@orbis/core/i18n";
 import type { Item } from "@orbis/core/model";
-import { belowOf, FILES, NOTES, treeGroupOf, typeRows } from "@orbis/core/placement";
+import { belowOf, FILES, isInInbox, NOTES, treeGroupOf, typeRows } from "@orbis/core/placement";
 import { dueOf, hasUpdates, isDone, progressSpec, statusOf, statusProp } from "@orbis/core/traits";
 import { type FeedEntry, updateFeed } from "@orbis/core/updates";
 import type { Repo } from "@orbis/sync";
@@ -192,15 +192,28 @@ export function UpdateText({
 	);
 }
 
-/** The newest update of the page and what lies below it; the others are one tap away. */
+/**
+ * The newest update of the page and what lies below it; the others are one tap away. Without one, the
+ * way to write the first where the page's bar has another step (in the inbox: sort it, or done).
+ */
 export function LatestUpdate(props: PageProps) {
-	const { item, ix, space, tab } = props;
+	const { item, ix, repo, space, tab } = props;
 	const [cut, setCut] = useState(false);
 	const dark = useColorScheme() === "dark";
 	if (!hasUpdates(ix.schemaOf(item))) return null;
 	const feed = updateFeed(ix, item.id);
 	const first = feed[0];
-	if (!first) return null;
+	if (!first)
+		return isInInbox(item, ix) && !repo.readOnly ? (
+			<Section>
+				<Row
+					onPress={() =>
+						router.push({ pathname: "/new", params: { mode: "update", space, id: item.id } })
+					}
+					title={<Text style={styles.more}>{t("updates.newOne")}</Text>}
+				/>
+			</Section>
+		) : null;
 	const open = () => router.push(updatesHref(tab, space, item.id));
 	return (
 		<Section title={t("updates.latest")}>
