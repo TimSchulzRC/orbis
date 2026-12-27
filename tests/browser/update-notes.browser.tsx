@@ -16,7 +16,7 @@ afterEach(() => {
 	setUpdate("none");
 	setInstalledChanges([]);
 	vi.restoreAllMocks();
-	Object.assign(repo.status, { online: false, synced: false, pending: 0 });
+	Object.assign(repo.status, { online: false, synced: false });
 });
 
 test("hovering the update button lists what the update brings", async () => {
@@ -55,7 +55,8 @@ test("hovering the update button lists what the update brings", async () => {
 
 test("the status icon stays still while a change is being saved", async () => {
 	setLang("de");
-	Object.assign(repo.status, { online: true, synced: true, pending: 1 });
+	Object.assign(repo.status, { online: true, synced: true });
+	vi.spyOn(repo.status, "pending", "get").mockReturnValue(1);
 	await render(<StatusButton />);
 	const button = page.getByRole("button", { name: "Gleiche 1 Änderung ab…" });
 	await expect.element(button).toHaveAttribute("data-status", "ok");

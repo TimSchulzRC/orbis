@@ -35,7 +35,7 @@ import {
 	touch,
 	type Value,
 } from "@orbis/core/model";
-import { type Person, personOrigin } from "@orbis/core/origin";
+import { personOrigin } from "@orbis/core/origin";
 import {
 	applyRelWrite,
 	checkOff,
@@ -47,7 +47,6 @@ import {
 	type ActivityEvent,
 	type ClientMsg,
 	fromB64,
-	type PushItem,
 	type ServerMsg,
 	toB64,
 } from "@orbis/core/protocol";
@@ -57,110 +56,36 @@ import { nextPinKey } from "@orbis/core/sortkey";
 import { initialProps, template, writeProp } from "@orbis/core/traits";
 import { deleteItem, resolveCascade, restoreItem } from "@orbis/core/trash";
 import * as Y from "yjs";
+import type { Cursor, RepoHost, StoredRow, SyncSocket, TabMsg } from "./host";
+import { Outbox } from "./outbox";
+import { Steps } from "./steps";
 
+export type * from "./host";
+export { PUSH_DELAY } from "./outbox";
+
+// where an update comes from, when not from a change made here
 const REMOTE = Symbol("remote");
-/** One area until teams come; the single sync cursor belongs to it. */
-const AREAS = [PERSONAL];
-export type OutItem = PushItem & { a: string };
-
 const LOAD = Symbol("load");
 const TAB = Symbol("tab");
-/**
- * How long typing collects before it goes to the server. It is one update per keystroke;
- * collected, a document's updates of one step go as one push item (one log row on the server)
- * instead of one each. Other changes go after the tick that made them, other tabs get every
- * update at once.
- */
-export const PUSH_DELAY = 300;
-/** At most this many updates are merged into one item (Y.mergeUpdates grows quadratically). */
-const MERGE_MAX = 200;
+
+/** One area until teams come; the single sync cursor belongs to it. */
+const AREAS = [PERSONAL];
 
 const SEARCH_DEBOUNCE_MS = 400;
-/** Typing into the same text continues its undo step while pauses stay shorter than this. */
-const TYPING_STEP_GAP_MS = 120_000;
 const PING_MS = 25_000;
 const FIRST_RETRY_MS = 1000;
 const MAX_RETRY_MS = 30_000;
-const PUSH_BATCH = 200;
 const MAX_EVENTS = 100;
 
-/**
- * `key` is the storage's own, used for compaction. A compacted row carries readItem's result for
- * its state (`r`), so a start can skip decoding the document while it has no other rows.
- */
-export interface StoredRow {
-	key?: unknown;
-	d: string;
-	u: Uint8Array;
-	r?: { v: number; item: Item | null };
-}
-
-/** Every write must be atomic, so a reload in between loses nothing. */
-export interface ReplicaStorage {
-	open(): Promise<void>;
-	load(): Promise<{ rows: StoredRow[]; outbox: OutItem[]; lastSeq?: number; lastId?: string }>;
-	compact(docs: { keys: unknown[]; row: StoredRow }[]): Promise<void>;
-	/** Outbox puts happen before the deletes of `acked`. */
-	write(w: {
-		rows?: StoredRow[];
-		outbox?: OutItem[];
-		acked?: string[];
-		cursor?: { lastSeq: number; lastId?: string };
-		serverId?: string;
-	}): Promise<void>;
-	outbox(): Promise<OutItem[]>;
-	/** Removes the stored rows and outbox items of these documents. */
-	drop(ids: string[]): Promise<void>;
-	serverId(): Promise<string | undefined>;
-	destroy(): Promise<void>;
-}
-
-/** A WebSocket to the server's /sync endpoint. */
-export interface SyncSocket {
-	readonly readyState: number;
-	send(data: string): void;
-	close(): void;
-	onopen: (() => void) | null;
-	onmessage: ((ev: { data: string }) => void) | null;
-	onclose: (() => void) | null;
-	onerror: (() => void) | null;
-}
+// SyncSocket.readyState
 const CONNECTING = 0;
 const OPEN = 1;
-
-export type TabMsg = { d: string; u: Uint8Array };
-
-export interface RepoHost {
-	storage: ReplicaStorage;
-	/** e.g. "Mac-x3f9"; recorded with its changes, never shown. */
-	device: string;
-	person?: Person;
-	connect(): SyncSocket;
-	/** null when the server cannot be reached. */
-	post(
-		path: string,
-		body: unknown,
-	): Promise<{ ok: boolean; statusText: string; body: unknown } | null>;
-	/** Other windows of the app on this device that share the storage (browser tabs). */
-	tabs?: { post(msg: TabMsg): void; listen(fn: (msg: TabMsg) => void): void };
-	/** Calls fn when it is worth trying the server again (back online, app in front). */
-	onWake?(fn: () => void): void;
-	/** Browsers may evict stored data unless asked to persist it. */
-	persist?(): void;
-	/** This device knew another server. null means no answer. */
-	askOtherServer(): Promise<"upload" | "replace" | null>;
-	confirmDiscard(count: number): Promise<boolean>;
-	/** The data are newer than this app; called once. */
-	tooNew(): void;
-	/** Called after the replica was replaced. */
-	reload(): void;
-}
 
 export interface SyncStatus {
 	loaded: boolean;
 	online: boolean;
 	synced: boolean; // initial catch-up done in this session
-	pending: number; // local changes not yet acked
+	readonly pending: number; // local changes not yet acked
 	lastSeq: number;
 }
 
@@ -172,33 +97,58 @@ export class Repo {
 	private stored = new Map<string, Uint8Array>();
 	records = new Map<string, Item>();
 	version = 0;
-	status: SyncStatus = { loaded: false, online: false, synced: false, pending: 0, lastSeq: 0 };
-	searchIndex = createIndex();
+	readonly status: SyncStatus;
 	events: ActivityEvent[] = [];
 	readonly device: string;
 
-	private db: ReplicaStorage;
-	private ws: SyncSocket | null = null;
-	private listeners = new Set<Listener>();
-	private eventListeners = new Set<(e: ActivityEvent) => void>();
+	private db: RepoHost["storage"];
+	private outbox: Outbox;
+	private steps = new Steps();
+	private searchIndex = createIndex();
+	private ix: { v: number; index: Index } | null = null;
+
 	private dirty = new Set<string>();
 	private searchDirty = new Set<string>();
 	private flushScheduled = false;
 	private searchTimer: ReturnType<typeof setTimeout> | null = null;
-	private outbox = new Map<string, OutItem>();
-	private serverFormat = 0;
-	private tooNewShown = false;
-	private retry = 0;
-	private persistFailed = false;
-	private ix: { v: number; index: Index } | null = null;
-	private blobListeners = new Set<(hash: string) => void>();
-	private purgeListeners = new Set<(items: Item[]) => void>();
 	/** Documents the server deleted for good: never applied or sent again. */
 	private purged = new Set<string>();
+
+	private ws: SyncSocket | null = null;
+	private retry = 0;
+	private inbox: Promise<void> = Promise.resolve();
+	private serverId: string | undefined;
+	private serverFormat = 0;
+	private lastId: Cursor["lastId"];
+	/** Something could not be stored: lastSeq stops, so the server sends it again later. */
+	private persistFailed = false;
+	private tooNewShown = false;
+
+	private listeners = new Set<Listener>();
+	private eventListeners = new Set<(e: ActivityEvent) => void>();
+	private blobListeners = new Set<(hash: string) => void>();
+	private purgeListeners = new Set<(items: Item[]) => void>();
 
 	constructor(private host: RepoHost) {
 		this.db = host.storage;
 		this.device = host.device;
+		const outbox = new Outbox(
+			this.db,
+			(msg) => this.send(msg),
+			() => {
+				this.persistFailed = true;
+			},
+		);
+		this.outbox = outbox;
+		this.status = {
+			loaded: false,
+			online: false,
+			synced: false,
+			lastSeq: 0,
+			get pending() {
+				return outbox.size;
+			},
+		};
 	}
 
 	/** e.g. "web:Tim;u=…;d=Mac-x3f9" */
@@ -233,10 +183,9 @@ export class Repo {
 			this.searchDirty.add(id);
 			toCompact.push([id, e.keys]);
 		}
-		for (const o of outbox) this.outbox.set(o.k, o);
+		this.outbox.load(outbox);
 		this.status.lastSeq = lastSeq ?? 0;
 		this.lastId = lastId;
-		this.status.pending = this.outbox.size;
 		this.materialize();
 		this.reindex();
 		this.status.loaded = true;
@@ -306,7 +255,7 @@ export class Repo {
 				return;
 			}
 			// remote updates are persisted in bulk by the sync handler
-			if (origin !== REMOTE) this.local(id, update, this.stepFor(id, tr));
+			if (origin !== REMOTE) this.local(id, update, tr);
 			this.touch(id);
 		});
 		return doc;
@@ -332,12 +281,7 @@ export class Repo {
 			if (rec) this.records.set(id, rec);
 		}
 		this.dirty.clear();
-		// cascaded deletes follow their root; items that flip need a new search entry
-		const before = new Map(
-			[...this.records.values()].filter((r) => r.deletedVia).map((r) => [r.id, r]),
-		);
-		resolveCascade(this.records);
-		for (const [id, r] of before) if (this.records.get(id) !== r) this.searchDirty.add(id);
+		for (const id of resolveCascade(this.records)) this.searchDirty.add(id);
 	}
 
 	private reindex() {
@@ -349,164 +293,26 @@ export class Repo {
 		this.searchDirty.clear();
 	}
 
-	// One user action is one step, the undo unit. Changes in the same tick belong together (a
-	// delete with its cascade, a rename with its links).
-	private curStep: { id: string; at: number; doc: string; typing: boolean } | null = null;
-	private sameTick = false;
-
-	private stepFor(docId: string, tr: Y.Transaction): string {
-		const doc = tr.doc;
-		const body: unknown = doc.getText("body");
-		const meta: unknown = doc.getMap("meta");
-		const typing = [...tr.changed].every(
-			([t, keys]) => t === body || (t === meta && [...keys].every((k) => k === "updated")),
-		);
-		const now = Date.now();
-		const prev = this.curStep;
-		const keepsTyping =
-			typing && prev?.typing && prev.doc === docId && now - prev.at < TYPING_STEP_GAP_MS;
-		if (prev && (this.sameTick || keepsTyping)) prev.at = now;
-		else this.curStep = { id: `s${newId()}`, at: now, doc: docId, typing };
-		if (!this.sameTick) {
-			this.sameTick = true;
-			queueMicrotask(() => (this.sameTick = false));
-		}
-		if (this.curStep!.doc !== docId) this.curStep!.typing = false;
-		return this.curStep!.id;
+	/** A change made here: stored, sent to the server and to the other tabs. */
+	private local(id: string, update: Uint8Array, tr: Y.Transaction) {
+		const step = this.steps.of(id, tr);
+		this.outbox.add({ d: id, s: step, a: areaOf(tr.doc) }, update, this.steps.typing);
+		this.host.tabs?.post({ d: id, u: update });
 	}
 
 	/**
-	 * Run `fn` as a step of its own: not joined to typing just before, and typing right after
+	 * Runs `fn` as a step of its own: not joined to typing just before, and typing right after
 	 * starts a new one. Returns the step's id (to undo it), undefined if nothing changed.
 	 */
 	ownStep(fn: () => void): string | undefined {
-		this.curStep = null;
-		fn();
-		const step = this.curStep as { id: string; typing: boolean } | null;
-		if (!step) return undefined;
-		step.typing = false;
-		if (this.unsent.length) this.pushAfterTick(); // it waited as typing
-		return step.id;
-	}
-
-	private local(docId: string, update: Uint8Array, step?: string) {
-		const area = areaOf(this.docs.get(docId));
-		const k = newId();
-		const item: OutItem = { k, d: docId, u: toB64(update), s: step, a: area };
-		this.outbox.set(k, item);
-		this.unsent.push(k);
-		this.status.pending = this.outbox.size;
-		this.store({ rows: [{ d: docId, u: update }], outbox: [item] });
-		this.host.tabs?.post({ d: docId, u: update });
-		if (this.curStep?.typing) this.pushTimer ??= setTimeout(() => this.push(), PUSH_DELAY);
-		else this.pushAfterTick();
-	}
-
-	private push() {
-		void this.queuePush(() => this.send(...this.takeUnsent()));
-	}
-
-	private pushAfterTick() {
-		if (this.pushSoon) return;
-		this.pushSoon = true;
-		queueMicrotask(() => {
-			this.pushSoon = false;
-			this.push();
-		});
-	}
-
-	/** Outbox keys of this tab not pushed yet, in order. */
-	private unsent: string[] = [];
-	private pushTimer: ReturnType<typeof setTimeout> | null = null;
-	private pushSoon = false;
-	/** Pushes run one after the other: a flush reads the stored outbox, which a merge changes. */
-	private pushing: Promise<void> = Promise.resolve();
-
-	private queuePush(fn: () => void | Promise<void>): Promise<void> {
-		const run = this.pushing.then(fn);
-		this.pushing = run.catch((e) => console.error("push failed", e));
-		return run;
-	}
-
-	/**
-	 * Take the unsent outbox items, merging consecutive ones of the same document and step into
-	 * one, in memory and in the storage (one transaction after their own: a reload finds either the
-	 * single items or the merged one). Returns push messages per area.
-	 */
-	private takeUnsent(): ClientMsg[] {
-		if (this.pushTimer) clearTimeout(this.pushTimer);
-		this.pushTimer = null;
-		const groups: OutItem[][] = [];
-		const lastOf = new Map<string, OutItem[]>(); // the latest group of each document
-		for (const k of this.unsent.splice(0)) {
-			const o = this.outbox.get(k);
-			if (!o) continue;
-			const g = lastOf.get(o.d);
-			if (g && o.s && g[0]!.s === o.s && g[0]!.a === o.a && g.length < MERGE_MAX) g.push(o);
-			else {
-				const group = [o];
-				groups.push(group);
-				lastOf.set(o.d, group);
-			}
-		}
-		const items: OutItem[] = [];
-		const merged: OutItem[] = [];
-		const replaced: string[] = [];
-		for (const g of groups) {
-			if (g.length === 1) {
-				items.push(g[0]!);
-				continue;
-			}
-			// the first item's key keeps the merged one in its place, in memory and in the storage (keys
-			// sort by time): a later step of the document may depend on it
-			const m: OutItem = { ...g[0]!, u: toB64(Y.mergeUpdates(g.map((o) => fromB64(o.u)))) };
-			for (const o of g.slice(1)) {
-				this.outbox.delete(o.k);
-				replaced.push(o.k);
-			}
-			this.outbox.set(m.k, m);
-			items.push(m);
-			merged.push(m);
-		}
-		if (merged.length) this.store({ outbox: merged, acked: replaced });
-		this.status.pending = this.outbox.size;
-		const byArea = new Map<string, OutItem[]>();
-		for (const o of items) byArea.get(o.a)?.push(o) ?? byArea.set(o.a, [o]);
-		return [...byArea].map(([area, items]) => ({ t: "push", area, items }));
-	}
-
-	// Everything one tick changed is stored in one transaction, so a reload right after a big
-	// change (the setup writes dozens of documents) loses nothing. Writes keep their order: a
-	// merged outbox item replaces items an earlier write stored.
-	private toStore: { rows: StoredRow[]; outbox: OutItem[]; acked: string[] }[] = [];
-	private storing: Promise<void> | null = null;
-
-	private store(w: { rows?: StoredRow[]; outbox?: OutItem[]; acked?: string[] }) {
-		this.toStore.push({ rows: w.rows ?? [], outbox: w.outbox ?? [], acked: w.acked ?? [] });
-		this.storing ??= Promise.resolve().then(() => this.storeNow());
-	}
-
-	private async storeNow(): Promise<void> {
-		const batch = this.toStore.splice(0);
-		try {
-			// puts before deletes (see ReplicaStorage.write), so items stored and replaced in one batch go
-			await this.db.write({
-				rows: batch.flatMap((b) => b.rows),
-				outbox: batch.flatMap((b) => b.outbox),
-				acked: batch.flatMap((b) => b.acked),
-			});
-		} catch (e) {
-			// stop advancing lastSeq so the server resends this doc later
-			this.persistFailed = true;
-			console.error("persist failed", e);
-		} finally {
-			this.storing = this.toStore.length ? this.storeNow() : null;
-		}
+		const step = this.steps.own(fn);
+		if (step) this.outbox.pushAfterTick(); // it waited as typing
+		return step;
 	}
 
 	/** Resolves once every change so far is stored on this device. */
-	async saved(): Promise<void> {
-		while (this.storing) await this.storing;
+	saved(): Promise<void> {
+		return this.outbox.saved();
 	}
 
 	private applyFromTab(msg: TabMsg) {
@@ -553,68 +359,45 @@ export class Repo {
 		ws.onerror = () => ws.close();
 	}
 
-	/** Includes items that other (closed) tabs left in the storage. */
-	private flushOutbox(): Promise<void> {
-		return this.queuePush(async () => {
-			this.takeUnsent(); // merged first; sent below with the rest
-			await this.saved(); // the stored outbox has the merged items, not the ones they replace
-			for (const o of await this.db.outbox()) this.outbox.set(o.k, o);
-			this.status.pending = this.outbox.size;
-			const later = new Set(this.unsent); // changed meanwhile: goes with the next push
-			for (const area of AREAS) {
-				const items = [...this.outbox.values()].filter((o) => o.a === area && !later.has(o.k));
-				for (let i = 0; i < items.length; i += PUSH_BATCH)
-					this.send({ t: "push", area, items: items.slice(i, i + PUSH_BATCH) });
-			}
-		});
-	}
-
-	/** Goes through the durable outbox, so it survives disconnects. */
-	private async enqueueFullUpload() {
+	/** Every document goes through the durable outbox, so the upload survives disconnects. */
+	private async uploadAll() {
 		for (const id of [...this.stored.keys()]) this.getDoc(id);
-		const items: OutItem[] = [...this.docs].map(([d, doc]) => ({
-			k: newId(),
-			d,
-			u: toB64(Y.encodeStateAsUpdate(doc)),
-			a: areaOf(doc),
-		}));
-		await this.db.write({ outbox: items });
-		for (const it of items) this.outbox.set(it.k, it);
-		this.status.pending = this.outbox.size;
+		await this.outbox.addDocs(
+			[...this.docs].map(([d, doc]) => ({
+				d,
+				u: toB64(Y.encodeStateAsUpdate(doc)),
+				a: areaOf(doc),
+			})),
+		);
 	}
 
-	private send(...msgs: ClientMsg[]) {
-		for (const msg of msgs) if (this.ws?.readyState === OPEN) this.ws.send(JSON.stringify(msg));
+	private send(msg: ClientMsg) {
+		if (this.ws?.readyState === OPEN) this.ws.send(JSON.stringify(msg));
 	}
 
-	private serverId: string | undefined;
-	/** Id of the server's log row at lastSeq: lets the server notice it was restored from an older backup. */
-	private lastId: string | undefined;
-	private inbox: Promise<void> = Promise.resolve();
+	private onMessage(msg: ServerMsg): void | Promise<void> {
+		switch (msg.t) {
+			case "welcome":
+				return this.onWelcome(msg);
+			case "updates":
+				return this.onUpdates(msg);
+			case "ack":
+				return this.onAck(msg);
+			case "purged":
+				return this.drop(msg.ids);
+			case "blob":
+				for (const l of this.blobListeners) l(msg.hash);
+				return;
+			case "event":
+				return this.onActivity(msg.event);
+		}
+	}
 
-	private async onMessage(msg: ServerMsg) {
-		if (msg.t === "denied") return;
-		if (msg.t === "welcome") {
-			await this.onWelcome(msg);
-			return;
-		}
-		if (msg.t === "updates") {
-			await this.onUpdates(msg);
-		} else if (msg.t === "ack") {
-			await this.onAck(msg);
-		} else if (msg.t === "purged") {
-			await this.drop(msg.ids);
-		} else if (msg.t === "blob") {
-			for (const l of this.blobListeners) l(msg.hash);
-		} else if (msg.t === "event") {
-			// the server folds edits by the same author into one event, so replace by id
-			this.events = [msg.event, ...this.events.filter((e) => e.id !== msg.event.id)].slice(
-				0,
-				MAX_EVENTS,
-			);
-			for (const l of this.eventListeners) l(msg.event);
-			this.emit();
-		}
+	private onActivity(event: ActivityEvent) {
+		// the server folds edits by the same author into one event, so replace by id
+		this.events = [event, ...this.events.filter((e) => e.id !== event.id)].slice(0, MAX_EVENTS);
+		for (const l of this.eventListeners) l(event);
+		this.emit();
 	}
 
 	private async onWelcome(msg: Extract<ServerMsg, { t: "welcome" }>) {
@@ -636,7 +419,7 @@ export class Repo {
 				await this.resetLocal(true);
 				return;
 			}
-			await this.enqueueFullUpload();
+			await this.uploadAll();
 			// our sequence position belongs to the old server
 			this.status.lastSeq = 0;
 			this.lastId = undefined;
@@ -645,14 +428,14 @@ export class Repo {
 		}
 		this.serverId = msg.server;
 		if (known !== msg.server) await this.db.write({ serverId: msg.server });
-		await this.flushOutbox();
+		await this.outbox.flush(AREAS);
 	}
 
 	private async onUpdates(msg: Extract<ServerMsg, { t: "updates" }>) {
 		if (msg.reset) {
 			// the server lost data (restored from a backup?)
-			await this.enqueueFullUpload();
-			await this.flushOutbox();
+			await this.uploadAll();
+			await this.outbox.flush(AREAS);
 		}
 		const rows: StoredRow[] = [];
 		for (const it of msg.items) {
@@ -683,8 +466,8 @@ export class Repo {
 	}
 
 	private async onAck(msg: Extract<ServerMsg, { t: "ack" }>) {
-		for (const k of msg.keys) this.outbox.delete(k);
-		let cursor: { lastSeq: number; lastId?: string } | undefined;
+		this.outbox.acked(msg.keys);
+		let cursor: Cursor | undefined;
 		if (this.status.synced && !this.persistFailed && msg.last > this.status.lastSeq) {
 			this.status.lastSeq = msg.last;
 			this.lastId = msg.lastId;
@@ -692,13 +475,12 @@ export class Repo {
 		}
 		await this.saved(); // a merged item is stored before its ack removes it
 		await this.db.write({ acked: msg.keys, cursor });
-		this.status.pending = this.outbox.size;
 		this.emit();
 	}
 
 	/** Runs on the server, which holds the history. Pushes local changes first; does nothing offline. */
 	async undo(step: string): Promise<void> {
-		await this.flushOutbox();
+		await this.outbox.flush(AREAS);
 		await this.host.post("/api/undo", { step, device: this.device } satisfies UndoRequest);
 	}
 
@@ -717,7 +499,7 @@ export class Repo {
 
 	/** Deletes an item in the trash for good on the server (with what was deleted with it), or with `all` everything in the trash. False offline or on refusal. */
 	async purge(req: PurgeRequest): Promise<boolean> {
-		await this.flushOutbox();
+		await this.outbox.flush(AREAS);
 		const res = await this.host.post("/api/purge", req);
 		if (!res?.ok) return false;
 		await this.drop((res.body as PurgeResult).purged);
@@ -726,7 +508,6 @@ export class Repo {
 
 	/** Forgets documents the server deleted for good, here and in the storage. */
 	private async drop(ids: string[]) {
-		const gone = new Set(ids);
 		const items = ids.flatMap((id) => this.records.get(id) ?? []);
 		for (const id of ids) {
 			this.purged.add(id);
@@ -738,8 +519,8 @@ export class Repo {
 			this.searchDirty.delete(id);
 			if (this.searchIndex.has(id)) this.searchIndex.discard(id);
 		}
-		for (const [k, o] of this.outbox) if (gone.has(o.d)) this.outbox.delete(k);
-		this.status.pending = this.outbox.size;
+		const gone = new Set(ids);
+		this.outbox.drop(gone);
 		this.events = this.events.filter((e) => !gone.has(e.doc));
 		resolveCascade(this.records);
 		await this.db.drop(ids);
@@ -863,10 +644,7 @@ export class Repo {
 		const ix = this.index();
 		const writes = planRelation(ix, id, prop, target, on);
 		if ("error" in writes) return false;
-		for (const w of writes)
-			this.changeAndTouch(w.id, (doc) => {
-				applyRelWrite(doc, w);
-			});
+		for (const w of writes) this.changeAndTouch(w.id, (doc) => applyRelWrite(doc, w));
 		return true;
 	}
 	/** parent null: the position among pinned items (pinning one dragged there leaves the inbox). */
@@ -918,19 +696,15 @@ export class Repo {
 	}
 	/** "Rules for agents" of an item, or of the workspace (the settings doc). */
 	setRules(id: string, rules: string) {
-		this.change(id, (doc) => {
-			setRules(doc, rules);
-			touch(doc);
-		});
+		this.changeAndTouch(id, (doc) => setRules(doc, rules));
 	}
 	/** `status.option` is an option id of the status property. */
 	addUpdate(id: string, text: string, status?: { prop: string; option: string }) {
 		const schema = this.index().schemaOf(this.records.get(id));
 		const at = Date.now();
-		this.change(id, (doc) => {
+		this.changeAndTouch(id, (doc) => {
 			appendUpdate(doc, { at, text, by: "you", status: status?.option });
 			if (status) writeProp(doc, schema, status.prop, status.option, at);
-			touch(doc);
 		});
 	}
 
