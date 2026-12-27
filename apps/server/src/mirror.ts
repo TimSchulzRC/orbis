@@ -84,7 +84,7 @@ export class Mirror {
 		for (const [rel, w] of want) {
 			const sig = w.content ?? `blob:${w.blob}`;
 			if (this.files.get(rel) === sig) continue;
-			const abs = join(this.root, rel);
+			const abs = this.onDisk(rel);
 			mkdirSync(dirname(abs), { recursive: true });
 			if (w.content !== undefined) writeFileSync(abs, w.content);
 			else if (!this.linkBlob(w.blob!, abs)) continue; // content not on the server yet
@@ -92,11 +92,18 @@ export class Mirror {
 		}
 		for (const rel of [...this.files.keys()]) {
 			if (want.has(rel)) continue;
-			const abs = join(this.root, rel);
+			const abs = this.onDisk(rel);
 			if (existsSync(abs)) unlinkSync(abs);
 			this.files.delete(rel);
 			pruneEmpty(dirname(abs), this.root);
 		}
+	}
+
+	/** Where the file at `rel` lies on disk. Throws when that is not below the root. */
+	private onDisk(rel: string): string {
+		const abs = join(this.root, rel);
+		if (!abs.startsWith(join(this.root, "/"))) throw new Error(`not in the mirror: ${rel}`);
+		return abs;
 	}
 
 	/** Every file the mirror should have, by its path below the root. */
@@ -107,7 +114,7 @@ export class Mirror {
 		const used = new Set<string>();
 		const unique = (path: string, id: string) => {
 			let p = path;
-			if (used.has(p.toLowerCase())) p = p.replace(/(\.[^./]+)$/, ` (${id.slice(-6)})$1`);
+			if (used.has(p.toLowerCase())) p = p.replace(/(\.[^./]+)?$/, ` (${id.slice(-6)})$1`);
 			used.add(p.toLowerCase());
 			return p;
 		};
@@ -234,7 +241,8 @@ function safe(title: string) {
 			.replace(/[\\/:*?"<>|#^[\]]/g, "-")
 			.replace(/\s+/g, " ")
 			.trim()
-			.slice(0, 120) || "Untitled"
+			.slice(0, 120)
+			.replace(/^[. ]+$/, "-") || "Untitled"
 	);
 }
 

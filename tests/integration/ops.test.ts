@@ -1,13 +1,14 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { addDaysISO, todayISO } from "@orbis/core/date";
 import { addDrawing, drawingFence, writeElements } from "@orbis/core/drawing";
-import { replaceBody, setExtra } from "@orbis/core/model";
+import { replaceBody, setExtra, setFileMeta } from "@orbis/core/model";
 import { SYS } from "@orbis/core/setup";
 import { deleteItem } from "@orbis/core/trash";
 import { Mirror } from "@orbis/server/mirror";
 import { OpError, type Ops } from "@orbis/server/ops";
+import { addFile } from "@orbis/server/ops/files";
 import { get, query, search } from "@orbis/server/ops/read";
 import { convertPreview, deletePreview, schema } from "@orbis/server/ops/types";
 import { capInput } from "@orbis/server/schemas";
@@ -346,6 +347,37 @@ test("markdown mirror writes items below their home and removes stale files", ()
 	m.sync();
 	expect(existsSync(f)).toBe(false);
 	expect(existsSync(join(dir, "vault", "Work", "Relaunch 2026.md"))).toBe(true);
+});
+
+/** A file item called `name` below `parent`, its content on the server. */
+async function fileBelow(parent: string, name: string, content: string) {
+	const hash = await ops.blobs.put(new TextEncoder().encode(content));
+	const { id } = addFile(ops, { name: "x", hash, size: content.length, parent }, AG);
+	s.change(id, AG, (d) => setFileMeta(d, { name }));
+	s.flush();
+	return { id, hash };
+}
+
+test("the mirror gives entries named with dots only a normal file name", async () => {
+	const beside = join(dir, "Child.md");
+	writeFileSync(beside, "mine");
+	const m = new Mirror(s, join(dir, "vault"), ops.blobs);
+	const top = agent.create({ title: "..", pin: true });
+	const child = agent.create({ title: "Child", parent: top.id });
+	const work = agent.create({ title: "Work", pin: true });
+	await fileBelow(work.id, "..", "one");
+	await fileBelow(work.id, ". .", "two");
+	m.sync();
+	expect(existsSync(join(dir, "vault", "-", "Child.md"))).toBe(true);
+	const files = readdirSync(join(dir, "vault", "Work"));
+	expect(files.map((f) => readFileSync(join(dir, "vault", "Work", f), "utf8")).sort()).toEqual([
+		"one",
+		"two",
+	]);
+	agent.remove(child.id, "trash");
+	m.sync();
+	expect(existsSync(join(dir, "vault", "-", "Child.md"))).toBe(false);
+	expect(readFileSync(beside, "utf8")).toBe("mine");
 });
 
 test("a note's drawing: agents read its text, the mirror writes it as .excalidraw next to the note", () => {
