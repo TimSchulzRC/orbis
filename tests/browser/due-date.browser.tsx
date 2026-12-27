@@ -5,7 +5,7 @@ import { singleTab } from "@orbis/core/model";
 import { tabDef } from "@orbis/core/query";
 import { SYS } from "@orbis/core/setup";
 import { afterEach, expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import { useIndex } from "../../packages/ui/src/hooks";
 import { Results } from "../../packages/ui/src/ui/Results";
@@ -65,4 +65,41 @@ test("a click on the date in a list moves it and keeps the time of day", async (
 	await page.getByRole("button", { name: /^Fällig .*: ändern$/ }).click();
 	await page.getByRole("button", { name: /^Morgen/ }).click();
 	await expect.poll(() => repo.get(id)?.props.p_due).toBe(`${addDays(todayISO(), 1)}T14:30`);
+});
+
+test("another day is written once picked, not while paging through the months, and keeps the time", async () => {
+	const repo = await workspace(false);
+	const id = repo.create({ title: "Late", type: SYS.task, props: { p_due: `${yesterday}T14:30` } });
+	const due = () => repo.get(id)?.props.p_due;
+	await expect.poll(due).toBeTruthy();
+	const show = async () => {
+		await render(<ItemRow item={repo.get(id)!} />);
+		await page.getByRole("button", { name: /^Fällig .*: ändern$/ }).click();
+	};
+	await show();
+	const field = page.getByRole("textbox", { name: "Anderer Tag" });
+	const calendar = document.querySelector<HTMLInputElement>("input[type=date]")!;
+	// what Chromium sends for "next month" and for a day; past React, which overrides the element's own setter
+	const { set } = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!;
+	const send = (type: string, day: string) => {
+		set!.call(calendar, day);
+		calendar.dispatchEvent(new Event(type, { bubbles: true }));
+	};
+	send("input", "2030-02-05");
+	await expect.element(field).toBeVisible();
+	expect(due()).toBe(`${yesterday}T14:30`);
+	send("change", "2030-02-06");
+	await expect.poll(due).toBe("2030-02-06T14:30");
+
+	// typed, too; the same day without its time removes the time
+	await cleanup();
+	await show();
+	await field.fill("7.2.2030");
+	await userEvent.keyboard("{Enter}");
+	await expect.poll(due).toBe("2030-02-07T14:30");
+	await cleanup();
+	await show();
+	await field.fill("7.2.2030");
+	await userEvent.keyboard("{Enter}");
+	await expect.poll(due).toBe("2030-02-07");
 });
