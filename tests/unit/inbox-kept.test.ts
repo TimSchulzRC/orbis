@@ -231,9 +231,16 @@ test("undo gives everybody back what the entry was to their inbox", () => {
 	const was = m.get(id)!;
 	m.change(id, (d) => writeProp(d, schema, "p_editor", [noah.id], as(mia.id)));
 	expect([lies(mia.id), lies(noah.id)]).toEqual([false, true]);
-	m.change(id, (d) => putBack(d, schema, was, ["p_editor"], as(mia.id)));
+	const undo = () =>
+		m.change(id, (d) => putBack(d, schema, was, { p_editor: [noah.id] }, as(mia.id)));
+	undo();
 	expect([lies(mia.id), lies(noah.id)]).toEqual([true, false]);
 	expect(m.get(id)!.inboxes).toEqual(was.inboxes);
+	// somebody chose anew since: that stays
+	m.change(id, (d) => writeProp(d, schema, "p_editor", [mia.id, noah.id], as(mia.id)));
+	undo();
+	expect(m.get(id)!.props.p_editor).toEqual([mia.id, noah.id]);
+	expect(lies(noah.id)).toBe(true);
 });
 
 async function device() {

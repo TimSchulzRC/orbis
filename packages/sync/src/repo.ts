@@ -779,15 +779,15 @@ export class Repo {
 		const schema = this.index().schemaOf(this.records.get(id));
 		this.changeAndTouch(id, (doc) => writeProp(doc, schema, propId, value, this.team));
 	}
-	/** Several at once; `exactly`: these and nothing a status sets besides (undo). */
+	/** Several at once. */
 	setProps(id: string, values: Record<string, Value | null>) {
 		const schema = this.index().schemaOf(this.records.get(id));
 		this.changeAndTouch(id, (doc) => writeProps(doc, schema, values, this.team));
 	}
-	/** Undo: what `props` were in `was` (see putBack in traits.ts). */
-	putBack(was: Item, props: string[]) {
+	/** Undo: what was `set` is again as in `was` (see putBack in traits.ts). */
+	putBack(was: Item, set: Record<string, Value>) {
 		const schema = this.index().schemaOf(this.records.get(was.id));
-		this.changeAndTouch(was.id, (doc) => putBack(doc, schema, was, props, this.team));
+		this.changeAndTouch(was.id, (doc) => putBack(doc, schema, was, set, this.team));
 	}
 	setExtra(id: string, name: string, value: FreeValue | null) {
 		this.changeAndTouch(id, (doc) => setExtra(doc, name, value));

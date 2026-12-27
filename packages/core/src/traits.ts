@@ -2,6 +2,7 @@
 // through this module.
 import type * as Y from "yjs";
 import { dayOf, todayISO } from "./date";
+import { sameValue } from "./equal";
 import type { Index } from "./graph";
 import type { T } from "./i18n";
 import {
@@ -414,21 +415,22 @@ export function startWith(
 }
 
 /**
- * Undo: `props` get the values they had in `was`, and the inboxes of the people they named or name
- * hold what they did.
+ * Undo: what was `set` gets the values it had in `was`, and the inboxes of the people named before
+ * and now hold what they did. A property somebody changed since keeps its value.
  */
 export function putBack(
 	doc: Y.Doc,
 	schema: TypeSchema | undefined,
 	was: Item,
-	props: string[],
+	set: Record<string, Value>,
 	team: Team,
 ) {
 	const now = doc.getMap<Value>("props");
+	const props = Object.keys(set).filter((id) => sameValue(now.get(id), set[id]));
 	const people = props
 		.filter((id) => propById(schema, id)?.kind === "person")
 		.flatMap((id) => [...optionIds(was.props[id]), ...optionIds(now.get(id))]);
-	for (const id of props) putProp(doc, schema, id, was.props[id], team);
+	for (const id of props) putProp(doc, schema, id, was.props[id], team, was.doneAt);
 	for (const id of new Set(people)) setInboxMark(doc, id, was.inboxes?.[id] ?? null);
 }
 

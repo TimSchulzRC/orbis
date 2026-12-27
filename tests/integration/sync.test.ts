@@ -282,7 +282,19 @@ test("whatever a device stores, the server goes on and opens the workspace again
 	s.applyRemote("card", Y.encodeStateAsUpdate(type), "web:x");
 	for (const [n, one] of JUNK.entries()) {
 		const all = { id: one, name: one, kind: one, sort: one, at: one, text: one, k: one, v: one };
-		const nested = { a: { ...all, name: "A", options: [one, all], computed: one, mirror: all } };
+		const nested = {
+			a: {
+				...all,
+				name: "A",
+				options: [
+					one,
+					{ ...all, name: "O", id: "o", sets: one },
+					{ ...all, name: "O", id: "p", sets: all },
+				],
+				computed: one,
+				mirror: all,
+			},
+		};
 		for (const [m, v] of [one, [one], all, nested].entries()) {
 			s.applyRemote(`note${n}${m}`, junkDoc("note", "card", v), "web:x");
 			s.applyRemote(`type${n}${m}`, junkDoc("note", META_TYPE, v), "web:x");

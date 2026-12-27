@@ -65,8 +65,8 @@ function openBelow(item: Item, repo: Repo): Item[] {
 }
 
 /**
- * Set a status the careful way: closing something with open entries below asks first, and
- * closing says "Done · Undo".
+ * Set a status the careful way: closing something with open entries below asks first. Closing, and
+ * a status that sets something besides, says "Done · Undo".
  */
 export async function setStatus(item: Item, optionId: string, repo: Repo = current) {
 	const ix = repo.index();
@@ -92,11 +92,12 @@ export async function setStatus(item: Item, optionId: string, repo: Repo = curre
 			if (!ok) return;
 		}
 	}
+	const besides = setBy(schema, optionId, ix);
+	const isNew = item.props[statusProperty.id] !== optionId;
 	repo.setProp(item.id, statusProperty.id, optionId);
-	if (!closing) return;
-	const changed = [statusProperty.id, ...Object.keys(setBy(schema, optionId, ix))];
+	if (!closing && !(isNew && Object.keys(besides).length)) return;
 	notify.undo(tr("tick.done", { title: titleOf(item), name: option.name }), () =>
-		repo.putBack(item, changed),
+		repo.putBack(item, { [statusProperty.id]: optionId, ...besides }),
 	);
 }
 

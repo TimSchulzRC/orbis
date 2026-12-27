@@ -191,10 +191,10 @@ test("a relation gets an other side on request, and a mirror names the relation 
 		.not.toBeInTheDocument();
 });
 
-test("a status sets a date along with it, and ticking off is taken back with it", async () => {
+test("a status sets a date along with it, and Undo takes back both", async () => {
 	const { repo, dialog, openProp } = await setupProps();
 	await openProp("Status");
-	await dialog.getByRole("button", { name: "„Erledigt“ setzt auch …" }).click();
+	await dialog.getByRole("button", { name: "„In Bearbeitung“ setzt auch …" }).click();
 	const menu = page.elementLocator(document.body);
 	await menu.getByRole("button", { name: "Zeitraum" }).click();
 	await menu.getByRole("button", { name: "Heute" }).click();
@@ -203,7 +203,7 @@ test("a status sets a date along with it, and ticking off is taken back with it"
 	const id = repo.create({ title: "Relaunch", type: SYS.project });
 	await expect.poll(() => repo.get(id)?.props.p_status).toBe("st_backlog");
 	const { props } = repo.get(id)!;
-	await setStatus(repo.get(id)!, "st_done", repo);
+	await setStatus(repo.get(id)!, "st_active", repo);
 	await expect.poll(() => repo.get(id)!.props.p_period).toBe(todayISO());
 	await page.getByRole("button", { name: "Rückgängig" }).click();
 	await expect.poll(() => repo.get(id)!.props).toEqual(props);
