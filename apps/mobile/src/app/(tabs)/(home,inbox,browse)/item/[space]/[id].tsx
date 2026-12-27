@@ -23,7 +23,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRepo } from "../../../../../lib/hooks";
 import { lang, t, titleOf } from "../../../../../lib/i18n";
 import { writeBody } from "../../../../../lib/text";
-import { confirmDelete, inboxAction, typeHref, useTab } from "../../../../../ui/item";
+import { canDelete, confirmDelete, inboxAction, typeHref, useTab } from "../../../../../ui/item";
 import { Empty, Icon, Row, Screen, Section } from "../../../../../ui/list";
 import { lookOf, typeSymbol } from "../../../../../ui/look";
 import { Markdown } from "../../../../../ui/markdown";
@@ -138,7 +138,7 @@ function Page({ space, id, edit, repo }: { space: string; id: string; edit?: str
 							>
 								{t("mobile.share")}
 							</Stack.Toolbar.MenuAction>
-							{!item.deleted && (
+							{canDelete(repo, item) && (
 								<Stack.Toolbar.MenuAction
 									destructive
 									icon="trash"

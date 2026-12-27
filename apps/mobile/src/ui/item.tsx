@@ -4,7 +4,7 @@
 import { todayISO } from "@orbis/core/date";
 import type { Index } from "@orbis/core/graph";
 import { fmtShortDate } from "@orbis/core/i18n";
-import type { Item } from "@orbis/core/model";
+import { type Item, META_TYPE } from "@orbis/core/model";
 import { firstOfGroup, isDone, statusOf, statusProp } from "@orbis/core/traits";
 import type { Repo } from "@orbis/sync";
 import * as Haptics from "expo-haptics";
@@ -155,11 +155,18 @@ export function placeOf(item: Item, ix: Index): string {
 	return ix.pathText(ix.ancestors(item.id).slice(-2));
 }
 
+/** Not a type: it goes with its page on the web, which asks what becomes of the values. */
+export const canDelete = (repo: Repo, item: Item) =>
+	!repo.readOnly && !item.deleted && item.type !== META_TYPE;
+
+/** Into the trash, with what lies below. */
 export function confirmDelete(repo: Repo, item: Item, after?: () => void) {
-	Alert.alert(t("delete.title", { title: titleOf(item) }), undefined, [
+	const below = repo.index().descendants(item.id).size;
+	const body = below ? t("delete.children", { count: below }) : undefined;
+	Alert.alert(t("delete.title", { title: titleOf(item) }), body, [
 		{ text: t("cancel"), style: "cancel" },
 		{
-			text: t("item.delete"),
+			text: below ? t("delete.all", { count: below + 1 }) : t("item.delete"),
 			style: "destructive",
 			onPress: () => {
 				repo.ownStep(() => repo.remove(item.id));
@@ -254,12 +261,14 @@ export function ItemRow({
 					onPress={() => repo.ownStep(() => repo.pin(item.id, !item.pinned))}
 					title={item.pinned ? t("item.unpin") : t("item.pin")}
 				/>
-				<Link.MenuAction
-					destructive
-					icon="trash"
-					onPress={() => confirmDelete(repo, item)}
-					title={t("item.delete")}
-				/>
+				{canDelete(repo, item) && (
+					<Link.MenuAction
+						destructive
+						icon="trash"
+						onPress={() => confirmDelete(repo, item)}
+						title={t("item.delete")}
+					/>
+				)}
 			</Link.Menu>
 		</Link>
 	);
