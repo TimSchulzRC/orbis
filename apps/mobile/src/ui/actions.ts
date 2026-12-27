@@ -1,15 +1,16 @@
 // What one does with an entry most often, the same from a list, a swipe and its page: it happens
 // at once, and a line at the bottom offers to undo it.
 
-import { addDaysISO, timeOf, todayISO, withTime } from "@orbis/core/date";
+import { addDaysISO, todayISO } from "@orbis/core/date";
 import type { Index } from "@orbis/core/graph";
 import { tomorrow } from "@orbis/core/inbox";
-import { type Item, setMeta } from "@orbis/core/model";
+import { type Item, type PropDef, setMeta } from "@orbis/core/model";
 import { dueProp, firstOfGroup, isDone, statusOf, statusProp } from "@orbis/core/traits";
 import type { Repo } from "@orbis/sync";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { ActionSheetIOS, Alert } from "react-native";
+import { dueOn } from "../lib/dates";
 import { t, titleOf } from "../lib/i18n";
 import { toast } from "./toast";
 
@@ -114,12 +115,10 @@ export function quickDates(): { label: string; day: string }[] {
 	];
 }
 
-/** Moves the due date; a time it has stays. */
-export function setDue(repo: Repo, item: Item, propId: string, day: string | null) {
-	const old = item.props[propId];
-	const time = typeof old === "string" ? timeOf(old) : undefined;
-	if (write(repo, () => repo.setProp(item.id, propId, day && withTime(day, time))))
-		void Haptics.selectionAsync();
+/** Moves the due date `prop` (see dueOn), or empties it. */
+export function setDue(repo: Repo, item: Item, prop: PropDef, day: string | null) {
+	const value = day && dueOn(item.props[prop.id], day, prop.range);
+	if (write(repo, () => repo.setProp(item.id, prop.id, value))) void Haptics.selectionAsync();
 }
 
 /** The sheet with a month to choose any other day in. */
@@ -145,9 +144,9 @@ export function askDue(repo: Repo, item: Item, ix: Index, space: string) {
 		},
 		(i) => {
 			const day = days[i];
-			if (day) setDue(repo, item, prop.id, day.day);
+			if (day) setDue(repo, item, prop, day.day);
 			else if (i === days.length) chooseDate(space, item, prop.id);
-			else if (has && i === days.length + 1) setDue(repo, item, prop.id, null);
+			else if (has && i === days.length + 1) setDue(repo, item, prop, null);
 		},
 	);
 }

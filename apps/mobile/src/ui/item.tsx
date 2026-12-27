@@ -290,7 +290,7 @@ export function ItemRow({
 							<Link.MenuAction
 								isOn={d.day === day}
 								key={d.label}
-								onPress={() => setDue(repo, item, due.id, d.day)}
+								onPress={() => setDue(repo, item, due, d.day)}
 								title={d.label}
 							/>
 						))}

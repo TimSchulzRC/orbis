@@ -163,7 +163,7 @@ export function Facts({ item, ix, repo, space, tab, open, onOpen }: FactsProps) 
 							<Button
 								key={d.label}
 								label={d.label}
-								onPress={() => setDue(repo, item, due.id, d.day)}
+								onPress={() => setDue(repo, item, due, d.day)}
 								systemImage={d.day === day?.slice(0, 10) ? "checkmark" : undefined}
 							/>
 						))}
@@ -175,7 +175,7 @@ export function Facts({ item, ix, repo, space, tab, open, onOpen }: FactsProps) 
 						{day ? (
 							<Button
 								label={t("mobile.due.none")}
-								onPress={() => setDue(repo, item, due.id, null)}
+								onPress={() => setDue(repo, item, due, null)}
 								systemImage="xmark"
 							/>
 						) : null}

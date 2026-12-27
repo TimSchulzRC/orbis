@@ -19,6 +19,7 @@ import {
 	View,
 } from "react-native";
 import { hostOf } from "../lib/api";
+import { dueOn } from "../lib/dates";
 import { useRepo, useSpaces } from "../lib/hooks";
 import { t, titleOf } from "../lib/i18n";
 import { useSession, writeFailures } from "../lib/session";
@@ -125,7 +126,7 @@ function NewEntry(from: { space?: string; parent?: string; type?: string }) {
 				body: body.trim() ? body : undefined,
 				...(schema ? { type } : {}),
 				...(parent ? { parent: parent.id } : {}),
-				...(dueDef && due ? { props: { [dueDef.id]: due } } : {}),
+				...(dueDef && due ? { props: { [dueDef.id]: dueOn(undefined, due, dueDef.range) } } : {}),
 			}),
 		);
 		await space.repo.saved();

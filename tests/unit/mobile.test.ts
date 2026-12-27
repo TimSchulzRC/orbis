@@ -1,11 +1,12 @@
 // The iPhone app's plain logic (apps/mobile/src/lib): what it makes of a typed server address,
-// which checkbox a tap ticks, how its editor helps to write Markdown and what an entry's menu offers
-// for the inbox.
+// which checkbox a tap ticks, how its editor helps to write Markdown, what an entry's menu offers for
+// the inbox and where a due date moves.
 import { expect, test } from "bun:test";
 import { initItem, setMeta, setProp } from "@orbis/core/model";
 import { runSetup, SYS } from "@orbis/core/setup";
 import * as Y from "yjs";
 import { serverUrl } from "../../apps/mobile/src/lib/api";
+import { dueOn } from "../../apps/mobile/src/lib/dates";
 import { inboxMove } from "../../apps/mobile/src/lib/inbox";
 import {
 	closeLink,
@@ -123,4 +124,16 @@ test("a link is written from its first letters", () => {
 	expect(open).toEqual({ start: 4, query: "Kit" });
 	expect(show(closeLink(text, sel.start, open!.start, "Kitchen"))).toBe("see [[Kitchen]]| now");
 	expect(openLink("see [[Kitchen]] now", 17)).toBeNull();
+});
+
+test("another due date keeps a time and moves a range as a whole", () => {
+	const day = "2026-12-28";
+	expect(dueOn(undefined, day)).toBe(day);
+	expect(dueOn("2026-12-01T09:00", day)).toBe("2026-12-28T09:00");
+	expect(dueOn("2026-12-01T09:00/2026-12-20", day, true)).toBe("2026-12-09T09:00/2026-12-28");
+	expect(dueOn("/2026-12-20T18:00", day, true)).toBe("/2026-12-28T18:00");
+	// due at its end: one without gets it, a start after that day goes
+	expect(dueOn(undefined, day, true)).toBe("/2026-12-28");
+	expect(dueOn("2026-12-01/", day, true)).toBe("2026-12-01/2026-12-28");
+	expect(dueOn("2027-01-10/", day, true)).toBe("/2026-12-28");
 });

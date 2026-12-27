@@ -3,6 +3,7 @@
 import { DatePicker, Host } from "@expo/ui/swift-ui";
 import { datePickerStyle, labelsHidden, tint } from "@expo/ui/swift-ui/modifiers";
 import { todayISO } from "@orbis/core/date";
+import { dateEnd } from "@orbis/core/traits";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { ScrollView, StyleSheet, useColorScheme } from "react-native";
 import { useRepo } from "../lib/hooks";
@@ -23,6 +24,7 @@ export default function ChooseDate() {
 			.schemaOf(item)
 			?.properties.find((p) => p.id === prop);
 	const value = item?.props[prop];
+	const day = typeof value === "string" ? dateEnd(value) : "";
 	return (
 		<>
 			<Stack.Screen options={{ title: def?.name ?? "" }} />
@@ -36,7 +38,7 @@ export default function ChooseDate() {
 				contentInsetAdjustmentBehavior="automatic"
 				style={styles.sheet}
 			>
-				{repo && item && (
+				{repo && item && def && (
 					<Host matchContents={{ vertical: true }} style={styles.month}>
 						<DatePicker
 							modifiers={[
@@ -44,8 +46,8 @@ export default function ChooseDate() {
 								labelsHidden(),
 								tint(dark ? ACCENT.dark : ACCENT.light),
 							]}
-							onDateChange={(d) => setDue(repo, item, prop, fromDate(d, false))}
-							selection={toDate(typeof value === "string" && value ? value : todayISO())}
+							onDateChange={(d) => setDue(repo, item, def, fromDate(d, false))}
+							selection={toDate(day || todayISO())}
 						/>
 					</Host>
 				)}
