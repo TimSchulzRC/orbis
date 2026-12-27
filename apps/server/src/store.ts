@@ -6,7 +6,7 @@
 
 import type { Database } from "bun:sqlite";
 import { Index } from "@orbis/core/graph";
-import type { Lang } from "@orbis/core/i18n";
+import { LANGS, type Lang } from "@orbis/core/i18n";
 import {
 	areaOf,
 	type FileMeta,
@@ -506,13 +506,10 @@ export class Store {
 		return this._ix;
 	}
 
-	/** Undefined before the setup. */
-	setupLang(): Lang | undefined {
-		return this.records.get(SETTINGS_ID)?.settings?.setupLang as Lang | undefined;
-	}
-
+	/** The language of the setup. */
 	lang(): Lang {
-		return this.setupLang() ?? "de";
+		const lang = this.records.get(SETTINGS_ID)?.settings?.setupLang;
+		return LANGS.find((l) => l === lang) ?? "de";
 	}
 
 	private kvGet(key: string): string | undefined {

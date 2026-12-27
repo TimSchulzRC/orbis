@@ -18,6 +18,7 @@
 //
 // Core knows elements only as plain objects; the app hands them to Excalidraw as they are.
 import * as Y from "yjs";
+import { json, number, record } from "./read";
 import { cmpKey } from "./sortkey";
 import { replaceRanges } from "./text";
 
@@ -136,12 +137,15 @@ export function addDrawing(doc: Y.Doc, id: string) {
 	drawingMaps(doc, id, true);
 }
 
+/** What reading relies on; the rest of an element is Excalidraw's. */
 function isElement(v: unknown): v is SceneElement {
+	const el = v as SceneElement | null | undefined;
 	return (
-		!!v &&
-		typeof v === "object" &&
-		typeof (v as SceneElement).id === "string" &&
-		typeof (v as SceneElement).type === "string"
+		typeof el?.id === "string" &&
+		typeof el.type === "string" &&
+		number(el.version) !== undefined &&
+		number(el.versionNonce) !== undefined &&
+		typeof (el.index ?? "") === "string"
 	);
 }
 
@@ -154,7 +158,7 @@ function byIndex(a: SceneElement, b: SceneElement): number {
 function copies(map: Y.Map<unknown>): Map<string, { key: string; el: SceneElement }[]> {
 	const out = new Map<string, { key: string; el: SceneElement }[]>();
 	for (const [key, v] of map) {
-		const el = v instanceof Y.AbstractType ? v.toJSON() : v;
+		const el = v instanceof Y.AbstractType ? json(v) : v;
 		if (!isElement(el)) continue;
 		const list = out.get(el.id);
 		if (list) list.push({ key, el });
@@ -187,7 +191,7 @@ export function readScene(doc: Y.Doc, id: string): Scene {
 	return {
 		elements: elementsOf(maps.elements),
 		files: filesOf(maps.files),
-		state: maps.state.toJSON(),
+		state: record(json)(maps.state) ?? {},
 	};
 }
 
@@ -223,7 +227,7 @@ function info(maps: Maps): DrawingInfo {
 		if (typeof t === "string" && t.trim()) text.push(t.trim());
 	}
 	const files = Object.values(filesOf(maps.files)).map((f) => f.hash);
-	const state = maps.state.toJSON();
+	const state = record(json)(maps.state);
 	return {
 		text: text.join("\n"),
 		files,
@@ -294,7 +298,7 @@ export function excalidrawFile(scene: Scene): string {
 			type: "excalidraw",
 			version: 2,
 			source: "orbis",
-			elements: scene.elements.filter((e) => !e.isDeleted),
+			elements: json(scene.elements.filter((e) => !e.isDeleted)),
 			appState: { viewBackgroundColor: "#ffffff", ...scene.state },
 			files: {},
 		},

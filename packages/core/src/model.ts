@@ -30,6 +30,7 @@ import * as Y from "yjs";
 import { type DrawingInfo, drawingsInfo } from "./drawing";
 import type { FileType } from "./filetype";
 import type { Cond } from "./query";
+import { flag, json, list, needs, number, type Reader, record, shape, text, time } from "./read";
 import { cmpKey, keyBetween } from "./sortkey";
 
 /** The type of every type document ("Type"). Not a document itself, so it cannot be deleted. */
@@ -344,14 +345,6 @@ function viaRoot(raw: unknown): string | undefined {
 	return typeof raw === "string" && raw.startsWith(VIA) ? raw.slice(VIA.length) : undefined;
 }
 
-function plain(v: unknown): unknown {
-	return v instanceof Y.AbstractType ? v.toJSON() : v;
-}
-
-function isObject(v: unknown): v is Record<string, unknown> {
-	return !!v && typeof v === "object" && !Array.isArray(v);
-}
-
 /** The top-level maps of a document. */
 export const DOC_MAPS = [
 	"meta",
@@ -387,32 +380,136 @@ export function statusParts({ options, default: preset }: Pick<PropDef, "options
 	return { options: grouped, default: keeps ? preset : grouped?.[0]?.id };
 }
 
+// What readItem makes of the stored values, see read.ts. A name from a newer version (a kind, say)
+// stays as it is.
+
+const texts = list(text);
+const value: Reader<Value> = (v) => text(v) ?? number(v) ?? flag(v) ?? texts(v);
+const values = record(value);
+const freeValue = needs(shape<FreeValue>({ k: text as Reader<FreeKind>, v: value }), "k", "v");
+const storedPlace = needs(shape<StoredPlace>({ sort: text, at: number }), "sort", "at");
+
+const option = needs(
+	shape<OptionDef>({ id: text, name: text, group: text as Reader<StatusGroup>, color: text }),
+	"id",
+	"name",
+);
+const propDef = shape<PropDef>({
+	id: text,
+	name: text,
+	kind: text as Reader<PropKind>,
+	description: text,
+	options: list(option),
+	multiple: flag,
+	default: text,
+	target: text,
+	above: text,
+	mirror: needs(shape<NonNullable<PropDef["mirror"]>>({ type: text, prop: text }), "type", "prop"),
+	inverseName: text,
+	symmetric: flag,
+	range: flag,
+	computed: needs(
+		shape<ComputedDef>({
+			fn: text as Reader<ComputedDef["fn"]>,
+			of: text,
+			value: text,
+			total: text,
+		}),
+		"fn",
+	),
+	blocks: flag,
+	removed: flag,
+	formerNames: texts,
+	sort: text,
+});
+const capabilities = shape<Capabilities>({
+	due: text,
+	updates: flag,
+	template: shape<NonNullable<Capabilities["template"]>>({ body: text, values }),
+});
+const viewTab = needs(
+	shape<ViewTab>({
+		id: text,
+		pos: text,
+		name: text,
+		kind: text as Reader<ViewKind>,
+		where: record(json) as Reader<unknown> as Reader<Cond>,
+		sort: list(needs(shape<{ key: string; desc?: boolean }>({ key: text, desc: flag }), "key")),
+		order: texts,
+		group: text,
+		subgroup: text,
+		hideEmpty: flag,
+		hiddenGroups: texts,
+		groupOrder: texts,
+		columns: texts,
+		widths: record(number),
+		date: text,
+	}),
+	"kind",
+);
+
+const updateEntry = needs(
+	shape<UpdateEntry>({ id: text, at: time, text, by: text, status: text }),
+	"id",
+	"at",
+	"text",
+	"by",
+);
+const suggestion = needs(
+	shape<Suggestion>({
+		type: text,
+		parent: text,
+		props: values,
+		note: text,
+		by: text,
+		at: time,
+	}),
+	"by",
+	"at",
+);
+const fileMeta = shape<FileMeta>({
+	hash: text,
+	name: text,
+	mime: text,
+	filetype: text as Reader<FileType>,
+	size: number,
+	width: number,
+	height: number,
+	pages: number,
+	duration: number,
+	display: text,
+	thumb: text,
+	text,
+	extracted: text,
+	history: list(needs(shape<{ hash: string; at: number }>({ hash: text, at: time }), "hash", "at")),
+});
+const opRecord = shape<OpRecord>({ action: text, label: text, payload: json, undone: flag });
+const settingsRecord = shape<Omit<SettingsRecord, "notesViews">>({
+	setupLang: text,
+	format: number,
+	icon: text,
+	filesPos: text,
+	filesPinned: flag,
+	filesTree: treeMode,
+	notesPos: text,
+	notesPinned: flag,
+	notesTree: treeMode,
+});
+
 function readSchema(doc: Y.Doc): TypeSchema {
 	const s = schemaMap(doc);
-	const text = (k: string) => {
-		const v = s.get(k);
-		return typeof v === "string" ? v : undefined;
-	};
-	const caps = plain(s.get("capabilities"));
-	const props = s.get("properties");
-	const defs: [string, Partial<PropDef>][] = [];
-	if (props instanceof Y.Map) {
-		for (const [id, p] of props) {
-			const o = plain(p);
-			if (!isObject(o)) continue;
-			const def = o as Partial<PropDef>;
-			if (def.name || def.kind) defs.push([id, def]);
-		}
-	}
-	const properties = defs.map(
-		([id, def]): PropDef => ({
-			...def,
-			id,
-			name: def.name ?? "",
-			kind: def.kind ?? "text",
-			sort: def.sort ?? "V",
-		}),
-	);
+	const str = (k: string) => text(s.get(k));
+	const properties = Object.entries(record(propDef)(s.get("properties")) ?? {})
+		.filter(([, def]) => def.name || def.kind)
+		.map(
+			([id, def]): PropDef => ({
+				...def,
+				id,
+				name: def.name ?? "",
+				kind: def.kind ?? "text",
+				sort: def.sort ?? "V",
+			}),
+		);
 	properties.sort((a, b) => cmpKey(a.sort, b.sort) || a.id.localeCompare(b.id));
 	// Two devices may each add a status at once: the first live one counts, the others read as selects.
 	const statusId = properties.find((p) => !p.removed && p.kind === "status")?.id;
@@ -424,14 +521,14 @@ function readSchema(doc: Y.Doc): TypeSchema {
 					: { ...p, kind: "select", multiple: undefined };
 	return {
 		removedProperties: properties.filter((p) => p.removed),
-		name: text("name") ?? "",
-		plural: text("plural") || undefined,
-		pos: text("pos") || undefined,
+		name: str("name") ?? "",
+		plural: str("plural") || undefined,
+		pos: str("pos") || undefined,
 		tree: treeMode(s.get("tree")),
-		icon: text("icon") ?? "circle",
-		color: text("color") ?? "slate",
-		description: text("description") ?? "",
-		capabilities: isObject(caps) ? (caps as Capabilities) : {},
+		icon: str("icon") ?? "circle",
+		color: str("color") ?? "slate",
+		description: str("description") ?? "",
+		capabilities: capabilities(s.get("capabilities")) ?? {},
 		properties: properties.filter((p) => !p.removed),
 	};
 }
@@ -440,20 +537,23 @@ function readSchema(doc: Y.Doc): TypeSchema {
  * Bump when readItem returns something else for the same document. Server and devices store
  * readItem's result next to each document's state, and read every document again once this changes.
  */
-export const RECORD_VERSION = 6;
+export const RECORD_VERSION = 7;
 
 function placeOf(doc: Y.Doc): Place | undefined {
-	const places = doc.getMap<StoredPlace>("parents");
-	const home = String(metaMap(doc).get("home"));
-	const kept = places.get(home);
-	if (kept) return { parent: home, ...kept };
+	const home = text(metaMap(doc).get("home"));
 	let place: Place | undefined;
-	for (const [parent, { sort, at }] of places)
+	for (const [parent, v] of doc.getMap<unknown>("parents")) {
+		const stored = storedPlace(v);
+		if (!stored) continue;
+		const { sort, at } = stored;
+		if (parent === home) return { parent, sort, at };
 		if (!place || at > place.at || (at === place.at && parent < place.parent))
 			place = { parent, sort, at };
+	}
 	return place;
 }
 
+/** Never throws, whatever the document holds: the server reads what any device sends. */
 export function readItem(id: string, doc: Y.Doc): Item | null {
 	const meta = metaMap(doc);
 	const kind = meta.get("kind");
@@ -464,12 +564,9 @@ export function readItem(id: string, doc: Y.Doc): Item | null {
 		if (m instanceof Y.Map && m.size) rels[p] = [...m.keys()];
 	const str = (k: string) => {
 		const v = meta.get(k);
-		return v === undefined || v === null || v === "" ? undefined : String(v);
+		return v === undefined || v === "" || typeof v === "object" ? undefined : String(v);
 	};
-	const num = (k: string) => {
-		const v = meta.get(k);
-		return typeof v === "number" ? v : undefined;
-	};
+	const at = (k: string) => time(meta.get(k));
 	const deletedVia = viaRoot(meta.get("deleted"));
 	const item: Item = {
 		id,
@@ -479,51 +576,40 @@ export function readItem(id: string, doc: Y.Doc): Item | null {
 		type: str("type") ?? null,
 		pinned: str("pinned"),
 		place: placeOf(doc),
-		props: doc.getMap<Value>("props").toJSON() as Record<string, Value>,
-		extra: doc.getMap<FreeValue>("extra").toJSON() as Record<string, FreeValue>,
+		props: values(doc.getMap("props")) ?? {},
+		extra: record(freeValue)(doc.getMap("extra")) ?? {},
 		rels,
 		tags: [...doc.getMap("tags").keys()].sort(),
 		refs: refOrder(doc),
 		body: doc.getText("body").toString(),
 		rules: doc.getText("rules").toString(),
-		updates: doc.getArray<UpdateEntry>("updates").toArray().slice(),
-		created: Number(meta.get("created") ?? 0),
-		updated: Number(meta.get("updated") ?? meta.get("created") ?? 0),
+		updates: list(updateEntry)(doc.getArray("updates")) ?? [],
+		created: at("created") ?? 0,
+		updated: at("updated") ?? at("created") ?? 0,
 		createdBy: str("createdBy"),
 		deleted: meta.get("deleted") === true || deletedVia !== undefined,
 		deletedVia,
-		doneAt: num("done"),
+		doneAt: at("done"),
 		source: str("source"),
 	};
-	const later = num("later");
+	const later = at("later");
 	if (later !== undefined) item.later = later;
-	const inbox = num("inbox");
+	const inbox = at("inbox");
 	if (inbox !== undefined) item.inbox = inbox;
-	const sug = meta.get("suggestion");
-	if (sug && typeof sug === "object") item.suggestion = sug;
+	const sug = suggestion(meta.get("suggestion"));
+	if (sug) item.suggestion = sug;
 	if (item.type === META_TYPE) {
 		item.schema = readSchema(doc);
 		if (doc.getMap("tabs").size) item.schema.views = readTabs(doc);
 	}
-	if (kind === "file") item.file = doc.getMap("file").toJSON() as FileMeta;
+	if (kind === "file") item.file = fileMeta(doc.getMap("file")) as FileMeta;
 	if (kind === "note") {
 		const drawings = drawingsInfo(doc);
 		if (drawings) item.drawings = drawings;
 	}
-	if (kind === "op") item.op = doc.getMap("op").toJSON() as OpRecord;
+	if (kind === "op") item.op = opRecord(doc.getMap("op")) as OpRecord;
 	if (kind === "settings") {
-		const s: Partial<SettingsRecord> = doc.getMap("settings").toJSON();
-		item.settings = {
-			setupLang: s.setupLang,
-			format: typeof s.format === "number" ? s.format : undefined,
-			icon: typeof s.icon === "string" ? s.icon : undefined,
-			filesPos: s.filesPos ?? undefined,
-			filesPinned: s.filesPinned === true || undefined,
-			filesTree: treeMode(s.filesTree),
-			notesPos: s.notesPos ?? undefined,
-			notesPinned: s.notesPinned === true || undefined,
-			notesTree: treeMode(s.notesTree),
-		};
+		item.settings = settingsRecord(doc.getMap("settings")) ?? {};
 		const views = readTabs(doc, NOTES_TABS);
 		if (views.length) item.settings.notesViews = views;
 	}
@@ -535,15 +621,9 @@ export const NOTES_TABS = "notesTabs";
 type TabsKey = "tabs" | typeof NOTES_TABS;
 
 function readTabs(doc: Y.Doc, key: TabsKey = "tabs"): ViewTab[] {
-	const tabs: ViewTab[] = [];
-	for (const [id, v] of doc.getMap<unknown>(key)) {
-		const o = plain(v);
-		if (!isObject(o)) continue;
-		const t = o as Partial<ViewTab>;
-		if (t.kind) tabs.push({ ...t, id, pos: t.pos ?? "V", kind: t.kind });
-	}
-	tabs.sort((a, b) => cmpKey(a.pos, b.pos) || a.id.localeCompare(b.id));
-	return tabs;
+	return Object.entries(record(viewTab)(doc.getMap(key)) ?? {})
+		.map(([id, tab]) => ({ ...tab, id, pos: tab.pos ?? "V" }))
+		.sort((a, b) => cmpKey(a.pos, b.pos) || a.id.localeCompare(b.id));
 }
 
 // Writers: call inside doc.transact.
@@ -705,7 +785,8 @@ export function setMember(doc: Y.Doc, set: "tags" | "refs", key: string, on: boo
 
 /** The refs in their order, by sort key. */
 export function refOrder(doc: Y.Doc): string[] {
-	return [...doc.getMap<string>("refs").entries()]
+	return [...doc.getMap<unknown>("refs").entries()]
+		.map(([k, sort]) => [k, text(sort) ?? ""] as const)
 		.sort((a, b) => cmpKey(a[1], b[1]) || cmpKey(a[0], b[0]))
 		.map(([k]) => k);
 }
@@ -959,8 +1040,7 @@ export function setTab(
 		let m: Y.Map<unknown>;
 		if (found instanceof Y.Map) m = found;
 		else {
-			const o = plain(found);
-			m = toMap(isObject(o) ? o : {});
+			m = toMap(record(json)(found) ?? {});
 			tabs.set(id, m);
 		}
 		patchMap(m, patch, (v) => Array.isArray(v) && !v.length);
