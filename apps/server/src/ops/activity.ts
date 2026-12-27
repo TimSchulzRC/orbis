@@ -146,7 +146,7 @@ function feedPosition(ops: Ops, since: string): { ts: number; id: number } {
 }
 
 /** An item and everything below it, deleted items included (their removal is a change too). */
-function subtree(ops: Ops, root: string): Set<string> {
+export function subtree(ops: Ops, root: string): Set<string> {
 	const kids = new Map<string, string[]>();
 	for (const r of ops.store.records.values())
 		if (r.place) kids.set(r.place.parent, [...(kids.get(r.place.parent) ?? []), r.id]);

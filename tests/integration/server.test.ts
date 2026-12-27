@@ -210,6 +210,14 @@ test("a workspace is only open to its members – sync, activity, text history, 
 		to: 2,
 	});
 	expect(await status(history(0, carla.token))).toBe(404);
+	// under: an entry and everything below it, also in the trash; nothing beside it
+	await tool("create", { items: [{ title: "Child", parent: ref }, { title: "Beside" }] });
+	await tool("create", { items: [{ title: "Grandchild", parent: "Child" }] });
+	await tool("delete", { ref: "Grandchild" });
+	const below = await json(get(bare, activity(`?under=${doc}`), carla.token));
+	expect(new Set(below.map((e: { title: string }) => e.title))).toEqual(
+		new Set([ref, "Child", "Grandchild"]),
+	);
 });
 
 test("a workspace made through the API gets the default types with setup (else the agent's setup tool); never twice", async () => {
