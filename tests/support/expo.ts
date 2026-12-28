@@ -57,6 +57,14 @@ const modules = (dir: string): Record<string, object> => ({
 	},
 	"expo-sqlite/kv-store": { default: store() },
 	"expo-secure-store": store(),
+	// no file was ever opened
+	"expo-file-system": {
+		Directory: class {
+			exists = false;
+		},
+		File: class {},
+		Paths: {},
+	},
 	"expo-localization": { getLocales: () => [{ languageCode: "en" }] },
 	"react-native": {
 		Alert: {
