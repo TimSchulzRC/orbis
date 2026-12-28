@@ -32,15 +32,14 @@ export function TrashView() {
 	};
 	return (
 		<div className="page-read">
-			<div className="flex items-center justify-between gap-3">
-				<h1 className="mb-1 page-title">{t("nav.trash")}</h1>
+			<div className="mb-5 flex items-center justify-between gap-3">
+				<h1 className="page-title">{t("nav.trash")}</h1>
 				{items.length > 0 && (
 					<Button onClick={emptyAll} variant="danger">
 						<Trash2 size={14} /> {t("trash.emptyAll")}
 					</Button>
 				)}
 			</div>
-			<p className="mb-5 text-sm text-muted-foreground">{t("trash.intro")}</p>
 			<SpaceFilter onChange={setOnly} value={only} />
 			{items.length ? (
 				<ul className="divide-y divide-line rounded-xl border border-line bg-surface">
