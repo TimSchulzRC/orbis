@@ -345,6 +345,35 @@ test("the desktop app (orbis://app) and ORBIS_APP_ORIGINS sign in and call the A
 	expect(cors(first)).toBe(web);
 });
 
+// The iPhone app (apps/mobile) calls like this: native requests carry no Origin and the app sends no
+// cookies, the token goes in the header and, on the WebSocket, as the subprotocol. Servers without
+// any setting for the app must keep taking it.
+test("a native app without Origin and cookies signs in, reads its account, syncs and signs out", async () => {
+	const ivy = await signUp(bare, "ivy@example.org");
+	const w = await newWorkspace(bare, ivy.token);
+	const signIn = await post(bare, "/api/auth/sign-in/email", {
+		email: "ivy@example.org",
+		password: "secret12345",
+	});
+	expect(signIn.status).toBe(200);
+	const { token } = await signIn.json();
+	expect(await account(bare, token)).toMatchObject({ workspaces: [{ id: w.id }] });
+	// it writes an entry, and a fresh start of it gets the entry back
+	const app = await connect(bare, w.id, token);
+	app.send({ t: "hello", area: PERSONAL, since: 0, device: "iPhone-test" });
+	expect(await app.got((m) => m.t === "welcome")).toMatchObject({ area: PERSONAL });
+	const u = toB64(docUpdate({ id: "from-iphone", title: "Vom iPhone" }));
+	app.send({ t: "push", area: PERSONAL, items: [{ k: "k1", d: "from-iphone", u }] });
+	expect(await app.got((m) => m.t === "ack")).toMatchObject({ keys: ["k1"] });
+	app.ws.close();
+	const again = await connect(bare, w.id, token);
+	again.send({ t: "hello", area: PERSONAL, since: 0, device: "iPhone-test" });
+	await again.got((m) => m.t === "updates" && m.items.some((i) => i.d === "from-iphone"));
+	again.ws.close();
+	expect((await post(bare, "/api/account/signout", {}, token)).status).toBe(200);
+	expect((await get(bare, "/api/account", token)).status).toBe(401);
+});
+
 test("without settings only passwords; the passkey routes stay shut; the OAuth cookie is traded only from the own page", async () => {
 	const { login } = await json(get(bare, "/api/info"));
 	expect(login).toEqual({ password: true, emailCode: false, passkey: false, oauth: [] });

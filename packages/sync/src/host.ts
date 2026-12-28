@@ -9,14 +9,18 @@ export type OutItem = PushItem & { a: string };
 
 /**
  * `key` is the storage's own, used for compaction. A compacted row carries readItem's result for
- * its state (`r`), so a start can skip decoding the document while it has no other rows.
+ * its state (`r`), so a start can skip decoding the document while it has no other rows. A storage
+ * with `state` may leave out `u` in such a row.
  */
 export interface StoredRow {
 	key?: unknown;
 	d: string;
-	u: Uint8Array;
+	u?: Uint8Array;
 	r?: { v: number; item: Item | null };
 }
+
+/** With `r`, `u` is the document's whole state and its only row. */
+export type NewRow = Omit<StoredRow, "key" | "u"> & { u: Uint8Array };
 
 export interface Cursor {
 	lastSeq: number;
@@ -28,10 +32,12 @@ export interface Cursor {
 export interface ReplicaStorage {
 	open(): Promise<void>;
 	load(): Promise<{ rows: StoredRow[]; outbox: OutItem[] } & Partial<Cursor>>;
-	compact(docs: { keys: unknown[]; row: StoredRow }[]): Promise<void>;
+	compact(docs: { keys: unknown[]; row: Required<Omit<StoredRow, "key">> }[]): Promise<void>;
+	/** The state of a document whose row load() gave without `u`. */
+	state?(id: string): Uint8Array;
 	/** Outbox puts happen before the deletes of `acked`. */
 	write(w: {
-		rows?: StoredRow[];
+		rows?: NewRow[];
 		outbox?: OutItem[];
 		acked?: string[];
 		cursor?: Cursor;

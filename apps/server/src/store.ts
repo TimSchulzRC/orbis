@@ -14,6 +14,7 @@ import {
 	type ItemInit,
 	initItem,
 	isContent,
+	META_TYPE,
 	metaMap,
 	newId,
 	PERSONAL,
@@ -542,10 +543,20 @@ export class Store {
 
 	// ---------- reading ----------
 
-	/** The documents a replica of the area needs when it has the log up to `since`. */
+	/**
+	 * The documents a replica of the area needs when it has the log up to `since`. A new device gets
+	 * all of them, in the order it can use them: settings and types, the notes from the last changed
+	 * on, then files with their long texts.
+	 */
 	docsSince(area: string, since: number): string[] {
 		if (since > 0) return this.log.docsSince(area, since);
-		return [...this.areas].filter(([, a]) => a === area).map(([id]) => id);
+		const rank = (r?: Item) =>
+			r?.kind === "settings" || r?.type === META_TYPE ? 0 : r?.kind === "file" ? 2 : 1;
+		return [...this.areas]
+			.filter(([, a]) => a === area)
+			.map(([id]) => ({ id, r: this.records.get(id) }))
+			.sort((a, b) => rank(a.r) - rank(b.r) || (b.r?.updated ?? 0) - (a.r?.updated ?? 0))
+			.map(({ id }) => id);
 	}
 
 	live(): Item[] {
