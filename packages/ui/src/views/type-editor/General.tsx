@@ -35,20 +35,14 @@ export function General({ item }: { item: Item }) {
 	return (
 		<div className="space-y-7">
 			<SettingsGroup title={t("type.section")}>
+				<TextRow onSave={rename} title={t("type.name")} value={schema.name} />
 				<TextRow
-					hint={t("type.nameHint")}
-					onSave={rename}
-					title={t("type.name")}
-					value={schema.name}
-				/>
-				<TextRow
-					hint={t("type.pluralHint")}
 					onSave={(value) => value !== plural && set("plural", value)}
 					title={t("type.plural")}
 					value={plural}
 				/>
 				<SettingRow control={<LookPicker item={item} />} title={t("type.icon")} />
-				<SettingRow hint={t("type.descriptionHint")} title={t("type.descriptionTitle")}>
+				<SettingRow title={t("type.descriptionTitle")}>
 					<TextArea
 						aria-label={t("type.descriptionTitle")}
 						onBlur={(e) =>
@@ -62,20 +56,17 @@ export function General({ item }: { item: Item }) {
 			<SettingsGroup title={t("type.manage")}>
 				<ActionRow
 					action={t("type.fromTagAction")}
-					hint={t("type.fromTagHint")}
 					onClick={() => setDialog("fromTag")}
 					title={t("type.fromTagTitle")}
 				/>
 				<ActionRow
 					action={t("type.toTagAction")}
-					hint={t("type.toTagHint")}
 					onClick={() => setDialog("toTag")}
 					title={t("type.modeTag")}
 				/>
 				<ActionRow
 					action={t("type.deleteAction")}
 					danger
-					hint={t("type.deleteHint")}
 					onClick={() => setDialog("delete")}
 					title={t("type.delete")}
 				/>

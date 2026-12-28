@@ -13,7 +13,6 @@ export function Capabilities({ item }: { item: Item }) {
 		<div className="space-y-7">
 			<SettingsGroup title={t("caps.title")}>
 				<SelectRow
-					hint={t("caps.dueHint")}
 					onChange={(id) => set("due", id || null)}
 					options={[
 						{ value: "", label: t("caps.off") },
@@ -24,7 +23,6 @@ export function Capabilities({ item }: { item: Item }) {
 				/>
 				<SwitchRow
 					checked={!!caps.updates}
-					hint={t("caps.updatesHint")}
 					onChange={(on) => set("updates", on || null)}
 					title={t("caps.updates")}
 				/>
@@ -32,7 +30,6 @@ export function Capabilities({ item }: { item: Item }) {
 			<SettingsGroup title={t("caps.newItems")}>
 				<SwitchRow
 					checked={!!caps.template}
-					hint={t("caps.templateHint")}
 					onChange={(on) => set("template", on ? { body: "" } : null)}
 					title={t("caps.template")}
 				>

@@ -45,12 +45,11 @@ export function PropertyList({
 				: keyBetween(props[b]!.sort, props[b + 1]?.sort ?? null);
 		change((d) => upsertProp(d, from, { sort }));
 	};
-	// no properties yet: one card that says how the two parts come about, the button in it
+	// no properties yet: one card with the button in it
 	if (!props.length)
 		return (
 			<div className="flex flex-col items-center gap-3 rounded-xl border border-line bg-surface px-6 py-10 text-center">
 				<p className="text-sm font-medium">{t("type.noProps")}</p>
-				<p className="max-w-sm text-sm text-muted-foreground">{t("type.emptyHint")}</p>
 				<AddProperty align="center" item={item} onAdded={onAdded} />
 			</div>
 		);
@@ -63,7 +62,6 @@ export function PropertyList({
 			</div>
 			<PropGroup
 				empty={t("type.noBadges")}
-				hint={t("type.badgeHint")}
 				left={left}
 				move={move}
 				onOpen={onOpen}
@@ -72,7 +70,6 @@ export function PropertyList({
 			/>
 			<PropGroup
 				empty={t("type.noRows")}
-				hint={t("type.rowHint")}
 				left={left}
 				move={move}
 				onOpen={onOpen}
@@ -86,7 +83,6 @@ export function PropertyList({
 /** A card of properties, sorted by dragging within it (or one step up or down). */
 function PropGroup({
 	title,
-	hint,
 	props,
 	empty,
 	move,
@@ -94,7 +90,6 @@ function PropGroup({
 	left,
 }: {
 	title: string;
-	hint: string;
 	props: PropDef[];
 	empty: string;
 	move: (from: string, to: string) => void;
@@ -116,7 +111,7 @@ function PropGroup({
 		el.focus({ preventScroll: true });
 	}, [left]);
 	return (
-		<SettingsGroup hint={hint} title={title}>
+		<SettingsGroup title={title}>
 			{props.map((p, i) => (
 				<div
 					key={p.id}

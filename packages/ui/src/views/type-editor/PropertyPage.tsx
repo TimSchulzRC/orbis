@@ -74,7 +74,6 @@ export function PropertyPage({ item, prop }: { item: Item; prop: PropDef }) {
 			<SettingsGroup title={t("type.prop")}>
 				<TextRow onSave={rename} title={t("props.name")} value={prop.name} />
 				<SelectRow
-					hint={t("type.kindHint")}
 					onChange={(kind) => setKind(kindPatch(prop, kind as PropKind, defaultStatusOptions(t)))}
 					// a type has one status: the kind is offered only to it or while there is none
 					options={PROP_KINDS.filter(
@@ -83,7 +82,7 @@ export function PropertyPage({ item, prop }: { item: Item; prop: PropDef }) {
 					title={t("props.kind")}
 					value={prop.kind}
 				/>
-				<SettingRow hint={t("type.propDescriptionHint")} title={t("type.propDescription")}>
+				<SettingRow title={t("type.propDescription")}>
 					<TextArea
 						aria-label={t("type.propDescription")}
 						onBlur={(e) => set({ description: e.target.value || null })}
@@ -102,11 +101,6 @@ export function PropertyPage({ item, prop }: { item: Item; prop: PropDef }) {
 				)}
 				{hasOptions && !prop.multiple && (
 					<SelectRow
-						hint={
-							isStatus || prop.default
-								? t(isStatus ? "type.defaultStatusHint" : "type.defaultHint")
-								: undefined
-						}
 						onChange={(id) => set({ default: id || null })}
 						options={[
 							...(isStatus ? [] : [{ value: "", label: t("type.defaultNone") }]),
@@ -188,7 +182,6 @@ function ComputedRows({
 			/>
 			{isProgress && (
 				<SegRow
-					hint={t("type.progressFromHint")}
 					onChange={(from) =>
 						onChange({ fn: "progress", ...(from === "numbers" && { value: "", total: "" }) })
 					}

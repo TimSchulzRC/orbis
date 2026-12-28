@@ -1,5 +1,4 @@
-// The options of a select in one card; those of a status under its three groups, each a card with a
-// sentence on what the group does.
+// The options of a select in one card; those of a status under its three groups, a card each.
 
 import {
 	type OptionDef,
@@ -112,7 +111,6 @@ export function OptionGroups({ prop, set }: { prop: PropDef; set: (patch: PropPa
 					<Plus size={12} /> {t("type.addOption")}
 				</Button>
 			}
-			hint={group && t(`type.statusGroup.${group}`)}
 			key={title}
 			title={title}
 		>
