@@ -27,7 +27,7 @@ afterAll(removeTempDirs);
 // German by default: these tests check the German examples
 function world(lang: Lang = "de") {
 	const m = new MemRepo();
-	runSetup(m.writer, lang, ["project"]);
+	runSetup(m.writer, lang);
 	const files = Object.fromEntries(
 		exampleFiles(lang).map((f) => [f.key, fileFacts(f, sha256(f.bytes))]),
 	);
@@ -107,9 +107,9 @@ test("removing the examples: unchanged ones by default, types only when nothing 
 	expect(ix.types.has(SYS.person)).toBe(false);
 	expect(ix.types.has(SYS.book)).toBe(true);
 	expect(ix.types.has(EX_ARTICLE)).toBe(true);
-	// Project was chosen for the workspace and stays; Task only came with the examples
+	// the types the workspace started with are the user's own and stay
 	expect(ix.types.has(SYS.project)).toBe(true);
-	expect(ix.types.has(SYS.task)).toBe(false);
+	expect(ix.types.has(SYS.task)).toBe(true);
 	expect(ix.get(ownBook)).toBeDefined();
 	// nothing of the user's own: only examples
 	expect(removed).not.toContain(own);

@@ -12,7 +12,7 @@ import {
 	setSettings,
 	type ViewTab,
 } from "./model";
-import { addPresets, PRESETS, type PresetKey, SYS } from "./presets";
+import { addPresets, DEFAULT_PRESETS, PRESETS, type PresetKey, SYS } from "./presets";
 import type { Cond } from "./query";
 import { keyBetween, keysFor } from "./sortkey";
 
@@ -86,8 +86,13 @@ export function startPresets(
 	return ids;
 }
 
-/** Without presets the workspace has only notes and files. Safe to run twice (fixed ids merge). */
-export function runSetup(w: Writer, lang: Lang, presets: readonly PresetKey[], origin?: string) {
+/** With `[]` as presets there are only notes and files. Safe to run twice (fixed ids merge). */
+export function runSetup(
+	w: Writer,
+	lang: Lang,
+	origin?: string,
+	presets: readonly PresetKey[] = DEFAULT_PRESETS,
+) {
 	startPresets(w, lang, presets, { createdBy: origin });
 	if (!w.get(SETTINGS_ID))
 		w.change(SETTINGS_ID, (doc) => {

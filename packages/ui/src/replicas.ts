@@ -63,7 +63,7 @@ export async function onlyHere(id: string): Promise<number> {
 
 /** What a new workspace starts with, besides notes and files. */
 export interface SpaceStart {
-	presets: PresetKey[];
+	presets: readonly PresetKey[];
 	examples: boolean;
 }
 /** Workspaces created on this device and not set up yet. */
@@ -81,11 +81,15 @@ function setUpWhenEmpty(id: string, { repo, files }: Replica) {
 		if (!repo.status.loaded || (!start && !repo.status.synced)) return;
 		off();
 		created.delete(id);
-		void setUp(repo, files, start ?? { presets: [], examples: false });
+		void setUp(repo, files, start);
 	});
 }
 
-async function setUp(repo: Repo, files: DeviceFiles, { presets, examples }: SpaceStart) {
+async function setUp(
+	repo: Repo,
+	files: DeviceFiles,
+	{ presets, examples }: Partial<SpaceStart> = {},
+) {
 	const lang = getLang();
 	// the files first (stored here, uploaded later), then everything in one go
 	const metas: Partial<Record<ExampleFile["key"], FileMeta>> = {};
@@ -95,7 +99,7 @@ async function setUp(repo: Repo, files: DeviceFiles, { presets, examples }: Spac
 			metas[f.key] = { ...fileFacts(f, meta.hash), ...meta };
 		}
 	// set up meanwhile by another device: what was chosen here still comes (it skips what is there)
-	runSetup(repo.writer, lang, presets, repo.origin);
+	runSetup(repo.writer, lang, repo.origin, presets);
 	if (examples) writeExamples(repo.writer, lang, metas);
 }
 

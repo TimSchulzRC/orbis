@@ -1,9 +1,16 @@
 import { expect, test } from "bun:test";
+import type { Lang } from "@orbis/core/i18n";
 import { newId, removeProp, setMeta, upsertProp } from "@orbis/core/model";
 import { addPresets, PRESETS, type PresetKey, presetType, SYS } from "@orbis/core/presets";
 import { runSetup, typeTabs } from "@orbis/core/setup";
 import { MemRepo } from "../support/helpers";
 
+/** A workspace that starts with these presets; without any named, with the default ones. */
+function start(presets?: readonly PresetKey[], lang: Lang = "en") {
+	const m = new MemRepo();
+	runSetup(m.writer, lang, undefined, presets);
+	return m;
+}
 /** Adds presets the way "New type" does. */
 function add(m: MemRepo, ...keys: PresetKey[]) {
 	const ix = m.index();
@@ -24,18 +31,16 @@ const shape = (m: MemRepo, id: string, ids: Record<string, string>) => {
 	return Object.entries(ids).reduce((s, [from, to]) => s.replaceAll(from, to), text);
 };
 
-test("a new workspace gets the chosen types only, none without a choice", () => {
-	const empty = new MemRepo();
-	runSetup(empty.writer, "en", []);
-	expect(empty.index().types.size).toBe(0);
-	const m = new MemRepo();
-	runSetup(m.writer, "en", ["book", "task"]);
-	expect(
+test("a new workspace gets projects and tasks, or just the types chosen, which can be none", () => {
+	const types = (m: MemRepo) =>
 		m
 			.index()
 			.typesInOrder()
-			.map((t) => t.id),
-	).toEqual([SYS.task, SYS.book]);
+			.map((t) => t.id);
+	expect(types(start())).toEqual([SYS.project, SYS.task]);
+	expect(types(start([]))).toEqual([]);
+	const m = start(["book", "task"]);
+	expect(types(m)).toEqual([SYS.task, SYS.book]);
 	// nothing names a type that is not there
 	expect(prop(m, SYS.task, "Project")).toBeUndefined();
 	expect(prop(m, SYS.task, "Blocked by")!.target).toBe("type:Task");
@@ -45,11 +50,9 @@ test("a new workspace gets the chosen types only, none without a choice", () => 
 });
 
 test("added one after the other, in any order, the types are as if chosen together", () => {
-	const all = new MemRepo();
-	runSetup(all.writer, "en", PRESETS);
+	const all = start(PRESETS);
 	for (const order of [PRESETS, PRESETS.toReversed()]) {
-		const m = new MemRepo();
-		runSetup(m.writer, "en", []);
+		const m = start([]);
 		const ids: Record<string, string> = {};
 		for (const key of order) ids[add(m, key)[0]!] = SYS[key];
 		for (const [id, sys] of Object.entries(ids))
@@ -59,8 +62,7 @@ test("added one after the other, in any order, the types are as if chosen togeth
 });
 
 test("what the user changed in a type stays when another one joins it", () => {
-	const m = new MemRepo();
-	runSetup(m.writer, "en", ["project"]);
+	const m = start(["project"]);
 	m.change(SYS.project, (d) => {
 		upsertProp(d, "p_progress", { computed: { fn: "count" } });
 		upsertProp(d, "p_summary", { name: "Tasks" });
@@ -74,8 +76,7 @@ test("what the user changed in a type stays when another one joins it", () => {
 });
 
 test("a deleted type can be added again: fresh, and the types left use the new one", () => {
-	const m = new MemRepo();
-	runSetup(m.writer, "en", ["project", "task"]);
+	const m = start();
 	m.change(SYS.task, (d) => setMeta(d, { deleted: true }));
 	const [task] = add(m, "task");
 	expect(task).not.toBe(SYS.task);
@@ -84,8 +85,7 @@ test("a deleted type can be added again: fresh, and the types left use the new o
 });
 
 test("the user's own type of that name takes the preset's part", () => {
-	const m = new MemRepo();
-	runSetup(m.writer, "de", []);
+	const m = start([], "de");
 	m.addType("t_own", {
 		name: "Person",
 		properties: [{ id: "p_x", name: "Company", kind: "text" }],

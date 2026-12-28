@@ -577,7 +577,8 @@ async function twoWorkspaces(browser: Browser, server: Server) {
 		await dialog.getByLabel("Name").fill("Firma");
 		if (await dialog.getByRole("checkbox", { name: /Mit Beispielen starten/ }).isChecked())
 			failures.push(`${label}: a further workspace starts with the examples unasked`);
-		await dialog.getByRole("button", { name: "Projekte" }).click();
+		// projects and tasks are chosen at first; without tasks
+		await dialog.getByRole("button", { name: "Tasks" }).click();
 		await dialog.getByRole("button", { name: "Workspace anlegen" }).click();
 		if (
 			!(await shows(
@@ -1004,17 +1005,12 @@ async function furtherServer(browser: Browser, server: Server) {
 		// opened, the app sets it up there over the sync connection
 		else
 			await check(page, label, `/#/w/${team.id}/`, errors, async () => {
-				const agent = (await post(
-					open.url,
-					`/api/workspaces/${team.id}/mcp-token`,
-					{},
-					there.token,
-				).then((r) => r.json())) as { token: string };
-				// only its settings: a workspace made elsewhere starts without types
 				let synced = false;
 				for (let i = 0; i < 50 && !synced; i++) {
-					const schema = await mcpTool(open.url, agent.token, "schema", {}, `/w/${team.id}/mcp`);
-					synced = !("not_set_up" in JSON.parse(schema));
+					const events = await json(
+						get(open.url, `/w/${team.id}/api/activity?limit=5`, there.token),
+					);
+					synced = Array.isArray(events) && events.length > 0;
 					if (!synced) await Bun.sleep(200);
 				}
 				if (!synced) failures.push(`${label}: the workspace's setup did not reach the server`);

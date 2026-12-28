@@ -88,10 +88,10 @@ export class MemRepo {
 	}
 }
 
-/** A new workspace with projects and tasks. */
+/** A new workspace: the shipped types and settings. */
 export function setupRepo(lang: Lang = "de"): MemRepo {
 	const m = new MemRepo();
-	runSetup(m.writer, lang, ["project", "task"]);
+	runSetup(m.writer, lang);
 	return m;
 }
 

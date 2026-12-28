@@ -32,6 +32,8 @@ export const SYS = {
 } as const;
 export type PresetKey = keyof typeof SYS;
 export const PRESETS = Object.keys(SYS) as PresetKey[];
+/** What a new workspace starts with unless others are named; an empty list is a choice too. */
+export const DEFAULT_PRESETS: readonly PresetKey[] = ["project", "task"];
 export const isPreset = (key: unknown): key is PresetKey => PRESETS.includes(key as PresetKey);
 
 /** What they are for, as the choice shows them; the name is `setup.group.<id>`. */

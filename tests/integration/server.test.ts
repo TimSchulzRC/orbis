@@ -220,7 +220,7 @@ test("a workspace is only open to its members – sync, activity, text history, 
 	);
 });
 
-test("a workspace made through the API gets the types it names with setup (else the agent's setup tool); never twice", async () => {
+test("a workspace made through the API gets the default types with setup (else the agent's setup tool); never twice", async () => {
 	const eve = await signUp(bare, "agnes@example.org");
 	const agentToken = async (ws: string) =>
 		(await post(bare, `/api/workspaces/${ws}/mcp-token`, {}, eve.token).then((r) => r.json()))
@@ -231,7 +231,7 @@ test("a workspace made through the API gets the types it names with setup (else 
 	const en = await post(
 		bare,
 		"/api/workspaces",
-		{ name: "Agent project", setup: true, types: ["project", "task"] },
+		{ name: "Agent project", setup: true },
 		eve.token,
 		{ "accept-language": "en-US,en;q=0.9,de;q=0.5" },
 	).then((r) => r.json());
@@ -240,11 +240,14 @@ test("a workspace made through the API gets the types it names with setup (else 
 		"Project",
 		"Task",
 	]);
-	// a language named outright, and no types; without a language: German
+	// a language named outright; without any: German
 	const de = await post(bare, "/api/workspaces", { name: "Project DE", setup: "de" }, eve.token, {
 		"accept-language": "en",
 	}).then((r) => r.json());
-	expect((await schema(de.id)).types).toEqual([]);
+	expect((await schema(de.id)).types.map((t: { name: string }) => t.name)).toEqual([
+		"Projekt",
+		"Task",
+	]);
 	expect(
 		(
 			await post(bare, "/api/workspaces", { name: "None", setup: true }, eve.token).then((r) =>
@@ -252,13 +255,23 @@ test("a workspace made through the API gets the types it names with setup (else 
 			)
 		).setup,
 	).toBe("de");
-	expect(
-		(await post(bare, "/api/workspaces", { name: "Wrong", setup: "fr" }, eve.token)).status,
-	).toBe(400);
-	expect(
-		(await post(bare, "/api/workspaces", { name: "Wrong", setup: true, types: ["x"] }, eve.token))
-			.status,
-	).toBe(400);
+	// types named: those; an empty list: none
+	for (const [types, names] of [
+		[["book"], ["Buch"]],
+		[[], []],
+	]) {
+		const w = await post(
+			bare,
+			"/api/workspaces",
+			{ name: "Named", setup: "de", types },
+			eve.token,
+		).then((r) => r.json());
+		expect((await schema(w.id)).types.map((t: { name: string }) => t.name)).toEqual(names);
+	}
+	for (const wrong of [{ setup: "fr" }, { setup: true, types: ["x"] }, { types: [] }])
+		expect(
+			(await post(bare, "/api/workspaces", { name: "Wrong", ...wrong }, eve.token)).status,
+		).toBe(400);
 	// as the app creates them (no setup): nothing is set up on the server, the agent can do it once
 	const plainWs = await newWorkspace(bare, eve.token, "Like the app");
 	expect(plainWs.setup).toBeUndefined();

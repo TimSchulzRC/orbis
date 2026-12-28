@@ -95,7 +95,7 @@ test("a tab's filter is added to the type (AND)", () => {
 
 test("grouping: status with what is worked on first, with empty options; above, area and status group", () => {
 	const r = new MemRepo();
-	runSetup(r.writer, "de", ["project", "task"]);
+	runSetup(r.writer, "de");
 	const area = r.add({ title: "Work", pinned: "a0" });
 	const p1 = r.add({
 		title: "Portal",
@@ -284,7 +284,7 @@ test("update_type sets the views; the same name keeps its tab; hidden groups are
 
 test("the stored format follows the app, so an older app turns read-only even offline", () => {
 	const r = new MemRepo();
-	runSetup(r.writer, "de", ["project", "task"]);
+	runSetup(r.writer, "de");
 	r.change(SETTINGS_ID, (doc) => setSettings(doc, { format: 1 }));
 	upgradeSetup(r.writer);
 	expect(r.writer.get(SETTINGS_ID)!.settings!.format).toBe(FORMAT);

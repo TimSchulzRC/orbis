@@ -646,7 +646,7 @@
 	"preset.added": "Hinzugefügt: {names}",
 	"preset.fromTemplate": "Oder aus einer Vorlage",
 	"preset.start": "Womit soll er starten?",
-	"preset.startHint": "Fertig eingerichtete Typen, die du danach anpassen kannst. Ohne Auswahl gibt es nur Notizen und Dateien. Weitere fügst du später unter „Neuer Typ“ hinzu.",
+	"preset.startHint": "Fertig eingerichtete Typen, die du danach anpassen kannst. Wählst du alle ab, gibt es nur Notizen und Dateien. Weitere fügst du später unter „Neuer Typ“ hinzu.",
 	"preset.there": "Schon vorhanden",
 	"progress.allLevels": "{done} von {total} erledigt, alle Ebenen",
 	"progress.allLevelsOf": "{done} von {total} {name} erledigt, alle Ebenen",

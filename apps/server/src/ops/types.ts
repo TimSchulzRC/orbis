@@ -24,7 +24,14 @@ import {
 	upsertProp,
 } from "@orbis/core/model";
 import { freshColor } from "@orbis/core/palette";
-import { addPresets, PRESETS, type PresetKey, presetSpec, presetType } from "@orbis/core/presets";
+import {
+	addPresets,
+	DEFAULT_PRESETS,
+	PRESETS,
+	type PresetKey,
+	presetSpec,
+	presetType,
+} from "@orbis/core/presets";
 import { ruleOwners, workspaceRules } from "@orbis/core/rules";
 import { runSetup, typeTabs } from "@orbis/core/setup";
 import { keyBetween } from "@orbis/core/sortkey";
@@ -57,7 +64,7 @@ export function schema(ops: Ops) {
 		today: todayISO(),
 		...(!setUp
 			? {
-					not_set_up: `This workspace is not set up yet${types.length ? "" : ", so it has no types"}. Call setup (language de or en, types: the ready-made ones the user wants) – the same the app does when it opens the workspace. Or ask the user to open it in the app once.`,
+					not_set_up: `This workspace is not set up yet${types.length ? "" : ", so it has no types"}. Call setup (language de or en) to create the default types (${DEFAULT_PRESETS.join(", ")}), or those named in types, and the settings – the same the app does when it opens the workspace. Or ask the user to open it in the app once.`,
 				}
 			: !types.length
 				? {
@@ -103,20 +110,20 @@ function readyMade(ops: Ops) {
 
 /**
  * The first setup of a workspace no app has set up yet: the settings in `lang` and the presets
- * asked for, as the app writes them. Later calls add presets; without any they are refused, so
- * the first setup never runs after the app's (which waits until it is in step with the server
- * and then sees the settings).
+ * asked for (else the default ones), as the app writes them. Later calls add presets; without any
+ * they are refused, so the first setup never runs after the app's (which waits until it is in step
+ * with the server and then sees the settings).
  */
-export function setup(ops: Ops, lang: Lang, keys: PresetKey[], origin: string): string {
+export function setup(ops: Ops, lang: Lang, keys: PresetKey[] | undefined, origin: string): string {
 	const names = (ids: string[]) =>
 		ids.map((id) => `${ops.ix.typeName(id)} (${ops.ix.typePlural(id)})`).join(", ");
 	const w = ops.writer(origin);
 	if (!ops.store.records.get(SETTINGS_ID)) {
-		runSetup(w, lang, keys, origin);
+		runSetup(w, lang, origin, keys);
 		const types = ops.ix.typesInOrder().map((t) => t.id);
 		return `Set up in ${lang === "de" ? "German" : "English"}. Types: ${names(types) || "none"}. Read schema for their properties and capabilities.`;
 	}
-	if (!keys.length)
+	if (!keys?.length)
 		throw new OpError(
 			`This workspace is set up already (language ${ops.store.lang()}). Its types are in schema; add ready-made ones with types, change them with define_type / update_type.`,
 		);

@@ -16,7 +16,7 @@ export function PresetChoice({
 }: {
 	/** The language the types are made in. */
 	lang: Lang;
-	value: PresetKey[];
+	value: readonly PresetKey[];
 	onChange: (value: PresetKey[]) => void;
 	there?: PresetKey[];
 }) {

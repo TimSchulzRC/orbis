@@ -23,7 +23,7 @@ export async function setUp(
 	lang: Lang,
 	opts: { presets?: PresetKey[]; examples?: boolean; quiet?: boolean } = {},
 ) {
-	runSetup(storeWriter(store, SETUP_ORIGIN, opts.quiet), lang, opts.presets ?? [], SETUP_ORIGIN);
+	runSetup(storeWriter(store, SETUP_ORIGIN, opts.quiet), lang, SETUP_ORIGIN, opts.presets);
 	if (opts.examples)
 		await addExamples(storeWriter(store, EXAMPLE_ORIGIN, opts.quiet), lang, async (f) => {
 			return fileFacts(f, await blobs.put(f.bytes));

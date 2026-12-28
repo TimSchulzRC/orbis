@@ -93,7 +93,7 @@ describe("kept in the inbox", () => {
 
 async function device() {
 	const repo = await startDevice();
-	runSetup(repo.writer, "de", ["project", "task"], repo.origin);
+	runSetup(repo.writer, "de", repo.origin);
 	return repo;
 }
 

@@ -1,6 +1,6 @@
 // A new workspace: the form at the first start and the dialog from the sidebar and the settings.
 
-import type { PresetKey } from "@orbis/core/presets";
+import { DEFAULT_PRESETS, type PresetKey } from "@orbis/core/presets";
 import { useId, useState } from "react";
 import { createSpace, serverName, spacesOn, useAccounts } from "../accounts";
 import { errorText } from "../api";
@@ -20,11 +20,11 @@ const OTHER = "+";
 
 /**
  * A new workspace: its name, the ready-made types and the examples it starts with (set up in the
- * app's language; nothing chosen: only notes and files) and where it goes: on the app's own server
- * (in the desktop app: this device) or on a further one connected already, or another one,
- * connected here first with a new account or an existing one. The web app asks only once a further
- * server is connected (Settings connect the first). An account that already has workspaces there
- * brings them along and creates none; otherwise the form stays open with that server chosen.
+ * app's language; with every type deselected only notes and files) and where it goes: on the app's
+ * own server (in the desktop app: this device) or on a further one connected already, or another
+ * one, connected here first with a new account or an existing one. The web app asks only once a
+ * further server is connected (Settings connect the first). An account that already has workspaces
+ * there brings them along and creates none; otherwise the form stays open with that server chosen.
  */
 export function NewSpaceForm({
 	name: initial = "",
@@ -44,7 +44,7 @@ export function NewSpaceForm({
 	const { remotes } = useAccounts();
 	const [name, setName] = useState(initial);
 	const [examples, setExamples] = useState(withExamples);
-	const [presets, setPresets] = useState<PresetKey[]>([]);
+	const [presets, setPresets] = useState<readonly PresetKey[]>(DEFAULT_PRESETS);
 	const [where, setWhere] = useState<"local" | "server">("local");
 	const [server, setServer] = useState(remotes[0]?.url ?? OTHER);
 	const [error, setError] = useState("");

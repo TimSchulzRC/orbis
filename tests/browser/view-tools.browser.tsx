@@ -1,8 +1,8 @@
-import { SYS } from "@orbis/core/presets";
 // A type's view is filtered and sorted from its toolbar: the filter's menu has a line per field with
 // its choices beside it, the sort's menu lists the fields. A click on a column's head sorts too.
 
 import { setTab, type ViewTab } from "@orbis/core/model";
+import { SYS } from "@orbis/core/presets";
 import type { Cond } from "@orbis/core/query";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, test } from "vitest";

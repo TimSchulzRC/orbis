@@ -375,14 +375,14 @@ async function accountApi(req: Request, path: string, url: URL): Promise<Respons
 		if (path === "/api/workspaces" && req.method === "POST") {
 			const b = await body<{ name?: string; setup?: unknown; types?: unknown }>(req);
 			if (!b?.name?.trim()) return fail(400, "name required");
-			// setup: set it up here, with the ready-made types named in `types`, for clients without the app – the app sends none and sets it up itself
+			// setup: set it up here (the default types, or those named in `types`) for clients without the app – the app sends none and sets it up itself
 			const setup = b.setup;
 			if (setup !== undefined && typeof setup !== "boolean" && !LANGS.includes(setup as Lang))
 				return fail(400, `setup must be true, false or one of ${LANGS.join(", ")}`);
-			const types = b.types ?? [];
-			if (!Array.isArray(types) || !types.every(isPreset))
+			const types = b.types;
+			if (types !== undefined && !(Array.isArray(types) && types.every(isPreset)))
 				return fail(400, `types must be a list of ${PRESETS.join(", ")}`);
-			if (types.length && !setup) return fail(400, "types need setup");
+			if (types && !setup) return fail(400, "types need setup");
 			const info = accounts.createWorkspace(user.id, b.name);
 			if (!setup) return json(info);
 			const lang =
