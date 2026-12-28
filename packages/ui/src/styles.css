@@ -533,6 +533,13 @@ time,
 	color: var(--muted-foreground);
 	white-space: nowrap;
 }
+.cm-slash-typed {
+	flex-shrink: 0;
+	padding-right: 4px;
+	margin-left: auto;
+	font-size: 13px;
+	color: var(--muted-foreground);
+}
 .cm-slash.page {
 	padding: 2px 0;
 }

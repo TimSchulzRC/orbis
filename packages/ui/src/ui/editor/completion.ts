@@ -18,12 +18,14 @@ export type Option = Completion & {
 	page?: boolean;
 	/** A page's path, on a line below. */
 	place?: string;
+	/** What to type instead of choosing this entry, at the right edge. */
+	typed?: string;
 };
 
 export const renderOption = {
 	position: 20,
 	render(c: Completion): Node | null {
-		const { icon, label, hint, page, place }: Option = c;
+		const { icon, label, hint, page, place, typed }: Option = c;
 		if (!icon) return null;
 		const text = el(
 			"span",
@@ -37,6 +39,7 @@ export const renderOption = {
 			el("span", "cm-slash-icon", svgIcon(icon, page ? 15 : 18)),
 			// the path goes below the name and the type: two entries with one title differ there
 			place ? el("span", "cm-slash-lines", text, el("span", "cm-slash-place", place)) : text,
+			typed && el("span", "cm-slash-typed", typed),
 		);
 	},
 };
