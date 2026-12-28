@@ -23,7 +23,7 @@ export function Shortcuts() {
 	);
 	return (
 		<div className="space-y-7">
-			<SettingsGroup hint={t("shortcuts.appHint")} title={t("shortcuts.app")}>
+			<SettingsGroup title={t("shortcuts.app")}>
 				{row(t("nav.search"), mod, "K")}
 				{row(t("quick.title"), "N")}
 				{row(t("shortcuts.undo"), mod, "Z")}

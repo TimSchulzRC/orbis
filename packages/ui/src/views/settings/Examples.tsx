@@ -28,7 +28,6 @@ export function Examples() {
 		<SettingsGroup title={t("examples.title")}>
 			<ActionRow
 				action={t("examples.remove")}
-				hint={t("examples.intro", { count: entries(list).length })}
 				onClick={() => setChoosing(true)}
 				title={t("examples.fromSetup")}
 			/>

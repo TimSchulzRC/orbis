@@ -44,7 +44,6 @@ export function Accounts({ account: key }: { account?: string }) {
 	const servers = useAccountServers();
 	const [connecting, setConnecting] = useState(false);
 	const shown = shownAccount(servers, key);
-	const hint = t(desktop ? "server.remoteHint" : "server.connectHint");
 	const connect = connecting && (
 		<Dialog onClose={() => setConnecting(false)} title={t("server.connect")}>
 			<ConnectServer onDone={() => setConnecting(false)} />
@@ -52,7 +51,7 @@ export function Accounts({ account: key }: { account?: string }) {
 	);
 	if (servers.length > 1 && !shown)
 		return (
-			<SettingsGroup hint={hint} title={t("account.list")}>
+			<SettingsGroup title={t("account.list")}>
 				{servers.map((g) => (
 					<PageRow key={keyOf(g)} name={g.email} onClick={() => showAccount(keyOf(g))}>
 						<span className="min-w-0 truncate text-xs text-muted-foreground">{whereOf(g, t)}</span>
@@ -72,7 +71,6 @@ export function Accounts({ account: key }: { account?: string }) {
 				<SettingsGroup title={t("server.others")}>
 					<ActionRow
 						action={t("server.connect")}
-						hint={hint}
 						onClick={() => setConnecting(true)}
 						title={t("server.connect")}
 					/>
@@ -101,7 +99,6 @@ function AccountSettings({ account: g }: { account: AccountServer }) {
 			{account?.password !== false && (
 				<ActionRow
 					action={t("account.changePassword")}
-					hint={t("account.changePasswordHint")}
 					onClick={() => setDialog("password")}
 					title={t("account.password")}
 				/>
@@ -110,7 +107,6 @@ function AccountSettings({ account: g }: { account: AccountServer }) {
 			<ActionRow
 				action={t("account.delete")}
 				danger
-				hint={t("account.deleteHint")}
 				onClick={() => setDialog("delete")}
 				title={t("account.delete")}
 			/>

@@ -14,7 +14,7 @@ export function Workspaces() {
 	// which server each one lies on: in a browser only once there is more than one
 	const servers = !!desktop || remotes.length > 0;
 	return (
-		<SettingsGroup hint={t("settings.workspacesHint")} title={t("settings.workspaces")}>
+		<SettingsGroup title={t("settings.workspaces")}>
 			{spaces.map((space) => (
 				<PageRow key={space.id} name={space.name} onClick={() => openSpaceSettings(space.id)}>
 					{servers && (
