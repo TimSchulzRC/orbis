@@ -81,26 +81,22 @@ export function NewSpaceForm({
 			)}
 			{!connecting && (
 				<section aria-label={t("preset.start")} className="mt-5">
-					<h3 className="text-sm font-medium">{t("preset.start")}</h3>
-					<p className="mt-0.5 mb-3 text-xs text-muted-foreground">{t("preset.startHint")}</p>
+					<h3 className="mb-3 text-sm font-medium">{t("preset.start")}</h3>
 					<PresetChoice lang={getLang()} onChange={setPresets} value={presets} />
 				</section>
 			)}
 			{!connecting && (
 				<label
-					className="mt-4 flex cursor-pointer gap-3 rounded-xl border border-line p-3 hover:bg-hover"
+					className="mt-4 flex cursor-pointer items-center gap-3 rounded-xl border border-line p-3 hover:bg-hover"
 					htmlFor={examplesId}
 				>
 					<Checkbox
 						checked={examples}
-						className="mt-0.5 size-4 shrink-0"
+						className="size-4 shrink-0"
 						id={examplesId}
 						onCheckedChange={(checked) => setExamples(checked === true)}
 					/>
-					<span>
-						<span className="block text-sm font-medium">{t("setup.examples")}</span>
-						<span className="block text-xs text-muted-foreground">{t("setup.examplesHint")}</span>
-					</span>
+					<span className="text-sm font-medium">{t("setup.examples")}</span>
 				</label>
 			)}
 			{choose && (
@@ -134,11 +130,6 @@ export function NewSpaceForm({
 										{serverName()}
 									</p>
 								)}
-								<p className="text-xs text-muted-foreground">
-									{w === "server"
-										? t(desktop ? "server.remoteHint" : "server.otherServerHint")
-										: t(desktop ? "server.localHint" : "server.homeHint")}
-								</p>
 							</Button>
 						))}
 					</div>
