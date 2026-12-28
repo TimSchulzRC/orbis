@@ -34,6 +34,8 @@ interface SlashItem {
 	id: string;
 	icon: ComponentType<{ size?: number }>;
 	section: "basic" | "insert";
+	/** What to type instead, where that makes the same block. */
+	typed?: string;
 	run: (view: EditorView, pos: number) => void;
 }
 
@@ -55,6 +57,8 @@ const ITEMS: SlashItem[] = [
 		id: k.kind,
 		icon: k.icon,
 		section: "basic" as const,
+		// "[] " is the editor's own shortcut for "- [ ] " (Editor.tsx)
+		typed: k.kind === "todo" ? "[]" : k.prefix.trim(),
 		run: (view: EditorView, pos: number) => setKind(view, pos, k.kind),
 	})),
 	{
@@ -74,6 +78,7 @@ const ITEMS: SlashItem[] = [
 		id: "link",
 		icon: Link2,
 		section: "insert",
+		typed: "@",
 		run: (view, pos) => {
 			// the "@" search: no brackets to see while choosing the page
 			view.dispatch({
@@ -90,12 +95,14 @@ const ITEMS: SlashItem[] = [
 		id: "divider",
 		icon: Minus,
 		section: "insert",
+		typed: "***",
 		run: (view, pos) => insertBlock(view, pos, "***\n", 4),
 	},
 	{
 		id: "code",
 		icon: Code,
 		section: "insert",
+		typed: "```",
 		run: (view, pos) => insertBlock(view, pos, "```\n\n```", 4),
 	},
 	{ id: "table", icon: Table, section: "insert", run: insertTable },
@@ -149,6 +156,7 @@ export function slashCompletion(ctx: CompletionContext): CompletionResult | null
 		options.push({
 			label,
 			icon: item.icon,
+			typed: item.typed,
 			section: { name: tr(section.name), rank: section.rank },
 			boost: -ITEMS.indexOf(item),
 			apply: (view) => {
