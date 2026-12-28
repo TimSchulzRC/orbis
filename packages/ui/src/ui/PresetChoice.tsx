@@ -56,15 +56,11 @@ export function PresetChoice({
 									/>
 									<span className="min-w-0 flex-1">
 										<span className="block truncate text-sm font-medium">{spec.plural}</span>
-										{/* what it brings: its first properties */}
-										<span className="block truncate text-xs text-muted-foreground">
-											{taken
-												? t("preset.there")
-												: spec.properties
-														.filter((p) => p.kind !== "relation")
-														.map((p) => p.name)
-														.join(", ")}
-										</span>
+										{taken && (
+											<span className="block truncate text-xs text-muted-foreground">
+												{t("preset.there")}
+											</span>
+										)}
 									</span>
 									{on && <Check aria-hidden className="shrink-0" size={16} />}
 								</Button>
