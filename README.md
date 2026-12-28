@@ -24,10 +24,10 @@ Update: `docker compose pull && docker compose up -d`
 | ------------------ | ---------------- | ------------------------------------------------------------------------------------ |
 | Email and password | `password`       | –                                                                                    |
 | Code by email      | `code`           | `ORBIS_SMTP_URL` (or `log`: the codes go to the server log)                          |
-| Passkeys           | `passkey`        | `ORBIS_PUBLIC_URL` with `https://`; add one in Settings → Account                    |
+| Passkeys           | `passkey`        | `ORBIS_PUBLIC_URL` with `https://`                                                   |
 | OAuth              | –                | `ORBIS_PUBLIC_URL` and an OpenID Connect provider (`ORBIS_OIDC_*`), GitHub or Google |
 
-E.g. `ORBIS_LOGIN=code,passkey`: no passwords. Before turning codes on for accounts made with passwords, read what their first code does in [`.env.example`](.env.example).
+E.g. `ORBIS_LOGIN=code,passkey`: no passwords. With `ORBIS_LOGIN=passkey` a new account takes only a name, an email address and a passkey, and the server needs no mail; what to do when all passkeys are lost is in [`.env.example`](.env.example). Before turning codes on for accounts made with passwords or passkeys, read what their first code does in [`.env.example`](.env.example).
 
 ## Release channels
 
@@ -41,7 +41,7 @@ Choose with `ORBIS_VERSION` in `.env`:
 
 Or pin a version, e.g. `0.0.2`. Going back after an update may need a backup of `./data`.
 
-Without the web app (sync, API and MCP only): `ORBIS_WEB_APP=off`. Apps on another origin call the server only if it lets them: the desktop app always, others when `ORBIS_APP_ORIGINS` names their origin (e.g. a web app served by another host, built with `VITE_ORBIS_SERVER=<server>`, or the web app of another Orbis server that connects this one under Settings → Account). `https://host:*` lets in that host on any port (https only), e.g. dev servers; every service on it then counts as an app. A web app on https reaches further servers only over https. They sign in with a password or a code by email; passkeys and OAuth stay on the server's own page, and so does signing up with an invite where the server confirms addresses by code.
+Without the web app (sync, API and MCP only): `ORBIS_WEB_APP=off`. Apps on another origin call the server only if it lets them: the desktop app always, others when `ORBIS_APP_ORIGINS` names their origin (e.g. a web app served by another host, built with `VITE_ORBIS_SERVER=<server>`, or the web app of another Orbis server that connects this one under Settings → Account). `https://host:*` lets in that host on any port (https only), e.g. dev servers; every service on it then counts as an app. A web app on https reaches further servers only over https. They sign in with a password or a code by email, so a server with passkeys alone lets none of them in; passkeys and OAuth stay on the server's own page, and so does signing up with an invite where the server confirms addresses by code.
 
 ## Desktop app
 

@@ -7,18 +7,21 @@ import type {
 	AccountInfo,
 	ErrorBody,
 	Ok,
+	PasskeySignup,
 	SignedIn,
+	SignupRequest,
 	User,
 	VerifyFirst,
 	WorkspaceInfo,
 } from "@orbis/core/api";
 import type { T } from "@orbis/core/i18n";
 import { firstName } from "@orbis/core/origin";
-import { startAuthentication } from "@simplewebauthn/browser";
+import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import { navigate, parseHash, spaceHref } from "./address";
 import { type SpaceLink, storageNames } from "./browser";
 import { setFiles } from "./files";
 import { tr } from "./i18n";
+import { deviceLabel } from "./lib/platform";
 import { createStore } from "./lib/store";
 import { moveInArray } from "./lib/utils";
 import { desktop, homeUrl } from "./platform";
@@ -395,6 +398,21 @@ export async function signInWithPasskey() {
 		{ body: { response } },
 	);
 	await keep(res.session.token);
+}
+
+/**
+ * A new account with a passkey instead of a password, where email codes are off. Closing the
+ * browser's passkey dialog leaves nothing behind on the server.
+ */
+export async function signUpWithPasskey(b: SignupContext & { name: string; email: string }) {
+	const signup = <R>(passkey: SignupRequest["passkey"]) =>
+		call<R>("/api/account/signup", { body: { ...b, passkey }, token: null });
+	const { options, challenge } = await signup<PasskeySignup>(true);
+	const response = await startRegistration({
+		optionsJSON: options as Parameters<typeof startRegistration>[0]["optionsJSON"],
+	});
+	const res = await signup<SignedIn>({ challenge, response, name: deviceLabel() });
+	await keep(res.token);
 }
 
 const OAUTH_RETURN = "orbis.oauthReturn";

@@ -73,6 +73,27 @@ export interface SignupRequest {
 	lang?: string;
 	/** when email codes are on: the code sent to the address (the first answer is { verify: true }) */
 	code?: string;
+	/**
+	 * a passkey instead of a password, where email codes are off: `true` asks for a PasskeySignup, then
+	 * sign up again with the passkey made from it
+	 */
+	passkey?: true | NewPasskey;
+}
+
+/** POST /api/account/signup with `passkey: true`. Nothing is created yet; it works once, for 5 minutes. */
+export interface PasskeySignup {
+	/** what the browser makes the passkey from (PublicKeyCredentialCreationOptions as JSON) */
+	options: unknown;
+	/** goes back with the passkey */
+	challenge: string;
+}
+
+export interface NewPasskey {
+	challenge: string;
+	/** the browser's answer (RegistrationResponseJSON) */
+	response: unknown;
+	/** as the settings list it */
+	name?: string;
 }
 
 /** POST /api/account/signup with codes on and no code yet: request a code for the address, then sign up again with it. */

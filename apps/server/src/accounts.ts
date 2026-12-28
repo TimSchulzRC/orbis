@@ -7,6 +7,8 @@ import { join } from "node:path";
 import type {
 	InviteLink,
 	Member,
+	NewPasskey,
+	PasskeySignup,
 	Role,
 	SignedIn,
 	SignupPolicy,
@@ -17,7 +19,8 @@ import { DAY_MS } from "@orbis/core/date";
 import { newId } from "@orbis/core/model";
 import { APIError } from "better-auth/api";
 import { getMigrations } from "better-auth/db/migration";
-import { FRESH_SECONDS, makeAuth, signupContext, signupHeaders } from "./auth";
+import { z } from "zod";
+import { FRESH_SECONDS, makeAuth, type NewAccount, signupContext, signupHeaders } from "./auth";
 import { sha256 } from "./blobs";
 import type { LoginConfig } from "./login";
 import { migrate } from "./migrate";
@@ -37,8 +40,10 @@ export class AccountError extends Error {
 const INVITE_DAYS = 14;
 const CLAIM_TTL_MS = 60_000;
 
+const MAX_USER_NAME = 100;
 /** The name given at the signup, else the start of the address. */
-const nameOr = (name: string, email: string) => name.trim() || email.split("@")[0]!;
+const nameOr = (name: string, email: string) =>
+	name.trim().slice(0, MAX_USER_NAME) || email.split("@")[0]!;
 
 const publicUser = (u: User): User => ({ id: u.id, name: u.name, email: u.email });
 
@@ -64,6 +69,7 @@ export class Accounts {
 	 * inside its transaction would roll back the other one's join too.
 	 */
 	private claims = new Map<string, { email: string; since: number }>();
+	private challengesForgotten = 0;
 
 	constructor(
 		private dataDir: string,
@@ -149,10 +155,21 @@ export class Accounts {
 	}
 
 	/** For signups through our own routes, before Better Auth sees them. */
-	private checkPasswordSignup(invite: string | undefined, email: string) {
-		if (!this.login.password) throw new AccountError("passwords off", 403);
+	private checkSignup(invite: string | undefined, email: string) {
 		if (!this.canSignUp(invite, email))
 			throw new AccountError(invite ? "invite invalid" : "signup closed", 403);
+	}
+
+	private checkPasswordSignup(invite: string | undefined, email: string) {
+		if (!this.login.password) throw new AccountError("passwords off", 403);
+		this.checkSignup(invite, email);
+	}
+
+	/** Where codes are on, the address proves itself first; the new account then adds its passkey. */
+	private checkPasskeySignup(invite: string | undefined, email: string) {
+		if (!this.login.passkey) throw new AccountError("passkeys off", 403);
+		if (this.login.sendCode) throw new AccountError("verify by code", 403);
+		this.checkSignup(invite, email);
 	}
 
 	private claimant(code: string): string | undefined {
@@ -282,6 +299,65 @@ export class Accounts {
 		return { token: res.token, user: publicUser(res.user) };
 	}
 
+	/**
+	 * Signup with a passkey instead of a password: checks everything a passkey should not be made in
+	 * vain for. Creates nothing; finishPasskeySignup does, once the browser has made the passkey.
+	 */
+	async startPasskeySignup(body: {
+		name: string;
+		email: string;
+		invite?: string;
+	}): Promise<PasskeySignup> {
+		this.checkPasskeySignup(body.invite, body.email);
+		const email = body.email.trim().toLowerCase();
+		if (!z.email().max(254).safeParse(email).success) throw new AccountError("invalid email");
+		const ctx = await this.auth.$context;
+		if (await ctx.internalAdapter.findUserByEmail(email)) throw new AccountError("exists", 409);
+		this.forgetChallenges();
+		const account: NewAccount = { email, name: nameOr(body.name, email) };
+		const { headers, response } = await this.auth.api.generatePasskeyRegistrationOptions({
+			query: { context: JSON.stringify(account) },
+			headers: new Headers(),
+			returnHeaders: true,
+		});
+		// Better Auth puts the challenge's signed reference into a cookie; here the page holds it
+		return { options: response, challenge: headers.getSetCookie()[0]!.split(";")[0]! };
+	}
+
+	/** A passkey dialog that was closed leaves its challenge behind. Once a minute: it reads them all. */
+	private forgetChallenges() {
+		if (Date.now() - this.challengesForgotten < 60_000) return;
+		this.challengesForgotten = Date.now();
+		this.db.query("DELETE FROM verification WHERE expiresAt < ?").run(new Date().toISOString());
+	}
+
+	/** Creates the account with the name and address given at the start, the passkey and a session, all or nothing. */
+	async finishPasskeySignup(body: {
+		email: string;
+		invite?: string;
+		passkey: NewPasskey;
+	}): Promise<SignedIn> {
+		this.checkPasskeySignup(body.invite, body.email);
+		const { challenge, response, name } = body.passkey;
+		// one cookie, no further ones behind it
+		if (!/^[\w.%=-]+$/.test(challenge)) throw new AccountError("passkey invalid");
+		const registration = { response, name: name?.slice(0, MAX_USER_NAME), createSession: true };
+		const invite = this.signupInvite(body.invite, body.email);
+		const res = await this.auth.api
+			.verifyPasskeyRegistration({
+				body: registration,
+				headers: signupHeaders({ invite }, challenge),
+			})
+			.catch((e) => {
+				throw new AccountError(e?.body?.message ?? "passkey invalid", e?.statusCode ?? 400);
+			})
+			// after a success too: the account has the address from the start, maybe not this one
+			.finally(() => this.release(invite, body.email));
+		// createSession adds these two; Better Auth's type leaves them out
+		const { session, user } = res as unknown as { session: { token: string }; user: User };
+		return { token: session.token, user: publicUser(user) };
+	}
+
 	/** `created` is for actions that need a recent sign-in. */
 	async session(token: string | null | undefined) {
 		if (!token) return null;
@@ -303,6 +379,23 @@ export class Accounts {
 	async hasPassword(user: string): Promise<boolean> {
 		const ctx = await this.auth.$context;
 		return !!(await ctx.internalAdapter.findCredentialAccount(user))?.password;
+	}
+
+	/** The last one stays where the account has no other way in: no code, password or provider. */
+	async removePasskey(user: string, id: string) {
+		const byPassword = this.login.password && (await this.hasPassword(user));
+		// no waiting from here on: of two requests at once, the second sees what the first removed
+		const ids = (sql: string) =>
+			this.db
+				.query<{ id: string }, [string]>(sql)
+				.all(user)
+				.map((row) => row.id);
+		const others = ids("SELECT id FROM passkey WHERE userId = ?").filter((key) => key !== id);
+		const linked = ids("SELECT providerId AS id FROM account WHERE userId = ?");
+		const byProvider = this.login.oauth.some((p) => linked.includes(p.id));
+		if (!others.length && !byPassword && !byProvider && !this.login.sendCode)
+			throw new AccountError("last way in", 409);
+		this.db.query("DELETE FROM passkey WHERE id = ? AND userId = ?").run(id, user);
 	}
 
 	async signOut(token: string) {

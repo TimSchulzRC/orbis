@@ -67,6 +67,10 @@ const login = (() => {
 		process.exit(1);
 	}
 })();
+if (!WEB_APP && !login.password && !login.sendCode)
+	console.warn(
+		"[orbis] ORBIS_WEB_APP=off, and ORBIS_LOGIN has neither password nor code: the desktop app and web apps served elsewhere can't sign in here",
+	);
 const accounts = new Accounts(DATA, {
 	secret: config.authSecret,
 	baseURL: PUBLIC_URL || `http://${HOST}:${PORT}`,
@@ -143,6 +147,12 @@ const APP_AUTH = new Set([
 	"/api/auth/email-otp/send-verification-otp",
 	"/api/auth/sign-in/email-otp",
 ]);
+/** They open the account to one more way in, so they need a recent sign-in. */
+const ADDS_WAY_IN = new Set([
+	"/api/auth/link-social",
+	"/api/auth/passkey/generate-register-options",
+	"/api/auth/passkey/verify-registration",
+]);
 /** From the server's own page or one of the apps. */
 const trusted = (req: Request) => sameOrigin(req) || !!appOrigin(req);
 
@@ -184,6 +194,7 @@ const accountError = (e: unknown) => {
 
 const done = () => json<Ok>({ ok: true });
 const INVITES = "/api/invites/";
+const PASSKEYS = "/api/account/passkeys/";
 const isRole = (role: unknown): role is Role => role === "owner" || role === "member";
 
 /**
@@ -296,6 +307,16 @@ async function accountApi(req: Request, path: string, url: URL): Promise<Respons
 	if (path === "/api/account/claim" && req.method === "POST") return claim(req);
 	if (path === "/api/account/signup" && req.method === "POST") {
 		const b = await body<SignupRequest>(req);
+		if (b?.passkey) {
+			const { name = "", email, passkey } = b;
+			if (!email) return fail(400, "email required");
+			const invite = b.invite || undefined;
+			return (
+				passkey === true
+					? accounts.startPasskeySignup({ name, email, invite })
+					: accounts.finishPasskeySignup({ email, invite, passkey })
+			).then((r) => json(r), accountError);
+		}
 		if (!login.password) return fail(403, "passwords off");
 		if (!b?.email || !b.password) return fail(400, "email and password required");
 		const details = {
@@ -359,6 +380,10 @@ async function accountApi(req: Request, path: string, url: URL): Promise<Respons
 			await accounts.changePassword(user.id, token!, b.current, b.next);
 			// the other sessions were revoked, so close their connections
 			closeConnsOf(user.id, "password changed", (conn) => conn.session === token);
+			return done();
+		}
+		if (path.startsWith(PASSKEYS) && req.method === "DELETE") {
+			await accounts.removePasskey(user.id, path.slice(PASSKEYS.length));
 			return done();
 		}
 		if (path === "/api/account/signout" && req.method === "POST") {
@@ -450,9 +475,12 @@ async function authApi(incoming: Request, path: string): Promise<Response> {
 	// accounts are created through /api/account/signup
 	if (path.startsWith("/api/auth/sign-up")) return fail(404, "not found");
 	if (path.startsWith("/api/auth/passkey/") && !login.passkey) return fail(404, "not found");
-	// linking a provider (its address may differ) needs a recent sign-in. Ask Better Auth for the
-	// session so it reads the token the same way its handler will.
-	if (path === "/api/auth/link-social") {
+	// passkeys go through /api/account/passkeys/<id>, which keeps an account's last way in; unlinking a
+	// provider would not, and the app has no use for it
+	if (path === "/api/auth/passkey/delete-passkey" || path === "/api/auth/unlink-account")
+		return fail(404, "not found");
+	if (ADDS_WAY_IN.has(path)) {
+		// ask Better Auth for the session so it reads the token the same way its handler will
 		const s = await accounts.auth.api.getSession({ headers: req.headers }).catch(() => null);
 		if (!s || Date.now() - new Date(s.session.createdAt).getTime() > FRESH_SECONDS * 1000)
 			return fail(403, "sign in again");

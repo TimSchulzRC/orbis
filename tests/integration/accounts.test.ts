@@ -1,10 +1,11 @@
-// The accounts database in process, without a server: passwords, codes by email, the sign-up rules
-// for every way in, the OAuth cookie traded for a token, deleting an account.
-import { afterAll, expect, test } from "bun:test";
+// The accounts database in process, without a server: passwords, codes by email, accounts made by a
+// passkey, the sign-up rules for every way in, the OAuth cookie traded for a token, deleting an account.
+import { afterAll, expect, spyOn, test } from "bun:test";
 import type { SignupPolicy } from "@orbis/core/api";
 import { Accounts } from "@orbis/server/accounts";
 import { SIGNUP_COOKIE } from "@orbis/server/auth";
 import { removeTempDirs, tempDir } from "../support/helpers";
+import { authenticate, register, type SoftPasskey } from "../support/webauthn";
 
 afterAll(removeTempDirs);
 
@@ -255,4 +256,110 @@ test("where codes are on, an account with a password proves its address before i
 	await expect(
 		accounts.signUpWithCode({ ...me, email: "other@example.org", password: "short" }),
 	).rejects.toThrow("password too short");
+});
+
+/** A server that signs people in by passkey, without codes. */
+async function setUpPasskeys(policy: SignupPolicy) {
+	const accounts = new Accounts(tempDir("orbis-accounts-"), {
+		secret: "a-test-secret-longer-than-thirty-two-characters",
+		baseURL: BASE,
+		policy,
+		login: { password: true, oauth: [], passkey: { rpID: "localhost", origin: BASE } },
+	});
+	await accounts.init();
+	/** Fills in the form and makes the passkey; `finish` sends it. */
+	async function start(email: string, invite?: string) {
+		const { options, challenge } = await accounts.startPasskeySignup({ name: "", email, invite });
+		const [response, key] = register(options, BASE);
+		const passkey = { challenge, response };
+		return { key, passkey, finish: () => accounts.finishPasskeySignup({ email, invite, passkey }) };
+	}
+	const signUp = async (email: string, invite?: string) => (await start(email, invite)).finish();
+	async function signIn(key: SoftPasskey) {
+		const { headers, response } = await accounts.auth.api.generatePasskeyAuthenticationOptions({
+			headers: new Headers(),
+			returnHeaders: true,
+		});
+		const cookie = headers.getSetCookie()[0]!.split(";")[0]!;
+		return accounts.auth.api.verifyPasskeyAuthentication({
+			body: { response: authenticate(response, BASE, key) },
+			headers: new Headers({ cookie }),
+		});
+	}
+	return { accounts, start, signUp, signIn };
+}
+
+test("a passkey creates the account, once and only when it is there, and signs it in again", async () => {
+	const { accounts, start, signIn } = await setUpPasskeys("off");
+	await expect(start("me@nowhere")).rejects.toThrow("invalid email");
+	const { key, finish } = await start(" Me@Example.org");
+	expect(accounts.userCount()).toBe(0);
+	const { token, user } = await finish();
+	expect(user).toMatchObject({ email: "me@example.org", name: "me" });
+	expect((await accounts.session(token))?.user.id).toBe(user.id);
+	expect(accounts.isAdmin(user.id)).toBe(true);
+	expect((await signIn(key)).user.id).toBe(user.id);
+	// also where the account is gone again, the passkey sent once more makes no new one
+	await accounts.deleteAccount(user.id, undefined, Date.now());
+	await expect(finish()).rejects.toThrow("Challenge not found");
+	expect(accounts.userCount()).toBe(0);
+});
+
+test("signing up by passkey follows the rules when it starts and when the passkey is there", async () => {
+	const { accounts, start, signUp } = await setUpPasskeys("invite");
+	// two at once: only one is the first account
+	const both = [await start("owner@example.org"), await start("other@example.org")];
+	const made = await Promise.allSettled(both.map((s) => s.finish()));
+	expect(made.map((m) => m.status).sort()).toEqual(["fulfilled", "rejected"]);
+	expect(accounts.userCount()).toBe(1);
+	const { id: owner, email } = accounts.db.query('SELECT id, email FROM "user"').get() as {
+		id: string;
+		email: string;
+	};
+	expect(accounts.isAdmin(owner)).toBe(true);
+	const space = accounts.createWorkspace(owner, "Personal").id;
+	const invite = accounts.createInvite(space, owner);
+	await expect(start("guest@example.org")).rejects.toThrow("signup closed");
+	await expect(start(email, invite)).rejects.toThrow("exists");
+	// a passkey the server cannot check leaves no account, and the link still works
+	const broken = await start("guest@example.org", invite);
+	Object.assign(broken.passkey.response as object, { response: {} });
+	await expect(broken.finish()).rejects.toThrow();
+	expect(accounts.userCount()).toBe(1);
+	const late = await start("late@example.org", invite);
+	const guest = await signUp("guest@example.org", invite);
+	expect(accounts.workspacesOf(guest.user.id).map((w) => w.id)).toEqual([space]);
+	// the link is used up, and so is the address, between the form and the passkey
+	await expect(late.finish()).rejects.toThrow("invite invalid");
+	const [first, second] = [
+		accounts.createInvite(space, owner),
+		accounts.createInvite(space, owner),
+	];
+	const taken = await start("late@example.org", first);
+	await signUp("late@example.org", second);
+	await expect(taken.finish()).rejects.toThrow("exists");
+	expect(accounts.userCount()).toBe(3);
+});
+
+test("a certificate sent along with a passkey is ignored: the server loads nothing for it", async () => {
+	const { accounts } = await setUpPasskeys("open");
+	// made with openssl, its revocation list at http://127.0.0.1:9/crl
+	const certificate = Buffer.from(
+		"MIIBmDCCAT6gAwIBAgIUOMN8PsWnFUBdwmMRGvNTWeoGz1swCgYIKoZIzj0EAwIwDDEKMAgGA1UEAwwBdDAgFw0yNjEyMjgwMDQ3MTdaGA8yMTI2MTIwNDAwNDcxN1owDDEKMAgGA1UEAwwBdDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABGt5uYsqZsHVj4tXNL5YyUmJAJoaVRsQMwL6PYfU4AZTcbmguFm58a0JBiYsBmEy2Dtxcb7q8VjUUC+tV8fNjyOjfDB6MB0GA1UdDgQWBBR0eRKcnTJzM9VHpwzYI2sZ70kv/zAfBgNVHSMEGDAWgBR0eRKcnTJzM9VHpwzYI2sZ70kv/zAPBgNVHRMBAf8EBTADAQH/MCcGA1UdHwQgMB4wHKAaoBiGFmh0dHA6Ly8xMjcuMC4wLjE6OS9jcmwwCgYIKoZIzj0EAwIDSAAwRQIhAOaBCMgQumYJc/zYfGyspOsZApMcabssqtjCipKFxwiEAiAUMk2uGhuZpCwboRPhRKj8Ki+yunV+A0OsAyu01RsWqA==",
+		"base64",
+	);
+	const email = "me@example.org";
+	const { options, challenge } = await accounts.startPasskeySignup({ name: "", email });
+	const [response] = register(options, BASE, certificate);
+	const load = spyOn(globalThis, "fetch").mockRejectedValue(new Error("not here"));
+	await accounts.finishPasskeySignup({ email, passkey: { challenge, response } });
+	expect(load).not.toHaveBeenCalled();
+	load.mockRestore();
+});
+
+test("where codes are on, the address proves itself first: no account by passkey alone", async () => {
+	const { accounts } = await setUp();
+	accounts.login.passkey = { rpID: "localhost", origin: BASE };
+	const me = { name: "Me", email: "me@example.org" };
+	await expect(accounts.startPasskeySignup(me)).rejects.toThrow("verify by code");
 });

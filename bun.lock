@@ -44,6 +44,7 @@
         "@better-auth/passkey": "^1.7.32",
         "@modelcontextprotocol/sdk": "^1.32.3",
         "@orbis/core": "workspace:*",
+        "@simplewebauthn/server": "^13.3.3",
         "better-auth": "^1.7.32",
         "nodemailer": "^11.1.0",
         "pdfjs-dist": "^6.5.438",

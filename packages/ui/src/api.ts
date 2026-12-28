@@ -18,12 +18,13 @@ import type { T } from "@orbis/core/i18n";
 import { startRegistration } from "@simplewebauthn/browser";
 import { useEffect, useState } from "react";
 import { ApiError, call, manageSpace, type Space } from "./accounts";
+import { deviceLabel } from "./lib/platform";
 
 /** What to tell the user when `what` failed. */
 export function errorText(
 	e: unknown,
 	t: T,
-	what: "signIn" | "code" | "space" | "deleteAccount" | "password",
+	what: "signIn" | "code" | "passkey" | "space" | "deleteAccount" | "password",
 ): string {
 	const status = e instanceof ApiError ? e.status : undefined;
 	const message = e instanceof Error ? e.message : String(e);
@@ -39,6 +40,10 @@ export function errorText(
 			if (status === 403) return t("account.closed");
 			// no answer at all (a further server out of reach)
 			return status === undefined ? t("account.offline") : message;
+		case "passkey":
+			if (status === 403) return t("account.closed");
+			if (status === 409) return t("account.exists");
+			return t(message === "invalid email" ? "account.emailInvalid" : "account.passkeyFailed");
 		case "password":
 			if (message === "invalid password") return t("account.deletePassword");
 			if (message === "password too long") return t("account.passwordLong");
@@ -102,29 +107,7 @@ export async function addPasskey() {
 }
 
 export const removePasskey = (id: string) =>
-	call<Ok>("/api/auth/passkey/delete-passkey", { body: { id } });
-
-/** First match wins: an iPad's agent also says "Mac", Chrome's also says "Safari". */
-const OS_NAMES: [RegExp, string][] = [
-	[/iPhone|iPad/, "iOS"],
-	[/Android/, "Android"],
-	[/Mac/, "macOS"],
-	[/Windows/, "Windows"],
-	[/Linux/, "Linux"],
-];
-const BROWSER_NAMES: [RegExp, string][] = [
-	[/Edg\//, "Edge"],
-	[/Firefox\//, "Firefox"],
-	[/Chrome\//, "Chrome"],
-	[/Safari\//, "Safari"],
-];
-
-/** Names a passkey in the list: "Firefox · Linux". */
-function deviceLabel(): string {
-	const nameIn = (names: [RegExp, string][]) =>
-		names.find(([pattern]) => pattern.test(navigator.userAgent))?.[1];
-	return [nameIn(BROWSER_NAMES), nameIn(OS_NAMES)].filter(Boolean).join(" · ") || "Passkey";
-}
+	call<Ok>(`/api/account/passkeys/${id}`, { method: "DELETE" });
 
 // ---------- a workspace's members, invites and MCP token ----------
 
