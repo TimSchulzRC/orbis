@@ -56,11 +56,13 @@ export function General({ item }: { item: Item }) {
 			<SettingsGroup title={t("type.manage")}>
 				<ActionRow
 					action={t("type.fromTagAction")}
+					hint={t("type.fromTagHint")}
 					onClick={() => setDialog("fromTag")}
 					title={t("type.fromTagTitle")}
 				/>
 				<ActionRow
 					action={t("type.toTagAction")}
+					hint={t("type.toTagHint")}
 					onClick={() => setDialog("toTag")}
 					title={t("type.modeTag")}
 				/>
