@@ -50,15 +50,20 @@ export async function seedExamples(dataDir: string) {
 	store.db.close();
 }
 
-/** The server as a program on a free port, answering once /api/info does. */
+/** The server as a program on a free port (`env` may depend on it), answering once /api/info does. */
 export async function bootServer(
-	env: Record<string, string>,
+	env: Record<string, string> | ((port: number) => Record<string, string>),
 	stderr: "ignore" | "inherit" = "ignore",
 ) {
 	const port = await freePort();
 	const proc = Bun.spawn(["bun", "apps/server/src/index.ts"], {
 		cwd: ROOT,
-		env: { ...process.env, PORT: String(port), HOST: "127.0.0.1", ...env },
+		env: {
+			...process.env,
+			PORT: String(port),
+			HOST: "127.0.0.1",
+			...(typeof env === "function" ? env(port) : env),
+		},
 		stdout: "ignore",
 		stderr,
 	});

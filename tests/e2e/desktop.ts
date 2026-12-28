@@ -163,6 +163,22 @@ try {
 	await dialog.getByLabel("Adresse des Servers").fill(closedUrl);
 	await dialog.getByRole("button", { name: "Weiter" }).click();
 	expect(await visible(dialog, /ist gerade nicht erreichbar/), "server gone: not told so");
+	// one with passkeys alone, which work on its own page only
+	const login = { password: false, emailCode: false, passkey: true, oauth: [] };
+	const passkeys = Bun.serve({
+		hostname: "127.0.0.1",
+		port: 0,
+		fetch: () =>
+			Response.json({ login }, { headers: { "access-control-allow-origin": "orbis://app" } }),
+	});
+	await dialog.getByLabel("Adresse des Servers").fill(`http://127.0.0.1:${passkeys.port}`);
+	await dialog.getByRole("button", { name: "Weiter" }).click();
+	expect(
+		await visible(dialog, /nur auf der eigenen Seite des Servers/),
+		"server with passkeys alone: not told that the app can't sign in",
+	);
+	await shot(page, "3a-passkeys-only");
+	passkeys.stop(true);
 	await dialog.getByLabel("Adresse des Servers").fill(remoteUrl.replace(/^http:\/\//, ""));
 	await shot(page, "3-connect-server");
 	await dialog.getByRole("button", { name: "Weiter" }).click();

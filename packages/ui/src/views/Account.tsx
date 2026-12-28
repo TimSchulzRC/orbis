@@ -3,9 +3,8 @@
 
 import type { InviteInfo, ServerInfo } from "@orbis/core/api";
 import { KeyRound } from "lucide-react";
-import { type ReactNode, useEffect, useEffectEvent, useId, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import {
-	ApiError,
 	joinInvite,
 	oauthFailed,
 	sendCode,
@@ -15,9 +14,11 @@ import {
 	signInWithOAuth,
 	signInWithPasskey,
 	signUp,
+	signUpWithPasskey,
 	useAccounts,
 } from "../accounts";
 import {
+	addPasskey,
 	canPasskey,
 	errorText,
 	invite,
@@ -31,6 +32,7 @@ import { navigate } from "../hooks";
 import { getLang, useT } from "../i18n";
 import { BrandLogo } from "../ui/BrandLogo";
 import { ErrorText } from "../ui/ErrorText";
+import { notify } from "../ui/feedback";
 import { Button } from "../ui/primitives";
 
 export function AuthCard({
@@ -54,10 +56,7 @@ export function AuthCard({
 	);
 }
 
-export function Field({
-	label,
-	...p
-}: { label: string } & React.InputHTMLAttributes<HTMLInputElement>) {
+export function Field({ label, ...p }: { label: string } & React.ComponentProps<"input">) {
 	const inputId = useId();
 	return (
 		<label className="mt-4 block text-sm font-medium" htmlFor={inputId}>
@@ -102,11 +101,14 @@ export function SignIn({
 	// by code (when the server sends them) or by password
 	const [withPassword, setWithPassword] = useState(false);
 	const [codeSent, setCodeSent] = useState(false);
+	// a new account that adds a passkey once the code has proven its address
+	const [thenPasskey, setThenPasskey] = useState(false);
 	const [name, setName] = useState("");
 	const [email, setEmail] = useState(fixedEmail ?? "");
 	const [password, setPassword] = useState("");
 	const [error, setError] = useState(oauthFailed && !server ? t(oauthErrorKey(oauthFailed)) : "");
 	const [busy, setBusy] = useState(false);
+	const emailField = useRef<HTMLInputElement>(null);
 	// asked once, when the form opens
 	const gotServer = useEffectEvent((i: ServerInfo) => {
 		setInfo(i);
@@ -125,6 +127,8 @@ export function SignIn({
 	// confirming an account without a password: no password to ask for
 	const byPassword = login.password && !(fixedEmail && hasPassword === false);
 	const byEmail = login.emailCode || byPassword;
+	const passkeys = login.passkey && canPasskey();
+	const passkeySignUp = passkeys && mode === "up";
 	const ctx = { invite: inviteCode, lang: getLang() };
 	const canSignUp =
 		!fixedEmail &&
@@ -145,9 +149,10 @@ export function SignIn({
 	};
 	const account = { name, email, password, ...ctx };
 	// a new account with a password, where codes are on: its address proves itself with a code first
-	const signUpWithCode = withPassword && mode === "up" && login.emailCode;
+	const signUpWithCode = withPassword && !thenPasskey && mode === "up" && login.emailCode;
 	const submit = async (e: React.FormEvent) => {
 		e.preventDefault();
+		if (!byEmail) return void newPasskeyAccount();
 		if (!withPassword) {
 			if (await run("code", () => sendCode(email, ctx, server))) setCodeSent(true);
 			return;
@@ -166,27 +171,46 @@ export function SignIn({
 				? signUp({ ...account, code }, server)
 				: signInWithCode(email, code, mode === "up" ? name : undefined, ctx, server),
 		);
-		if (ok) onDone?.();
+		if (!ok) return;
+		onDone?.();
+		// closed or failed, the account is there all the same: it signs in by code
+		if (thenPasskey)
+			addPasskey().then(
+				() => notify(t("account.passkeyAdded")),
+				(err) => passkeyClosed(err) || notify(errorText(err, t, "passkey")),
+			);
 	};
-	const passkey = async () => {
+	const passkey = async (action: () => Promise<void>) => {
 		setBusy(true);
 		setError("");
 		try {
-			await signInWithPasskey();
+			await action();
 			onDone?.();
 		} catch (err) {
-			if (!passkeyClosed(err))
-				setError(
-					err instanceof ApiError && err.status === 429
-						? t("account.tooMany")
-						: t("account.passkeyFailed"),
-				);
+			if (!passkeyClosed(err)) setError(errorText(err, t, "passkey"));
 		} finally {
 			setBusy(false);
 		}
 	};
-	const withPasskey = login.passkey && canPasskey() && mode === "in" && hasPasskey !== false;
+	const newPasskeyAccount = async () => {
+		if (!emailField.current?.reportValidity()) return;
+		if (!login.emailCode) return passkey(() => signUpWithPasskey({ name, email, ...ctx }));
+		if (!(await run("code", () => sendCode(email, ctx)))) return;
+		setThenPasskey(true);
+		setCodeSent(true);
+	};
+	const withPasskey = passkeys && mode === "in" && hasPasskey !== false;
 	const others = withPasskey || login.oauth.length > 0;
+	const byForm = byEmail || passkeySignUp;
+	// nothing to offer: only passkeys or providers, and this is a further server or a browser without passkeys
+	if (info && !byEmail && !passkeys && !login.oauth.length)
+		return (
+			<p className="mt-4 rounded-lg border border-line bg-surface-2 p-3 text-sm text-muted-foreground">
+				{server
+					? t("server.ownPageOnly", { server: serverName(server) })
+					: t("account.passkeysUnsupported")}
+			</p>
+		);
 	const signInLabel =
 		mode === "up" ? t("account.signUp") : fixedEmail ? t("account.confirm") : t("account.signIn");
 	if (codeSent)
@@ -203,6 +227,7 @@ export function SignIn({
 				}
 				onBack={() => {
 					setCodeSent(false);
+					setThenPasskey(false);
 					setError("");
 				}}
 				onSubmit={(code) => void submitCode(code)}
@@ -221,7 +246,7 @@ export function SignIn({
 						<Button
 							className="w-full"
 							disabled={busy || !info}
-							onClick={() => void passkey()}
+							onClick={() => void passkey(signInWithPasskey)}
 							type="button"
 							variant="outline"
 						>
@@ -240,14 +265,14 @@ export function SignIn({
 							{t("account.oauth", { provider: p.name })}
 						</Button>
 					))}
-					{byEmail && (
+					{byForm && (
 						<p className="mt-2 text-center text-xs text-muted-foreground">
 							{t(fixedEmail && withPassword ? "account.orPassword" : "account.or")}
 						</p>
 					)}
 				</div>
 			)}
-			{byEmail && (
+			{byForm && (
 				<>
 					{mode === "up" && (
 						<Field
@@ -274,12 +299,13 @@ export function SignIn({
 							label={t("account.email")}
 							name="username"
 							onChange={(e) => setEmail(e.target.value)}
+							ref={emailField}
 							required
 							type="email"
 							value={email}
 						/>
 					)}
-					{withPassword && (
+					{withPassword && byPassword && (
 						<Field
 							autoComplete={mode === "up" ? "new-password" : "current-password"}
 							autoFocus={!!fixedEmail}
@@ -298,6 +324,17 @@ export function SignIn({
 			{byEmail && (
 				<Button className="mt-6 w-full" disabled={busy || !info} type="submit" variant="primary">
 					{withPassword ? signInLabel : t("account.sendCode")}
+				</Button>
+			)}
+			{passkeySignUp && (
+				<Button
+					className={byEmail ? "mt-2 w-full" : "mt-6 w-full"}
+					disabled={busy || !info}
+					onClick={byEmail ? () => void newPasskeyAccount() : undefined}
+					type={byEmail ? "button" : "submit"}
+					variant={byEmail ? "outline" : "primary"}
+				>
+					<KeyRound size={16} /> {t("account.signUpPasskey")}
 				</Button>
 			)}
 			{login.emailCode && byPassword && (

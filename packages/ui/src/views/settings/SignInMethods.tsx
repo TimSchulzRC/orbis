@@ -34,6 +34,9 @@ export function SignInMethods() {
 /** Refused until the person signed in again (Reauth), as the last time was too long ago. */
 const needsReauth = (e: unknown) => e instanceof ApiError && e.status === 403;
 
+/** Refused, as the account could not sign in any more. */
+const isLastWayIn = (e: unknown) => e instanceof ApiError && e.status === 409;
+
 /**
  * For what needs a recent sign-in: signing in again with a way this account already has keeps
  * everything on this device. `onDone` lets what asked for it go on.
@@ -128,7 +131,9 @@ function Passkeys() {
 								aria-label={t("account.removePasskey")}
 								className="tap rounded-md p-1.5 text-muted-foreground hover:bg-hover"
 								onClick={() =>
-									void removePasskey(passkey.id).then(load, () => setError(t("account.offline")))
+									void removePasskey(passkey.id).then(load, (e) =>
+										setError(t(isLastWayIn(e) ? "account.lastPasskey" : "account.offline")),
+									)
 								}
 								title={t("account.removePasskey")}
 								variant="plain"

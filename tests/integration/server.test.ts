@@ -25,6 +25,7 @@ import {
 	signUp,
 	status,
 } from "../support/server";
+import { register } from "../support/webauthn";
 
 // Booting a server can exceed bun's 5 s default on a cold cache in CI. A timeout also kills every
 // spawned server, failing all later tests, so tests get more than bootServer's 20 s.
@@ -389,6 +390,55 @@ test("linking a provider (its address may differ) needs a sign-in of the last mi
 	const fresh = await signUp(bare, "kim2@example.org");
 	const mixed = { ...auth(kim.token), "sec-websocket-protocol": `auth.${fresh.token}` };
 	expect(await status(link(mixed))).toBe(403);
+});
+
+test("with passkeys alone: one makes the account, adding another needs a sign-in of the last minutes, the last one stays", async () => {
+	const dir = tempDir("orbis-server-");
+	const origin = "http://localhost:9"; // the passkeys' address; the test calls the server by its own
+	const url = await start({
+		ORBIS_DATA: dir,
+		ORBIS_WEB_APP: "off",
+		ORBIS_LOGIN: "passkey",
+		ORBIS_PUBLIC_URL: origin,
+	});
+	const signup = (passkey: unknown) =>
+		post(url, "/api/account/signup", { name: "Pia", email: "pia@example.org", passkey });
+	const { options, challenge } = await json(signup(true));
+	const [response] = register(options, origin);
+	const { token, user } = await json(signup({ challenge, response }));
+	expect(await account(url, token)).toMatchObject({ user: { name: "Pia" }, password: false });
+
+	const optionsPath = "/api/auth/passkey/generate-register-options";
+	const add = async (headers: Record<string, string>) => {
+		const asked = await fetch(url + optionsPath, { headers });
+		if (!asked.ok) return asked.status;
+		const [response] = register(await asked.json(), origin);
+		const cookie = asked.headers.getSetCookie()[0]!.split(";")[0]!;
+		const path = "/api/auth/passkey/verify-registration";
+		return status(post(url, path, { response }, undefined, { ...headers, cookie }));
+	};
+	expect(await add(auth(token))).toBe(200);
+	// nobody signed in: only the signup above makes a passkey, whatever the request says
+	expect(await add({})).toBe(403);
+	const context = encodeURIComponent(JSON.stringify({ email: "eve@example.org", name: "Eve" }));
+	expect(await status(get(url, `${optionsPath}?context=${context}`))).toBe(403);
+	const db = new Database(join(dir, "accounts.db"));
+	db.query("UPDATE session SET createdAt = ?").run(
+		new Date(Date.now() - 11 * 60_000).toISOString(),
+	);
+	expect(await add(auth(token))).toBe(403);
+
+	const keys = db.query<{ id: string }, [string]>("SELECT id FROM passkey WHERE userId = ?");
+	const [first, second] = keys.all(user.id);
+	const remove = (id: string) => status(del(url, `/api/account/passkeys/${id}`, token));
+	expect((await Promise.all([remove(first!.id), remove(second!.id)])).sort()).toEqual([200, 409]);
+	expect(keys.all(user.id)).toHaveLength(1);
+	// not past the check either
+	const direct = post(url, "/api/auth/passkey/delete-passkey", { id: second!.id }, token);
+	expect(await status(direct)).toBe(404);
+	const unlink = post(url, "/api/auth/unlink-account", { providerId: "credential" }, token);
+	expect(await status(unlink)).toBe(404);
+	db.close();
 });
 
 test("every server brings the web app; ORBIS_WEB_APP=off leaves sync, API and MCP", async () => {

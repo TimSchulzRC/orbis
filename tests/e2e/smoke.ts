@@ -263,7 +263,7 @@ async function run() {
 			pages(browser, "seeded", seeded, desktop),
 			pages(browser, "seeded", seeded, phone),
 			sidebarOnTablet(browser, seeded),
-			furtherServer(browser, seeded),
+			furtherServer(browser, seeded).then(() => passkeyAccount(browser)),
 			pages(browser, "no types", typeless, desktop),
 			pages(browser, "no types", typeless, phone),
 			(async () => {
@@ -484,6 +484,57 @@ async function signInPage(browser: Browser, server: { url: string }) {
 			failures.push("sign-in: the workspace was not set up after signing in");
 	});
 	await context.close();
+}
+
+/** A server with passkeys alone: the first account is made with one, signs out and in again. */
+async function passkeyAccount(browser: Browser) {
+	const dir = mkdtempSync(join(tmpdir(), "orbis-e2e-"));
+	const { url, proc } = await bootServer((port) => ({
+		ORBIS_DATA: dir,
+		ORBIS_LOGIN: "passkey",
+		ORBIS_PUBLIC_URL: `http://localhost:${port}`,
+	}));
+	const context = await newContext(browser, { url: url.replace("127.0.0.1", "localhost") });
+	const page = await context.newPage();
+	const errors: string[] = [];
+	page.on("pageerror", (e) => errors.push(`page error: ${e.message}`));
+	const device = await context.newCDPSession(page);
+	await device.send("WebAuthn.enable");
+	await device.send("WebAuthn.addVirtualAuthenticator", {
+		options: {
+			protocol: "ctap2",
+			transport: "internal",
+			hasResidentKey: true,
+			hasUserVerification: true,
+			isUserVerified: true,
+		},
+	});
+	try {
+		await check(page, "passkey account", "/", errors, async (p) => {
+			await p.getByLabel("Name").fill("Pia");
+			await p.getByLabel("E-Mail").fill("pia@example.org");
+			await p.getByRole("button", { name: "Konto mit Passkey anlegen" }).click();
+			await p.getByRole("button", { name: "Workspace anlegen" }).click();
+			if (!(await shows(sidebarBlock(p, "Persönlich"), 8000)))
+				failures.push("passkey account: no workspace after signing up");
+		});
+		await check(page, "passkey account", "/#/settings/account", errors, async (p) => {
+			await p.getByRole("button", { name: "Abmelden" }).click();
+			const signIn = p.getByRole("button", { name: "Mit Passkey anmelden" });
+			// on a slow machine the new workspace is not on the server yet, and the app asks first
+			const discard = p.getByRole("button", { name: "Änderungen verwerfen" });
+			await signIn.or(discard).waitFor();
+			if (await discard.isVisible()) await discard.click();
+			await signIn.click();
+			if (!(await shows(sidebarBlock(p, "Persönlich"), 8000)))
+				failures.push("passkey account: no workspace after signing in again");
+		});
+	} finally {
+		await context.close();
+		proc.kill();
+		await proc.exited;
+		rmSync(dir, { recursive: true, force: true });
+	}
 }
 
 /**

@@ -121,10 +121,9 @@ export function loginConfig(env: Env, publicUrl: string): LoginConfig {
 			ways.has("passkey") && secure ? { rpID: pub!.hostname, origin: pub!.origin } : undefined,
 		oauth: pub ? oauth : [],
 	};
-	// passkeys are added to an account: someone has to be able to make one first
-	if (!config.password && !config.sendCode && !config.oauth.length)
+	if (!config.password && !config.sendCode && !config.passkey && !config.oauth.length)
 		throw new Error(
-			"ORBIS_LOGIN needs password or code (or an OAuth provider): otherwise nobody can create an account",
+			"ORBIS_LOGIN needs password, code or passkey (passkeys only with an ORBIS_PUBLIC_URL on https), or an OAuth provider: otherwise nobody can create an account",
 		);
 	return config;
 }

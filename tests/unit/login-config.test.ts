@@ -37,15 +37,16 @@ test("codes are a way of their own: mail settings alone switch nothing on", () =
 });
 
 test("a server needs a way to create accounts", () => {
-	expect(() => loginConfig({ ORBIS_LOGIN: "passkey" }, "https://orbis.example.org")).toThrow(
-		"nobody can create an account",
-	);
-	expect(
-		methods(
-			{ ORBIS_LOGIN: "passkey", ORBIS_GITHUB_CLIENT_ID: "gh", ORBIS_GITHUB_CLIENT_SECRET: "s" },
-			"https://o.example.org",
-		),
-	).toMatchObject({ password: false, passkey: true, oauth: [{ id: "github" }] });
+	const only = { ORBIS_LOGIN: "passkey" };
+	expect(methods(only, "https://orbis.example.org")).toEqual({
+		password: false,
+		emailCode: false,
+		passkey: true,
+		oauth: [],
+	});
+	// passkeys that stay off create none
+	for (const url of ["", "http://nas:8480"])
+		expect(() => loginConfig(only, url)).toThrow("nobody can create an account");
 });
 
 test("OAuth providers need their client and the public address", () => {
