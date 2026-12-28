@@ -2,8 +2,8 @@
 
 import { addDays, todayISO } from "@orbis/core/date";
 import { singleTab } from "@orbis/core/model";
+import { SYS } from "@orbis/core/presets";
 import { tabDef } from "@orbis/core/query";
-import { SYS } from "@orbis/core/setup";
 import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";

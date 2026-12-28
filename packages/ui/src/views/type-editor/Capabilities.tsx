@@ -1,15 +1,14 @@
 import { type Item, setCapability } from "@orbis/core/model";
-import { useRepo } from "../../hooks";
 import { useT } from "../../i18n";
 import { SelectRow, SettingsGroup, SwitchRow } from "../../ui/SettingRows";
-import { named, TextArea } from "./parts";
+import { named, TextArea, useTypeChange } from "./parts";
 
 export function Capabilities({ item }: { item: Item }) {
-	const repo = useRepo();
+	const change = useTypeChange(item.id);
 	const { t } = useT();
 	const { properties, capabilities: caps } = item.schema!;
 	const set = <K extends keyof typeof caps>(k: K, v: (typeof caps)[K] | null) =>
-		repo.change(item.id, (d) => setCapability(d, k, v));
+		change((d) => setCapability(d, k, v));
 	return (
 		<div className="space-y-7">
 			<SettingsGroup title={t("caps.title")}>

@@ -255,9 +255,23 @@ test("a workspace made through the API gets the default types with setup (else t
 			)
 		).setup,
 	).toBe("de");
-	expect(
-		(await post(bare, "/api/workspaces", { name: "Wrong", setup: "fr" }, eve.token)).status,
-	).toBe(400);
+	// types named: those; an empty list: none
+	for (const [types, names] of [
+		[["book"], ["Buch"]],
+		[[], []],
+	]) {
+		const w = await post(
+			bare,
+			"/api/workspaces",
+			{ name: "Named", setup: "de", types },
+			eve.token,
+		).then((r) => r.json());
+		expect((await schema(w.id)).types.map((t: { name: string }) => t.name)).toEqual(names);
+	}
+	for (const wrong of [{ setup: "fr" }, { setup: true, types: ["x"] }, { types: [] }])
+		expect(
+			(await post(bare, "/api/workspaces", { name: "Wrong", ...wrong }, eve.token)).status,
+		).toBe(400);
 	// as the app creates them (no setup): nothing is set up on the server, the agent can do it once
 	const plainWs = await newWorkspace(bare, eve.token, "Like the app");
 	expect(plainWs.setup).toBeUndefined();

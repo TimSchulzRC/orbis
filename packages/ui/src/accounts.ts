@@ -22,7 +22,14 @@ import { tr } from "./i18n";
 import { createStore } from "./lib/store";
 import { moveInArray } from "./lib/utils";
 import { desktop, homeUrl } from "./platform";
-import { deleteReplica, onlyHere, openReplica, type Replica, setUpAsNew } from "./replicas";
+import {
+	deleteReplica,
+	onlyHere,
+	openReplica,
+	type Replica,
+	type SpaceStart,
+	setUpAsNew,
+} from "./replicas";
 import { setRepo } from "./repo";
 import { globalPage } from "./scope";
 import { withFresh } from "./space-order";
@@ -524,10 +531,10 @@ async function forgetAll() {
 
 // ---------- workspaces ----------
 
-/** With the examples or without; then opens it. */
-export async function createSpace(name: string, examples: boolean, server?: string) {
+/** Creates it with what `start` says, then opens it. */
+export async function createSpace(name: string, start: SpaceStart, server?: string) {
 	const w = await call<WorkspaceInfo>("/api/workspaces", { body: { name }, server });
-	setUpAsNew(w.id, examples);
+	setUpAsNew(w.id, start);
 	if (shown) shown = [...shown, w.id];
 	await refresh();
 	navigate("/", { space: w.id });

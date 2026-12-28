@@ -29,17 +29,26 @@ import {
 	SwitchRow,
 } from "../../ui/SettingRows";
 import { OptionGroups } from "./OptionGroups";
-import { ManyRow, named, type PropPatch, TextArea, TextRow, typeChoices } from "./parts";
+import {
+	ManyRow,
+	named,
+	type PropPatch,
+	TextArea,
+	TextRow,
+	typeChoices,
+	useTypeChange,
+} from "./parts";
 import { RelationGroup } from "./RelationGroup";
 
 export function PropertyPage({ item, prop }: { item: Item; prop: PropDef }) {
 	const repo = useRepo();
+	const change = useTypeChange(item.id);
 	const { t, lang } = useT();
 	const ix = useIndex();
 	const isStatus = prop.kind === "status";
 	const hasOptions = isStatus || prop.kind === "select";
 	const isRelation = prop.kind === "relation";
-	const set = (patch: PropPatch) => repo.change(item.id, (d) => upsertProp(d, prop.id, patch));
+	const set = (patch: PropPatch) => change((d) => upsertProp(d, prop.id, patch));
 	/** Stored values follow where they can (an option becomes its name as text and back). */
 	const setKind = (patch: PropPatch) => {
 		set(patch);
@@ -57,7 +66,7 @@ export function PropertyPage({ item, prop }: { item: Item; prop: PropDef }) {
 	const remove = () => {
 		// the property that shows it from the other type goes with it
 		if (isRelation) setMirror(repo.writer, ix, item.id, prop.id, null, lang);
-		repo.change(item.id, (d) => removeProp(d, prop.id));
+		change((d) => removeProp(d, prop.id));
 		followName(null);
 	};
 	return (

@@ -2,7 +2,7 @@
 // opens a page of its own with a way back; a status option moves to another group from its colour.
 
 import { removeProp, upsertProp } from "@orbis/core/model";
-import { BLOCKED_BY, SYS } from "@orbis/core/setup";
+import { BLOCKED_BY, SYS } from "@orbis/core/presets";
 import { afterEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
@@ -71,11 +71,14 @@ test("a renamed type gets its new plural, also after a visit to that field", asy
 });
 
 test("removing a property shows the list again, its values stay", async () => {
-	const { dialog, schema, openProp } = await setupProps();
+	const { repo, dialog, schema, openProp } = await setupProps();
+	const { updated } = repo.get(SYS.project)!;
 	const prop = schema().properties.find((p) => p.kind === "date")!;
 	await openProp(prop.name);
 	await dialog.getByRole("button", { name: "Eigenschaft entfernen", exact: true }).click();
 	await expect.poll(() => schema().removedProperties.map((p) => p.id)).toContain(prop.id);
+	// the type counts as changed, so it is not taken for an untouched example
+	expect(repo.get(SYS.project)!.updated).toBeGreaterThan(updated);
 	await expect.element(dialog.getByText("Oben als Badges")).toBeVisible();
 });
 

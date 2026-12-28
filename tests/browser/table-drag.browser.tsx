@@ -3,8 +3,8 @@
 // into another group to its value. As in the sidebar: a frame around the row it goes into.
 
 import type { ViewTab } from "@orbis/core/model";
+import { SYS } from "@orbis/core/presets";
 import { tabDef } from "@orbis/core/query";
-import { SYS } from "@orbis/core/setup";
 import { useState } from "react";
 import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";

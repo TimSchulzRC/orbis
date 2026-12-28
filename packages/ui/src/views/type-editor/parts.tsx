@@ -2,11 +2,12 @@
 
 import type { Index } from "@orbis/core/graph";
 import type { T } from "@orbis/core/i18n";
-import type { Patch, PropDef } from "@orbis/core/model";
+import { type Patch, type PropDef, touch } from "@orbis/core/model";
 import { COLORS } from "@orbis/core/palette";
 import { type ComponentProps, useLayoutEffect, useRef } from "react";
 import { Input } from "../../components/ui/input";
 import { Textarea } from "../../components/ui/textarea";
+import { useRepo } from "../../hooks";
 import { useT } from "../../i18n";
 import { cn } from "../../lib/utils";
 import { pal } from "../../ui/item-look";
@@ -40,6 +41,16 @@ function useShown<E extends HTMLInputElement | HTMLTextAreaElement>(value: strin
 		shown.current = value;
 	}, [value]);
 	return field;
+}
+
+/** Every edit of a type counts as a change of it: only an untouched example goes with the examples. */
+export function useTypeChange(id: string) {
+	const repo = useRepo();
+	return (edit: Parameters<typeof repo.change>[1]) =>
+		repo.change(id, (d) => {
+			edit(d);
+			touch(d);
+		});
 }
 
 /** A line of text, saved when the field is left. */

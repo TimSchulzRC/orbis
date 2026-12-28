@@ -5,7 +5,7 @@
 // type, a row goes into it: there is no place between types to reorder into. The lines can be
 // turned off in the settings ("Appearance").
 
-import { SYS } from "@orbis/core/setup";
+import { SYS } from "@orbis/core/presets";
 import { afterEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { cleanup } from "vitest-browser-react";

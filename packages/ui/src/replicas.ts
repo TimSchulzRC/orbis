@@ -3,6 +3,7 @@
 
 import { type ExampleFile, exampleFiles, fileFacts, writeExamples } from "@orbis/core/examples";
 import { type FileMeta, SETTINGS_ID } from "@orbis/core/model";
+import type { PresetKey } from "@orbis/core/presets";
 import { runSetup } from "@orbis/core/setup";
 import { Repo } from "@orbis/sync";
 import { openDB } from "idb";
@@ -60,9 +61,14 @@ export async function onlyHere(id: string): Promise<number> {
 	return Math.max(changes, open.get(id)?.repo.status.pending ?? 0) + files;
 }
 
-/** Workspaces created on this device and not set up yet; value: with examples. */
-const created = new Map<string, boolean>();
-export const setUpAsNew = (id: string, examples: boolean) => void created.set(id, examples);
+/** What a new workspace starts with, besides notes and files. */
+export interface SpaceStart {
+	presets: readonly PresetKey[];
+	examples: boolean;
+}
+/** Workspaces created on this device and not set up yet. */
+const created = new Map<string, SpaceStart>();
+export const setUpAsNew = (id: string, start: SpaceStart) => void created.set(id, start);
 
 /**
  * One created here is set up as soon as its storage is open; any other (made by the server or an
@@ -71,15 +77,19 @@ export const setUpAsNew = (id: string, examples: boolean) => void created.set(id
 function setUpWhenEmpty(id: string, { repo, files }: Replica) {
 	const off = repo.subscribe(() => {
 		if (repo.get(SETTINGS_ID)) return void off();
-		const examples = created.get(id);
-		if (!repo.status.loaded || (examples === undefined && !repo.status.synced)) return;
+		const start = created.get(id);
+		if (!repo.status.loaded || (!start && !repo.status.synced)) return;
 		off();
 		created.delete(id);
-		void setUp(repo, files, examples ?? false);
+		void setUp(repo, files, start);
 	});
 }
 
-async function setUp(repo: Repo, files: DeviceFiles, examples: boolean) {
+async function setUp(
+	repo: Repo,
+	files: DeviceFiles,
+	{ presets, examples }: Partial<SpaceStart> = {},
+) {
 	const lang = getLang();
 	// the files first (stored here, uploaded later), then everything in one go
 	const metas: Partial<Record<ExampleFile["key"], FileMeta>> = {};
@@ -88,8 +98,8 @@ async function setUp(repo: Repo, files: DeviceFiles, examples: boolean) {
 			const meta = await files.prepare(new Blob([f.bytes], { type: f.mime }), f.name);
 			metas[f.key] = { ...fileFacts(f, meta.hash), ...meta };
 		}
-	// set up meanwhile by another device: the examples chosen here still come (they skip what is there)
-	if (!repo.get(SETTINGS_ID)) runSetup(repo.writer, lang, repo.origin);
+	// set up meanwhile by another device: what was chosen here still comes (it skips what is there)
+	runSetup(repo.writer, lang, repo.origin, presets);
 	if (examples) writeExamples(repo.writer, lang, metas);
 }
 

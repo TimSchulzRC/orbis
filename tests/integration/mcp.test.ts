@@ -352,7 +352,7 @@ test("schema names every view as its tab shows it; that name finds an unnamed vi
 	expect(after.find((t) => t.kind === "calendar")!.name).toBeUndefined();
 });
 
-test("a workspace no app has set up: schema says so, setup creates the default types once", async () => {
+test("a workspace no app has set up: schema says so, setup creates the default types once, more only by name", async () => {
 	const bare = new ServerStore(tempDir("orbis-mcp-bare-"));
 	const call = (name: string, args: unknown) => storeTool(bare, name, args);
 	const schema = JSON.parse((await call("schema", {})).text);
@@ -374,4 +374,25 @@ test("a workspace no app has set up: schema says so, setup creates the default t
 	expect(again.error).toBe(true);
 	expect(again.text).toMatch(/^Nothing changed\. This workspace is set up already \(language en\)/);
 	expect(bare.index().types.size).toBe(2);
+	// a further one by name, in the workspace's language; none a second time
+	expect(now.ready_made_types.types.map((t: { key: string }) => t.key)).toEqual([
+		"person",
+		"company",
+		"book",
+		"movie",
+	]);
+	expect((await call("setup", { language: "de", types: ["book"] })).text).toMatch(
+		/^Added: Book \(Books\)/,
+	);
+	expect((await call("setup", { types: ["book"] })).text).toMatch(/Already in this workspace/);
+	expect(bare.index().types.size).toBe(3);
+});
+
+test("setup with an empty list of types: only notes and files, on purpose", async () => {
+	const bare = new ServerStore(tempDir("orbis-mcp-bare-"));
+	const r = await storeTool(bare, "setup", { language: "en", types: [] });
+	expect(r.text).toMatch(/^Set up in English\. Types: none/);
+	const schema = JSON.parse((await storeTool(bare, "schema", {})).text);
+	expect(schema.not_set_up).toBeUndefined();
+	expect(schema.no_types).toMatch(/only notes and files/);
 });

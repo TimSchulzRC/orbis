@@ -4,7 +4,6 @@ import { type Item, type PropDef, upsertProp } from "@orbis/core/model";
 import { keyBetween } from "@orbis/core/sortkey";
 import { ArrowDown, ArrowUp, ChevronRight, GripVertical } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useRepo } from "../../hooks";
 import { useT } from "../../i18n";
 import { useReorder } from "../../lib/drag";
 import { cn } from "../../lib/utils";
@@ -13,7 +12,7 @@ import { Button } from "../../ui/primitives";
 import { EmptyGroup, SettingsGroup } from "../../ui/SettingRows";
 import { FieldIcon } from "../../ui/view-fields";
 import { AddProperty } from "./AddProperty";
-import { kindLabel } from "./parts";
+import { kindLabel, useTypeChange } from "./parts";
 
 /** The property whose page was just left with "back"; one just added lights up in the list. */
 export type Left = { id: string; added: boolean };
@@ -33,7 +32,7 @@ export function PropertyList({
 	onAdded: (id: string) => void;
 	left?: Left;
 }) {
-	const repo = useRepo();
+	const change = useTypeChange(item.id);
 	const { t } = useT();
 	const props = item.schema!.properties;
 	// dropped on a row: takes its place, the row moves aside in the direction the drag came from
@@ -44,7 +43,7 @@ export function PropertyList({
 			a > b
 				? keyBetween(props[b - 1]?.sort ?? null, props[b]!.sort)
 				: keyBetween(props[b]!.sort, props[b + 1]?.sort ?? null);
-		repo.change(item.id, (d) => upsertProp(d, from, { sort }));
+		change((d) => upsertProp(d, from, { sort }));
 	};
 	// no properties yet: one card that says how the two parts come about, the button in it
 	if (!props.length)

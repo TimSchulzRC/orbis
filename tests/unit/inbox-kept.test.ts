@@ -4,8 +4,9 @@ import { describe, expect, test } from "bun:test";
 import { inboxSince } from "@orbis/core/inbox";
 import { setMeta, setPlace, setProp } from "@orbis/core/model";
 import { checkOff, inbox, isInInbox, keepInInbox, laterItems } from "@orbis/core/placement";
+import { SYS } from "@orbis/core/presets";
 import { runQuery } from "@orbis/core/query";
-import { NOTES_WHERE, runSetup, SYS } from "@orbis/core/setup";
+import { NOTES_WHERE, runSetup } from "@orbis/core/setup";
 import { find, type MemRepo, setupRepo } from "../support/helpers";
 import { startDevice } from "../support/replica";
 

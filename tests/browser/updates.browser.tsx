@@ -3,7 +3,7 @@
 // until they were on screen once.
 
 import { appendUpdate } from "@orbis/core/model";
-import { SYS } from "@orbis/core/setup";
+import { SYS } from "@orbis/core/presets";
 import { afterEach, expect, test } from "vitest";
 import { commands, page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";

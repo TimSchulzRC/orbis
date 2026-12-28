@@ -8,7 +8,7 @@ import {
 	writeElements,
 } from "@orbis/core/drawing";
 import { initItem, newId, setMeta } from "@orbis/core/model";
-import { SYS } from "@orbis/core/setup";
+import { SYS } from "@orbis/core/presets";
 import { copyToWorkspace, movedItems, planMove } from "@orbis/core/transfer";
 import { MemRepo, setupRepo } from "../support/helpers";
 

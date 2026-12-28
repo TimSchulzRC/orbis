@@ -1,8 +1,9 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { type Group, groupId, groupItems, orderGroups } from "@orbis/core/groups";
 import { FORMAT, SETTINGS_ID, setSettings, setTab, setTabs } from "@orbis/core/model";
+import { SYS } from "@orbis/core/presets";
 import { runQuery, tabDef } from "@orbis/core/query";
-import { runSetup, SYS, typeTabs, upgradeSetup } from "@orbis/core/setup";
+import { runSetup, typeTabs, upgradeSetup } from "@orbis/core/setup";
 import type { Ops } from "@orbis/server/ops";
 import { typeInfo } from "@orbis/server/ops/types";
 import { storeWriter } from "@orbis/server/setup";

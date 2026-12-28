@@ -4,8 +4,8 @@
 import { addDays, todayISO } from "@orbis/core/date";
 import { fmtDate } from "@orbis/core/i18n";
 import type { ViewTab } from "@orbis/core/model";
+import { SYS } from "@orbis/core/presets";
 import { tabDef } from "@orbis/core/query";
-import { SYS } from "@orbis/core/setup";
 import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { cleanup } from "vitest-browser-react";

@@ -1,6 +1,6 @@
 // The place of an entry: the link button in the head lists it under "Teil von", and there as in the
 // page menu it is taken out, with a notice that puts it back where it was.
-import { SYS } from "@orbis/core/setup";
+import { SYS } from "@orbis/core/presets";
 import { toast } from "sonner";
 import { afterEach, expect, test } from "vitest";
 import { page } from "vitest/browser";

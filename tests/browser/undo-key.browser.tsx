@@ -1,6 +1,6 @@
 // The app's keys. ⌘Z takes back what the notices on screen offer to, the newest first.
 
-import { SYS } from "@orbis/core/setup";
+import { SYS } from "@orbis/core/presets";
 import { afterEach, expect, test } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";

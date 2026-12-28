@@ -3,8 +3,8 @@
 
 import { todayISO } from "@orbis/core/date";
 import { singleTab } from "@orbis/core/model";
+import { SYS } from "@orbis/core/presets";
 import { tabDef } from "@orbis/core/query";
-import { SYS } from "@orbis/core/setup";
 import { isDone } from "@orbis/core/traits";
 import { afterEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
