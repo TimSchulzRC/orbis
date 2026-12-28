@@ -16,10 +16,7 @@ import { AuthCard, Join, SignIn } from "./Account";
 function NoSpace() {
 	const { t } = useT();
 	return (
-		<AuthCard
-			intro={desktop ? t("space.firstIntro") : t("account.noSpaceHint")}
-			title={desktop ? t("setup.welcome") : t("account.noSpace")}
-		>
+		<AuthCard title={desktop ? t("setup.welcome") : t("account.noSpace")}>
 			<div className="mt-4">
 				<NewSpaceForm examples name={t("account.personal")} />
 			</div>

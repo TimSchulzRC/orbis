@@ -95,8 +95,7 @@ export function Activity() {
 	const none = !all.length && logs.every((l) => l.loaded && !l.loaded.error && !l.loaded.more);
 	return (
 		<div className="page-read">
-			<h1 className="page-title">{t("nav.activity")}</h1>
-			<p className="mb-5 text-sm text-muted-foreground">{t("activity.intro")}</p>
+			<h1 className="mb-5 page-title">{t("nav.activity")}</h1>
 			{/* one row: which workspaces on the left, who on the right (on a phone below, at the left) */}
 			<div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2">
 				<SpaceFilter className="m-0 min-w-0 px-0 md:m-0" onChange={setOnly} value={only} />

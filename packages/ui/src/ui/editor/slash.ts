@@ -149,7 +149,6 @@ export function slashCompletion(ctx: CompletionContext): CompletionResult | null
 		options.push({
 			label,
 			icon: item.icon,
-			hint: tr(`editor.slash.${item.id}.hint`),
 			section: { name: tr(section.name), rank: section.rank },
 			boost: -ITEMS.indexOf(item),
 			apply: (view) => {
