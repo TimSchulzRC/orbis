@@ -21,11 +21,10 @@ export function DictionarySettings({ bridge }: { bridge: DictationBridge }) {
 		<SettingsGroup title={t("dictation.dictionary")}>
 			<SwitchRow
 				checked={s.learn}
-				hint={t("dictation.learnHint")}
 				onChange={(learn) => set({ learn })}
 				title={t("dictation.learn")}
 			/>
-			<SettingRow hint={t("dictation.dictionaryHint")} title={t("dictation.words")}>
+			<SettingRow title={t("dictation.words")}>
 				<Dictionary onChange={(words) => set({ words })} words={s.words} />
 			</SettingRow>
 		</SettingsGroup>

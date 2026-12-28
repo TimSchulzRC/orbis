@@ -79,7 +79,7 @@ export function Agents({ token }: { token: McpToken }) {
 						</Button>
 					)
 				}
-				hint={t("settings.agentIntro")}
+				hint={created != null && t("settings.newTokenHint")}
 				title={t("settings.mcpToken")}
 			>
 				{failed && !connect && (
@@ -99,7 +99,7 @@ export function Agents({ token }: { token: McpToken }) {
 				{connect && <ConnectSteps connect={connect} />}
 			</SettingRow>
 			<div id={WORKSPACE_RULES}>
-				<SettingRow hint={t("rules.workspaceHint")} title={t("rules.title")}>
+				<SettingRow title={t("rules.title")}>
 					<RulesField
 						id={SETTINGS_ID}
 						label={t("rules.title")}

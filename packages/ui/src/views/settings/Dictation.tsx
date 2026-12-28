@@ -4,7 +4,6 @@
 // is on; both change the one set of settings the desktop app keeps.
 
 import {
-	HISTORY_SIZE,
 	languageName,
 	languageNames,
 	microphoneChoices,
@@ -106,12 +105,10 @@ export function DictationSettings({ bridge }: { bridge: DictationBridge }) {
 								</Button>
 							</>
 						}
-						hint={t("dictation.shortcutHint")}
 						title={t("dictation.shortcut")}
 					/>
 					<SelectRow
 						className="tap-row pr-2"
-						hint={t("dictation.languageHint")}
 						onChange={(tag) => set({ lang: tag || null })}
 						options={[
 							{ value: "", label: t("dictation.languageApp", { name: languageName(lang, lang) }) },
@@ -125,7 +122,6 @@ export function DictationSettings({ bridge }: { bridge: DictationBridge }) {
 					/>
 					<SelectRow
 						className="tap-row max-w-64 pr-2"
-						hint={t("dictation.microphoneHint")}
 						onChange={(id) =>
 							set({
 								microphone: microphones.find((c) => c.microphone?.id === id)?.microphone ?? null,
@@ -141,14 +137,13 @@ export function DictationSettings({ bridge }: { bridge: DictationBridge }) {
 					<SwitchRow
 						checked={s.clean && s.canClean !== false}
 						disabled={s.canClean === false}
-						hint={s.canClean === false ? t("dictation.cleanUnavailable") : t("dictation.cleanHint")}
+						hint={s.canClean === false ? t("dictation.cleanUnavailable") : undefined}
 						onChange={(clean) => set({ clean })}
 						title={t("dictation.clean")}
 					/>
 					{s.login !== null && (
 						<SwitchRow
 							checked={s.login}
-							hint={t("dictation.loginHint")}
 							onChange={(login) => set({ login })}
 							title={t("dictation.login")}
 						/>
@@ -186,7 +181,6 @@ export function DictationHistory({ bridge }: { bridge: DictationBridge }) {
 					</SectionAction>
 				)
 			}
-			hint={t("dictation.historyHint", { count: HISTORY_SIZE })}
 			title={t("dictation.history")}
 		>
 			{history.length === 0 ? (

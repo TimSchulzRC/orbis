@@ -11,14 +11,12 @@ export function Appearance() {
 	return (
 		<SettingsGroup title={t("settings.section.appearance")}>
 			<SegRow
-				hint={t("settings.languageHint")}
 				onChange={setLang}
 				options={LANGS.map((language) => ({ value: language, label: ENDONYMS[language] }))}
 				title={t("settings.language")}
 				value={lang}
 			/>
 			<SegRow
-				hint={t("settings.themeHint")}
 				onChange={setTheme}
 				options={(["system", "light", "dark"] as const).map((choice) => ({
 					value: choice,
@@ -27,12 +25,7 @@ export function Appearance() {
 				title={t("settings.theme")}
 				value={theme.choice}
 			/>
-			<SwitchRow
-				checked={treeLines}
-				hint={t("settings.treeLinesHint")}
-				onChange={setTreeLines}
-				title={t("settings.treeLines")}
-			/>
+			<SwitchRow checked={treeLines} onChange={setTreeLines} title={t("settings.treeLines")} />
 		</SettingsGroup>
 	);
 }

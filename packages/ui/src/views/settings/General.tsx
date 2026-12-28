@@ -2,14 +2,7 @@
 
 import { SETTINGS_ID, setSettings } from "@orbis/core/model";
 import { useState } from "react";
-import {
-	deleteSpace,
-	isLocal,
-	leaveSpace,
-	renameSpace,
-	type Space,
-	serverName,
-} from "../../accounts";
+import { deleteSpace, isLocal, leaveSpace, placeOf, renameSpace, type Space } from "../../accounts";
 import { errorText } from "../../api";
 import { Input } from "../../components/ui/input";
 import { useFiles, useRepo } from "../../hooks";
@@ -75,11 +68,7 @@ export function General({ space }: { space: Space }) {
 							<span className="text-sm">{space.name}</span>
 						)
 					}
-					hint={
-						isLocal(space)
-							? t("space.local")
-							: t("space.intro", { server: serverName(space.server) })
-					}
+					hint={placeOf(space, t)}
 					title={t("space.name")}
 				/>
 				<IconRow />
@@ -96,7 +85,6 @@ export function General({ space }: { space: Space }) {
 					<ActionRow
 						action={t("space.delete")}
 						danger
-						hint={t("space.deleteHint")}
 						onClick={() => void remove()}
 						title={t("space.delete")}
 					/>
@@ -142,7 +130,6 @@ function IconRow() {
 					)}
 				</Popover>
 			}
-			hint={t("space.iconHint")}
 			title={t("space.icon")}
 		/>
 	);

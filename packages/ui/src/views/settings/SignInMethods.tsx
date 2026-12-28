@@ -112,7 +112,7 @@ function Passkeys() {
 				</>
 			}
 			disabled={busy || !supported}
-			hint={t(supported ? "account.passkeysHint" : "account.passkeysUnsupported")}
+			hint={supported ? undefined : t("account.passkeysUnsupported")}
 			onClick={() => void add()}
 			title={t("account.passkeys")}
 		>
