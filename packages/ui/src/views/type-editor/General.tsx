@@ -35,20 +35,14 @@ export function General({ item }: { item: Item }) {
 	return (
 		<div className="space-y-7">
 			<SettingsGroup title={t("type.section")}>
+				<TextRow onSave={rename} title={t("type.name")} value={schema.name} />
 				<TextRow
-					hint={t("type.nameHint")}
-					onSave={rename}
-					title={t("type.name")}
-					value={schema.name}
-				/>
-				<TextRow
-					hint={t("type.pluralHint")}
 					onSave={(value) => value !== plural && set("plural", value)}
 					title={t("type.plural")}
 					value={plural}
 				/>
 				<SettingRow control={<LookPicker item={item} />} title={t("type.icon")} />
-				<SettingRow hint={t("type.descriptionHint")} title={t("type.descriptionTitle")}>
+				<SettingRow title={t("type.descriptionTitle")}>
 					<TextArea
 						aria-label={t("type.descriptionTitle")}
 						onBlur={(e) =>
@@ -75,7 +69,6 @@ export function General({ item }: { item: Item }) {
 				<ActionRow
 					action={t("type.deleteAction")}
 					danger
-					hint={t("type.deleteHint")}
 					onClick={() => setDialog("delete")}
 					title={t("type.delete")}
 				/>

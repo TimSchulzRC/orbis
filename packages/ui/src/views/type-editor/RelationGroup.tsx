@@ -36,7 +36,7 @@ export function RelationGroup({
 		const source = ix.mirrored(prop);
 		return (
 			<SettingsGroup title={t("type.link")}>
-				<SettingRow hint={t("type.mirrorHint")} title={t("type.mirrorOf")}>
+				<SettingRow title={t("type.mirrorOf")}>
 					<span className="text-sm">
 						{source ? `${ix.typeName(prop.mirror.type)} › ${source.name}` : t("type.mirrorGone")}
 					</span>
@@ -67,7 +67,7 @@ export function RelationGroup({
 			/>
 			{!prop.above && (
 				<>
-					<SettingRow hint={t("type.targetHint")} title={t("type.target")}>
+					<SettingRow title={t("type.target")}>
 						<TargetField onChange={(target) => set({ target })} target={prop.target} />
 					</SettingRow>
 					{count}
@@ -81,7 +81,7 @@ export function RelationGroup({
 									type: ix.typeName(mirror.type) ?? "",
 									name: mirror.prop.name,
 								})
-							: t("type.oneWayHint")
+							: undefined
 					}
 					onChange={(type) => setOtherSide(type || null)}
 					options={[
@@ -95,7 +95,6 @@ export function RelationGroup({
 			{!prop.above && !mirror && (
 				<>
 					<TextRow
-						hint={t("type.inverseHint")}
 						onSave={(name) => set({ inverseName: name || null })}
 						placeholder={t("type.inverseOf", { name: prop.name })}
 						title={t("type.inverse")}
@@ -103,7 +102,6 @@ export function RelationGroup({
 					/>
 					<SwitchRow
 						checked={!!prop.symmetric}
-						hint={t("type.symmetricHint")}
 						onChange={(on) => set({ symmetric: on || null })}
 						title={t("type.symmetricTitle")}
 					/>
